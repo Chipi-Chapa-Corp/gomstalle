@@ -21,19 +21,9 @@ const ROTATION_SYNC_EPSILON := 0.005
 
 @export var can_stun := false
 
-var _holder_peer_id: int = 0
-var _holder_node: CharacterBody3D = null
-var _is_destroyed: bool = false
-var _throw_token: int = 0
-var _sync_accumulator: float = 0.0
-var _last_synced_position: Vector3 = Vector3.ZERO
-var _last_synced_quaternion: Quaternion = Quaternion.IDENTITY
-var _has_pending_settle: bool = false
-
-func _ready() -> void:
-	super._ready()
-	_last_synced_position = chair.position
-	_last_synced_quaternion = chair.quaternion
+func _notification(notification_type: int) -> void:
+	if notification_type == NOTIFICATION_PREDELETE and is_instance_valid(collision_shadow):
+		collision_shadow.free()
 
 func get_outline_target() -> MeshInstance3D:
 	return mesh

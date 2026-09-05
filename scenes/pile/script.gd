@@ -5,14 +5,9 @@ extends Interactable
 
 @export var current_amount: int = 10
 
-var _generated_index: int = -1
-
-func configure_generated(entry_index: int, override_amount: int) -> void:
-	_generated_index = entry_index
-	if override_amount >= 0:
-		current_amount = override_amount
-		if is_node_ready():
-			label.text = str(current_amount)
+func notice(enable: bool) -> void:
+	super.notice(enable)
+	label.visible = enable
 
 func get_outline_target() -> MeshInstance3D:
 	return mesh
@@ -48,4 +43,5 @@ func do_interact(_enable: bool, payload: Dictionary) -> void:
 
 func _ready():
 	super._ready()
+	label.visible = false
 	label.text = str(current_amount)

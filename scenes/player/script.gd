@@ -206,6 +206,11 @@ func _process(delta: float) -> void:
 	anim_tree.set("parameters/IW/MovementState/blend_amount", _remote_current_run_amount)
 
 func _physics_process(delta: float) -> void:
+	if GameState.escaped_peer_ids.has(peer_id):
+		velocity = Vector3.ZERO
+		if is_local_player():
+			camera_utils.update(delta)
+		return
 	if not is_instance_valid(item):
 		item = null
 		anim_tree.set("parameters/IW/Hold_B/blend_amount", 0.0)

@@ -3,11 +3,13 @@ extends Interactable
 @export var mesh: MeshInstance3D
 @export var label: Label3D
 
-@export var required_amount: int = 10
+@export var required_amount: int = 6
 @export var current_amount: int = 0
-@export var required_amount_per_use: int = 1
+@export var required_amount_per_use: int = 3
 signal filled(shrine: Node)
 var is_filled := false
+var is_active := true
+var _active_collision_layer: int
 
 func get_outline_target() -> MeshInstance3D:
 	return mesh
@@ -22,7 +24,8 @@ func _can_interact(enable: bool, payload: Dictionary) -> bool:
 	if is_filled or not super._can_interact(enable, payload):
 		return false
 	var caller := resolve_player(int(payload["peer_id"]))
-	return caller != null and caller.inventory.has_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
+	return is_active and not is_filled and GameState.game_state in [GameState.State.HIDING, GameState.State.STARTED] \
+		and caller != null and caller.inventory.has_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
 
 func do_interact(_enable: bool, payload: Dictionary) -> void:
 	var caller: CharacterBody3D = payload.get("caller")
@@ -30,11 +33,17 @@ func do_interact(_enable: bool, payload: Dictionary) -> void:
 		return
 	caller.inventory.apply_remove_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
 	current_amount += required_amount_per_use
-	label.text = str(current_amount - required_amount)
+	label.text = "%d / %d" % [current_amount, required_amount]
 	if current_amount >= required_amount and not is_filled:
 		is_filled = true
+		collision_layer = 0
+		label.text = "KINDLED"
 		filled.emit(self)
-		get_parent().queue_free()
+
+func set_active(active: bool) -> void:
+	is_active = active
+	get_parent().visible = active
+	collision_layer = _active_collision_layer if active else 0
 
 func apply_synced_amount(synced_amount: int) -> void:
 	if synced_amount <= current_amount:
@@ -48,4 +57,5 @@ func apply_synced_amount(synced_amount: int) -> void:
 
 func _ready() -> void:
 	super._ready()
-	label.text = str(current_amount - required_amount)
+	_active_collision_layer = collision_layer
+	label.text = "%d / %d" % [current_amount, required_amount]

@@ -31,6 +31,9 @@ func get_outline_target() -> MeshInstance3D:
 func get_is_static() -> bool:
 	return false
 
+func get_is_carried() -> bool:
+	return chair.freeze
+
 func get_hunter_can_interact() -> bool:
 	return false
 
@@ -175,10 +178,6 @@ func do_interact(enable: bool, payload: Dictionary) -> void:
 		return
 	chair.global_transform = payload.get("transform", chair.global_transform)
 	if enable:
-		_throw_token += 1
-		can_stun = false
-		_holder_peer_id = int(payload["peer_id"])
-		_holder_node = caller
 		caller.item = self
 		caller.anim_tree.set("parameters/IW/Hold_B/blend_amount", 1.0)
 		chair.freeze = true
@@ -188,6 +187,10 @@ func do_interact(enable: bool, payload: Dictionary) -> void:
 		return
 	_detach_holder()
 	chair.freeze = false
+	caller.item = null
+	caller.anim_tree.set("parameters/IW/Hold_B/blend_amount", 0.0)
+	hand.remote_path = ""
+	_set_collision_exclusion(caller, false)
 	chair.collision_layer = collision_layer_enabled
 	chair.linear_velocity = payload.get("linear_velocity", Vector3.ZERO)
 	chair.angular_velocity = payload.get("angular_velocity", Vector3.ZERO)

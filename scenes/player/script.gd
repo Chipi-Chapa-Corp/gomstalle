@@ -153,6 +153,7 @@ func _ready() -> void:
 	hand.transform = Transform3D(Basis.from_euler(Vector3(0.0, deg_to_rad(-90.0), deg_to_rad(-90.0))), Vector3(0.35, 0, -0.7))
 	camera_utils.initialize(deg_to_rad(45.0))
 	label.text = NetworkManager.get_player_name(peer_id)
+	NetworkManager.peer_list_changed.connect(_on_peer_names_changed)
 	if is_local_player():
 		camera.set_as_top_level(true)
 		camera.make_current()
@@ -190,21 +191,8 @@ func _ready() -> void:
 	if GameState.game_state in [GameState.State.HIDING, GameState.State.STARTED]:
 		_on_game_started(GameState.hunter_peer_id)
 
-func _process(delta: float) -> void:
-	if is_multiplayer_authority():
-		return
-	var blend_weight := 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta)
-	if position.distance_squared_to(_remote_target_position) > REMOTE_SNAP_DISTANCE_SQ:
-		position = _remote_target_position
-	else:
-		position = position.lerp(_remote_target_position, blend_weight)
-	model.rotation.y = lerp_angle(model.rotation.y, _remote_target_yaw, blend_weight)
-	_remote_current_walk_blend = _remote_current_walk_blend.lerp(_remote_target_walk_blend, blend_weight)
-	_remote_current_run_amount = lerpf(_remote_current_run_amount, _remote_target_run_amount, blend_weight)
-	anim_tree.set("parameters/IW/Walk/blend_position", _remote_current_walk_blend)
-	var run_ratio := base_move_speed / run_move_speed if run_move_speed != 0.0 else 0.0
-	anim_tree.set("parameters/IW/Run/blend_position", (_remote_current_walk_blend * run_ratio).limit_length(1.0))
-	anim_tree.set("parameters/IW/MovementState/blend_amount", _remote_current_run_amount)
+func _on_peer_names_changed(_peers: Array[Dictionary]) -> void:
+	label.text = NetworkManager.get_player_name(peer_id)
 
 func _physics_process(delta: float) -> void:
 	if GameState.escaped_peer_ids.has(peer_id):

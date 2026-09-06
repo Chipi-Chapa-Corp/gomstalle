@@ -42,11 +42,15 @@ var _clock_publish_time: float = 0.0
 var _restarting: bool = false
 var _reload_waiting: Array[int] = []
 
-var _pending_lobby_request := false
+var _simulation_seconds: float = 0.0
+var simulation_msec: int:
+	get:
+		return roundi(_simulation_seconds * 1000.0)
 
-func _ready() -> void:
-	NetworkManager.server_disconnected.connect(_on_server_disconnected)
+func _physics_process(delta: float) -> void:
+	_simulation_seconds += delta
 
+# --------- PUBLIC API ---------
 func create_and_join_lobby(callback: Callable) -> void:
 	if _pending_lobby_request:
 		return

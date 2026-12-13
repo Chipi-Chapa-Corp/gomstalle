@@ -4,6 +4,7 @@ class_name ChaseEffects
 const STRIDE := 1.22
 const PRINT_COUNT := 4
 const STEP := preload("res://scenes/player/step.tscn")
+const HunterMotion := preload("res://scenes/player/hunter_motion.gd")
 
 @onready var player := get_parent() as CharacterBody3D
 var _arc: MeshInstance3D
@@ -70,22 +71,22 @@ func _update_arc() -> void:
 		return
 	if _arc == null:
 		var strip := PlaneMesh.new()
-		strip.subdivide_width = 48
-		strip.size = Vector2(4.8, 4.8)
+		strip.subdivide_width = 64
+		strip.subdivide_depth = 8
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://scenes/player/slash.gdshader")
 		strip.material = material
 		_arc = MeshInstance3D.new()
 		_arc.name = "Sweep"
 		_arc.mesh = strip
-		_arc.position.y = 0.97
-		_arc.extra_cull_margin = 0.32
+		_arc.custom_aabb = AABB(Vector3(-2.1, 0, -0.5), Vector3(4.2, 2.8, 2.9))
 		_arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_arc)
 	_arc.show()
 	_arc.basis = player.model.basis.orthonormalized()
 	_arc.set_instance_shader_parameter(&"outfit", player.looks.outfit_index)
-	_arc.set_instance_shader_parameter("progress", progress)
+	_arc.set_instance_shader_parameter(&"progress", progress)
+	_arc.set_instance_shader_parameter(&"sweep", HunterMotion.swing(progress))
 
 func _stamp(travel: Vector3) -> void:
 	if _prints.size() < PRINT_COUNT:

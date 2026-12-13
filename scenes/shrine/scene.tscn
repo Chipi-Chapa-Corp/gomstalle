@@ -17,7 +17,7 @@ radius = 1.0
 size = Vector2(3.12, 3.12)
 
 [sub_resource type="QuadMesh" id="Gauge"]
-size = Vector2(1.88, 0.56)
+size = Vector2(3.12, 1.86)
 
 [node name="Shrine" type="Node3D"]
 script = ExtResource("1_art")

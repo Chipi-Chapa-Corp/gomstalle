@@ -2,6 +2,7 @@ extends GutTest
 
 const PlayerScene := preload("res://scenes/player/scene.tscn")
 const STEP := 1.0 / 60.0
+const Traversal := CharacterMovement.Traversal
 
 var arena: Node3D
 var player: CharacterBody3D
@@ -29,11 +30,11 @@ func _make_box(position: Vector3, size: Vector3) -> StaticBody3D:
 	arena.add_child(body)
 	return body
 
-func _steps(count: int, movement_input := Vector2.ZERO, sprint := false) -> void:
+func _steps(count: int, movement_input := Vector2.ZERO, sprint := false, crouch := false) -> void:
 	for frame_index in count:
 		await get_tree().physics_frame
 		player.forces.handle(STEP)
-		player.movement._apply_movement(STEP, movement_input, sprint)
+		player.movement._apply_movement(STEP, movement_input, sprint, crouch)
 		player.move_and_slide()
 		player.movement.finish_physics(STEP)
 
@@ -52,6 +53,133 @@ func test_jump_is_immediate_and_cannot_repeat_in_midair() -> void:
 	player.movement.request_jump()
 	await _steps(1)
 	assert_gt(player.velocity.y, 6.0)
+
+func test_roll_follows_camera_input_instead_of_old_velocity_and_buffers_a_jump() -> void:
+	await _steps(16, Vector2.RIGHT)
+	player.camera_utils.camera_yaw_offset = PI / 2.0
+	Input.action_press("move_forward")
+	Input.action_press("skill_1")
+	await get_tree().physics_frame
+	player.actions.handle(STEP)
+	Input.action_release("skill_1")
+	Input.action_release("move_forward")
+	assert_eq(player.movement.traversal, Traversal.ROLL)
+	assert_false(player.movement.can_use_ability())
+	assert_eq(player.stamina, player.max_stamina - CharacterMovement.AIR_SLIDE_STAMINA)
+	var origin := player.position
+	await _steps(12)
+	assert_lt(player.position.x, origin.x - 2.3)
+	assert_almost_eq(player.position.z, origin.z, 0.01)
+	assert_false(player.dash_collider.disabled)
+	var skeleton := player.model.get_node("Skeleton3D") as Skeleton3D
+	await skeleton.skeleton_updated
+	assert_lt(skeleton.get_bone_global_pose(skeleton.find_bone("hips")).basis.y.y, -0.75)
+	await _steps(11)
+	player.movement.request_jump()
+	await _steps(6)
+	assert_gt(player.velocity.y, 5.5)
+	assert_false(player.movement.is_compact)
+	assert_false(player.movement.use_ability())
+
+func test_sprint_slide_uses_a_low_collider_then_recovers_into_held_crouch() -> void:
+	_make_box(Vector3(0, 1.5, 3.2), Vector3(3, 1.0, 1.1))
+	await _steps(14, Vector2.DOWN, true)
+	var stamina: float = player.stamina
+	await _steps(12, Vector2.DOWN, true, true)
+	assert_eq(player.movement.traversal, Traversal.SLIDE)
+	assert_false(player.dash_collider.disabled)
+	assert_false(player.is_crouching)
+	assert_eq(player.stamina, stamina - CharacterMovement.SLIDE_STAMINA)
+	await _steps(37, Vector2.DOWN, true, true)
+	assert_gt(player.position.z, 5.5)
+	assert_eq(player.movement.traversal, Traversal.NONE)
+	assert_true(player.is_crouching)
+	assert_true(player.dash_collider.disabled)
+	assert_lt(player.velocity.z, player.base_move_speed * 0.5)
+
+func test_sprint_slide_can_launch_a_momentum_jump_but_walk_crouch_stays_quiet() -> void:
+	await _steps(12, Vector2.RIGHT)
+	await _steps(3, Vector2.RIGHT, false, true)
+	assert_true(player.is_crouching)
+	assert_eq(player.stamina, float(player.max_stamina))
+	await _steps(14, Vector2.RIGHT, true)
+	await _steps(7, Vector2.RIGHT, true, true)
+	player.movement.request_jump()
+	await _steps(5, Vector2.RIGHT, true)
+	assert_gt(player.velocity.x, player.run_move_speed + 1.0)
+	assert_gt(player.velocity.y, 5.0)
+	assert_true(player.movement.can_use_ability())
+
+func test_vault_clears_a_rotated_obstacle_and_lands_under_physics() -> void:
+	var obstacle := _make_box(Vector3(0, 0.56, 1.8), Vector3(2.4, 1.12, 1.0))
+	obstacle.rotation.y = 0.24
+	player.movement.request_jump()
+	await _steps(1, Vector2.DOWN)
+	assert_eq(player.movement.traversal, Traversal.VAULT)
+	assert_false(player.movement.use_ability())
+	var peak := 0.0
+	for tick in 42:
+		var before := player.position
+		await _steps(1, Vector2.DOWN)
+		assert_lt(player.position.distance_to(before), 0.28)
+		peak = maxf(peak, player.position.y)
+	assert_between(peak, 1.15, 1.5)
+	assert_gt(player.position.z, 3.0)
+	assert_true(player.is_on_floor())
+	assert_eq(player.movement.traversal, Traversal.NONE)
+
+func test_vault_rejects_occluded_routes_and_preserves_a_normal_jump() -> void:
+	_make_box(Vector3(0, 0.55, 1.5), Vector3(3, 1.1, 0.9))
+	var ceiling := _make_box(Vector3(0, 2.95, 1.5), Vector3(2.5, 0.25, 0.8))
+	await _steps(1)
+	var vault := preload("res://scenes/player/vault_path.gd").new()
+	assert_false(vault.plan(player, Vector3.BACK))
+	ceiling.queue_free()
+	_make_box(Vector3(0.35, 0.74, 3), Vector3(0.3, 1.48, 0.4))
+	player.movement.request_jump()
+	await _steps(1, Vector2.DOWN)
+	assert_eq(player.movement.traversal, Traversal.NONE)
+	assert_gt(player.velocity.y, 6.0)
+	assert_eq(player.stamina, float(player.max_stamina))
+
+func test_vault_requires_a_landing_and_cannot_pass_a_new_wall() -> void:
+	arena.get_child(0).queue_free()
+	_make_box(Vector3(0, -0.5, 0), Vector3(4, 1, 2))
+	_make_box(Vector3(0, 0.55, 1.5), Vector3(3, 1.1, 0.9))
+	await _steps(2)
+	var vault := preload("res://scenes/player/vault_path.gd").new()
+	assert_false(vault.plan(player, Vector3.BACK))
+	_make_box(Vector3(0, -0.5, 3), Vector3(4, 1, 4))
+	player.movement.request_jump()
+	await _steps(5, Vector2.DOWN)
+	assert_eq(player.movement.traversal, Traversal.VAULT)
+	_make_box(Vector3(0, 1.75, 2.15), Vector3(4, 3.5, 0.2))
+	await _steps(29, Vector2.DOWN)
+	assert_lt(player.position.z, 1.6)
+	assert_eq(player.movement.traversal, Traversal.NONE)
+
+func test_locked_input_stops_a_roll_and_waits_for_standing_clearance() -> void:
+	_make_box(Vector3(0, 1.45, 2.4), Vector3(4, 1, 2))
+	assert_true(player.movement.use_ability())
+	await _steps(10)
+	player.movement.handle_input_locked(STEP)
+	assert_eq(player.movement.traversal, Traversal.NONE)
+	assert_true(player.movement.is_compact)
+	assert_eq(player.velocity.z, 0.0)
+	await _steps(2, Vector2.ZERO, false, true)
+	assert_false(player.dash_collider.disabled)
+	assert_false(player.is_crouching)
+
+func test_hunter_and_exhausted_or_stunned_hiders_cannot_dodge() -> void:
+	player.is_hunter = true
+	assert_false(player.movement.use_ability())
+	player.is_hunter = false
+	player.is_stunned = true
+	assert_false(player.movement.use_ability())
+	player.is_stunned = false
+	player.stamina = CharacterMovement.AIR_SLIDE_STAMINA - 1.0
+	assert_false(player.movement.use_ability())
+	assert_true(player.ability_cooldown_timer.is_stopped())
 
 func test_jump_buffer_fires_after_physical_landing() -> void:
 	player.position.y = 0.15

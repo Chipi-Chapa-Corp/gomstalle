@@ -30,7 +30,7 @@ func sync_add_item(item: InventoryItem, amount: int) -> void:
 	if not _is_server_call() or item != InventoryItem.WOOD or amount <= 0:
 		return
 	if character.is_local_player():
-		CastleAudio.play_ui(&"fuel")
+		CastleAudio.play_ui(&"siphon")
 	items[item] = items.get(item, 0) + amount
 	update_ui()
 
@@ -48,4 +48,4 @@ func _is_server_call() -> bool:
 
 func update_ui() -> void:
 	if character.is_multiplayer_authority():
-		character.inventory_wood_label.text = "Wood · %s" % str(items[InventoryItem.WOOD])
+		character.inventory_wood_label.text = tr("Embers · %d") % items[InventoryItem.WOOD]

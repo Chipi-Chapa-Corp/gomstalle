@@ -1,5 +1,6 @@
 extends Node
 
+const Pile := preload("res://scenes/pile/script.gd")
 const ACTIONS: Array[StringName] = [&"move_left", &"move_right", &"move_forward", &"move_backward", &"run", &"jump", &"skill_1", &"interact", &"emote"]
 const SHOTS: Array[String] = ["library", "kitchen", "grand_hall", "offering", "escape"]
 
@@ -37,10 +38,9 @@ func _ready() -> void:
 
 func _run() -> void:
 	CastleAudio.music.stop()
-	Generator._configs = []
 	seed(641)
 	GameState.solo_session = false
-	GameState.target_player_count = 2
+	GameState.target_player_count = 4
 	NetworkManager.use_local_backend()
 	GameState.create_and_join_lobby(_on_lobby_created)
 
@@ -59,17 +59,16 @@ func _on_lobby_created(success: bool) -> void:
 	for actor in _world.player_container.get_children():
 		if actor.is_bot:
 			_knight = actor
+			actor.set_physics_process(false)
 	if not _require(_knight != null, "A production knight bot joins the game"):
 		return
-	_knight.set_physics_process(false)
-	Generator._configs = Generator.SPAWN_CONFIGS
-	Generator._protected_positions.append_array([Vector3(30, 0, 25), Vector3(30, 0, 30), Vector3(35, 0, 30), Vector3(38, 0, 35)])
-	Generator._spawn_list = Generator._build_spawn_list(_world.grid_map, Generator._eligible_floor_cells(_world.grid_map), 641)
-	Generator._apply_spawn_list(Generator._spawn_list)
 	await _frames(2)
 	if not _require(GameState.start_game(_knight.peer_id) == OK, "Production round assigns skeleton and knight roles"):
 		return
 	GameState.advance_round(GameState.remaining_seconds)
+	for actor in _world.player_container.get_children():
+		if actor.is_bot and actor != _knight:
+			GameState.record_capture(actor.peer_id)
 	_skeleton.camera_utils.camera_yaw_offset = 0
 	_camera = Camera3D.new()
 	_camera.name = "TrailerCamera"
@@ -168,41 +167,49 @@ func _grand_hall() -> void:
 	_require(_knight_maximum_height > .5, "Production knight follows onto the raised court")
 	_assert_pursuit()
 
+func _stage_lights(approach: Vector3) -> Array[Interactable]:
+	var sources: Array[Interactable] = []
+	for index in 2:
+		var pile := preload("res://scenes/pile/scene.tscn").instantiate()
+		pile.room = 8 + index
+		pile.position = approach + Vector3(-5.4 + index * 2.8, 0, 0)
+		pile.position.y = 0.0
+		var receiver := pile.get_node("Receiver")
+		receiver.current_amount = 2 - index
+		_world.add_child(pile)
+		sources.append(receiver)
+	return sources
+
 func _offering() -> void:
-	var shrine: Interactable = _nearest_shrine(Vector3(5, 0, 23))
+	var shrine := _nearest_shrine(Vector3(5, 0, 23)) as RitualStation
 	var paths: Array[NodePath] = [shrine.get_path()]
 	for candidate in _world.shrine_utils.shrine_nodes:
 		if candidate != shrine and paths.size() < 3:
 			paths.append(candidate.get_path())
 	_world.shrine_utils.configure_active_shrines(paths)
 	var shrine_approach := _interaction_position(shrine)
-	var navigation: CastleNavigation = _world.round_utils.navigation
-	var pile_position := navigation.graph.get_point_position(navigation.graph.get_closest_point(shrine_approach + Vector3(-4, 0, 0)))
-	var pile: Node3D = load("res://scenes/pile/scene.tscn").instantiate()
-	_world.add_child(pile)
-	pile.global_position = pile_position
-	var receiver: Interactable = pile.get_node("Receiver")
-	await _frames(2)
-	var pile_approach := _interaction_position(receiver)
+	var sources := _stage_lights(shrine_approach)
+	var pile_approach := shrine_approach + Vector3(-4.2, 0, 1.0)
 	await _place(pile_approach, Vector3(18, .1, 58), shrine_approach + Vector3(7, 10, 7), (shrine_approach + pile_approach) * .5 + Vector3.UP)
-	var pile_before: int = receiver.current_amount
 	_begin()
-	await _use(receiver)
-	await _use(receiver)
-	if not _require(_skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD] == 6 and receiver.current_amount == pile_before - 6, "Two real pile interactions collect exactly six fuel"):
+	for source in sources:
+		await _use(source)
+	if not _require(_skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD] == 3, "Holding E at two lamps collects three embers"):
 		return
 	_event("fuel_collected")
 	await _walk_to(pile_approach + Vector3(0, 0, 2.5), false)
 	await _walk_to(shrine_approach + Vector3(0, 0, 2.5), false)
 	await _walk_to(shrine_approach, false)
 	await _use(shrine)
-	await _use(shrine)
-	if not _require(shrine.is_filled and shrine.current_amount == 6, "Two production offerings kindle the shrine"):
+	for step in RitualStation.STIR.size():
+		await _pulse(shrine.next_move())
+		await _frames(7)
+	if not _require(shrine.is_filled, "One offering and a full stir kindle the shrine"):
 		return
 	_event("shrine_kindled")
 	await _pulse(&"emote")
 	await _frames(90)
-	_require(_skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD] == 0, "Offering consumes the six collected fuel")
+	_require(_skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD] == 0, "Offering consumes all three embers")
 
 func _escape() -> void:
 	var selected: WorldPortalUtils.PortalCandidate
@@ -288,7 +295,12 @@ func _use(target: Interactable) -> void:
 	_skeleton.interactions._update_target()
 	if not _require(_skeleton.closest_item == target and target.can_player_interact(_skeleton, true), "Real input selects " + str(target.get_path())):
 		return
-	await _pulse(&"interact")
+	if target is Pile:
+		Input.action_press("interact")
+		await _frames(68)
+		Input.action_release("interact")
+	else:
+		await _pulse(&"interact")
 	await _frames(8)
 
 func _walk_to(destination: Vector3, sprint: bool) -> void:

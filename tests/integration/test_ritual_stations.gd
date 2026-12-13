@@ -26,7 +26,8 @@ func before_each() -> void:
 
 func after_each() -> void:
 	Input.action_release("interact")
-	Input.action_release("skill_1")
+	for action in RitualStation.ARROWS:
+		Input.action_release(action)
 	GameState.reset(original_state)
 
 func _actor(peer_id: int, depth: float) -> CharacterBody3D:
@@ -68,42 +69,33 @@ func test_match_activates_one_objective_of_each_kind_and_removes_unused_obstacle
 	assert_eq(candidates.get_node("Laboratory").kind, RitualArtwork.Kind.CAULDRON)
 	roster.cleanup()
 
-func test_a_teammate_can_complete_an_offering_once_without_extra_cost() -> void:
+func test_a_second_offering_cannot_skip_a_game_and_bots_play_every_step() -> void:
 	var helper := _actor(-2, -1.6)
-	var station := await _station(RitualArtwork.Kind.GRIMOIRE)
-	watch_signals(station)
-	player.inventory.add_item(WOOD, 6)
+	player.inventory.add_item(WOOD, 12)
 	helper.inventory.add_item(WOOD, 3)
-	station.interact(true, {"peer_id": -2, "amount": 6})
-	station.interact(true, {})
-	assert_eq(station.current_amount, 3)
-	assert_eq(player.inventory.items[WOOD], 3)
+	for kind in RitualArtwork.Kind.values():
+		var station := await _station(kind)
+		watch_signals(station)
+		station.interact(true, {})
+		GameState._physics_process(0.35)
+		station.interact(true, {})
+		station.interact(true, {"ritual": true, "work": 60000})
+		assert_eq(station.current_amount, 3)
+		assert_eq(station.step, 0)
+		for attempt in 30:
+			GameState._physics_process(0.31)
+			var before := station.step
+			station.interact_for_player(helper, true)
+			assert_lte(station.step, before + 1)
+			if station.is_filled:
+				break
+		assert_true(station.is_filled, station.task_name)
+		station.interact_for_player(helper, true)
+		assert_eq(station.current_amount, station.required_amount)
+		assert_signal_emit_count(station, "filled", 1)
+		station.artwork.queue_free()
 	assert_eq(helper.inventory.items[WOOD], 3)
-	station.interact_for_player(helper, true)
-	GameState._physics_process(1.0)
-	station.interact(true, {})
-	assert_true(station.is_filled)
-	assert_eq(station.current_amount, station.required_amount)
-	assert_eq(helper.inventory.items[WOOD], 0)
 	assert_eq(player.inventory.items[WOOD], 3)
-	assert_signal_emit_count(station, "filled", 1)
-
-func test_harvesting_the_last_log_clears_the_highlighted_pile_once() -> void:
-	var pile: Node3D = load("res://scenes/pile/scene.tscn").instantiate()
-	var receiver: Interactable = pile.get_node("Receiver")
-	receiver.current_amount = 1
-	arena.add_child(pile)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	player.interactions._update_target()
-	assert_eq(player.closest_item, receiver)
-	receiver.interact(true, {})
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	player.interactions.handle(1.0 / 60.0)
-	assert_eq(player.inventory.items[WOOD], 1)
-	assert_false(is_instance_valid(pile))
-	assert_eq(typeof(player.closest_item), TYPE_NIL)
 
 func test_three_page_turns_may_be_shared_but_must_be_grounded_and_in_reach() -> void:
 	var helper := _actor(-2, -1.6)
@@ -111,7 +103,7 @@ func test_three_page_turns_may_be_shared_but_must_be_grounded_and_in_reach() -> 
 	helper.inventory.add_item(WOOD, 3)
 	station.interact_for_player(helper, true)
 	assert_same(station.artwork.participant, helper)
-	var turn := {"ritual": true, "work": 3}
+	var turn := {"arrow": station.runes[0], "step": 0}
 	player.position.y = 0.6
 	station.interact(true, turn)
 	player.position = Vector3(0, 0, 5)
@@ -119,21 +111,30 @@ func test_three_page_turns_may_be_shared_but_must_be_grounded_and_in_reach() -> 
 	player.position.z = 1.6
 	player.is_stunned = true
 	station.interact(true, turn)
+	assert_eq(station.step, 0)
 	player.is_stunned = false
 	station.interact(true, turn)
 	assert_same(station.artwork.participant, player)
-	station.interact(true, turn)
+	assert_true(station.recalling)
 	GameState._physics_process(0.31)
 	station.interact(true, turn)
-	assert_false(station.is_filled)
+	assert_eq(station.step, 1, "An old move cannot erase a teammate's work")
+	station.interact_for_player(helper, true)
+	assert_eq(station.page, 1)
+	assert_false(station.recalling)
 	GameState._physics_process(0.31)
-	station.interact(true, turn)
-	assert_true(station.is_filled)
+	station.interact(true, {"arrow": station.runes[2], "step": 2})
+	assert_eq(station.step, 3)
+	GameState._physics_process(1.81)
+	assert_false(station.recalling, "The spell is shown again after an interruption")
+	station.interact(true, {"arrow": (station.runes[3] + 1) % 4, "step": 3})
+	assert_eq(station.step, 2, "Only the unfinished page resets")
+	assert_eq(station.page, 1)
 	assert_eq(player.inventory.items[WOOD], 0)
 
 func test_orrery_checks_server_phase_and_rejects_an_unlit_or_inactive_station() -> void:
 	var station := await _station(RitualArtwork.Kind.ORRERY)
-	var calibration := {"ritual": true, "alignment": 0.5, "work": 1}
+	var calibration := {"arrow": 3, "step": 0, "alignment": 0.23, "work": 3}
 	station.interact(true, calibration)
 	player.inventory.add_item(WOOD, 3)
 	player.is_hunter = true
@@ -146,14 +147,19 @@ func test_orrery_checks_server_phase_and_rejects_an_unlit_or_inactive_station() 
 	station.set_active(true)
 	station.interact(true, {})
 	assert_eq(station.current_amount, 3)
-	GameState._physics_process(1.2)
+	GameState._physics_process(1.6)
 	station.interact(true, calibration)
-	assert_false(station.is_filled, "Sending a perfect alignment at the far end of the dial must fail")
-	GameState._physics_process(0.6)
+	assert_eq(station.step, 0, "Sending a perfect alignment at the far end of the dial must fail")
+	GameState._physics_process(1.067)
 	station.interact(true, calibration)
-	assert_true(station.is_filled)
+	assert_eq(station.step, 1)
+	assert_false(station.is_filled)
+	GameState._physics_process(1.6)
+	assert_eq(station.next_move(), &"ui_right")
+	station.interact(true, {"arrow": 3, "step": 1})
+	assert_eq(station.step, 1, "Correct timing alone cannot lock the wrong side")
 
-func test_real_input_holds_to_brew_and_stops_when_released() -> void:
+func test_real_input_traces_both_directions_instead_of_holding_a_key() -> void:
 	var station := await _station(RitualArtwork.Kind.CAULDRON)
 	player.inventory.add_item(WOOD, 3)
 	player.set_physics_process(true)
@@ -164,20 +170,46 @@ func test_real_input_holds_to_brew_and_stops_when_released() -> void:
 	await get_tree().physics_frame
 	Input.action_release("interact")
 	assert_eq(station.current_amount, 3)
-	Input.action_press("skill_1")
-	await get_tree().create_timer(1.1).timeout
-	assert_eq(player.task_focus, station)
-	Input.action_release("skill_1")
-	await get_tree().create_timer(0.81).timeout
+	Input.action_press("ui_down")
+	await get_tree().create_timer(1.6).timeout
+	Input.action_release("ui_down")
+	assert_eq(station.step, 0)
 	assert_null(player.task_focus)
-	GameState._physics_process(4.0)
-	station.interact(true, {"ritual": true, "work": 60000})
-	assert_false(station.is_filled, "An interruption cannot contribute brewing time")
-	Input.action_press("skill_1")
-	await get_tree().create_timer(2.4).timeout
+	for action in [&"ui_up", &"ui_right", &"ui_down", &"ui_left", &"ui_down", &"ui_right", &"ui_up", &"ui_left"]:
+		assert_eq(station.next_move(), action)
+		Input.action_press(action)
+		await get_tree().create_timer(0.16).timeout
+		Input.action_release(action)
+		await get_tree().physics_frame
 	assert_true(station.is_filled)
 	assert_eq(player.inventory.items[WOOD], 0)
 	assert_null(player.closest_item)
+
+func test_dragging_across_the_compass_hits_each_mark_only_once() -> void:
+	var station := await _station(RitualArtwork.Kind.CAULDRON)
+	player.inventory.add_item(WOOD, 3)
+	player.set_physics_process(true)
+	await get_tree().create_timer(0.15).timeout
+	station.interact(true, {})
+	await get_tree().create_timer(0.35).timeout
+	player.set_physics_process(false)
+	var camera: Camera3D = player.camera
+	var meter: Node3D = station.artwork.get_node("Meter")
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.pressed = true
+	button.position = camera.unproject_position(meter.global_position)
+	Input.parse_input_event(button)
+	await get_tree().create_timer(0.2).timeout
+	assert_eq(station.artwork.trace_arrow(button.position), -1)
+	var directions := [Vector3.UP, Vector3.RIGHT, Vector3.DOWN, Vector3.LEFT]
+	for arrow in RitualStation.STIR:
+		var point := camera.unproject_position(meter.global_position + camera.global_basis * directions[arrow] * 0.53)
+		assert_eq(station.artwork.trace_arrow(point), arrow)
+		assert_eq(station.artwork.trace_arrow(point), -1)
+	button.pressed = false
+	Input.parse_input_event(button)
+	assert_eq(station.artwork.trace_arrow(button.position), -1)
 
 func test_free_hand_drives_the_ladle_and_wheel_from_opposite_sides() -> void:
 	var skeleton := player.model.get_node("Skeleton3D") as Skeleton3D
@@ -192,26 +224,33 @@ func test_free_hand_drives_the_ladle_and_wheel_from_opposite_sides() -> void:
 		await get_tree().physics_frame
 		station.interact(true, {})
 		await get_tree().create_timer(0.39).timeout
-		if stirring:
-			station.interact(true, {"ritual": true})
 		var path := AABB(art.hand_target, Vector3.ZERO)
 		var error := 0.0
-		for frame in 24:
+		var span := art._ladle.basis.y.length() if stirring else 0.0
+		var stretch := 0.0
+		for frame in 72:
+			if stirring and frame % 18 == 0:
+				station.interact(true, {"arrow": station.step, "step": station.step})
 			await skeleton.skeleton_updated
 			var hand := skeleton.to_global(skeleton.get_bone_global_pose(grip).origin)
-			var handle := art._knob.global_position if stirring else art._wheel.to_global(Vector3(0.273, 0.173, 0))
+			var handle := art._ladle.to_global(Vector3.DOWN * 0.123) if stirring else art._wheel.to_global(Vector3(0.273, 0.173, 0))
+			if stirring:
+				stretch = maxf(stretch, absf(art._ladle.basis.y.length() - span))
 			error = maxf(error, hand.distance_to(handle))
 			path = path.expand(hand)
 			await get_tree().physics_frame
 		assert_lt(error, 0.025, station.task_name)
 		assert_gt(path.size.z if stirring else path.size.y, 0.22, station.task_name)
+		if stirring:
+			assert_gt(path.size.x, 0.29)
+			assert_lt(stretch, 0.001)
 		assert_gt(player.model.global_basis.z.dot(-player.position.normalized()), 0.99)
 		arena.remove_child(art)
 		await get_tree().physics_frame
 		assert_null(player.task_focus)
 		art.free()
 
-func test_rapid_taps_lift_the_page_under_the_fingers_and_reveal_each_seal() -> void:
+func test_only_a_complete_spell_lifts_the_page_and_reveals_its_seal() -> void:
 	var station := await _station(RitualArtwork.Kind.GRIMOIRE)
 	var art := station.artwork
 	var skeleton := player.model.get_node("Skeleton3D") as Skeleton3D
@@ -226,7 +265,12 @@ func test_rapid_taps_lift_the_page_under_the_fingers_and_reveal_each_seal() -> v
 	assert_lt(skeleton.to_global(palm + finger).distance_to(corner), 0.025)
 	assert_false(art._page.visible)
 	for index in RitualStation.PAGES:
-		station.interact(true, {"ritual": true})
+		for glyph in index + 2:
+			assert_eq(station.page, index)
+			station.interact(true, {"arrow": station.runes[station.step], "step": station.step})
+			if glyph < index + 1:
+				await get_tree().create_timer(0.18).timeout
+		assert_eq(station.page, index + 1)
 		await get_tree().create_timer(0.335).timeout
 		assert_true(art._page.visible)
 		assert_true(art._sigils[index + 1].is_visible_in_tree())

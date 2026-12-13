@@ -52,6 +52,70 @@ func _step(count: int, crouch := false, direction := Vector2.ZERO) -> void:
 		hider.move_and_slide()
 		hider.movement.finish_physics(STEP)
 
+func test_icefall_is_interruptible_without_refunding_the_cast_and_walls_stop_it() -> void:
+	hunter.looks.outfit_index = HunterPower.Kind.FROST
+	var power: HunterPower = hunter.hunter_power
+	hider.hunter_power.request_cast()
+	assert_eq(hider.hunter_power.cooldown, 0.0)
+	power.request_cast()
+	assert_gt(power.cooldown, 0.0)
+	assert_eq(hider.hunter_power.status, -1)
+	hunter.is_stunned = true
+	await _step(2)
+	hunter.is_stunned = false
+	GameState._simulation_seconds += 0.6
+	power.request_cast()
+	await _step(2)
+	assert_eq(hider.hunter_power.status, -1)
+	assert_gt(power.cast_age, 0.5)
+	var wall := _box(Vector3(0, 1, 2), Vector3(4, 2, 0.3))
+	await _step(2)
+	GameState._simulation_seconds += power.cooldown + 0.1
+	power.request_cast()
+	GameState._simulation_seconds += 0.6
+	await _step(2)
+	assert_eq(hider.hunter_power.status, -1)
+	wall.queue_free()
+	await _step(2)
+	GameState._simulation_seconds += power.cooldown + 0.1
+	power.request_cast()
+	GameState._simulation_seconds += 0.6
+	await _step(2)
+	assert_eq(hider.hunter_power.status, HunterPower.Kind.FROST)
+	assert_lt(hider.hunter_power.speed_scale, 0.2)
+	GameState._simulation_seconds += 2.0
+	await _step(2)
+	assert_eq(hider.hunter_power.speed_scale, 1.0)
+
+func test_cast_counterplay_and_distinct_hunter_rushes() -> void:
+	var power: HunterPower = hunter.hunter_power
+	var rates: Array[float] = []
+	for kind in [HunterPower.Kind.WARDEN, HunterPower.Kind.CROW]:
+		hunter.looks.outfit_index = kind
+		power.request_cast()
+		rates.append(power.rush_velocity.length())
+		GameState._simulation_seconds += power.cooldown + 0.1
+		assert_eq(power.rush_velocity, Vector3.ZERO)
+	assert_gt(rates[0], hunter.run_move_speed)
+	assert_gt(rates[1], rates[0])
+	hunter.looks.outfit_index = HunterPower.Kind.LORD
+	power.request_cast()
+	await _step(3, true)
+	assert_true(hider.is_crouching)
+	GameState._simulation_seconds += 0.6
+	await _step(2, true)
+	assert_eq(hider.hunter_power.status, -1)
+	for kind in [HunterPower.Kind.LORD, HunterPower.Kind.HARVEST, HunterPower.Kind.WITCH]:
+		await _step(3)
+		hunter.looks.outfit_index = kind
+		GameState._simulation_seconds += power.cooldown + 0.1
+		power.request_cast()
+		GameState._simulation_seconds += 0.8
+		await _step(2)
+		assert_eq(hider.hunter_power.status, kind)
+		assert_lt(hider.hunter_power.speed_scale, 1.0)
+	assert_lt(hider.stamina, 30.0)
+
 func test_barrel_occludes_a_crouching_player_and_label_until_they_step_clear() -> void:
 	_box(Vector3(0, 0.55, 3.9), Vector3(1.05, 1.1, 1.05))
 	await _step(2)
@@ -95,6 +159,7 @@ func test_free_hand_plants_on_the_barrel_and_rotated_crate_even_in_plain_sight()
 		await _step(26, true)
 		await skeleton.skeleton_updated
 		var contact := skeleton.global_transform * skeleton.get_bone_global_pose(hand)
+		_assert_finger_contacts(skeleton, obstacle)
 		var tip := contact * Vector3(0.116, 0.0, -0.0625)
 		var radial := (tip - obstacle.global_position) * Vector3(1, 0, 1)
 		assert_almost_eq(tip.y, height, 0.032)
@@ -119,10 +184,12 @@ func test_free_hand_plants_on_the_barrel_and_rotated_crate_even_in_plain_sight()
 		assert_gt(hider.global_position.distance_to(start), 0.10)
 		assert_lt(planted.origin.distance_to(contact.origin), 0.001)
 		assert_gt(planted.basis.x.dot(contact.basis.x), 0.999)
+		_assert_finger_contacts(skeleton, obstacle)
 		_assert_grip(skeleton, false, true)
 		await _step(25)
 		await skeleton.skeleton_updated
 		assert_gt(skeleton.to_global(skeleton.get_bone_global_pose(hand).origin).distance_to(contact.origin), 0.28)
+		assert_eq(hider.hider_parts.get_node("Outfit").get_instance_shader_parameter(&"finger_flex"), Vector4.ZERO)
 		hider.global_position = start
 		hider.model.rotation.y = atan2(normal.x, normal.z)
 		await _step(11, true)
@@ -133,6 +200,30 @@ func test_free_hand_plants_on_the_barrel_and_rotated_crate_even_in_plain_sight()
 		await skeleton.skeleton_updated
 		assert_lt(skeleton.to_global(skeleton.get_bone_global_pose(wrist).origin).distance_to(reaching), 0.15)
 		await _step(24)
+
+func _assert_finger_contacts(skeleton: Skeleton3D, obstacle: CollisionShape3D) -> void:
+	var prop := obstacle.get_parent().get_node("Freight") as MeshInstance3D
+	var top := prop.mesh.generate_triangle_mesh()
+	var costume := hider.hider_parts.get_node("Outfit") as MeshInstance3D
+	var curl: Vector4 = costume.get_instance_shader_parameter(&"finger_flex")
+	var hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand.r"))
+	var frame := prop.global_transform.affine_inverse() * skeleton.global_transform * hand
+	var arrays := costume.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var gaps := Vector4.ONE
+	for index in points.size():
+		var point := points[index]
+		var bind := bones[index * 4]
+		if point.x > -0.935 or costume.skin.get_bind_name(bind) != &"hand.r":
+			continue
+		var digit := floori(1.96 - point.z * 20.0)
+		var pad := frame * (costume.skin.get_bind_pose(bind) * point) + Vector3.UP * curl[digit] * smoothstep(0.934, 0.955, -point.x)
+		var hit := top.intersect_segment(pad + Vector3.UP * 0.07, pad - Vector3.UP * 0.07)
+		if hit:
+			gaps[digit] = minf(gaps[digit], pad.y - hit.position.y)
+	for digit in 4:
+		assert_almost_eq(gaps[digit], 0.0, 0.0005, "%s finger %d" % [obstacle.shape.get_class(), digit])
 
 func test_removing_a_player_mid_grip_stops_contact_and_focus_updates() -> void:
 	var stores := Node3D.new()
@@ -263,14 +354,17 @@ func _assert_grip(skeleton: Skeleton3D, right: bool, shield: bool) -> void:
 
 func test_hunter_keeps_the_handle_in_the_palm_during_the_swing() -> void:
 	var skeleton := hunter.model.get_node("Skeleton3D") as Skeleton3D
+	var grip := skeleton.find_bone("handslot.r")
+	var reach := Vector3.UP * 0.8
+	var start := skeleton.get_bone_global_pose(grip) * reach
 	hunter.play_action_animation(&"Attack")
-	var swung := false
+	var travel := 0.0
 	for tick in 32:
 		await skeleton.skeleton_updated
 		_assert_grip(skeleton, true, false)
-		swung = swung or skeleton.get_bone_global_pose(skeleton.find_bone("handslot.r")).basis.y.x > 0.65
+		travel = maxf(travel, start.distance_to(skeleton.get_bone_global_pose(grip) * reach))
 		await get_tree().physics_frame
-	assert_true(swung)
+	assert_gt(travel, 0.75)
 
 func test_wardrobe_pose_plants_both_feet_and_presents_role_specific_gear() -> void:
 	var actor := preload("res://assets/models/Skeleton_Minion.glb").instantiate()

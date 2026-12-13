@@ -1,5 +1,7 @@
 extends Node
 
+const EmberSource := preload("res://scenes/pile/script.gd")
+
 var _host: bool
 var _client_peer_id: int = 0
 var _client_stages: Dictionary[String, Dictionary] = {}
@@ -156,23 +158,30 @@ func _run_host() -> void:
 	if not await _wait(func(): return not is_zero_approx(door.open_target_degrees), "authoritative door opens"):
 		return
 	_checks.append("Door interaction crosses ENet from real client input.")
-	var pile: Interactable
-	for candidate in _world().get_node("Generated").get_children():
-		var receiver := candidate.get_node("Receiver") as Interactable
-		if receiver.current_amount >= 6:
-			pile = receiver
-			break
-	if not await _interact_client(pile, "fuel_first") or not await _interact_client(pile, "fuel_second"):
-		return
-	if not await _wait(func(): return _player(_client_peer_id).inventory.items[CharacterInventory.InventoryItem.WOOD] == 6, "six authoritative fuel"):
+	for amount in [1, 2]:
+		var source: EmberSource
+		for candidate in _world().get_node("Generated").get_children():
+			var receiver := candidate.get_node("Receiver") as EmberSource
+			if receiver.current_amount == amount:
+				source = receiver
+				break
+		if not await _interact_client(source, "draw_%d" % amount):
+			return
+	if not await _wait(func(): return client.inventory.items[CharacterInventory.InventoryItem.WOOD] == 3, "three authoritative embers"):
 		return
 	var shrine := get_node(_world().shrine_utils.active_paths[0]) as Interactable
 	if not await _interact_client(shrine, "offering"):
 		return
-	if not await _wait(func(): return shrine.current_amount == 3 and _player(_client_peer_id).inventory.items[CharacterInventory.InventoryItem.WOOD] == 3, "offering consumes fuel once"):
+	if not await _wait(func(): return shrine.current_amount == 3 and client.inventory.items[CharacterInventory.InventoryItem.WOOD] == 0, "offering consumes embers once"):
 		return
 	_checks.append("Remote fuel and shrine offering agree on both peers.")
 	if not _place_hunter_for_capture():
+		return
+	Input.action_press("skill_1")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("skill_1")
+	if not await _wait(func(): return _client_stages.has("chilled") and client.hunter_power.status == HunterPower.Kind.FROST, "Icefall reaches the remote player"):
 		return
 	Input.action_press("attack")
 	await get_tree().physics_frame
@@ -205,12 +214,13 @@ func _run_host() -> void:
 	for shrine_path in _world().shrine_utils.active_paths:
 		var active_shrine := get_node(shrine_path) as Interactable
 		helper.global_position = _interaction_position(helper, active_shrine)
-		helper.inventory.add_item(CharacterInventory.InventoryItem.WOOD, 6)
+		helper.inventory.add_item(CharacterInventory.InventoryItem.WOOD, 3)
 		active_shrine.interact_for_player(helper, true)
-		var next_offer := GameState.simulation_msec + 350
-		if not await _wait(func(): return GameState.simulation_msec >= next_offer, "simulated offering cooldown"):
-			return
-		active_shrine.interact_for_player(helper, true)
+		for attempt in 60:
+			if active_shrine.is_filled:
+				break
+			await get_tree().create_timer(0.15).timeout
+			active_shrine.interact_for_player(helper, true)
 		if not _require(active_shrine.is_filled, "The host filled " + str(shrine_path)):
 			return
 		await get_tree().create_timer(0.4).timeout
@@ -258,6 +268,9 @@ func _run_client() -> void:
 	if not await _wait(func(): return not player.is_stunned and is_zero_approx(player.stun_effect.modulate.a), "local recovery"):
 		return
 	_report_stage("recovered")
+	if not await _wait(func(): return player.hunter_power.status == HunterPower.Kind.FROST and player.hunter_power.speed_scale < 0.5, "remote Icefall slow"):
+		return
+	_report_stage("chilled")
 	if not await _wait(func(): return GameState.captured_peer_ids.has(multiplayer.get_unique_id()) and _local_player().is_dead, "local capture state"):
 		return
 	_report_stage("captured")
@@ -508,8 +521,12 @@ func _exercise_interaction(target_path: NodePath, stage: String) -> void:
 	if not _require(_local_player().closest_item == target, "Real input selects " + stage):
 		return
 	Input.action_press("interact")
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	if target is EmberSource:
+		if not await _wait(func(): return target.current_amount == 0, "held siphon"):
+			return
+	else:
+		await get_tree().physics_frame
+		await get_tree().physics_frame
 	Input.action_release("interact")
 	await get_tree().create_timer(0.25).timeout
 	_report_stage(stage)

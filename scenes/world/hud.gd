@@ -59,6 +59,7 @@ var _context: Label
 var _abilities: HBoxContainer
 var _stance := Action.new()
 var _skill := Action.new()
+var _power := Action.new()
 var _sprint_key: Label
 var _stamina: ColorRect
 var _prompt: Label
@@ -168,6 +169,7 @@ func _build_play() -> void:
 	endurance.add_child(_stamina)
 	_abilities.add_child(_stance)
 	_abilities.add_child(_skill)
+	_abilities.add_child(_power)
 	var prompt := UI.column(_dock(Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_END), 1)
 	_subject = Art.title("", 19, UI.GOLD)
 	_subject.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -252,6 +254,8 @@ func _refresh_play() -> void:
 		var target: PhysicsBody3D
 		if is_instance_valid(_local_player.closest_item) and not is_instance_valid(_local_player.item):
 			target = _local_player.closest_item
+			if target is Pile and target.current_amount == 0:
+				target = null
 		if _abilities.visible:
 			_refresh_actions(hunter, target)
 		_prompt.text = _interaction_prompt(hiding, target)
@@ -265,10 +269,15 @@ func _refresh_status(hunter: bool, hiding: bool) -> void:
 		var left := GameState.participant_peer_ids.size() - 1 - caught - escaped
 		_counter.text = tr("%d caught   ·   %d escaped") % [caught, escaped] if GameState.portal_active else tr("%d caught   ·   %d left") % [caught, left]
 	else:
-		_counter.text = tr("%d wood") % _local_player.inventory.items[CharacterInventory.InventoryItem.WOOD]
+		var embers: int = _local_player.inventory.items[CharacterInventory.InventoryItem.WOOD]
+		_counter.text = tr_n("%d ember", "%d embers", embers) % embers
 	_eye.visible = not hunter and _local_player.sight.spotted
 	_hidden_eye.visible = not hunter and not _eye.visible and _local_player.is_concealed
-	if _eye.visible:
+	var status: int = _local_player.hunter_power.status
+	if status >= 0:
+		_context.text = tr(HunterPower.CONDITIONS[status])
+		_context.self_modulate = UI.MINT if status == HunterPower.Kind.FROST else UI.DANGER
+	elif _eye.visible:
 		_context.text = tr("Spotted")
 		_context.self_modulate = UI.DANGER
 	elif _local_player.is_crouching:
@@ -290,15 +299,19 @@ func _refresh_actions(hunter: bool, target: PhysicsBody3D) -> void:
 	_stance.key.self_modulate = UI.MINT if stance_active else Color.WHITE
 	var cooldown := 0.0
 	var exhausted := false
+	_power.visible = hunter
 	if hunter:
+		var wait: float = _local_player.hunter_power.cooldown
+		_power.bind(Art.Icon.HUNTER, tr("F"), tr(HunterPower.TITLES[_local_player.looks.outfit_index]), wait)
+		_power.symbol.self_modulate = UI.MUTED.darkened(0.35) if wait > 0.0 else UI.DANGER
 		cooldown = _local_player.attack_cooldown_timer.time_left
 		_skill.bind(Art.Icon.STRIKE, tr("LMB"), tr("Strike"), cooldown)
 	elif target is RitualStation and target.current_amount > 0 and not target.is_filled and _local_player.is_on_floor():
-		_skill.bind(Art.Icon.RITUAL, tr("F"), tr("Ritual"))
+		_skill.bind(Art.Icon.RITUAL, "←↑↓→", tr("Ritual"))
 	else:
 		cooldown = _local_player.ability_cooldown_timer.time_left
 		exhausted = _local_player.stamina < CharacterMovement.AIR_SLIDE_STAMINA
-		_skill.bind(Art.Icon.SLIDE, tr("F"), tr("Air slide"), cooldown)
+		_skill.bind(Art.Icon.SLIDE, tr("F"), tr("Roll") if _local_player.is_on_floor() else tr("Air dash"), cooldown)
 	_skill.symbol.self_modulate = UI.MUTED.darkened(0.35) if exhausted or cooldown > 0.0 else Color.WHITE
 	var pressing := Input.is_action_pressed("attack" if hunter else "skill_1")
 	_skill.key.self_modulate = UI.DANGER if exhausted else UI.MINT if pressing else Color.WHITE
@@ -306,23 +319,21 @@ func _refresh_actions(hunter: bool, target: PhysicsBody3D) -> void:
 func _interaction_prompt(hiding: bool, target: PhysicsBody3D) -> String:
 	var holding := is_instance_valid(_local_player.item)
 	var can_act: bool = not _local_player.is_stunned and not (hiding and _local_player.is_hunter)
-	_interact_key.visible = can_act and (holding or target != null and not target is RitualStation)
+	_interact_key.visible = can_act and (holding or target != null and not target is RitualStation and not target is Pile)
 	_subject.text = target.task_name if can_act and target is RitualStation else ""
 	if _local_player.is_stunned:
 		return tr("Stunned")
 	if hiding and _local_player.is_hunter:
-		return tr("Hold right click to aim   ·   Left click to strike")
+		return tr("F  ·  %s") % tr(HunterPower.HINTS[_local_player.looks.outfit_index])
 	if holding:
 		return tr("Throw the bell to distract") if _local_player.item is EchoBell else tr("Throw")
 	if target != null:
 		if target is RitualStation:
 			if not _local_player.inventory.has_item(CharacterInventory.InventoryItem.WOOD, target.required_amount_per_use):
-				return target.skill_prompt() if target.current_amount > 0 else tr("Gather %d wood to begin") % target.required_amount_per_use
+				return target.skill_prompt() if target.current_amount > 0 else tr("Gather %d embers to begin") % target.required_amount_per_use
 			return target.interaction_prompt()
 		if target is Pile:
-			if not GameState.portal_active and _local_player.inventory.has_item(CharacterInventory.InventoryItem.WOOD, RitualStation.required_amount_per_use):
-				return tr("Gather wood      Tab  ·  Find a ritual")
-			return tr("Gather wood")
+			return target.interaction_prompt()
 		if target is Door:
 			return tr("Open door") if is_zero_approx(target.open_target_degrees) else tr("Close door")
 		if target is EchoBell:
@@ -330,8 +341,8 @@ func _interaction_prompt(hiding: bool, target: PhysicsBody3D) -> String:
 		return tr("Pick up")
 	if hiding:
 		if GameState.remaining_seconds > GameState.HIDING_SECONDS * 0.5:
-			return tr("WASD  ·  Move      E  ·  Gather wood")
-		return tr("Space  ·  Jump, then F to slide")
+			return tr("Hold E at a flame  ·  Tab for routes")
+		return tr("F  ·  Roll      Shift + C  ·  Slide")
 	return ""
 
 func toggle_pause() -> void:

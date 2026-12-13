@@ -22,6 +22,11 @@ class WorldFixture extends Node3D:
 class BotActor extends CharacterBody3D:
 	var peer_id: int = -1
 	var is_hunter: bool = true
+	var hunter_power := self
+	var casts := 0
+
+	func request_cast() -> void:
+		casts += 1
 
 	func can_see_hider(target: CharacterBody3D) -> bool:
 		return not target.is_hunter
@@ -156,6 +161,7 @@ func test_visible_player_keeps_priority_over_nearer_echo_bell() -> void:
 	controller._choose_hunter_destination(world, null)
 	assert_eq(controller._target_peer_id, player.peer_id)
 	assert_eq(controller._destination, player.global_position)
+	assert_eq(bot.casts, 1)
 	assert_null(controller._echo_bell)
 	GameState.game_state = original_state
 

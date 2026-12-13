@@ -1,6 +1,8 @@
 extends CanvasLayer
 
 const UI := preload("res://theme/castle/castle_theme.gd")
+const Art := preload("res://theme/castle/hud_art.gd")
+const EmberSource := preload("res://scenes/pile/script.gd")
 const DIAL := preload("res://scenes/world/chart.svg")
 const BRASS := Color("e4bd7b")
 const FLAME := Color("ffd580")
@@ -20,6 +22,9 @@ var _scale: float
 var _path := PackedVector3Array()
 var _last_origin := Vector3.INF
 var _targets: Dictionary[Vector3, String] = {}
+var _sources: Dictionary[Vector3, int] = {}
+var _goals: Array[Vector3] = []
+var _flame := Art.icon(Art.Icon.WOOD)
 var _destination: Vector3
 var _caption := UI.frame(12, 8)
 var _ritual := UI.icon(UI.Icon.RITUAL)
@@ -89,20 +94,37 @@ func _teammate(actor: CharacterBody3D) -> bool:
 
 func _update_route() -> void:
 	var targets: Dictionary[Vector3, String] = {}
+	var sources: Dictionary[Vector3, int] = {}
+	var goals: Array[Vector3] = []
 	if GameState.portal_active:
 		targets[GameState.portal_position] = tr("Portal")
 	else:
+		var needs_embers: bool = _focus.peer_id != GameState.hunter_peer_id and not _focus.inventory.has_item(
+			CharacterInventory.InventoryItem.WOOD, RitualStation.required_amount_per_use)
 		for station: RitualStation in _world.shrine_utils.shrine_nodes:
 			if station.is_active and not station.is_filled:
 				targets[station.artwork.global_position] = station.task_name
+				if station.current_amount > 0:
+					goals.append(station.artwork.global_position)
+		if needs_embers and goals.size() < targets.size():
+			for source in get_tree().get_nodes_in_group("interactible"):
+				if source is EmberSource and source.current_amount > 0:
+					sources[source.global_position] = source.current_amount
+					targets[source.global_position] = tr_n("%d ember", "%d embers", source.current_amount) % source.current_amount
+					goals.append(source.global_position)
+		else:
+			goals = targets.keys()
+	if goals.is_empty():
+		goals = targets.keys()
 	var origin := _focus.global_position
-	if targets == _targets and origin.distance_squared_to(_last_origin) < 1.0:
+	if targets == _targets and goals == _goals and origin.distance_squared_to(_last_origin) < 1.0:
 		return
 	_targets = targets
+	_sources = sources
+	_goals = goals.duplicate()
 	_last_origin = origin
 	_path.clear()
 	var shortest := INF
-	var goals := targets.keys()
 	goals.sort_custom(func(left: Vector3, right: Vector3) -> bool:
 		return origin.distance_squared_to(left) < origin.distance_squared_to(right))
 	for goal: Vector3 in goals:
@@ -241,6 +263,13 @@ func _draw_marks() -> void:
 			_marks.draw_circle(point, 2, UI.PAPER, true, -1, true)
 	for target in _targets:
 		var point := _project(target)
+		if _sources.has(target):
+			var size := 10.0 if target == _destination else 5.0 + _sources[target]
+			_marks.draw_circle(point, size + 1, UI.INK, true, -1, true)
+			if target == _destination:
+				_marks.draw_circle(point, size + 2, tint, false, 1.4, true)
+			_marks.draw_texture_rect(_flame, Rect2(point - Vector2.ONE * size, Vector2.ONE * size * 2), false)
+			continue
 		var radius := 14.0 if target == _destination else 11.0
 		_marks.draw_circle(point, radius + 5.0 + pulse * 3.0, Color(tint, 0.13), true, -1, true)
 		_marks.draw_circle(point, radius, ENAMEL, true, -1, true)

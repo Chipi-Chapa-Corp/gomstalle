@@ -79,7 +79,7 @@ func test_hidden_runner_leaves_no_sound_or_tracks_for_the_hunter() -> void:
 
 func test_hiding_grace_blocks_spatial_cues_even_before_sight_updates() -> void:
 	await _start(1)
-	CastleAudio.play_at(&"fuel", hider.global_position)
+	CastleAudio.play_at(&"deposit", hider.global_position)
 	GameState._apply_game_start(1, {})
 	hider.play_footstep()
 	CastleAudio.play_at(&"door", hider.global_position)

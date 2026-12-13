@@ -50,7 +50,7 @@ func _depth(lateral: float, height: float) -> float:
 	var upper := _profile[index]
 	return lerpf(_front(lower, lateral), _front(upper, lateral), inverse_lerp(lower.x, upper.x, height))
 
-func stroke(dye: String, knots: Array, lift := 0.42) -> void:
+func stroke(dye: String, knots: Array, lift := 0.42, response := Vector2.ZERO) -> void:
 	var path := PackedVector3Array()
 	for knot in knots:
 		path.append(Vector3(knot[0], knot[1], knot[2]))
@@ -64,7 +64,16 @@ func stroke(dye: String, knots: Array, lift := 0.42) -> void:
 		for row in 2:
 			var edge := Vector2(point.x, point.y) + (2 * row - 1) * normal * point.z
 			rows[row].append(Vector3(edge.x, edge.y, _depth(edge.x, edge.y) + lift))
+	if response != Vector2.ZERO:
+		var inner := 0.0 if path[0].x * path[-1].x <= 0.0 else minf(absf(path[0].x), absf(path[-1].x))
+		var outer := maxf(absf(path[0].x), absf(path[-1].x))
+		var slope := (path[-1].y - path[0].y) / (path[-1].x - path[0].x) if inner == 0.0 else 0.0
+		expression_motion = func(point: Vector3) -> Vector3:
+			var weight := inverse_lerp(inner, outer, absf(point.x))
+			var lift_by := lerpf(response.x, response.y, weight * weight) - slope * point.x
+			return Vector3(0, lift_by, _depth(point.x, point.y + lift_by) - _depth(point.x, point.y))
 	_loft(dye, rows, false, false)
+	expression_motion = Callable()
 
 func spot(dye: String, lateral: float, height: float, width: float, rise: float) -> void:
 	oval(dye, Vector3(lateral, height, _depth(lateral, height) + 0.4), Vector3(width, rise, 0.48), 10, 5)

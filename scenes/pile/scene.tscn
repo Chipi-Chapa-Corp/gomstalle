@@ -1,43 +1,76 @@
-[gd_scene load_steps=6 format=4 uid="uid://d21txtcj1jlmu"]
+[gd_scene load_steps=11 format=3 uid="uid://d21txtcj1jlmu"]
 
-[ext_resource type="ArrayMesh" path="res://assets/castle/gatehouse/firewood.res" id="1_firewood"]
-[ext_resource type="Script" uid="uid://dacfrhw352pg7" path="res://scenes/pile/script.gd" id="2_3l5dp"]
-[ext_resource type="FontFile" uid="uid://dutfmpe7fdhsu" path="res://assets/fonts/MedievalSharp-Regular.ttf" id="3_castle_font"]
+[ext_resource type="Script" uid="uid://dacfrhw352pg7" path="res://scenes/pile/script.gd" id="1_receiver"]
+[ext_resource type="Script" path="res://scenes/pile/light.gd" id="2_light"]
+[ext_resource type="Shader" path="res://scenes/pile/wisp.gdshader" id="3_flame"]
+[ext_resource type="Shader" path="res://scenes/pile/trail.gdshader" id="4_trail"]
 
-[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_7ear4"]
-points = PackedVector3Array(-0.5941892, 0.009164619, -0.62544715, 0.7992983, 0.18205218, -0.65886366, -0.055840738, 1.468655, -0.6752425, -0.83021015, 0.18524225, 0.711805, 0.6899912, 0.03205135, 0.68442357, 0.6343149, 1.0722959, 0.52159154, -0.7768742, 0.64666384, -0.25034016, -0.23983099, 1.3014952, 0.69499636, -0.5769854, -0.0018335388, 0.7178816, 0.5878792, 0.0052769543, -0.65452427, -0.77570915, 0.16142488, -0.6528816, 0.19245309, 1.3681211, -0.62594354, 0.817435, 0.18733416, 0.6832856, -0.27094787, 0.40703222, -0.7563447, 0.021798799, 0.8858498, 0.76137173, -0.21002978, 1.3945453, -0.67801845, 0.77120847, 0.40181345, -0.66075754, -0.7768742, 0.4868104, 0.73463047, 0.2880231, 0.32695693, -0.7563447, -0.18001948, 1.4034312, 0.6412618, 0.17281044, 1.4372439, 0.6494169, -0.2974702, 0.24717876, 0.76137173, 0.12349905, 0.03443975, -0.7284698, -0.7921765, 0.32068318, -0.61986303, 0.81052077, 0.37037122, 0.65197426, 0.6376976, 0.0071892985, 0.65769696, 0.49168047, 0.9504696, 0.6850691, -0.7302474, 0.05300935, 0.6891683, -0.004723549, 1.4645336, 0.67643785, 0.020823404, 1.4706142, -0.67706406, 0.7494103, 0.10254654, -0.6865485, -0.5107637, 0.85346663, -0.668018)
+[sub_resource type="CylinderShape3D" id="Foot"]
+height = 1.65
+radius = 0.46
 
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_rownv"]
-height = 1.5820313
-radius = 2.0219727
+[sub_resource type="CylinderShape3D" id="Reach"]
+height = 1.8
+radius = 0.8
+
+[sub_resource type="ShaderMaterial" id="Fire"]
+render_priority = 3
+shader = ExtResource("3_flame")
+
+[sub_resource type="QuadMesh" id="Flame"]
+material = SubResource("Fire")
+size = Vector2(1.34, 1.48)
+
+[sub_resource type="ShaderMaterial" id="Filament"]
+render_priority = 2
+shader = ExtResource("4_trail")
+
+[sub_resource type="QuadMesh" id="Trail"]
+material = SubResource("Filament")
+subdivide_width = 48
 
 [node name="Pile" type="Node3D"]
+script = ExtResource("2_light")
 
-[node name="Label3D" type="Label3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0432081, 0)
-billboard = 1
-text = "10"
-font = ExtResource("3_castle_font")
-font_size = 56
-modulate = Color(0.92549, 0.819608, 0.627451, 1)
-outline_modulate = Color(0.08, 0.06, 0.045, 1)
-outline_size = 7
+[node name="Vessel" type="MeshInstance3D" parent="."]
+visibility_range_end = 48.0
+visibility_range_end_margin = 4.0
 
-[node name="Wood_Log_Stack" type="MeshInstance3D" parent="."]
-mesh = ExtResource("1_firewood")
-skeleton = NodePath("")
+[node name="Base" type="StaticBody3D" parent="."]
 
-[node name="StaticBody3D" type="StaticBody3D" parent="Wood_Log_Stack"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Base"]
+position = Vector3(0, 0.825, 0)
+shape = SubResource("Foot")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Wood_Log_Stack/StaticBody3D"]
-shape = SubResource("ConvexPolygonShape3D_7ear4")
-
-[node name="Receiver" type="StaticBody3D" parent="." node_paths=PackedStringArray("mesh", "label") groups=["interactible"]]
+[node name="Receiver" type="StaticBody3D" parent="." groups=["interactible"]]
 collision_layer = 16
-script = ExtResource("2_3l5dp")
-mesh = NodePath("../Wood_Log_Stack")
-label = NodePath("../Label3D")
+script = ExtResource("1_receiver")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Receiver"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.74966466, 0)
-shape = SubResource("CylinderShape3D_rownv")
+position = Vector3(0, 0.9, 0)
+shape = SubResource("Reach")
+
+[node name="Light" type="OmniLight3D" parent="."]
+position = Vector3(0, 1.55, 0)
+light_color = Color(0.35, 1, 0.84, 1)
+light_energy = 1.65
+light_specular = 0.54
+light_bake_mode = 0
+omni_range = 3.45
+omni_attenuation = 0.95
+distance_fade_enabled = true
+distance_fade_begin = 20.0
+distance_fade_length = 9.0
+
+[node name="Spirit" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.47, 0)
+cast_shadow = 0
+mesh = SubResource("Flame")
+visibility_range_end = 44.0
+
+[node name="Trail" type="MeshInstance3D" parent="."]
+visible = false
+position = Vector3(0, 1.47, 0)
+cast_shadow = 0
+mesh = SubResource("Trail")
+extra_cull_margin = 3.0

@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 @onready var forces := CharacterForces.new(self)
 @onready var movement := CharacterMovement.new(self)
+@onready var hunter_power := HunterPower.new(self)
 @onready var interactions := CharacterInteractions.new(self)
 @onready var actions := CharacterActions.new(self)
 @onready var looks := CharacterLooks.new(self)
@@ -148,7 +149,7 @@ func _on_before_spawn(data: Dictionary) -> void:
 	position = data["position"]
 
 func _ready() -> void:
-	for helper in [forces, movement, interactions, actions, looks, camera_utils, portal_indicator_utils, inventory, sight]:
+	for helper in [forces, movement, interactions, actions, looks, camera_utils, portal_indicator_utils, inventory, sight, hunter_power]:
 		helper.name = helper.get_script().get_global_name()
 		add_child(helper)
 	model.get_node("Skeleton3D").add_child(pose)
@@ -220,7 +221,7 @@ func _physics_process(delta: float) -> void:
 	forces.handle(delta)
 	var can_process_input = not is_stunned and not is_dead and not GameState.is_paused and GameState.can_player_act(peer_id)
 	if can_process_input and not GameState.portal_cinematic_active:
-		if is_bot:
+		if bot_controller:
 			bot_controller.handle(delta)
 		else:
 			actions.handle(delta)
@@ -382,6 +383,7 @@ func _on_game_started(hunter_peer_id: int) -> void:
 	ability_cooldown_timer.stop()
 	attack_cooldown_timer.stop()
 	movement.reset()
+	hunter_power.reset()
 	playback.start("IW")
 	looks.sync_skin()
 

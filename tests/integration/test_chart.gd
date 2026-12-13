@@ -87,6 +87,31 @@ func test_only_visible_while_surveying_in_play() -> void:
 		_tab(true)
 		assert_false(chart.visible)
 
+func test_route_uses_live_lights_only_until_the_viewer_can_make_an_offering() -> void:
+	var light := StaticBody3D.new()
+	light.set_script(Chart.EmberSource)
+	add_child_autofree(light)
+	light.add_to_group("interactible")
+	light.global_position = Vector3(3, 0, 3)
+	var station: RitualStation = world.shrine_utils.shrine_nodes[0]
+	station.set_active(true)
+	station.is_filled = false
+	_tab(true)
+	assert_eq(chart._destination, light.global_position)
+	light.current_amount = 0
+	chart._process(0.0)
+	assert_false(chart._targets.has(light.global_position))
+	light.current_amount = 2
+	local.inventory.items[CharacterInventory.InventoryItem.WOOD] = 3
+	chart._process(0.0)
+	assert_false(chart._targets.has(light.global_position))
+	local.inventory.items[CharacterInventory.InventoryItem.WOOD] = 0
+	chart._process(0.0)
+	assert_eq(chart._sources.get(light.global_position), 2)
+	GameState.hunter_peer_id = local.peer_id
+	chart._process(0.0)
+	assert_true(chart._sources.is_empty())
+
 func test_only_living_teammates_are_visible_and_observable() -> void:
 	_tab(true)
 	assert_false(chart._teammate(hunter))

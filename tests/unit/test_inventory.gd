@@ -38,7 +38,7 @@ func test_inventory_updates_ui_for_authority() -> void:
 	var character := inventory.character as Node
 
 	inventory.sync_add_item(CharacterInventory.InventoryItem.WOOD, 3)
-	assert_eq(character.inventory_wood_label.text, "Wood · 3", "UI should reflect current count")
+	assert_eq(character.inventory_wood_label.text, "Embers · 3", "UI should reflect current count")
 
 func test_has_item_zero_is_true() -> void:
 	var inventory := _make_inventory()

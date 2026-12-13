@@ -1,6 +1,8 @@
 extends Node
 class_name CharacterInteractions
 
+const Pile := preload("res://scenes/pile/script.gd")
+
 var character: CharacterBody3D
 var _focus_until := 0
 
@@ -12,29 +14,45 @@ func _ready() -> void:
 
 func focus_task(station: RitualStation, skill: bool) -> void:
 	character.task_focus = station
-	var duration := 530 if skill else 880
+	var duration := 950 if skill else 1400
 	if station.kind == RitualArtwork.Kind.ORRERY and not station.is_filled:
 		duration = RitualStation.PERIOD_MSEC
 	elif station.kind == RitualArtwork.Kind.GRIMOIRE:
-		duration = 970
+		duration = 1900
 	_focus_until = GameState.simulation_msec + duration
 	set_physics_process(true)
 
 func _physics_process(_delta: float) -> void:
+	if not is_instance_valid(character.task_focus) or not character.task_focus is RitualStation:
+		set_physics_process(false)
+		return
 	var station := character.task_focus as RitualStation
 	if GameState.simulation_msec >= _focus_until or character.is_dead or character.is_stunned or character.item != null \
-			or not is_instance_valid(station) or not station.is_inside_tree() or station.artwork.participant != character \
+			or not station.is_inside_tree() or station.artwork.participant != character or character.velocity.y > 0.1 \
+			or Vector2(character.velocity.x, character.velocity.z).length_squared() > 0.2 \
 			or character.global_position.distance_squared_to(station.artwork.global_position) > (character.interact_radius + 0.75) ** 2:
 		character.task_focus = null
 		set_physics_process(false)
 
 func handle(_delta: float) -> void:
 	_update_target()
-	if character.cooldown_timer.time_left > 0.0:
+	if character.item == null and character.closest_item is Pile:
+		character.closest_item.siphon(character, Input.is_action_pressed("interact"))
 		return
-	var ritual: bool = character.item == null and character.closest_item is RitualStation \
-		and character.is_on_floor() and character.closest_item.skill_requested()
-	if not ritual and not Input.is_action_just_pressed("interact"):
+	if character.item == null and character.closest_item is RitualStation and character.closest_item.current_amount > 0:
+		if character.is_on_floor():
+			var station := character.closest_item as RitualStation
+			var direction := -1
+			if station.kind == RitualArtwork.Kind.CAULDRON:
+				direction = station.artwork.trace_arrow(get_viewport().get_mouse_position())
+			for arrow in RitualStation.ARROWS.size():
+				if Input.is_action_just_pressed(RitualStation.ARROWS[arrow]):
+					direction = arrow
+					break
+			if direction >= 0:
+				station.interact(true, {"arrow": direction, "step": station.step})
+		return
+	if character.cooldown_timer.time_left > 0.0 or not Input.is_action_just_pressed("interact"):
 		return
 	if character.is_hunter and Input.is_action_just_pressed("attack"):
 		return
@@ -46,7 +64,7 @@ func handle(_delta: float) -> void:
 		character.cooldown_timer.start()
 		if not character.closest_item is RitualStation:
 			character.rpc("play_action_animation", &"Interact")
-		character.closest_item.interact(true, {"ritual": true} if ritual else {})
+		character.closest_item.interact(true, {})
 
 func _update_target() -> void:
 	if character.item != null:

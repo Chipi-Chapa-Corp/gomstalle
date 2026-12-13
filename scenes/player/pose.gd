@@ -3,6 +3,7 @@ class_name CharacterPose
 
 const STRIDE := 0.82
 const HunterMotion := preload("res://scenes/player/hunter_motion.gd")
+const TraversalPose := preload("res://scenes/player/traversal_pose.gd")
 
 var character: CharacterBody3D
 var cover_normal := Vector3.ZERO
@@ -20,12 +21,18 @@ var _previous_yaw := 0.0
 var _previous_position := Vector3.ZERO
 var _cover := preload("res://scenes/player/cover_pose.gd").new()
 var _ritual := preload("res://scenes/player/ritual_pose.gd").new()
+var _siphon := preload("res://scenes/pile/siphon_pose.gd").new()
 
 @onready var _rig := CharacterRig.new(get_skeleton())
 
 func _init(player: CharacterBody3D) -> void:
 	character = player
 	name = "Posture"
+
+func supporting_foot() -> int:
+	var left := _rig.skeleton.get_bone_global_pose(_rig.left.foot).origin.y
+	var right := _rig.skeleton.get_bone_global_pose(_rig.right.foot).origin.y
+	return int(signf(right - left)) if absf(left - right) > 0.035 else 0
 
 func face_focus(delta: float) -> void:
 	if not is_inside_tree():
@@ -112,7 +119,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		HunterMotion.apply(character, _rig, time, motion, crouch, reach, drift)
 	if _cover.weight > 0.0:
 		_cover.plant(_rig)
+	TraversalPose.apply(character, _rig)
 	_ritual.apply(character, _rig.skeleton, delta)
+	_siphon.apply(character, _rig, delta)
 
 func _step(side: CharacterRig.Limbs, weight: float, motion: float, walk: Vector2) -> void:
 	var phase := _stride if side.sign > 0 else fposmod(_stride + 0.5, 1.0)

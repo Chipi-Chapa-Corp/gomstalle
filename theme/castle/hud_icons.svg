@@ -14,13 +14,6 @@
 		</linearGradient>
 		<radialGradient id="glow"><stop stop-color="#15e7df" stop-opacity=".85"/><stop offset="1" stop-color="#077ca3" stop-opacity="0"/></radialGradient>
 		<path id="star" d="M0-10 2-2 8 0 2 2 0 10-2 2-8 0-2-2Z"/>
-		<g id="log">
-			<path fill="#8d4228" d="M0-10h31c12 0 12 20 0 20H0Z"/>
-			<path stroke="none" fill="#c4733e" d="M0-9h31q5 0 6 5L25-5l-6 2 18 2-22 2L5 0Z"/>
-			<path stroke="#562933" stroke-width="2" d="m13 4 14-1m-6 4h11"/>
-			<ellipse rx="9" ry="10" fill="url(#gold)" stroke-width="2"/>
-			<path stroke="#a4532b" stroke-width="2.5" d="M3 5C-3 9-9-3-2-5 4-7 6 1 1 2L0 0"/>
-		</g>
 	</defs>
 	<g>
 		<circle cx="32" cy="32" r="32" fill="url(#glow)" stroke="none"/>
@@ -50,10 +43,10 @@
 		<path fill="url(#fire)" stroke-width="2" d="m9 27 3-6 14-6 6-10 6 10 14 6 3 6-16-5-7 9-7-9Z"/>
 	</g>
 	<g transform="translate(192)">
-		<use href="#log" transform="translate(11 34) rotate(-27)"/>
-		<use href="#log" transform="translate(27 49) rotate(-27)"/>
-		<use href="#log" transform="translate(15 31) rotate(-27)"/>
-		<path fill="url(#gold)" stroke-width="2" d="m27 14 6-3q10 3 10 16 8 2 10 12l-6 3q-2-10-10-12-1-12-10-16Z"/>
+		<path fill="url(#fire)" d="M34 3C45 17 26 19 42 30Q49 25 46 17C62 33 51 51 32 53C15 53 5 35 17 21Q16 31 22 32C17 18 37 15 34 3Z"/>
+		<path fill="#fff4ba" stroke="none" d="M31 49C18 44 31 35 31 24C34 31 49 40 31 49Z"/>
+		<path fill="url(#gold)" stroke-width="2" d="M7 35Q21 49 32 45Q45 48 57 35Q54 51 39 53L32 62L25 53Q10 51 7 35Z"/>
+		<path fill="url(#aqua)" stroke-width="2" d="M32 43L37 49L32 56L27 49Z"/>
 	</g>
 	<g transform="translate(256)">
 		<path fill="url(#gold)" d="m4 15 16-8 21 8 16-7 4 40-17 8-20-8-16 8Z"/>

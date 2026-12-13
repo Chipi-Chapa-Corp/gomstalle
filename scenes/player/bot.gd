@@ -25,7 +25,6 @@ var _interaction: Interactable
 var _echo_bell: EchoBell
 var _fleeing: bool = false
 var _creeping := false
-var _delivering: bool = false
 var _dodge := Vector3.ZERO
 var _dodge_time := 0.0
 var _door_time := 0.0
@@ -81,10 +80,11 @@ func handle(delta: float) -> void:
 		and _horizontal_distance(character.global_position, _interaction.global_position) <= INTERACTION_DISTANCE \
 		and _interaction.can_player_interact(character, true):
 		_face(_interaction.global_position - character.global_position, delta)
-		if character.cooldown_timer.is_stopped():
+		if _interaction is PILE:
+			_interaction.siphon(character, true)
+		elif character.cooldown_timer.is_stopped():
 			character.cooldown_timer.start()
 			_interaction.interact_for_player(character, true)
-			character.rpc("play_action_animation", &"Interact")
 			_decision_time = 0.0
 		direction = Vector3.ZERO
 	if _door_time <= 0.0:
@@ -107,7 +107,8 @@ func handle(delta: float) -> void:
 		else:
 			character.movement.start_air_slide()
 	var local_direction := direction.rotated(Vector3.UP, -character.camera_utils.camera_yaw_offset)
-	var sprint: bool = _fleeing or character.is_hunter and (_memory_time > 0.0 or GameState.portal_active or character.stamina > 32.0)
+	var sprint: bool = _fleeing or GameState.portal_active or character.stamina > 32.0 \
+		or character.is_hunter and _memory_time > 0.0 or GameState.game_state == GameState.State.HIDING
 	character.movement._apply_movement(delta, Vector2(local_direction.x, local_direction.z), sprint, _creeping)
 
 func _choose_destination(world: Node3D, navigation: CastleNavigation) -> void:
@@ -115,6 +116,15 @@ func _choose_destination(world: Node3D, navigation: CastleNavigation) -> void:
 		_choose_hunter_destination(world, navigation)
 		return
 	_creeping = false
+	var finishing := GameState.portal_active and character.global_position.distance_to(GameState.portal_position) < 7.0 \
+		and navigation.segment_clear(character.global_position, GameState.portal_position)
+	if finishing:
+		_interaction = null
+		_fleeing = false
+		_destination = GameState.portal_position
+		if character.movement.can_use_ability():
+			character.movement.dodge(_destination - character.global_position)
+		return
 	var hunter := world.player_container.get_node(str(GameState.hunter_peer_id)) as CharacterBody3D
 	if GameState.game_state == GameState.State.STARTED and not hunter.is_stunned:
 		var offset := character.global_position - hunter.global_position
@@ -122,14 +132,13 @@ func _choose_destination(world: Node3D, navigation: CastleNavigation) -> void:
 		if distance < 15.0 and _can_see(hunter):
 			var approaching := hunter.velocity.dot(offset.normalized()) > 1.0
 			var facing: bool = hunter.model.global_basis.z.dot(offset.normalized()) > 0.6
-			var finishing := GameState.portal_active and character.global_position.distance_to(GameState.portal_position) < 7.0
-			if not finishing and (distance < 3.5 or distance < 9.0 and approaching and facing):
+			if distance < 3.5 or distance < 9.0 and approaching and facing:
 				if not _fleeing or _memory_time < 0.6 or _path_index >= _path.size():
 					_destination = _flee_destination(hunter.global_position, navigation)
 					_memory_time = 1.6
 				_fleeing = true
 				return
-			_creeping = not _fleeing and not finishing and distance < 12.0 and not facing
+			_creeping = not _fleeing and distance < 12.0 and not facing
 	if _fleeing and _memory_time > 0.0 and _path_index < _path.size():
 		return
 	_fleeing = false
@@ -137,14 +146,16 @@ func _choose_destination(world: Node3D, navigation: CastleNavigation) -> void:
 		_interaction = null
 		_destination = GameState.portal_position
 		return
-	var wood_count: int = character.inventory.items[CharacterInventory.InventoryItem.WOOD]
-	_delivering = wood_count >= RitualStation.required_amount or wood_count >= RitualStation.required_amount_per_use \
-		and (_delivering or GameState.shrines_completed == GameState.shrines_total - 1)
-	if not is_instance_valid(_interaction) or _interaction.is_in_group("shrine") != _delivering \
-		or (_interaction.is_filled if _delivering else _interaction.current_amount == 0):
+	if not is_instance_valid(_interaction) or not _available(_interaction):
 		_interaction = _choose_task(world, navigation)
 	if is_instance_valid(_interaction):
 		_destination = _interaction.global_position
+
+func _available(target: Interactable) -> bool:
+	if target is RitualStation:
+		return target.is_active and not target.is_filled and (target.current_amount > 0 or \
+			character.inventory.has_item(CharacterInventory.InventoryItem.WOOD, RitualStation.required_amount_per_use))
+	return target is PILE and target.current_amount > 0 and (target.participant == null or target.participant == character)
 
 func _choose_task(world: Node3D, navigation: CastleNavigation) -> Interactable:
 	var claimed: Dictionary[Interactable, int] = {}
@@ -156,16 +167,14 @@ func _choose_task(world: Node3D, navigation: CastleNavigation) -> Interactable:
 			claimed[assignment] = claimed.get(assignment, 0) + 1
 	var best_distance := INF
 	var best: Interactable
-	var candidates: Array[Node] = world.shrine_utils.shrine_nodes if _delivering else world.get_tree().get_nodes_in_group("interactible")
+	var ready: bool = character.inventory.has_item(CharacterInventory.InventoryItem.WOOD, RitualStation.required_amount_per_use)
+	var candidates: Array[Node] = world.shrine_utils.shrine_nodes if ready else world.get_tree().get_nodes_in_group("interactible")
 	for candidate in candidates:
-		if _delivering:
-			if not candidate.is_active or candidate.is_filled:
-				continue
-		elif candidate.get_script() != PILE or candidate.current_amount <= 0:
+		if not _available(candidate):
 			continue
-		var penalty := float(claimed.get(candidate, 0)) * (150.0 if _delivering else 12.0)
-		if not _delivering and candidate.current_amount < RitualStation.required_amount_per_use:
-			penalty += 10.0
+		var penalty := float(claimed.get(candidate, 0)) * (150.0 if candidate is RitualStation else 45.0)
+		if candidate is PILE:
+			penalty += 9.0 if candidate.current_amount == 2 else 16.0
 		if character.global_position.distance_to(candidate.global_position) + penalty >= best_distance:
 			continue
 		var route := navigation.find_path(character.global_position, candidate.global_position)
@@ -197,6 +206,9 @@ func _choose_hunter_destination(world: Node3D, navigation: CastleNavigation) -> 
 		_destination = closest.global_position
 		_last_velocity = closest.velocity
 		_memory_time = 2.4
+		var range_to_target := character.global_position.distance_to(closest.global_position)
+		if range_to_target > 3.2 and range_to_target < 8.0:
+			character.hunter_power.request_cast()
 		return
 	if _target_peer_id != 0:
 		if GameState.can_player_act(_target_peer_id):

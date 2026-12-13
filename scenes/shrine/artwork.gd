@@ -31,7 +31,6 @@ var _gauge := ShaderMaterial.new()
 var _pulse := 0.0
 var _lift := 0.0
 var _turn := 0.0
-var _pages := 0
 var _folio := 0
 var _motion := 0.0
 var _mist: GPUParticles3D
@@ -41,7 +40,8 @@ var _needle: Node3D
 var _ladle: Node3D
 var _knob: Node3D
 var _stir := 0.0
-var _brewing := false
+var _stir_speed := 0.0
+var _elixir := ShaderMaterial.new()
 var _book: Node3D
 var _page: Node3D
 var _sigils: Array[Node3D] = []
@@ -50,11 +50,14 @@ var _rings: Array[Node3D] = []
 var _sun: Node3D
 var _wheel: Node3D
 var _axle: Node3D
-var _lock := 0.0
+var _locks := Vector3.ZERO
+var _missed := false
+var _trace := -1
 
 func _ready() -> void:
 	_circle_ink.shader = circle_shader
 	_gauge.shader = meter_shader
+	_gauge.set_shader_parameter("kind", kind)
 	_gauge.render_priority = 4
 	_prompt.modulate = CastleTheme.PAPER
 	for ink in [_circle_ink, _gauge]:
@@ -104,28 +107,45 @@ func highlight(enabled: bool) -> void:
 	_meter.visible = enabled
 	if not enabled:
 		_lift = 0.0
+		_trace = -1
 		return
 	_gauge.set_shader_parameter("primed", _station.current_amount > 0)
 	if _station.current_amount == 0:
 		_prompt.text = tr("E")
-	elif kind == Kind.GRIMOIRE:
-		_prompt.text = tr("Tap F")
-	elif kind == Kind.CAULDRON:
-		_prompt.text = tr("Hold F")
 	else:
-		_prompt.text = tr("F in gold")
+		_prompt.font_size = 74
+		match kind:
+			Kind.CAULDRON:
+				_prompt.text = tr("Stir   1/2") if _station.step < 4 else tr("Reverse   2/2")
+				_gauge.set_shader_parameter("arrow", RitualStation.STIR[_station.step])
+			Kind.GRIMOIRE:
+				var start: int = RitualStation.PAGE_STARTS[_station.page]
+				var count: int = RitualStation.PAGE_STARTS[_station.page + 1] - start
+				var glyphs := Vector4.ZERO
+				for index in count:
+					glyphs[index] = _station.runes[start + index]
+				_prompt.text = tr("Page   %d/%d") % [_station.page + 1, RitualStation.PAGES]
+				_gauge.set_shader_parameter("glyphs", glyphs)
+				_gauge.set_shader_parameter("count", count)
+				_gauge.set_shader_parameter("revealed", _station.step - start)
+			Kind.ORRERY:
+				_prompt.text = tr("Orbit   %d/%d") % [_station.step + 1, RitualStation.ORBITS]
+				_gauge.set_shader_parameter("target", _station.target)
+				_gauge.set_shader_parameter("window", _station.window)
 
 func _place_prompt(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	var origin := global_position + Vector3.UP * 3.36
+	var origin := global_position + Vector3.UP * (2.91 if kind == Kind.CAULDRON else 3.36)
 	if camera == null or camera.is_position_behind(origin):
 		return
 	var upward := camera.global_basis.y
 	var right := camera.global_basis.x
 	var center := camera.unproject_position(origin)
 	var unit := camera.unproject_position(origin + right).x - center.x
-	var width := 0.98 if _station.current_amount > 0 else 0.29
-	var bounds := Rect2(center - Vector2(width, 0.4) * unit, Vector2(width * 2.0, 0.65) * unit)
+	var primed := _station.current_amount > 0 and not _station.is_filled
+	var width := 1.54 if primed else 0.45
+	var height_above := (1.96 if kind == Kind.CAULDRON else 1.0) if primed else 0.38
+	var bounds := Rect2(center - Vector2(width, height_above) * unit, Vector2(width * 2.0, height_above + 0.2) * unit)
 	var obstacles: Array[Rect2] = []
 	for actor: CharacterBody3D in get_tree().get_nodes_in_group("players"):
 		var label: Label3D = actor.label
@@ -143,26 +163,45 @@ func _place_prompt(delta: float) -> void:
 	for obstacle in obstacles:
 		if bounds.intersects(obstacle):
 			bounds.position.y = obstacle.position.y - bounds.size.y
-	var needed := (center.y - bounds.position.y) / unit - 0.4
+	var needed := (center.y - bounds.position.y) / unit - height_above
 	_lift = maxf(needed, move_toward(_lift, 0.0, 3.5 * delta))
-	_prompt.global_position = origin + upward * _lift
-	_meter.global_position = _prompt.global_position + upward * (0.224 if _station.current_amount > 0 else 0.0)
+	var ceiling := (center.y - get_viewport().get_visible_rect().size.y * 0.13) / unit - height_above
+	_prompt.global_position = origin + upward * minf(_lift, ceiling)
+	_meter.global_position = _prompt.global_position + upward * ((height_above + 0.16) * 0.5 if primed else 0.0)
 
 func _working() -> bool:
 	return is_instance_valid(participant) and participant.is_inside_tree() and participant.task_focus == _station
 
-func react(progress: float, skill: bool, caller: CharacterBody3D) -> void:
-	if participant != caller and not (_brewing and _working()):
+func _exit_tree() -> void:
+	if _working():
+		participant.task_focus = null
+
+func trace_arrow(pointer: Vector2) -> int:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_trace = -1
+		return -1
+	var camera := get_viewport().get_camera_3d()
+	var center := camera.unproject_position(_meter.global_position)
+	var unit := camera.unproject_position(_meter.global_position + camera.global_basis.x).x - center.x
+	var offset := (pointer - center) / unit
+	var sector := posmod(roundi(atan2(offset.x, -offset.y) / (PI * 0.5)), 4)
+	var mark := Vector2.UP.rotated(sector * PI * 0.5) * 0.53
+	if sector == _trace or offset.distance_squared_to(mark) > 0.36 ** 2:
+		return -1
+	_trace = sector
+	return sector
+
+func react(progress: float, missed: bool, caller: CharacterBody3D) -> void:
+	if participant != caller:
+		if _working():
+			participant.task_focus = null
 		participant = caller
 		_reach = 0.0
 	_pulse = 1.0
-	if kind == Kind.GRIMOIRE and skill:
-		_pages += 1
-	_brewing = kind == Kind.CAULDRON and skill
+	_missed = missed
 	var completed := _station.is_filled
 	_gauge.set_shader_parameter("progress", progress)
-	_gauge.set_shader_parameter("timing", kind == Kind.ORRERY)
-	_gauge.set_shader_parameter("missed", skill and kind == Kind.ORRERY and not completed)
+	_gauge.set_shader_parameter("missed", missed)
 	_circle_ink.set_shader_parameter("progress", 1.0 if completed else 0.5 + progress * 0.5)
 	_mist.amount_ratio = 1.0 if completed else 0.66
 	if not completed:
@@ -230,13 +269,15 @@ func _setup_aura() -> void:
 	_model.add_child(veil)
 
 func _setup_pool() -> void:
+	_model.scale.y = 0.86
 	_needle = _model.get_node("Needle")
 	_ladle = _model.get_node("Ladle")
 	_knob = _model.get_node("Knob")
+	_ladle.reparent(_stand, false)
+	_knob.reparent(_stand, false)
 	var pool: MeshInstance3D = _model.get_node("Elixir")
-	var brew := ShaderMaterial.new()
-	brew.shader = preload("res://scenes/shrine/elixir.gdshader")
-	pool.material_override = brew
+	_elixir.shader = preload("res://scenes/shrine/elixir.gdshader")
+	pool.material_override = _elixir
 	var foam := SphereMesh.new()
 	foam.radial_segments = 12
 	foam.rings = 6
@@ -269,6 +310,11 @@ func _process(delta: float) -> void:
 	elif _reach == 0.0:
 		_stand.rotation.y = rotate_toward(_stand.rotation.y, 0.0, delta * 1.7)
 	_pulse = move_toward(_pulse, 0.0, delta * (0.95 if _station.is_filled else 1.7))
+	if _meter.visible:
+		_gauge.set_shader_parameter("pulse", _pulse)
+		if kind == Kind.GRIMOIRE:
+			_gauge.set_shader_parameter("recall", _station.recalling)
+		_prompt.modulate = CastleTheme.PAPER.lerp(Color("ff754c") if _missed else COLORS[kind], _pulse)
 	_motion += delta * (1.0 + _pulse * 2.4)
 	_glow.light_energy = 0.73 + sin(_motion * 3.2) * 0.064 + _pulse * 0.53
 	_circle_ink.set_shader_parameter("pulse", _pulse)
@@ -288,23 +334,36 @@ func _span(part: Node3D, anchor: Vector3, axis: Vector3) -> void:
 
 func _boil(delta: float) -> void:
 	var grip := smoothstep(0.0, 1.0, _reach)
-	if _brewing:
-		_stir += delta * 7.3 * grip
-	var sweep := Vector3(cos(_stir), 0.0, sin(_stir))
-	var dip := Vector3(0, 1.24, 0.22) + sweep * 0.235
-	var palm := Vector3(0.26 + sweep.x * 0.19, 1.51 + sweep.z * 0.065, _distance - 0.46 + sweep.z * 0.122)
-	_knob.position = Vector3(0.47, 1.69, 0.76).lerp(palm, grip)
-	_span(_ladle, _knob.position, _knob.position - dip)
-	hand_target = _knob.global_position
+	var turns := mini(_station.step, RitualStation.STIR.size() - _station.step)
+	var arc := turns * PI * 0.5
+	var drift := _stir - arc
+	var impulse := (_stir_speed + drift * 14.0) * delta
+	var decay := exp(-14.0 * delta)
+	_stir = arc + (drift + impulse) * decay
+	_stir_speed = (_stir_speed - impulse * 14.0) * decay
+	var sweep := Vector3(-cos(_stir), 0.0, -sin(_stir))
+	var basin := Vector3(0, 1.21 * _model.scale.y, 0.22)
+	var dip := basin + sweep * 0.292
+	var center := Vector3(0.23, 1.39, _distance - 0.56)
+	var palm := center + Vector3(sweep.x * 0.214, sweep.z * 0.038, sweep.z * 0.159)
+	var hold := Vector3(0.47, 1.52, 0.76).lerp(palm, grip)
+	var length := center.distance_to(basin)
+	var shaft := (hold - dip).normalized() * lerpf(1.0, length * 1.14, grip)
+	var end := hold + shaft * 0.123
+	_span(_ladle, end, shaft)
+	_knob.transform = Transform3D(_ladle.basis.orthonormalized(), end)
+	hand_target = _ladle.to_global(Vector3.DOWN * 0.123)
+	_elixir.set_shader_parameter("stir", _stir)
+	_elixir.set_shader_parameter("dip", Vector2(sweep.x, sweep.z) * 0.49)
 	_aura.set_shader_parameter("whirl", sweep.x * grip)
 	_needle.rotation.z = 0.36 + sin(3.1 * _motion) * 0.26 - _pulse * 1.3
 	for index in _bubbles.instance_count:
 		var phase := fposmod(_motion * (0.74 + 0.21 * (index % 4)) + index * 0.267, 1.0)
-		var angle := index * 2.4 + _motion * 0.42
+		var angle := index * 2.4 + _motion * 0.42 + _stir * 0.67
 		var radius := 0.46 * sqrt((index + 0.5) / _bubbles.instance_count)
-		var center := Vector3(cos(angle) * radius, -0.024 + 0.12 * pow(phase, 4), sin(angle) * radius)
+		var bubble := Vector3(cos(angle) * radius, -0.024 + 0.12 * pow(phase, 4), sin(angle) * radius)
 		var size := (0.047 + 0.016 * (index % 4)) * sin(phase * PI)
-		_bubbles.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), center))
+		_bubbles.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), bubble))
 
 func _read(delta: float) -> void:
 	var grip := smoothstep(0.0, 1.0, _reach)
@@ -312,7 +371,7 @@ func _read(delta: float) -> void:
 	var reading := Vector3(0, 1.585 + close * 0.14, _distance - 1.108 + close * 0.08)
 	_book.position = Vector3(0, 1.79 + sin(_motion * 1.84) * 0.047, 0).lerp(reading, grip)
 	_book.rotation.x = lerpf(0.37 + sin(_motion) * 0.025, 0.46, grip)
-	if _pages > 0 and (_reach == 1.0 or _turn > 0.0 or not _working()):
+	if _station.page > _folio and (_reach == 1.0 or _turn > 0.0 or not _working()):
 		if _turn == 0.0:
 			_sigils[_folio].reparent(_page, false)
 			_sigils[_folio + 1].show()
@@ -321,7 +380,6 @@ func _read(delta: float) -> void:
 			_sigils[_folio].hide()
 			_folio += 1
 			_turn = 0.0
-			_pages -= 1
 	_page.visible = _turn > 0.0
 	var flip := smoothstep(0.0, 1.0, _turn)
 	_page.rotation = Vector3(-0.43 * sin(PI * flip) ** 2, 0, PI * flip)
@@ -340,8 +398,9 @@ func _read(delta: float) -> void:
 
 func _align(delta: float) -> void:
 	var grip := smoothstep(0.0, 1.0, _reach)
-	_lock = move_toward(_lock, 1.0 if _station.is_filled else 0.0, delta * 2.3)
-	var aligned := smoothstep(0.0, 1.0, _lock)
+	for ring in RitualStation.ORBITS:
+		_locks[ring] = move_toward(_locks[ring], 1.0 if ring < _station.step else 0.0, delta * 2.3)
+	var aligned := smoothstep(0.0, 1.0, _locks.z)
 	var cursor := _station.alignment()
 	var angle := (cursor - 0.5) * 4.6 if _station.current_amount > 0 else -2.3
 	_wheel.position = Vector3(0.19, 1.16, lerpf(0.77, _distance - 0.674, grip))
@@ -353,9 +412,8 @@ func _align(delta: float) -> void:
 	var drive := turn * grip
 	_sun.basis = Basis(Vector3.RIGHT, 0.98 * aligned) * Basis(Vector3.UP, -_motion * 0.85)
 	_sun.scale = Vector3.ONE * (1.0 + 0.05 * sin(_motion * 2.1) + _pulse * 0.21 + 0.42 * sin(PI * aligned))
-	_rings[0].rotation.x = lerpf(1.31 + 0.42 * sin(_motion * 0.75) + drive * 0.45, 0.98, aligned)
-	_rings[1].basis = Basis.from_euler(Vector3(lerpf(-0.49, 0.98, aligned), _motion * 0.64 + drive, -0.68 * (1.0 - aligned)), EULER_ORDER_XZY)
+	_rings[0].rotation.x = lerpf(1.31 + 0.42 * sin(_motion * 0.75) + drive * 0.45, 0.98, _locks.x)
+	_rings[1].basis = Basis.from_euler(Vector3(lerpf(-0.49, 0.98, _locks.y), _motion * 0.64 + drive, -0.68 * (1.0 - _locks.y)), EULER_ORDER_XZY)
 	_rings[2].basis = Basis.from_euler(Vector3(lerpf(0.79, 0.98, aligned), -_motion - drive, 0.38 * (1.0 - aligned)), EULER_ORDER_XZY)
 	if _meter.visible:
 		_gauge.set_shader_parameter("cursor", cursor)
-		_gauge.set_shader_parameter("pulse", _pulse)

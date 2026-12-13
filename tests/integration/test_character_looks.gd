@@ -27,6 +27,26 @@ func _costume(player: CharacterBody3D, hunter: bool) -> MeshInstance3D:
 	assert_eq(visible_meshes.size(), 1)
 	return visible_meshes[0]
 
+func test_capture_can_be_interrupted_and_restarted_without_leaking_to_another_player() -> void:
+	var player := _spawn(81)
+	var other := _spawn(82)
+	var coat := _costume(player, false)
+	var neighbor := _costume(other, false)
+	var original := coat.get_surface_override_material(0)
+	player.set_dead(true)
+	assert_eq(coat.get_surface_override_material(0), CharacterForces.GHOST)
+	assert_eq(coat.get_instance_shader_parameter(&"capture_phase"), 0.0)
+	assert_eq(neighbor.get_surface_override_material(0), original)
+	player.set_dead(false)
+	assert_eq(coat.get_surface_override_material(0), original)
+	assert_eq(coat.get_instance_shader_parameter(&"capture_phase"), 1.0)
+	player.set_dead(true)
+	assert_eq(coat.get_instance_shader_parameter(&"capture_phase"), 0.0)
+	await get_tree().create_timer(CharacterForces.CAPTURE_SECONDS + 0.1).timeout
+	assert_eq(coat.get_instance_shader_parameter(&"capture_phase"), 1.0)
+	player.set_dead(false)
+	assert_eq(coat.get_surface_override_material(0), original)
+
 func test_every_menu_choice_matches_both_in_game_roles_after_peer_sync() -> void:
 	var preview := PREVIEW.instantiate() as Node3D
 	add_child_autofree(preview)

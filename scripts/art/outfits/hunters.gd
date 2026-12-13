@@ -203,7 +203,7 @@ func bone_lord() -> void:
 	turn(VELVET, [[11, 45, 37, 0, -6], [21, 42, 34, 0, -5], [45, 34, 26], [72, 24, 19], [98, 29, 21], [115, 32, 23], [123, 16, 15]], 56, 0.0, _cassock)
 	turn(TARNISH, [[12, 45.3, 37.2, 0, -6], [14, 44.8, 36.7, 0, -5.8]], 56, 0.0, _cassock, false)
 	var robe := [[14, 56, 43, 0, -10], [24, 51, 40, 0, -8], [42, 43, 32, 0, -4], [63, 31, 26, 0, 0], [74, 27, 21, 0, 0], [86, 28, 22, 0, 0], [104, 35, 25, 0, 0], [121, 32, 21, 0, 0]]
-	turn(PEACOCK, robe, 56, 0.46, _cassock)
+	turn("185461", robe, 56, 0.46, _cassock)
 	turn(GILT, [[14, 56.4, 43.4, 0, -10], [16, 55.4, 42.8, 0, -9.6]], 56, 0.46, _cassock)
 	turn("44918b", [[18, 54.4, 42.2, 0, -9.2], [21, 52.9, 41.3, 0, -8.6]], 56, 0.46, _cassock)
 	for side in SIDES:
@@ -219,8 +219,24 @@ func bone_lord() -> void:
 	turn(TARNISH, [[91, 43.2, 29.5, 0, 2], [96, 45.3, 31, 0, 2]], 40, 0.0, _cope, false)
 	turn(GILT, [[95.3, 45.1, 31.3, 0, 2], [97, 45.9, 31.5, 0, 2]], 40, 0.0, _cope, false)
 	turn("399088", [[101, 46.3, 31.1, 0, 2], [107, 44.3, 30.2, 0, 2]], 40, 0.0, _cope, false)
-	gem(GILT, Vector3(0, 84, 31), 8, 18)
-	gem(WISP, Vector3(0, 85, 35), 3.8, 9.5)
+	for side in SIDES:
+		for course in 3:
+			var drop := course * 3.8
+			flow(GILT, [[0, 99 - drop, 36, 0.9], [side * 14, 102 - drop, 32, 0.7], [side * 27, 109 - drop, 26, 0.8], [side * 39, 120 - drop, 12, 0.9]], 5)
+		for note in 3:
+			var offset := 12.0 + note * 8.0
+			var pitch := 93.0 + note * 5.2 + 3.8 * (note % 2)
+			var depth := 33.4 - note * 3.3
+			oval(GILT, Vector3(side * offset, pitch, depth), Vector3(2.4, 1.65, 1.6), 8, 4, side * 0.48)
+			sweep(GILT, [[side * (offset + 1.6), pitch, depth, 0.48], [side * (offset + 1.6), pitch + 8, depth - 1, 0.48]], 5)
+		flow("711d34", [[side * 5, 95, 29, 2.5], [side * 26, 110, 22, 6], [side * 39, 125, 5, 8], [side * 49, 141, -17, 7], [side * 52, 164, -29, 0.3]], 10)
+		flow(GILT, [[side * 32, 116, 22, 1.6], [side * 45, 130, 9, 2.5], [side * 53, 146, -11, 1.8], [side * 52, 164, -29, 0.2]], 7)
+	oval(TARNISH, Vector3(0, 94, 34), Vector3(10, 10, 4), 16)
+	oval(GILT, Vector3(0, 94, 36), Vector3(8.7, 8.7, 4), 16)
+	gem("17364180", Vector3(0, 94, 39), 6.4, 8.3)
+	gem(WISP, Vector3(0, 94, 42), 3.3, 5.5)
+	gem(GILT, Vector3(0, 78, 35), 4.5, 11)
+	gem("3b193080", Vector3(0, 78, 37), 2.4, 6)
 	for side in SIDES:
 		var suffix := ".l" if side > 0 else ".r"
 		bind("upperarm" + suffix)
@@ -229,20 +245,32 @@ func bone_lord() -> void:
 		_chasuble_sleeve(side)
 		hand(side, "d2ccad")
 	bind("head")
-	head_scale = Vector3(0.91, 0.89, 0.94)
-	turn("131324", [[111, 12, 11, 0, 9], [127, 26, 22, 0, 4], [143, 32, 24], [164, 34, 23], [181, 32, 24], [189, 24, 18]], 28)
-	turn("284554", [[99, 46, 29, 0, -8], [115, 43, 32, 0, -4], [133, 38, 31, 0, -2], [157, 36, 31], [184, 33, 30], [194, 21, 17]], 44, 0.78, _shroud)
-	softness = 0.52
+	head_scale = Vector3(0.94, 0.93, 0.95)
+	turn("141626", [[104, 13, 12, 0, 6], [127, 26, 21, 0, 4], [143, 32, 18], [164, 34, 17], [182, 33, 23], [195, 24, 18]], 28)
+	turn("213542", [[103, 44, 32, 0, -9], [125, 40, 35, 0, -5], [152, 39, 34], [178, 38, 33], [195, 28, 22]], 44, 0.93, _shroud)
+	softness = 0.65
 	for side in SIDES:
-		_funerary_mask(side)
-	_reliquary()
-	blade_grip(71)
-	turn(TARNISH, [[27, 4.7], [47, 5], [60, 6], [65, 9], [71, 6]], 12)
-	turn(GILT, [[56, 5.9], [62, 8.6], [65, 10], [68, 8]], 12)
-	for side in SIDES:
-		flow(GILT, [[0, 59, 0, 4], [13 * side, 72, 0, 4.8], [16 * side, 84, 0, 4.2], [11 * side, 98, 0, 3.2], [0, 117, 0, 0.7]], 8)
-		flow(TARNISH, [[0, 63, 0, 6], [12 * side, 72, 1, 4.8], [23 * side, 76, 0, 2.8], [29 * side, 88, 0, 0.2]], 8)
-	turn(WISP, [[66, 0.1], [77, 6], [85, 7.5], [94, 4.3], [106, 0.1]], 8)
+		_orbit(side)
+	_singing_jaw()
+	_pipe_organ()
+	bind("handslot.r", true)
+	turn("562432", [[-30, 4.5], [-12, 4.15], [12, 4.15], [21, 4.5]], 12)
+	for ring in [-29, -22, 14]:
+		turn(GILT, [[ring, 5], [ring + 3, 5.2]], 12)
+	gem(GILT, Vector3(0, -32, 0), 6, 10)
+	turn(TARNISH, [[17, 5], [21, 6], [28, 4], [32, 7]], 14)
+	turn(GILT, [[27, 4], [32, 8], [35, 7], [38, 4]], 14)
+	turn(IVORY, [[35, 4.6], [47, 4], [69, 3.4], [93, 2.5], [116, 0.5]], 12)
+	turn(GILT, [[89, 2.8], [92, 3.4], [97, 2.5]], 10)
+	gem(WISP, Vector3(0, 110, 0), 2.3, 10)
+	flow(GILT, [
+		[-6, 25, 4, 2], [-10, 21, 3, 3.5], [-5, 17, 2, 2.4], [3, 21, 0, 1.8],
+		[6, 34, -1, 1.7], [-6, 76, -2, 2.2], [-5, 89, -2, 2.5], [3, 94, 0, 3.1],
+		[9, 85, 3, 3.7], [4, 75, 5, 3.8], [-15, 59, 5, 4.7], [-17, 46, 4, 4.1],
+		[-6, 37, 5, 3.6], [10, 39, 5, 3], [15, 51, 5, 3.2], [6, 61, 6, 4.5],
+		[-5, 56, 6, 3.3], [-5, 49, 6, 2.1], [1, 47, 6, 0.2]
+	], 9, 0.78)
+	gem(WISP, Vector3(1, 53, 5), 3.4, 6.5)
 
 func _cassock(point: Vector3, angle: float) -> Vector3:
 	var weight := smoothstep(97, 14, point.y)
@@ -265,7 +293,11 @@ func _stole(side: int, robe: Array) -> void:
 			edge.z += 4.0 + side * ratio * width * 0.46 - 1.2 * ratio * ratio - 8 * smoothstep(75, 96, row[0])
 			ridge.append(edge)
 		panels.append(ridge)
-	_bands(panels, [GILT, TARNISH, "493544", "493544", TARNISH, GILT], false)
+	_bands(panels, [GILT, TARNISH, "922539", "922539", TARNISH, GILT], false)
+	for row in [0, 2]:
+		var tip := panels[3][row]
+		gem(GILT, tip + Vector3(0, 3, 0.6), 3, 6.5)
+		gem("6e2331", tip + Vector3(0, 3, 2), 1.3, 3)
 
 func _chasuble_sleeve(side: int) -> void:
 	var rings: Array[PackedVector3Array] = []
@@ -280,7 +312,7 @@ func _chasuble_sleeve(side: int) -> void:
 			var fold: float = line[2] * (1.0 + 0.057 * sin(6 * angle))
 			ring.append(Vector3(side * line[0], line[1] - side * sin(angle) * fold, cos(angle) * fold * 0.9))
 		rings.append(ring)
-	_bands(rings, [PEACOCK, PEACOCK, PEACOCK, "3e9484", PEACOCK, GILT, TARNISH, GILT, VELVET, "161427", "100f1a", VELVET])
+	_bands(rings, [PEACOCK, PEACOCK, "6d2134", GILT, "902635", GILT, TARNISH, GILT, "872138", "241627", "100f1a", VELVET])
 
 func _cope(point: Vector3, angle: float) -> Vector3:
 	point.y += 14 * absf(sin(angle)) - 10 * pow(maxf(cos(angle), 0.0), 5)
@@ -295,18 +327,18 @@ func _shroud(point: Vector3, angle: float) -> Vector3:
 	point.y += weight * (6.0 * cos(angle * 4.0) + 8.0 * cos(angle))
 	return point
 
-func _funerary_mask(side: int) -> void:
+func _orbit(side: int) -> void:
 	var rings: Array[PackedVector3Array] = []
 	for profile in [
-		[[0, 157, 39], [0, 165, 37], [0, 180, 33], [12, 183, 31], [23, 182, 25], [30, 174, 15],
-		[33, 164, 9], [33, 154, 9], [31, 145, 12], [25, 139, 16], [20, 128, 19], [12, 116, 23],
-		[0, 108, 29], [0, 123, 33], [0, 131, 36], [3.7, 135, 37], [0, 146, 41], [0, 153, 40]],
-		[[3, 157, 37], [6, 163, 37], [9, 169, 35], [15, 173, 32], [23, 172, 28], [28, 169, 23],
-		[30, 164, 20], [30, 155, 20], [28, 148, 24], [24, 144, 27], [19, 139, 30], [13, 135, 32],
-		[6, 123, 32], [6, 134, 34], [6, 141, 35], [5, 146, 35], [4, 150, 36], [3, 154, 37]],
-		[[4, 156, 36], [7, 158, 36], [11, 161, 35], [17, 164, 33], [22, 165, 30], [25, 164, 27],
-		[27, 161, 25], [27, 156, 25], [25, 151, 27], [22, 147, 29], [18, 144, 31], [14, 142, 32],
-		[10, 139, 33], [9, 143, 33.5], [7, 145, 34], [5, 149, 35], [4, 152, 35], [4, 154, 36]]
+		[[0, 157, 41], [0, 169, 40], [0, 181, 35], [15, 187, 31], [27, 185, 24], [35, 177, 14],
+		[38, 166, 9], [38, 155, 9], [35, 148, 14], [36, 142, 18], [32, 136, 23], [25, 137, 27],
+		[18, 132, 31], [8, 131, 35], [5, 135, 37], [2, 145, 41], [0, 147, 42], [0, 153, 42]],
+		[[3, 158, 40], [6, 164, 41], [11, 169, 40], [18, 173, 36], [25, 174, 31], [31, 170, 24],
+		[34, 165, 20], [34, 155, 20], [32, 148, 25], [30, 144, 28], [26, 141, 30], [20, 140, 32],
+		[15, 139, 34], [10, 140, 36], [7, 144, 37], [4, 148, 38], [3, 152, 39], [3, 155, 39]],
+		[[5, 155, 38], [7, 157, 38], [12, 160, 37], [18, 164, 34], [25, 166, 31], [29, 165, 27],
+		[31, 161, 25], [31, 156, 25], [29, 150, 27], [26, 147, 29], [22, 145, 31], [17, 143, 32],
+		[13, 142, 33], [10, 143, 34], [8, 145, 35], [6, 148, 36], [5, 151, 37], [5, 153, 37]]
 	]:
 		var ring := PackedVector3Array()
 		for point in profile:
@@ -314,45 +346,106 @@ func _funerary_mask(side: int) -> void:
 		if side > 0:
 			ring.reverse()
 		rings.append(ring)
-	for inset: float in [0.11, 0.3, 0.93]:
+	for inset: float in [0.12, 0.35, 0.97]:
 		var ring := PackedVector3Array()
 		for point in rings[2]:
-			var inner := point.lerp(Vector3(15 * side, 153, 19), inset)
-			inner.z -= 10 * inset * (1 - inset)
+			var inner := point.lerp(Vector3(15 * side, 153, 18), inset)
+			inner.z -= 11 * inset * (1 - inset)
 			ring.append(inner)
 		rings.append(ring)
-	_bands(rings, ["cfb98e", "fff0c8", "986a4c", "352732", "070719"])
+	lid_motion = func(point: Vector3) -> Vector3:
+		var brow := smoothstep(152, 159, point.y) * smoothstep(179, 167, point.y)
+		return Vector3.UP * brow * (6.2 - absf(point.x) * 0.28)
+	_bands(rings, ["c5a17b", "fff0ce", "ad7150", "462833", "081120"])
+	lid_motion = Callable()
 
-func _reliquary() -> void:
-	var crown: Array[PackedVector3Array] = []
-	for level in [
-		[169, 34, 34], [171, 37, 36], [174, 38, 36], [178, 36, 35],
-		[187, 37, 36], [190, 39, 38], [192, 39, 38], [194, 37, 36]
-	]:
-		var ring := PackedVector3Array()
-		for index in 48:
-			var angle := TAU * index / 48
-			var peak := cos(8 * angle) * 0.5 + 0.5
-			var height: float = level[0] - 8 * pow(peak, 2) * smoothstep(193, 169, level[0])
-			var radius: float = peak * 2 + smoothstep(170, 192, level[0])
-			ring.append(Vector3(sin(angle) * (level[1] + radius), height, cos(angle) * (level[2] + radius)))
-		crown.append(ring)
-	_bands(crown, [TARNISH, GILT, TARNISH, "b67e4080", TARNISH, GILT, TARNISH])
-	turn("123139", [[181, 33, 32], [194, 34, 33], [203, 30, 28], [210, 14, 14], [212, 1, 1]], 24)
-	for peak in 8:
-		frame.basis = Basis(Vector3.UP, peak * TAU / 8)
-		var height := 239 if peak == 0 else (228 if peak % 2 == 0 else 218)
-		var spire: Array[PackedVector3Array] = []
-		for level in [[187, 12.5, 33], [193, 14, 35.5], [200, 11, 37.4], [height - 10, 3, 43], [height, 0.15, 47]]:
-			var ring := PackedVector3Array()
-			for point in [[0, 3.5], [0.8, 0.4], [1, -2], [0.8, -5.8], [0, -7], [-0.8, -5.8], [-1, -2], [-0.8, 0.4]]:
-				ring.append(Vector3(point[0] * level[1], level[0], level[2] + point[1] * minf(1, level[1] * 0.25)))
-			spire.append(ring)
-		_loft(GILT, spire, true, true)
-		gem(TARNISH, Vector3(0, 192, 39), 7.5, 20)
-		gem("17404480", Vector3(0, 192, 41.3), 5, 14)
-		if peak == 0:
-			gem(WISP, Vector3(0, 192, 43.5), 2.6, 8.3)
+func _singing_jaw() -> void:
+	var upper: Array[PackedVector3Array] = []
+	var lower: Array[PackedVector3Array] = []
+	for row in 6:
+		upper.append(PackedVector3Array())
+		lower.append(PackedVector3Array())
+	for index in range(-20, 21):
+		var phase := index / 20.0
+		var angle := phase * 1.46
+		var corner := phase * phase
+		var groove := 1.0 if absi(index) % 5 == 0 else 0.0
+		var arch := 125.0 + 8.5 * corner + 1.85 * groove
+		var hinge := 121.8 + 13.5 * corner - groove * 1.4
+		var nose := smoothstep(0.0, 0.26, absf(phase))
+		var muzzle := 133 + 4 * nose + 4 * corner
+		var cheek := 37 - 2.5 * corner
+		var width := 21.0 + 6.8 * corner
+		var depth := 21.0 + (cheek - 21.0) * cos(angle) - groove * 0.64
+		var lateral := width * sin(angle)
+		var arch_point := Vector3(lateral, arch, depth)
+		var chin := Vector3(lateral, hinge, depth - 1.5)
+		upper[0].append(arch_point + Vector3(0, 1.8, -5))
+		upper[1].append(arch_point + Vector3(0, 0, -0.8))
+		upper[2].append(arch_point + Vector3(0, 0.9, 0.6))
+		upper[3].append(Vector3(lateral, 130 + corner * 6, depth + 1.0))
+		upper[4].append(Vector3(lateral, muzzle, depth + 0.8 + groove * 0.64))
+		upper[5].append(Vector3(lateral, muzzle + 0.5, depth - 4))
+		lower[0].append(Vector3(lateral * 0.77, 111 + 17 * corner, depth - 11))
+		lower[1].append(Vector3(lateral * 0.90, 109 + 13 * corner, depth - 4))
+		lower[2].append(Vector3(lateral * 0.96, 112 + 14 * corner, depth - 1.2 + groove * 0.64))
+		lower[3].append(chin + Vector3(0, -1.2, 0))
+		lower[4].append(chin + Vector3(0, 0, -1))
+		lower[5].append(chin + Vector3(0, -1, -6))
+	_bands(upper, ["82513e", "ffe3b4", "fff1cf", "f7d8ac", "805342"], false)
+	lid_motion = func(point: Vector3) -> Vector3:
+		return Vector3(0, -13.6, -2.7) * smoothstep(28, 1, absf(point.x))
+	_bands(lower, ["ad7954", "d5ae80", "ebcd9e", "fff2ca", "845348"], false)
+	lid_motion = Callable()
+	turn("090e1e", [[108, 13, 6, 0, 20], [119, 22, 12, 0, 18], [135, 23, 12, 0, 18], [147, 7, 8, 0, 26]], 24)
+	flow("115a5800", [[-10, 118, 26, 0.12], [-6, 112, 29, 1.6], [0, 110, 30, 2.5], [6, 112, 29, 1.6], [10, 118, 26, 0.12]], 8)
+
+func _pipe_organ() -> void:
+	turn("4f172c", [[168, 36, 30], [177, 39, 36], [191, 39, 35], [207, 32, 26], [221, 12, 13]], 32)
+	for side in SIDES:
+		var ribbons: Array[PackedVector3Array] = []
+		for offset: float in [-8, -6.5, 0, 6.5, 8]:
+			var ribbon := PackedVector3Array()
+			for line in [[178, 14, -33], [163, 16, -37], [141, 15, -39], [118, 17, -43], [97, 21, -48], [84, 24, -47]]:
+				var depth: float = line[2] + side * offset * 0.44
+				ribbon.append(Vector3(side * line[1] + offset, line[0] + absf(offset) * smoothstep(97, 84, line[0]), depth))
+			ribbons.append(ribbon)
+		_bands(ribbons, [GILT, "882039", "882039", GILT], false)
+		gem(GILT, Vector3(side * 24, 94, -48), 3.4, 7)
+		gem(WISP, Vector3(side * 24, 94, -50), 1.4, 3.4)
+		for pipe in 4:
+			var rise: float = [233, 217, 208, 221][pipe] - (8 if side < 0 and pipe == 3 else 0)
+			var width: float = [6.8, 5.9, 5.1, 4.5][pipe]
+			frame = Transform3D(Basis(Vector3.BACK, -side * (0.03 + pipe * 0.07)), Vector3(side * (13 + pipe * 9), 179, 27 - pipe * 10))
+			var height := rise - 179
+			turn("c68a4680", [[0, width], [height - 5, width], [height, width + 0.6], [height, width - 0.6]], 14, 0, Callable(), false)
+			turn("44273880", [[height, width - 0.6], [height - 9, width - 0.9]], 14, 0, Callable(), false)
+			turn(GILT, [[height - 3, width + 0.5], [height - 2, width + 1.1], [height, width + 1]], 14, 0, Callable(), false)
+			var slot := height - 14
+			plate("281a28", [[-3.1, slot - 1], [3.1, slot - 1], [3.1, slot + 3], [0, slot + 7], [-3.1, slot + 3]], width + 0.26, 2)
+			sweep(GOLD, [[-3.5, slot - 1, width, 0.84], [3.5, slot - 1, width, 0.84]], 6)
+		frame = Transform3D.IDENTITY
+		flow(GILT, [[side * 34, 182, 13, 3], [side * 43, 177, 10, 3], [side * 43, 168, 9, 1.6], [side * 40, 166, 9, 0.6]], 7)
+	turn(TARNISH, [[167, 36, 37], [169, 41, 40]], 48, 0, _diadem, false)
+	turn(GILT, [[169, 41, 40], [172, 43, 41]], 48, 0, _diadem, false)
+	turn("841c34", [[172, 43, 41], [183, 43, 41]], 48, 0, _diadem, false)
+	turn(GILT, [[183, 43, 41], [185, 44, 42], [187, 42, 40]], 48, 0, _diadem, false)
+	for side in SIDES:
+		frame = Transform3D(Basis(Vector3.UP, PI if side < 0 else 0.0), Vector3(0, 0, 38))
+		frame.origin.z *= side
+		plate(TARNISH, [[-18, 185], [-16, 208], [0, 232], [16, 208], [18, 185], [0, 168]], 3, 12)
+		plate("16333d80", [[-13, 186], [-12, 206], [0, 225], [12, 206], [13, 186], [0, 173]], 4, 3)
+		for edge in SIDES:
+			flow(GILT, [[0, 168, 4, 1.8], [edge * 16, 185, 4, 2], [edge * 15, 206, 4, 2], [0, 232, 4, 1.5]], 7)
+			flow(GILT, [[0, 184, 6, 1.3], [edge * 10, 199, 6, 1.5], [0, 217, 6, 0.5]], 7)
+		gem(GILT, Vector3(0, 199, 5), 6.7, 16)
+		gem(WISP, Vector3(0, 199, 8), 3.9, 10)
+		gem(GOLD, Vector3(0, 229, 1), 4, 10)
+	frame = Transform3D.IDENTITY
+
+func _diadem(point: Vector3, angle: float) -> Vector3:
+	point.y += 8.5 * pow(absf(sin(angle * 2)), 1.5) - 4 * cos(angle)
+	return point
 
 func frost_regent() -> void:
 	_shoes("26345680", 0.0)
@@ -976,11 +1069,11 @@ func _bell_sleeve(point: Vector3, angle: float) -> Vector3:
 	return point
 
 func veil_witch() -> void:
-	var plum := "612449"
-	var damson := "361737"
-	var mourning := "20182f"
-	var bronze := "bc795a80"
-	var amethyst := "cd52ec00"
+	var plum := "822350"
+	var damson := "421847"
+	var mourning := "221931"
+	var bronze := "e69b6380"
+	var amethyst := "de57f300"
 	_procession_limbs(plum, mourning, bronze, true)
 	bind("spine")
 	turn(mourning, [[10, 48, 36], [20, 45, 35], [43, 37, 29], [61, 26, 21], [75, 20, 17], [94, 26, 21], [109, 32, 19], [126, 16, 15]], 56, 0, _velvet)
@@ -989,7 +1082,7 @@ func veil_witch() -> void:
 	turn(plum, skirt, 60, 0.48, _velvet)
 	turn(bronze, [[15, 60.4, 46.5, 0, -6], [16.8, 59.6, 46, 0, -5.7]], 60, 0.48, _velvet)
 	turn("932e55", [[18, 59, 45.4, 0, -5.5], [21, 57.5, 44.6, 0, -5]], 60, 0.48, _velvet)
-	turn("331d3280", [[56, 39, 33], [64, 30, 25], [75, 22, 18], [85, 24, 21], [98, 31, 24], [106, 34, 24]], 32, 0, _corset, false)
+	turn("2e1b4180", [[56, 39, 33], [64, 30, 25], [75, 22, 18], [85, 24, 21], [98, 31, 24], [106, 34, 24]], 32, 0, _corset, false)
 	turn(bronze, [[56, 39.4, 33.4], [58, 37.2, 31.6]], 32, 0, _corset, false)
 	var depth := [29.6, 24.5, 20.7, 19.4, 21]
 	for side in SIDES:
@@ -999,6 +1092,13 @@ func veil_witch() -> void:
 			var point := _velvet(Vector3(row[1] * sin(angle), row[0], row[2] * cos(angle) + row[4]), angle)
 			edging.append([point.x, point.y, point.z, 1.1])
 		sweep(bronze, edging, 6)
+		for jewel in 3:
+			var angle_at: float = side * (0.68 + jewel * 0.39)
+			var stitch := _velvet(Vector3(51 * sin(angle_at), 31, 40 * cos(angle_at) - 4), angle_at)
+			frame = Transform3D(Basis(Vector3.UP, angle_at) * Basis(Vector3.RIGHT, -0.5), stitch)
+			gem(bronze, Vector3.ZERO, 3.7, 7.5)
+			gem("bbb9f980", Vector3(0, 0, 2), 1.8, 4)
+		frame = Transform3D.IDENTITY
 		sweep(bronze, [[side * 9, 51, 32.5, 1.4], [side * 7, 63, 24.5, 1.4], [side * 6, 74, 18.4, 1.4], [side * 9, 87, 21, 1.5], [side * 17, 103, 21, 2.5]], 7)
 		for lace in 4:
 			var level := 56 + lace * 7
@@ -1006,8 +1106,15 @@ func veil_witch() -> void:
 	bind("chest")
 	cloth = true
 	turn(damson, [[29, 75, 37, 5, -40], [45, 68, 34, 4, -35], [68, 53, 31, 0, -26], [96, 45, 27, 0, -18], [125, 34, 23]], 56, 1.5, _velvet)
-	turn("873358", [[29, 75.5, 37.5, 5, -40], [32, 74.2, 37, 5, -39.1]], 56, 1.5, _velvet)
+	turn("b23863", [[29, 75.5, 37.5, 5, -40], [32, 74.2, 37, 5, -39.1]], 56, 1.5, _velvet)
 	turn(bronze, [[33, 73.8, 36.8, 4.8, -38.8], [34, 73.4, 36.6, 4.7, -38.5]], 56, 1.5, _velvet)
+	frame = Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.5), Vector3(3, 58, -65))
+	_crescent(Vector3.ZERO, 0.82, bronze)
+	_splinter(Vector3(6, 0, 3), 5, 11, -0.21)
+	for side in SIDES:
+		flow(bronze, [[side * 8, 4, 1, 0.7], [side * 24, 0, -2, 0.8], [side * 42, 4, -7, 0.8], [side * 54, 18, -16, 0.45]], 5)
+		gem(bronze, Vector3(side * 28, -5, -2), 2.8, 6)
+	frame = Transform3D.IDENTITY
 	cloth = false
 	turn(plum, [[86, 33, 24], [91, 40, 27], [106, 43, 28], [114, 39, 27], [126, 28, 20]], 40, 0, _gorget)
 	turn(bronze, [[86, 33.5, 24.5], [89, 37.8, 26.4]], 40, 0, _gorget, false)
@@ -1015,56 +1122,206 @@ func veil_witch() -> void:
 	for side in SIDES:
 		flow(mourning, [[0, 88, 30, 2], [side * 22, 102, 24, 6], [side * 42, 118, 10, 9], [side * 54, 138, -7, 5], [side * 57, 156, -16, 0.15]], 9)
 		flow(bronze, [[0, 88, 31, 2], [side * 24, 100, 28, 2], [side * 47, 118, 16, 2.5], [side * 57, 139, -2, 1.5], [side * 57, 156, -16, 0.14]], 7)
-		sweep(bronze, [[side * 45, 116, 14, 4], [side * 56, 124, 9, 2.5], [side * 65, 135, 2, 0.1]], 6)
+		flow(bronze, [[side * 6, 89, 32, 0.85], [side * 20, 91, 29, 0.65], [side * 35, 101, 24, 0.76], [side * 43, 114, 20, 1]], 5)
+		for shard in 3:
+			_splinter(Vector3(side * (13 + 9 * shard), 98 + 5.5 * shard, 32 - 2.9 * shard), 3.8, 7 + shard, side * 0.31)
+		_splinter(Vector3(side * 52, 124, 8), 6, 18, side * -0.82)
 	gem(bronze, Vector3(0, 92, 31), 8, 15)
 	gem(amethyst, Vector3(0, 92, 35), 4.4, 9.5)
-	_blackthorn_hat(plum, mourning, bronze, amethyst)
+	_moonlit_veil(plum, mourning, bronze, amethyst)
 	bind("handslot.r", true)
-	turn(damson, [[-44, 0.2], [-25, 3.3], [-12, 4.15], [12, 4.15], [43, 3.6], [58, 6]], 12)
-	for level in [-26, -21, 34, 42, 47]:
-		turn(bronze, [[level, 5], [level + 3, 5.3]], 10)
+	turn("32133680", [[-36, 1.2], [-27, 4.8], [-12, 4.15], [12, 4.15], [24, 5.8], [42, 3.6], [54, 7]], 14)
+	for level in [-29, -24, 17, 23, 41]:
+		turn(bronze, [[level, 5.5], [level + 3, 6]], 12)
+	gem(bronze, Vector3(0, -34, 0), 6.5, 11)
+	gem(amethyst, Vector3(0, -34, 3), 3.5, 6)
+	frame *= Transform3D(Basis.IDENTITY, Vector3(0, 77, 0))
+	oval("68355f80", Vector3.ZERO, Vector3(23, 28, 4), 28, 14)
 	for side in SIDES:
-		flow("4d294080", [[0, 43, 0, 4], [side * 6, 57, 1, 6], [side * 15, 70, 2, 5], [side * 17, 85, 0, 3], [side * 12, 102, -3, 0.1]], 8)
-		flow(bronze, [[0, 52, 4, 3], [side * 13, 65, 6, 3], [side * 21, 73, 4, 2.6], [side * 24, 83, 0, 0.1]], 7)
-		sweep(bronze, [[side * 16, 82, 2, 3], [side * 21, 94, 1, 0.1]], 6)
-	gem(amethyst, Vector3(0, 82, 1), 9, 25)
+		var rim := []
+		for segment in 21:
+			var angle := segment * PI / 20
+			rim.append([side * sin(angle) * 22, cos(angle) * 27, 0, 2.5])
+		sweep(bronze, rim, 8)
+		flow(bronze, [[0, -36, 0, 5], [side * 9, -27, 2, 3.4], [side * 20, -22, 1, 2.5], [side * 28, -10, 0, 0.1]], 8)
+		flow("f7c78880", [[0, 33, 0, 2], [side * 9, 27, 1, 2.4], [side * 17, 28, 0, 1.6], [side * 19, 34, 0, 0.14]], 7)
+	gem(bronze, Vector3(0, 31, 0), 5.8, 10)
+	gem(amethyst, Vector3(0, 31, 3), 3.2, 6)
+	for side in SIDES:
+		var mirror := frame
+		if side < 0:
+			frame *= Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+		oval("38285680", Vector3(0, 0, 2), Vector3(20.3, 25.2, 3.6), 24, 10)
+		_crescent(Vector3(-2, 1, 5.6), 0.84, "c4c6ff80")
+		for eye in SIDES:
+			sweep("ffadf900", [[eye * 3 + 4, 3, 6, 0.12], [eye * 7 + 4, 4, 6, 1.8], [eye * 12 + 4, 8, 6, 0.08]], 7, 0.45)
+		flow("f256eb00", [[-2, -4, 6, 0.1], [4, -7, 6, 0.91], [12, -3, 6, 0.1]], 6)
+		sweep("aea2fe80", [[-1, 24, 5, 0.1], [5, 17, 6, 0.7], [3, 12, 6, 0.6], [13, 16, 6, 0.1]], 5)
+		frame = mirror
 
-func _blackthorn_hat(plum: String, mourning: String, bronze: String, amethyst: String) -> void:
+func _crescent(center: Vector3, size: float, silver: String) -> void:
+	var original := frame
+	frame *= Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), center)
+	var arc: Array[PackedVector3Array] = []
+	for sample in 27:
+		var angle := -2.04 + sample * 4.08 / 26.0
+		var outside := Vector3(-21 * cos(angle), 24 * sin(angle), 0)
+		var inside := Vector3(11 - 21 * cos(angle * 0.73), 21.4 * sin(angle * 0.73), 0)
+		var weight := pow(maxf(0.001, sin(sample * PI / 26.0)), 0.6)
+		inside = outside.lerp(inside, minf(1, 2.0 * weight))
+		var ridge := outside.lerp(inside, 0.38) + Vector3.BACK * (2.4 * weight)
+		arc.append(PackedVector3Array([outside, ridge, inside, inside + Vector3.FORWARD * 2, outside + Vector3.FORWARD * 2]))
+	_loft(silver, arc, true, true)
+	frame = original
+
+func _splinter(center: Vector3, width: float, length: float, tilt: float) -> void:
+	var original := frame
+	frame *= Transform3D(Basis(Vector3.BACK, tilt), center)
+	var outline := PackedVector3Array([
+		Vector3(0.2 * width, length, 0), Vector3(width, 0.13 * length, 0.3),
+		Vector3(-0.1 * width, -length, 0), Vector3(-width, -0.1 * length, -0.6)
+	])
+	var peak := Vector3(-0.26 * width, 0.3 * length, width * 0.57)
+	var hues := ["ffeded80", "988acc80", "57499580", "bedaff80"]
+	for edge in outline.size():
+		var corner := outline[edge]
+		var next := outline[(edge + 1) % outline.size()]
+		_triangle(corner, next, peak, Color(hues[edge]))
+		_triangle(next, corner, -peak, Color(hues[3 - edge]))
+	frame = original
+
+func _looking_glass(side: int) -> void:
+	var porcelain := "ffe6db" if side > 0 else "42385d80"
+	var rim := "e6a56c80"
+	var mask: Array[PackedVector3Array] = []
+	var expression: Dictionary[Vector3, Vector3] = {}
+	for row in 19:
+		mask.append(PackedVector3Array())
+	for column in 17:
+		var width := column * 2.1
+		var edge := column / 16.0
+		var depth := 37 - width * width * (0.014 + 0.005 * edge)
+		var lower := 114 + 23 * pow(edge, 1.46)
+		var lip := minf(1.0, column / 9.0)
+		var smile := 129.6 + (7.5 + side * 2.0) * lip * lip + maxf(column - 9, 0) * 0.63
+		var part := maxf(0, 1 - lip * lip)
+		var cupid := 1.1 * exp(-pow((width - 3.0) * 0.64, 2))
+		var corner := (column - 8.0) / 6.0
+		var arch := pow(maxf(0.0, 1.0 - corner * corner), 0.72)
+		var lid := 148.7 + 4.7 * corner + 2.9 * corner * corner
+		var gaze := 4.65 * arch * (1.0 - 0.24 * corner)
+		var brow := lid + 6.5 + arch * (4.1 + side * 1.35)
+		var heights := [
+			lower, lower + 1.6, lerpf(lower, smile, 0.49), smile - 4.3 * part, smile - 2.2 * part,
+			smile + 0.75 * part, smile + 2.3 * part + cupid, lerpf(smile, lid, 0.47),
+			lid - gaze - arch * 3.2, lid - gaze - arch * 1.6, lid - gaze * 0.76,
+			lid, lid + gaze * 0.66, lid + gaze + arch * 1.1, lid + gaze + arch * 3.6,
+			brow, brow + 2.8 * arch, 176 + 5.0 * edge, 182 + 5.0 * edge
+		]
+		var contour := [-8, -5, -2.7, 0, 1, 1, 0.3, 1.2, 0.8, 0, -3, -3.4, -3, 0.75, 1.4, 2, 1.9, 0.4, -3]
+		for level in heights.size():
+			var height: float = heights[level]
+			var nose := 6.2 * exp(-pow(width / 3.9, 2) - pow((height - 140) / 7.6, 2))
+			var offset: float = contour[level]
+			if level >= 8 and level <= 14:
+				offset *= arch
+			if level >= 3 and level <= 6:
+				offset *= part
+			var point := Vector3(side * width, height, depth + offset + nose)
+			mask[level].append(point)
+			var shift := Vector3.ZERO
+			if level in range(3, 7):
+				shift.y = 3.2 * smoothstep(0, 9, column) * smoothstep(15, 9, column) + (0.6 if level < 5 else -0.5) * part
+			elif level in range(8, 15):
+				shift.y = (lid - height) * (0.42 if level in [8, 14] else 0.95)
+			elif level in [15, 16]:
+				shift.y = arch * (2.1 * side - corner)
+			expression[point] = shift
+	if side < 0:
+		for row in mask:
+			row.reverse()
+	lid_motion = func(point: Vector3) -> Vector3:
+		return expression.get(point, Vector3.ZERO)
+	_bands(mask.slice(0, 4), [rim, porcelain, porcelain], false)
+	_bands(mask.slice(6, 9), [porcelain, porcelain], false)
+	_loft(porcelain, mask.slice(14, 16), false, false)
+	_loft("37122e" if side > 0 else rim, [mask[15].slice(2, 15), mask[16].slice(2, 15)], false, false)
+	_loft(porcelain, mask.slice(16), false, false)
+	_inlay(mask.slice(3, 7), 0 if side > 0 else 7, 9 if side > 0 else 16, ["a11953", "3d102f" if side > 0 else "ce45ab00", "720f42"])
+	_inlay(mask.slice(8, 15), 2, 14, ["813458", "160d23", "ff93fa00", "ec50ec00", "150c25", "291128"])
+	lid_motion = Callable()
+	var crack := []
+	for location in [[15, 177], [8, 169], [10, 166], [5, 161], [6, 158]]:
+		var width: float = location[0]
+		crack.append([side * width, location[1], 39.4 - 0.015 * width * width, 0.47])
+	sweep(rim, crack, 5)
+	sweep(rim, [[side * 8, 169, 38.5, 0.4], [side * 2, 171, 39.1, 0.16]], 5)
+	sweep(rim, [[side * 18, 145, 33, 0.47], [side * 16, 140, 34.8, 0.73], [side * 22, 137, 30.5, 0.57], [side * 21, 129, 29.5, 0.13]], 5)
+	gem("9e2451" if side > 0 else "f69bfd00", Vector3(side * 13, 139.7, 35.8), 1.3, 2.9)
+
+func _inlay(rows: Array[PackedVector3Array], start: int, end: int, dyes: Array) -> void:
+	var inside: Array[PackedVector3Array] = []
+	var left := int(rows.front()[start] == rows.back()[start])
+	var right := int(rows.front()[end] == rows.back()[end])
+	for row in rows:
+		inside.append(row.slice(start + left, end + 1 - right))
+	_bands(inside, dyes, false)
+	for band in dyes.size():
+		if left:
+			_triangle(rows[band][start], inside[band + 1][0], inside[band][0], Color(dyes[band]))
+		if right:
+			_triangle(inside[band][-1], inside[band + 1][-1], rows[band][end], Color(dyes[band]))
+
+func _moonlit_veil(plum: String, mourning: String, bronze: String, amethyst: String) -> void:
 	bind("head")
 	head_scale = Vector3(0.91, 0.88, 0.93)
-	turn("100b1f", [[114, 4, 6, 0, 16], [123, 17, 18, 0, 10], [137, 29, 28, 0, 4], [153, 35, 34], [173, 36, 34], [185, 29, 25]], 32)
+	turn("160e27", [[115, 4, 6, 0, 21], [123, 17, 18, 0, 8], [137, 29, 25, 0, 4], [153, 35, 27], [173, 36, 30], [185, 29, 25]], 32)
 	turn("554368", [[105, 38, 35, 0, -10], [126, 38, 38, 0, -6], [149, 40, 37], [165, 37, 35], [176, 33, 30]], 54, 0.91, _tresses)
 	for lock in 13:
 		var phase := (lock - 6) * 0.335
 		var sine := sin(phase)
 		var cosine := cos(phase)
 		var length := 99 + 7 * cos(phase * 5) - 10 * cosine
-		var color: String = ["776084", "5f4c73", "89728e", "65577d"][lock % 4]
+		var color: String = ["776099", "463965", "a393c0", "65517d"][lock % 4]
 		flow(color, [
 			[32 * sine, 171, -32 * cosine, 10], [39 * sine, 152, -39 * cosine, 10],
 			[39 * sine, 129, -41 * cosine - 6, 9.5], [37 * sine - 2, length + 12, -42 * cosine - 11, 6],
 			[37 * sine - 9, length, -42 * cosine - 15, 0.12]
 		], 8, 0.72)
 	for side in SIDES:
-		flow("92809c", [[side * 23, 174, 19, 9], [side * 32, 158, 21, 10], [side * 36, 136, 27, 8], [side * 31, 118, 29, 5], [side * 40, 105, 28, 0.1]], 11, 0.72)
-		flow("c4aac2", [[side * 23, 173, 25, 4], [side * 28, 159, 28, 4.6], [side * 33, 137, 33, 3.4], [side * 28, 121, 32, 0.1]], 9, 0.61)
-		frame = Transform3D(Basis(Vector3.UP, side * 0.43), Vector3(side * 13.5, 149, 29.8))
-		_balefire(side, "ed9eff00", 11.6, 3, 1.9)
-		frame = Transform3D.IDENTITY
-	turn("4e1738", [[178, 30, 29], [173, 53, 45], [168, 74, 57], [166, 87, 67]], 64, 0, _blackthorn, false)
+		var tuck := 12 if side > 0 else 0
+		flow("9376aa", [[side * 23, 174, 19, 9], [side * 34, 158, 21, 10], [side * 37, 136, 27, 8], [side * 32, 118 + tuck * 0.45, 29 - tuck * 0.5, 5], [side * 45, 105 + tuck, 28 - tuck, 0.1]], 11, 0.72)
+		flow("e1cee9", [[side * 23, 173, 25, 4], [side * 30, 159, 28, 4.6], [side * 34, 137, 33, 3.4], [side * 29, 121 + tuck * 0.5, 32 - tuck * 0.4, 0.1]], 9, 0.61)
+		flow("665080", [[side * 36, 165, 12, 4], [side * 46, 148, 14, 6], [side * 47, 132, 22, 4], [side * 39, 121 + tuck * 0.5, 30 - tuck * 0.4, 2.4], [side * 42, 115 + tuck * 0.5, 32 - tuck, 0.1]], 8)
+		_looking_glass(side)
+	sweep(bronze, [[0, 180, 38, 0.9], [0, 160, 39, 0.68], [0, 149, 38.6, 0.5], [0, 141, 43.1, 0.45], [0, 139, 43.4, 0.2]], 6)
+	turn("811a48", [[178, 30, 29], [173, 53, 45], [168, 74, 57], [166, 87, 67]], 64, 0, _blackthorn, false)
 	turn(bronze, [[166, 87, 67], [167, 89, 68], [169, 89, 68], [170, 87, 67]], 64, 0, _blackthorn, false)
 	turn(mourning, [[170, 87, 67], [172, 81, 63], [175, 70, 55], [178, 51, 44], [185, 39, 38]], 64, 0, _blackthorn, false)
-	sweep("2c1b38", [
+	turn("d1467580", [[172.4, 80, 62], [173, 78.9, 61.2]], 64, 0, _blackthorn, false)
+	sweep("321f47", [
 		[0, 175, 0, 44], [0, 192, 0, 38], [-3, 202, 0, 32], [-4, 206, -1, 32.5],
-		[-5, 209, -2, 28], [-6, 219, -4, 23], [-5, 226, -6, 19], [-1, 233, -8, 15],
-		[6, 239, -9, 12], [14, 242, -10, 9], [26, 244, -12, 5.8], [39, 245, -12, 3], [55, 250, -10, 0.12]
-	], 28, 0.92)
+		[-5, 209, -2, 28], [-6, 219, -4, 23], [-5, 226, -6, 19], [0, 234, -8, 16],
+		[10, 241, -9, 13], [22, 245, -10, 10], [36, 245, -9, 8.5], [50, 241, -6, 7],
+		[60, 233, -2, 4.2], [61, 226, 2, 2.6], [57, 220, 4, 0.3]
+	], 24, 0.92)
+	flow(bronze, [[36, 245, -9, 8.7], [39, 244, -8, 8.7], [42, 243, -8, 7.8]], 12)
+	sweep(bronze, [[58, 236, 0, 5], [61, 230, 1, 4], [61, 226, 3, 2.8], [58, 222, 4, 1.1], [57, 208, 4, 0.62]], 9)
+	_splinter(Vector3(57, 204, 4), 5.5, 11, 0.0)
 	turn(plum, [[180, 44, 41], [186, 43, 40], [194, 39, 36], [200, 36, 34, -2]], 40, 0, _sash, false)
 	for side in SIDES:
-		flow(bronze, [[0, 179, 45, 3.3], [side * 15, 186, 40, 2.4], [side * 31, 193, 26, 3.1], [side * 43, 211, 15, 0.12]], 7)
-		sweep(bronze, [[side * 19, 187, 38, 2.7], [side * 22, 194, 35, 1.9], [side * 21, 203, 32, 0.12]], 6)
-	gem(bronze, Vector3(0, 190, 43), 9, 15)
-	gem(amethyst, Vector3(0, 190, 48), 5, 10)
+		flow(bronze, [[0, 179, 45, 1.4], [side * 15, 184, 41, 1.6], [side * 31, 194, 28, 2.1], [side * 41, 202, 11, 0.17]], 7)
+		flow(bronze, [[side * 11, 186, 43, 0.55], [side * 23, 183, 37, 0.75], [side * 36, 188, 24, 0.85], [side * 40, 198, 13, 0.7]], 6)
+		_splinter(Vector3(side * 26, 184, 36), 2.6, 5.5, -0.16 * side)
+	_crescent(Vector3(0, 201, 46), 1.05, bronze)
+	gem("51204580", Vector3(3, 200, 45), 10, 17)
+	gem(amethyst, Vector3(3, 200, 51), 5.4, 12)
+	lid_motion = func(point: Vector3) -> Vector3:
+		return Vector3(2.5 * signf(point.x), sin(point.x * 0.14) * 7.5, -3.0)
+	for shard in [[-37, 211, 34, 5, 12, 0.6], [-47, 204, 31, 3, 6, 0.87], [-27, 222, 32, 3, 7, 0.35],
+			[54, 155, -9, 5, 15, -0.29], [67, 164, -13, 3.6, 8, -0.72], [70, 150, -15, 2.7, 5, -0.55]]:
+		_splinter(Vector3(shard[0], shard[1], shard[2]), shard[3], shard[4], shard[5])
+	lid_motion = Callable()
 
 func _velvet(point: Vector3, angle: float) -> Vector3:
 	var fall := smoothstep(76, 11, point.y)
@@ -1093,5 +1350,5 @@ func _blackthorn(point: Vector3, angle: float) -> Vector3:
 	var lip := smoothstep(42, 85, Vector2(point.x, point.z).length())
 	var curl := pow(maxf(0, -sin(angle - 0.43)), 4)
 	point.x += lip * 25 * curl
-	point.y += 0.09 * point.x + lip * (13 * sin(2 * angle - 0.9) + 5 * sin(angle) + 9 * cos(3 * angle) + 29 * curl)
+	point.y += 0.13 * point.x + lip * (16 * sin(2 * angle - 0.9) + 7 * sin(angle) + 12 * cos(3 * angle) + 35 * curl)
 	return point

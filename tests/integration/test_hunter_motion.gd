@@ -60,22 +60,23 @@ func test_wardrobe_gestures_keep_their_footing_and_wrist_alignment() -> void:
 			"Veil Witch":
 				assert_gt(grip.size.x, 0.16, "The crescent sweeps from side to side")
 
-func test_hunters_move_differently_but_share_footwork_grips_and_attacks() -> void:
+func _hunter() -> CharacterBody3D:
 	var player := preload("res://scenes/player/scene.tscn").instantiate() as CharacterBody3D
 	player._on_before_spawn({"peer_id": -2, "position": Vector3.ZERO, "is_bot": true})
 	add_child_autofree(player)
 	player.set_physics_process(false)
 	player.is_hunter = true
 	player.playback.start("IW")
+	return player
+
+func test_hunters_move_differently_but_share_footwork_and_grips() -> void:
+	var player := _hunter()
 	var skeleton := player.model.get_node("Skeleton3D") as Skeleton3D
 	var rig := CharacterRig.new(skeleton)
-	for state in ["Idle", "Walk", "Attack"]:
+	for state in ["Idle", "Walk"]:
 		if state == "Walk":
 			player.anim_tree.set("parameters/IW/Walk/blend_position", Vector2.UP)
-		if state == "Attack":
-			player.play_action_animation(&"Attack")
 		player.anim_tree.advance(0.15)
-		assert_eq(player.anim_tree.get("parameters/IW/Attack_OS/active"), state == "Attack")
 		var heads: Array[Transform3D] = []
 		var baseline: Array[Transform3D] = []
 		for index in CharacterLooks.HUNTERS.size():
@@ -84,19 +85,83 @@ func test_hunters_move_differently_but_share_footwork_grips_and_attacks() -> voi
 			player.anim_tree.advance(0.0)
 			player.pose._process_modification_with_delta(0.0)
 			var head := skeleton.get_bone_global_pose(rig.head)
-			if state != "Attack":
-				for other in heads:
-					assert_false(head.is_equal_approx(other), state)
-				heads.append(head)
+			for other in heads:
+				assert_false(head.is_equal_approx(other), state)
+			heads.append(head)
 			var fixed: Array[Transform3D] = []
 			for limb in [rig.left, rig.right]:
 				fixed.append(skeleton.get_bone_global_pose(limb.foot))
 				for bone in [limb.wrist, limb.hand, limb.grip]:
 					fixed.append(skeleton.get_bone_pose(bone))
-				if state == "Attack":
-					fixed.append(skeleton.get_bone_global_pose(limb.grip))
-					fixed.append(head)
 			if index == 0:
 				baseline = fixed
 			else:
 				assert_eq(fixed, baseline, state)
+
+func test_strikes_have_distinct_paths_and_keep_the_same_running_feet_and_hitbox() -> void:
+	var player := _hunter()
+	var rig := CharacterRig.new(player.model.get_node("Skeleton3D"))
+	var collider := player.attack_hitbox.get_child(0) as CollisionShape3D
+	var hitbox := collider.global_transform
+	player.anim_tree.set("parameters/IW/Walk/blend_position", Vector2.UP)
+	player.anim_tree.advance(0.15)
+	player.play_action_animation(&"Attack")
+	var paths: Array[PackedVector3Array] = []
+	paths.resize(CharacterLooks.HUNTERS.size())
+	var previous := 0.0
+	for phase in [0.0, 0.42, 0.83]:
+		var elapsed: float = CharacterActions.ATTACK_STARTUP + phase * player.attack_time
+		player._attack_started_msec = GameState.simulation_msec - roundi(elapsed * 1000)
+		player.anim_tree.advance(elapsed - previous)
+		previous = elapsed
+		var feet: Array[Transform3D] = []
+		for index in CharacterLooks.HUNTERS.size():
+			player.looks.outfit_index = index
+			rig.skeleton.reset_bone_poses()
+			player.anim_tree.advance(0.0)
+			player.pose._process_modification_with_delta(0.0)
+			var handle := rig.skeleton.get_bone_global_pose(rig.right.grip)
+			paths[index].append(handle.origin + handle.basis.y * 0.8)
+			var stride: Array[Transform3D] = [rig.skeleton.get_bone_global_pose(rig.left.foot), rig.skeleton.get_bone_global_pose(rig.right.foot)]
+			if index == 0:
+				feet = stride
+			else:
+				assert_eq(stride, feet)
+			assert_eq(collider.global_transform, hitbox)
+	var kind := HunterPower.Kind
+	assert_gt(paths[kind.WARDEN][0].y - paths[kind.WARDEN][2].y, 1.0, "Downward chop")
+	assert_lt(paths[kind.LORD][1].y, paths[kind.LORD][2].y, "Upturned conducting arc")
+	assert_gt(paths[kind.FROST][1].z - paths[kind.FROST][0].z, 0.5, "Forward thrust")
+	assert_gt(paths[kind.HARVEST][0].x - paths[kind.HARVEST][2].x, 1.5, "Cross-body reap")
+	assert_gt(paths[kind.CROW][2].x - paths[kind.CROW][0].x, 1.5, "Low wing sweep")
+	assert_gt(paths[kind.WITCH][2].y - paths[kind.WITCH][0].y, 0.6, "Rising crescent")
+
+func test_cast_gestures_move_both_arms_without_folding_the_wrist_and_settle_to_idle() -> void:
+	var player := _hunter()
+	var rig := CharacterRig.new(player.model.get_node("Skeleton3D"))
+	var power: HunterPower = player.hunter_power
+	player.anim_tree.advance(0.15)
+	for index in CharacterLooks.HUNTERS.size():
+		player.looks.outfit_index = index
+		power.kind = index as HunterPower.Kind
+		var resting: Array[Vector3] = []
+		var travel := Vector2.ZERO
+		var bend := 0.0
+		for tick in range(-1, 69):
+			power._cast_at = GameState.simulation_msec - (60000 if tick < 0 else roundi(tick * 1000.0 / 60.0))
+			rig.skeleton.reset_bone_poses()
+			player.anim_tree.advance(0.0)
+			player.pose._process_modification_with_delta(0.0)
+			for side in 2:
+				var limb := rig.right if side else rig.left
+				var hand := rig.skeleton.get_bone_global_pose(limb.grip).origin
+				if tick == -1:
+					resting.append(hand)
+				elif tick == 68:
+					assert_almost_eq(hand, resting[side], Vector3.ONE * 0.001)
+				travel[side] = maxf(travel[side], resting[side].distance_to(hand))
+			var forearm := rig.skeleton.get_bone_global_pose(rig.right.forearm)
+			var palm := rig.skeleton.get_bone_global_pose(rig.right.hand)
+			bend = maxf(bend, forearm.basis.y.angle_to(palm.basis.y))
+		assert_gt(minf(travel.x, travel.y), 0.23, CharacterLooks.HUNTERS[index])
+		assert_lt(bend, deg_to_rad(60.0), CharacterLooks.HUNTERS[index])

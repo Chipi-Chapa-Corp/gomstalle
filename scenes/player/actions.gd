@@ -19,7 +19,10 @@ func handle(delta: float) -> void:
 	if Input.is_action_just_pressed("jump"):
 		character.movement.request_jump()
 	if Input.is_action_just_pressed("skill_1"):
-		character.movement.start_air_slide()
+		if character.is_hunter:
+			character.hunter_power.request_cast()
+		else:
+			character.movement.use_ability()
 	if Input.is_action_just_pressed("emote"):
 		character.rpc("play_action_animation", &"Cheer")
 	handle_rotation(delta)

@@ -41,29 +41,23 @@ func test_capture_and_second_swing_use_simulated_time() -> void:
 	knight.request_kill(3)
 	assert_true(second_target.is_dead, "The next swing becomes valid after the simulated cooldown")
 
-func test_pickup_cooldown_uses_simulated_time() -> void:
+func test_siphon_requires_continuous_simulated_time() -> void:
 	var skeleton := _player(1, Vector3.ZERO)
-	var pile := Node3D.new()
-	var receiver_body: Node = StaticBody3D.new()
-	receiver_body.set_script(load("res://scenes/pile/script.gd"))
-	var receiver := receiver_body as Interactable
-	var label := Label3D.new()
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = BoxMesh.new()
-	mesh.mesh.material = StandardMaterial3D.new()
-	pile.add_child(label)
-	pile.add_child(mesh)
-	receiver.label = label
-	receiver.mesh = mesh
-	pile.add_child(receiver)
+	var pile := preload("res://scenes/pile/scene.tscn").instantiate()
+	var receiver := pile.get_node("Receiver")
 	pile.position = Vector3(0, 0, 1.5)
 	arena.add_child(pile)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	receiver.interact(true, {})
-	receiver.interact(true, {})
-	assert_eq(skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD], 3, "Repeated input inside the same cooldown consumes fuel only once")
-	GameState._physics_process(0.3)
-	receiver.interact(true, {})
-	assert_eq(skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD], 6, "Pickup is available again after simulated time advances")
-	assert_eq(receiver.current_amount, 4, "Both accepted pickups reduce the real pile")
+	for repeat in 50:
+		receiver.interact(true, {"peer_id": 2, "amount": 10, "elapsed": 5000})
+	assert_eq(receiver.progress, 0.0)
+	assert_same(receiver.participant, skeleton)
+	for step in 3:
+		GameState._physics_process(0.3)
+		receiver.interact(true, {})
+	assert_eq(skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD], 0)
+	GameState._physics_process(0.05)
+	receiver.interact(true, {"amount": 10})
+	assert_eq(skeleton.inventory.items[CharacterInventory.InventoryItem.WOOD], 1)
+	assert_eq(receiver.current_amount, 0)

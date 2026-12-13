@@ -2,9 +2,11 @@ extends Node
 class_name CharacterForces
 
 const GHOST := preload("res://scenes/player/ghost.tres")
+const CAPTURE_SECONDS := 0.65
 
 var character: CharacterBody3D
 var _living_material: Material
+var _capture: Tween
 
 func _init(node: CharacterBody3D) -> void:
 	character = node
@@ -39,3 +41,12 @@ func set_dead(state: bool) -> void:
 		character.task_focus = null
 		character.anim_tree.set("parameters/IW/Stun_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	outfit.set_surface_override_material(0, GHOST if state else _living_material)
+	if _capture:
+		_capture.kill()
+		_capture = null
+	if state:
+		outfit.set_instance_shader_parameter(&"capture_phase", 0.0)
+		_capture = outfit.create_tween()
+		_capture.tween_method(func(phase: float): outfit.set_instance_shader_parameter(&"capture_phase", phase), 0.0, 1.0, CAPTURE_SECONDS)
+	else:
+		outfit.set_instance_shader_parameter(&"capture_phase", 1.0)

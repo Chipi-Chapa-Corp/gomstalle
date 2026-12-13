@@ -91,6 +91,9 @@ func test_hunter_has_no_hider_portraits_even_after_captures() -> void:
 	assert_eq(hud._stance.caption.text, "Aim")
 	assert_eq(hud._skill.key.text, "LMB")
 	assert_eq(hud._skill.caption.text, "Strike")
+	assert_true(hud._power.visible)
+	assert_eq(hud._power.key.text, "F")
+	assert_eq(hud._power.caption.text, HunterPower.TITLES[hud._local_player.looks.outfit_index])
 	assert_eq(hud._team.get_child_count(), 0)
 	assert_string_contains(hud._counter.text, "1 caught")
 	assert_string_contains(hud._counter.text, "2 left")
@@ -151,7 +154,7 @@ func test_hiders_get_a_sight_warning_only_while_in_view() -> void:
 		assert_eq(hud._eye.visible, direction > 0)
 		assert_false(hud._hidden_eye.visible)
 
-func test_last_log_clears_the_interaction_hint_before_the_next_physics_tick() -> void:
+func test_depleted_vessel_clears_the_interaction_hint_without_removing_the_prop() -> void:
 	var hud := _start_round(-2)
 	GameState.advance_round(GameState.HIDING_SECONDS)
 	var pile := preload("res://scenes/pile/scene.tscn").instantiate()
@@ -160,16 +163,17 @@ func test_last_log_clears_the_interaction_hint_before_the_next_physics_tick() ->
 	receiver.current_amount = 1
 	hud._local_player.closest_item = receiver
 	hud._process(0.1)
-	assert_true(hud._interact_key.visible)
-	assert_eq(hud._prompt.text, "Gather wood")
-	receiver.do_interact(true, {"caller": hud._local_player, "amount": 1})
-	await get_tree().process_frame
-	assert_false(is_instance_valid(pile))
+	assert_eq(hud._prompt.text, "Hold E  ·  Draw 1 ember")
+	receiver.do_interact(true, {"caller": hud._local_player, "peer_id": 1})
+	hud._process(0.1)
+	assert_string_contains(hud._prompt.text, "Drawing embers")
+	receiver.do_interact(false, {"caller": hud._local_player, "peer_id": 1, "amount": 1})
+	assert_true(is_instance_valid(pile))
 	hud._process(0.1)
 	assert_false(hud._interact_key.visible)
 	assert_false(hud._prompt.visible)
 
-func test_hider_prompts_follow_wood_and_ritual_progress_and_hide_during_cinematics() -> void:
+func test_hider_prompts_follow_embers_and_ritual_progress_and_hide_during_cinematics() -> void:
 	var hud := _start_round(-2)
 	assert_eq(hud._team.get_child_count(), 2)
 	var floor_body := StaticBody3D.new()
@@ -188,9 +192,9 @@ func test_hider_prompts_follow_wood_and_ritual_progress_and_hide_during_cinemati
 	assert_true(player.is_on_floor())
 	player.closest_item = receiver
 	hud._process(0.1)
-	assert_string_contains(hud._prompt.text, "Gather 3 wood")
+	assert_string_contains(hud._prompt.text, "Gather 3 embers")
 	assert_eq(hud._skill.key.text, "F")
-	assert_eq(hud._skill.caption.text, "Air slide")
+	assert_eq(hud._skill.caption.text, "Roll")
 	player.inventory.add_item(CharacterInventory.InventoryItem.WOOD, 3)
 	hud._process(0.1)
 	assert_string_contains(hud._prompt.text, receiver.interaction_prompt())
@@ -200,13 +204,14 @@ func test_hider_prompts_follow_wood_and_ritual_progress_and_hide_during_cinemati
 	player.ability_cooldown_timer.start()
 	hud._process(0.1)
 	assert_eq(hud._skill.caption.text, "Ritual")
+	assert_eq(hud._skill.key.text, "←↑↓→")
 	assert_eq(hud._skill.key.self_modulate, Color.WHITE)
 	assert_string_contains(hud._prompt.text, receiver.skill_prompt())
 	assert_false(hud._prompt.text.contains("Offer"))
 	player.closest_item = null
 	player.ability_cooldown_timer.stop()
 	hud._process(0.1)
-	assert_eq(hud._skill.caption.text, "Air slide")
+	assert_eq(hud._skill.caption.text, "Roll")
 	assert_eq(hud._skill.key.self_modulate, CastleTheme.DANGER)
 	GameState.portal_cinematic_active = true
 	hud._process(0.1)

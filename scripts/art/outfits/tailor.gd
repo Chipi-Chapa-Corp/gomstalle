@@ -26,6 +26,7 @@ var softness := 0.74
 var head_scale := Vector3(0.86, 0.84, 0.87)
 var complexion := false
 var lid_motion: Callable
+var expression_motion: Callable
 var pupil := Rect2()
 var _bones := PackedInt32Array([0, 0, 0, 0])
 var _weights := PackedFloat32Array([1, 0, 0, 0])
@@ -96,12 +97,18 @@ func _vertex(point: Vector3, normal: Vector3, shade: float, dye: Color) -> void:
 	var across := facing.cross(Vector3.UP if absf(facing.y) < 0.975 else Vector3.RIGHT).normalized()
 	var motion := Vector2.ZERO
 	var gaze := Vector2.ZERO
-	if lid_motion.is_valid():
-		var shift: Vector3 = lid_motion.call(position) * head_scale * 0.01
+	var response := expression_motion.is_valid()
+	if response or lid_motion.is_valid():
+		var deform := expression_motion if response else lid_motion
+		var shift: Vector3 = deform.call(position) * head_scale * 0.01
 		var tangent := shift.slide(facing)
 		if not tangent.is_zero_approx():
 			across = tangent.normalized()
-		motion = Vector2(tangent.length(), shift.dot(facing))
+		var offset := Vector2(tangent.length(), shift.dot(facing))
+		if response:
+			gaze = offset
+		else:
+			motion = offset
 		if pupil.has_area():
 			gaze = (Vector2(position.x, position.y) - pupil.get_center()) / (pupil.size * 0.5)
 	if _head:

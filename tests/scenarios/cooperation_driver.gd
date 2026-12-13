@@ -5,7 +5,6 @@ const FIXTURE_SEED := 641
 const FRAME_DELTA := 1.0 / 60.0
 const MAXIMUM_SHOT_FRAMES := 2400
 const ChairScript := preload("res://scenes/chair/script.gd")
-const PileScene := preload("res://scenes/pile/scene.tscn")
 
 var _cooperation_shot: String
 var _lead: CharacterBody3D
@@ -46,7 +45,6 @@ func _ready() -> void:
 
 func _run() -> void:
 	CastleAudio.music.stop()
-	Generator._configs = []
 	seed(FIXTURE_SEED)
 	GameState.solo_session = false
 	GameState.target_player_count = 5
@@ -67,16 +65,6 @@ func _on_lobby_created(success: bool) -> void:
 		return
 	if not _require(_world.player_container.get_child_count() >= 5, "One production knight and four production skeletons spawn"):
 		return
-	Generator._configs = Generator.SPAWN_CONFIGS
-	Generator._protected_positions.append_array([
-		Vector3(30, 0, 25),
-		Vector3(30, 0, 30),
-		Vector3(35, 0, 30),
-		Vector3(38, 0, 35),
-		Vector3(5, 0, 23),
-	])
-	Generator._spawn_list = Generator._build_spawn_list(_world.grid_map, Generator._eligible_floor_cells(_world.grid_map), FIXTURE_SEED)
-	Generator._apply_spawn_list(Generator._spawn_list)
 	await _frames(2)
 	var preferred_hunter: CharacterBody3D
 	for actor in _world.player_container.get_children():
@@ -286,40 +274,32 @@ func _escape_cooperation() -> void:
 	var shrine_approach := _interaction_position_for(_support, shrine)
 	if _failed:
 		return
-	var pile_root: Node3D = PileScene.instantiate()
-	_world.add_child(pile_root)
-	var navigation: CastleNavigation = _world.round_utils.navigation
-	var pile_position := navigation.graph.get_point_position(navigation.graph.get_closest_point(shrine_approach + Vector3(-4, 0, 0)))
-	pile_root.global_position = pile_position
-	var receiver := pile_root.get_node("Receiver") as Interactable
-	receiver.set("current_amount", 6)
-	(pile_root.get_node("Label3D") as Label3D).text = "6"
-	var pile_approach := _interaction_position_for(_support, receiver)
-	if _failed:
-		return
+	var sources := _stage_lights(shrine_approach)
+	var pile_approach := shrine_approach + Vector3(-4.2, 0, 1.0)
 	_place_actors([
 		{"actor": _lead, "position": _navigation_point_near(shrine_approach + Vector3(0, 0, 5.0)), "facing": shrine.global_position - shrine_approach},
-		{"actor": _support, "position": pile_approach, "facing": receiver.global_position - pile_approach},
+		{"actor": _support, "position": pile_approach, "facing": sources[0].global_position - pile_approach},
 		{"actor": _runner, "position": _navigation_point_near(pile_approach + Vector3(2.5, 0, 1.5)), "facing": pile_approach - _runner.global_position},
 		{"actor": _scout, "position": _navigation_point_near(shrine_approach + Vector3(-4.0, 0, 2.5)), "facing": shrine.global_position - shrine_approach},
 		{"actor": _knight, "position": _navigation_point_near(shrine_approach + Vector3(6.0, 0, 5.0)), "facing": shrine_approach - _knight.global_position},
 	], shrine_approach + Vector3(8.0, 12.0, 8.0), (pile_approach + shrine_approach) * 0.5 + Vector3.UP)
 	_begin_cooperation_shot()
-	await _walk_actor_route(_support, pile_approach, false)
-	await _use_production_target(_support, receiver)
-	for frame in 60:
-		await _advance([{"actor": _support, "direction": Vector3(-1, 0, 0), "sprint": true, "jump": frame == 0}])
-	if not _require(_support.global_position.distance_to(receiver.global_position) > 2.1, "First teammate clears the production pile after collecting fuel"):
-		return
-	await _use_production_target(_runner, receiver)
-	if not _require(_support.inventory.items[CharacterInventory.InventoryItem.WOOD] >= 3 and _runner.inventory.items[CharacterInventory.InventoryItem.WOOD] >= 3, "Two teammates collect fuel through production pile interactions"):
+	for source in sources:
+		_face_actor(_support, source.global_position - _support.global_position)
+		for frame in 62:
+			source.siphon(_support, true)
+			await _advance([])
+	if not _require(_support.inventory.items[CharacterInventory.InventoryItem.WOOD] == 3, "The support gathers one offering from two lights"):
 		return
 	_event("shared_fuel_collected")
 	await _walk_actor_route(_support, shrine_approach, true)
-	await _walk_actor_route(_runner, _navigation_point_near(shrine_approach + Vector3(1.8, 0, 0)), true)
 	await _use_production_target(_support, shrine)
-	await _use_production_target(_runner, shrine)
-	if not _require(shrine.is_filled and shrine.current_amount == shrine.required_amount, "Teammates complete the shared shrine with production offerings"):
+	await _walk_actor_route(_support, _navigation_point_near(shrine_approach + Vector3(-1, 0, 2)), true)
+	await _walk_actor_route(_runner, shrine_approach, true)
+	for step in RitualStation.STIR.size():
+		shrine.interact_for_player(_runner, true)
+		await _frames(9)
+	if not _require(shrine.is_filled and shrine.current_amount == shrine.required_amount, "The runner completes the support's offering"):
 		return
 	_event("shared_shrine_kindled")
 	for frame in 30:
@@ -375,6 +355,7 @@ func _escape_cooperation() -> void:
 	_knight.bot_controller._path_index = 0
 	_knight.bot_controller._decision_time = 10.0
 	_knight.bot_controller._path_time = 10.0
+	var navigation: CastleNavigation = _world.round_utils.navigation
 	var escape_routes: Array[Dictionary] = [
 		{"actor": _support, "path": navigation.find_path(_support.global_position, GameState.portal_position), "index": 0},
 		{"actor": _runner, "path": navigation.find_path(_runner.global_position, GameState.portal_position), "index": 0},

@@ -49,6 +49,26 @@ func test_lobby_spawn_starts_real_action_animation_state() -> void:
 	player.anim_tree.advance(0.0)
 	assert_true(player.anim_tree.get("parameters/IW/Jump_OS/active"), "The real jump one-shot becomes active")
 
+func test_steps_alternate_with_the_actual_gait_and_speed_up_when_sprinting() -> void:
+	await _steps(18)
+	assert_true(player.is_on_floor())
+	player.anim_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for running in [false, true]:
+		var planted := 0
+		var strikes := 0
+		var speed: float = player.run_move_speed if running else player.base_move_speed
+		player.movement.reset()
+		for tick in 180:
+			player.movement._update_animation(STEP, player.model.global_basis.z * speed, running)
+			player.anim_tree.advance(STEP)
+			if player.movement.planted_step():
+				var foot: int = player.pose.supporting_foot()
+				assert_ne(foot, planted)
+				assert_ne(foot, 0)
+				planted = foot
+				strikes += 1
+		assert_between(strikes, 8 if running else 5, 10 if running else 7)
+
 func test_real_model_faces_the_run_direction() -> void:
 	await _steps(12, Vector2(1.0, 0.0))
 	assert_gt(player.velocity.x, 4.0)

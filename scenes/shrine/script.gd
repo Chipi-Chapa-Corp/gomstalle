@@ -3,9 +3,13 @@ class_name RitualStation
 
 signal filled(shrine: Node)
 
-const BREW_MSEC := 1800
+const ARROWS: Array[StringName] = [&"ui_up", &"ui_right", &"ui_down", &"ui_left"]
+const STIR := [0, 1, 2, 3, 2, 1, 0, 3]
+const PAGE_STARTS := [0, 2, 5, 9]
 const PAGES := 3
-const PERIOD_MSEC := 2400
+const PERIOD_MSEC := 3200
+const NETWORK_GRACE_MSEC := 100
+const ORBITS := 3
 const required_amount := 6
 const required_amount_per_use := 3
 
@@ -17,9 +21,21 @@ const required_amount_per_use := 3
 var current_amount := 0
 var is_filled := false
 var is_active := true
-var _primed_at := 0
-var _last_stir: Dictionary[int, int] = {}
-var _work := 0
+var step := 0
+var page := 0
+var runes := PackedInt32Array()
+var _epoch := 0
+var _last_input := 0
+
+var target: float:
+	get:
+		return 0.23 if step % 2 == 0 else 0.77
+var window: float:
+	get:
+		return 0.15 - step * 0.015
+var recalling: bool:
+	get:
+		return step > PAGE_STARTS[page] and GameState.simulation_msec - _last_input < 1800
 
 func set_active(active: bool) -> void:
 	is_active = active
@@ -35,28 +51,42 @@ func interaction_prompt() -> String:
 	if is_filled:
 		return tr("Complete")
 	if current_amount == 0:
-		return tr("E  ·  Offer 3 wood")
-	return tr("%s   or   E  ·  Offer 3 wood") % skill_prompt()
+		return tr("E  ·  Offer 3 embers")
+	return skill_prompt()
 
 func skill_prompt() -> String:
 	match kind:
 		RitualArtwork.Kind.CAULDRON:
-			return tr("Hold F  ·  Brew")
+			return tr("Drag clockwise or use arrow keys") if step < 4 else tr("Reverse  ·  Drag or use arrow keys")
 		RitualArtwork.Kind.GRIMOIRE:
-			return tr("Tap F  ·  Turn page  %d/%d") % [_work, PAGES]
+			return tr("Arrow keys  ·  Repeat from memory") if recalling else tr("Memorize the arrows, then repeat")
 		_:
-			return tr("F  ·  Align in gold")
+			return tr("Press the arrow as the star crosses gold")
 
-func skill_requested() -> bool:
-	if current_amount == 0 or is_filled:
-		return false
-	if kind == RitualArtwork.Kind.CAULDRON:
-		return Input.is_action_pressed("skill_1")
-	return Input.is_action_just_pressed("skill_1")
+func next_move(grace_msec := 0) -> StringName:
+	if not is_active or current_amount == 0 or is_filled:
+		return &""
+	match kind:
+		RitualArtwork.Kind.CAULDRON:
+			return ARROWS[STIR[step]]
+		RitualArtwork.Kind.GRIMOIRE:
+			return ARROWS[runes[step]]
+		_:
+			if absf(alignment() - target) > window and absf(alignment(grace_msec) - target) > window:
+				return &""
+			return &"ui_left" if target < 0.5 else &"ui_right"
 
-func alignment() -> float:
-	var phase := float((GameState.simulation_msec - _primed_at) % PERIOD_MSEC) / PERIOD_MSEC
+func alignment(ago_msec := 0) -> float:
+	var phase := float((GameState.simulation_msec - _epoch - ago_msec) % PERIOD_MSEC) / PERIOD_MSEC
 	return 0.5 - 0.5 * cos(TAU * phase)
+
+func interact_for_player(player: CharacterBody3D, enable: bool) -> void:
+	if current_amount == 0:
+		super.interact_for_player(player, enable)
+		return
+	var action := next_move()
+	if multiplayer.is_server() and player.is_bot and action != &"":
+		_execute_player_request(player, enable, {"arrow": ARROWS.find(action), "step": step})
 
 func can_player_interact(player: CharacterBody3D, enable: bool) -> bool:
 	return enable and is_active and not is_filled and player.item == null \
@@ -65,55 +95,61 @@ func can_player_interact(player: CharacterBody3D, enable: bool) -> bool:
 
 func _can_interact(_enable: bool, payload: Dictionary) -> bool:
 	var caller := resolve_player(payload.peer_id)
-	if not payload.ritual:
-		return caller.inventory.has_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
-	if current_amount == 0:
+	if payload.offer:
+		return current_amount == 0 and caller.inventory.has_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
+	if current_amount == 0 or not payload.valid:
 		return false
 	var feet := caller.global_position
 	var floor_ray := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.15, feet + Vector3.DOWN * 0.24, 1, [caller.get_rid()])
 	return not caller.get_world_3d().direct_space_state.intersect_ray(floor_ray).is_empty()
 
 func _build_authoritative_payload(_enable: bool, metadata: Dictionary, sender_id: int) -> Dictionary:
-	var payload := {"peer_id": sender_id, "ritual": metadata.has("ritual")}
-	if not payload.ritual:
-		return payload
-	var now := GameState.simulation_msec
-	match kind:
-		RitualArtwork.Kind.CAULDRON:
-			var elapsed := now - int(_last_stir.get(sender_id, now))
-			payload.work = _work + (mini(elapsed, 400) if elapsed <= 700 else 0)
-		RitualArtwork.Kind.GRIMOIRE:
-			payload.work = _work + 1
-		RitualArtwork.Kind.ORRERY:
-			payload.work = int(absf(alignment() - 0.5) <= 0.28)
+	var payload := {"peer_id": sender_id, "offer": metadata.is_empty()}
+	if payload.offer:
+		if kind == RitualArtwork.Kind.GRIMOIRE:
+			var spell := PackedInt32Array()
+			var direction := randi_range(0, 3)
+			for index in PAGE_STARTS.back():
+				direction = (direction + randi_range(1, 3)) % 4
+				spell.append(direction)
+			payload.runes = spell
+	else:
+		payload.valid = metadata.get("step") is int and metadata.step == step \
+			and metadata.get("arrow") is int and metadata.arrow >= 0 and metadata.arrow < ARROWS.size()
+		payload.hit = payload.valid and ARROWS[metadata.arrow] == next_move(NETWORK_GRACE_MSEC if sender_id > 1 else 0)
+		if kind == RitualArtwork.Kind.ORRERY and not payload.hit:
+			payload.bounce = PERIOD_MSEC - (GameState.simulation_msec - _epoch) % PERIOD_MSEC
 	return payload
 
 func do_interact(_enable: bool, payload: Dictionary) -> void:
 	var caller: CharacterBody3D = payload.caller
-	var progress := 0.0
-	if payload.ritual:
-		_work = payload.work
-		match kind:
-			RitualArtwork.Kind.CAULDRON:
-				_last_stir[payload.peer_id] = GameState.simulation_msec
-				progress = float(_work) / BREW_MSEC
-			RitualArtwork.Kind.GRIMOIRE:
-				progress = float(_work) / PAGES
-			RitualArtwork.Kind.ORRERY:
-				progress = float(_work)
-		if progress >= 1.0:
-			current_amount = required_amount
-		CastleAudio.play_at(&"click", global_position)
-	else:
+	_last_input = GameState.simulation_msec
+	if multiplayer.is_server():
+		_next_interaction_time[payload.peer_id] = _last_input + (300 if kind == RitualArtwork.Kind.ORRERY else 85)
+	if payload.offer:
 		if multiplayer.is_server():
 			caller.inventory.remove_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
-		current_amount += required_amount_per_use
-		_primed_at = GameState.simulation_msec
-		CastleAudio.play_at(&"fuel", global_position)
-	is_filled = current_amount == required_amount
+		current_amount = required_amount_per_use
+		_epoch = _last_input
+		if kind == RitualArtwork.Kind.GRIMOIRE:
+			runes = payload.runes
+		CastleAudio.play_at(&"deposit", global_position)
+	elif payload.hit:
+		step += 1
+		if kind == RitualArtwork.Kind.GRIMOIRE and step == PAGE_STARTS[page + 1]:
+			page += 1
+		CastleAudio.play_at(&"click", global_position)
+	elif kind == RitualArtwork.Kind.GRIMOIRE:
+		step = PAGE_STARTS[page]
+	elif kind == RitualArtwork.Kind.ORRERY:
+		_epoch = _last_input - payload.bounce
+	var total: int = [STIR.size(), PAGE_STARTS.back(), ORBITS][kind]
+	is_filled = step == total
+	if is_filled:
+		current_amount = required_amount
 	if caller != null:
-		caller.interactions.focus_task(self, payload.ritual)
-	artwork.react(progress, payload.ritual, caller)
+		caller.interactions.focus_task(self, not payload.offer)
+	artwork.react(float(step) / total, not payload.offer and not payload.hit, caller)
 	if is_filled:
 		collision_layer = 0
 		CastleAudio.play_at(&"shrine", global_position)

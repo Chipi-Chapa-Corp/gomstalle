@@ -7,8 +7,8 @@ func _init() -> void:
 	var heading := UI.row(self)
 	heading.add_child(UI.image(UI.icon(UI.Icon.HIDER), Vector2(26, 26), UI.MINT))
 	heading.add_child(UI.label(tr("Hiders"), 22, UI.MINT))
-	add_child(UI.paragraph(tr("One escape wins for the team. Press E at a woodpile. Hold Tab to find a ritual and press E to offer 3 wood. Finish it with F on the ground or offer 3 more. Complete all three rituals and follow the portal marker.")))
-	add_child(UI.paragraph(tr("Hold F to brew at the cauldron, tap F to turn three pages, or press F when the orrery star reaches gold."), 18, UI.GOLD))
+	add_child(UI.paragraph(tr("One escape wins for the team. Hold E by a flame to draw embers. Offer 3 at each ritual with E. Finish all three and escape through the gate.")))
+	add_child(UI.paragraph(tr("Use the arrow keys to stir the brew, repeat the book’s runes from memory and catch the star in gold."), 18, UI.GOLD))
 	heading = UI.row(self)
 	heading.add_child(UI.image(UI.icon(UI.Icon.HUNTER), Vector2(26, 26), UI.DANGER))
 	heading.add_child(UI.label(tr("Hunter"), 22, UI.DANGER))
@@ -21,8 +21,8 @@ func _init() -> void:
 	for entry in [
 		["WASD", tr("Move")], ["E", tr("Use, pick up or throw")],
 		["Shift", tr("Sprint")], [tr("Left click"), tr("Strike as hunter")],
-		["Space", tr("Jump")], ["F", tr("After jumping, slide as hider")],
-		["Ctrl / C", tr("Crouch as hider")], ["Q", tr("Cheer")],
+		["Space", tr("Jump or vault low cover")], ["F", tr("Roll, air dash or hunter power")],
+		["Ctrl / C", tr("Crouch or slide at speed")], ["Q", tr("Cheer")],
 		["Tab", tr("Hold for map and wide view")], ["←  →", tr("Switch spectator target")],
 		["Esc", tr("Open menu")], [tr("Right click"), tr("Hold to aim")],
 	]:

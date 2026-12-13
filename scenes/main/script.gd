@@ -113,27 +113,48 @@ func _build_wardrobe() -> void:
 	_outfit_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cycle.add_child(_outfit_name)
 	cycle.add_child(next)
-	_outfits = UI.row(wardrobe, 8)
+	_outfits = UI.row(wardrobe, 4)
 	_outfits.alignment = BoxContainer.ALIGNMENT_CENTER
+	var selection := StyleBoxTexture.new()
+	selection.texture = preload("res://theme/castle/selected.svg")
 	for index in CharacterLooks.outfit_names(false).size():
 		var portrait := UI.button("", _select_outfit.bind(index), &"Quiet")
-		portrait.custom_minimum_size = Vector2(48, 48)
+		portrait.custom_minimum_size = Vector2(56, 56)
 		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		portrait.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		portrait.toggle_mode = true
 		portrait.add_theme_color_override("icon_normal_color", Color("aba7a0"))
 		portrait.add_theme_color_override("icon_pressed_color", Color.WHITE)
 		portrait.add_theme_color_override("icon_hover_pressed_color", Color.WHITE)
+		portrait.add_theme_stylebox_override("pressed", selection)
+		portrait.add_theme_stylebox_override("hover_pressed", selection)
 		_outfits.add_child(portrait)
-	var roles := UI.row(wardrobe, 28)
+	var roles := UI.row(wardrobe, 0)
 	roles.alignment = BoxContainer.ALIGNMENT_CENTER
 	for role in [tr("Hider"), tr("Hunter")]:
 		var index := _role_buttons.size()
 		var button := UI.button(role, _select_role.bind(index), &"Quiet", UI.Icon.HUNTER if index == HUNTER else UI.Icon.HIDER)
 		button.toggle_mode = true
 		button.add_theme_font_size_override("font_size", 29)
-		button.add_theme_constant_override("icon_max_width", 27)
-		button.custom_minimum_size.y = 48
+		button.add_theme_constant_override("icon_max_width", 24)
+		button.add_theme_constant_override("h_separation", 6)
+		button.custom_minimum_size = Vector2(180, 48)
+		var accent := Color("ff9283") if index == HUNTER else UI.MINT
+		button.add_theme_color_override("font_color", accent.darkened(0.13))
+		button.add_theme_color_override("icon_normal_color", accent)
+		for state: String in ["normal", "pressed", "hover", "hover_pressed"]:
+			var selected: bool = state in ["pressed", "hover_pressed"]
+			var segment := StyleBoxTexture.new()
+			segment.texture = preload("res://theme/castle/roles.svg")
+			segment.region_rect = Rect2(index * 360, 96 if selected else 0, 360, 96)
+			segment.content_margin_left = 34
+			segment.content_margin_right = 27
+			if state in [&"hover", &"hover_pressed"]:
+				segment.modulate_color = Color(1.35, 1.35, 1.35)
+			button.add_theme_stylebox_override(state, segment)
+			if selected:
+				button.add_theme_color_override("font_" + state + "_color", UI.PAPER)
+				button.add_theme_color_override("icon_" + state + "_color", accent.lightened(0.35))
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		button.mouse_entered.connect(_describe_role.bind(index))
 		button.mouse_exited.connect(_describe_role.bind(-1))
@@ -175,7 +196,7 @@ func _select_outfit(index: int) -> void:
 	for slot in _outfits.get_child_count():
 		var portrait := _outfits.get_child(slot) as Button
 		portrait.set_pressed_no_signal(slot == index)
-		portrait.add_theme_constant_override("icon_max_width", 47 if slot == index else 36)
+		portrait.add_theme_constant_override("icon_max_width", 42 if slot == index else 36)
 	var hunter := Settings.preferred_role == HUNTER
 	_outfit_name.text = tr(CharacterLooks.outfit_names(hunter)[index])
 	_backdrop.preview_outfit(hunter, index)

@@ -11,6 +11,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var breath := sin(_time * 2.15)
 	var weight := sin(_time * 0.96)
 	var glance := smoothstep(0.73, 1.0, cos(_time * 1.18))
+	if not hunter and CharacterLooks.ADVENTURERS[outfit_index] == "Star Mage":
+		_star_mage(breath, weight, glance)
+		return
 	var carrying := _rig.right if hunter else _rig.left
 	var resting := _rig.left if hunter else _rig.right
 	var side := carrying.sign
@@ -51,3 +54,20 @@ func _process_modification_with_delta(delta: float) -> void:
 	_rig.aim(carrying.arm, arm)
 	_rig.aim(carrying.forearm, forearm)
 	_rig.place_hand(carrying, thumb, 1.0, shield, roll)
+
+func _star_mage(breath: float, weight: float, glance: float) -> void:
+	var lift := smoothstep(0.48, 1.0, cos(_time * 1.18 - 0.36))
+	_rig.shift(Vector3(-0.053 + 0.018 * weight, 0.34 + 0.008 * breath, -0.024), Vector3(0, 0.17, 0.082))
+	_rig.plant(_rig.left, Vector3(0.21, 0.145, 0.067))
+	_rig.plant(_rig.right, Vector3(-0.276, 0.145, -0.11))
+	_rig.tilt(_rig.spine, Vector3(-0.055, -0.32, -0.21 + 0.04 * weight))
+	_rig.tilt(_rig.chest, Vector3(0.02 * breath, -0.095 + 0.13 * lift, 0.075))
+	_rig.tilt(_rig.head, Vector3(-0.036 - 0.05 * glance, 0.47 + 0.22 * glance, 0.18 - 0.052 * breath))
+	var waist := get_skeleton().get_bone_global_pose(_rig.spine)
+	var shoulder := get_skeleton().get_bone_global_pose(_rig.right.arm).origin
+	_rig.aim(_rig.right.arm, waist * Vector3(-0.385, 0.357, -0.14 - 0.009 * lift) - shoulder)
+	_rig.aim(_rig.right.forearm, waist.basis * Vector3(0.31, -0.55, 0.78))
+	_rig.place_hand(_rig.right, waist.basis * Vector3(0.06, 0.86, 0.51), 1.0)
+	_rig.aim(_rig.left.arm, Vector3(0.94, -0.78 + 0.64 * lift, -0.34))
+	_rig.aim(_rig.left.forearm, Vector3(0.8, 0.12 + 0.077 * breath + 0.095 * lift, 0.76))
+	_rig.place_hand(_rig.left, Vector3(0.36 + 0.053 * weight - 0.105 * lift, 1.0, 0.065), 1.0, false, -2.19)

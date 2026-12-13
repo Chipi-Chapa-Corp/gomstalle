@@ -6,11 +6,13 @@ const FPS := 60.0
 const MOON := Color("78bdff")
 const WAX := Color("ff9c49")
 const CHART := Vector3(0, 0.97, 1.4)
+const FALLS := {Actor.BEAR: 9.02, Actor.ROGUE: 9.26, Actor.MAGE: 9.49}
 
 var hall := preload("res://assets/castle/gathering.scn").instantiate() as Node3D
 var camera := Camera3D.new()
 var lens := CameraAttributesPractical.new()
 var cast: Array[Actor]
+var pieces: Dictionary[int, Node3D]
 var fire: Array[OmniLight3D]
 var spell: OmniLight3D
 var touch: OmniLight3D
@@ -43,8 +45,58 @@ func _ready() -> void:
 	]
 	for actor in cast:
 		add_child(actor.model)
+	var foot := _tier(0.048, 0.051, 0.017, Color("cb8e43"))
+	var inset := _tier(0.044, 0.044, 0.002, Color("702c21"))
+	for role: int in [Actor.ROGUE, Actor.BEAR, Actor.KNIGHT, Actor.MAGE]:
+		var pawn := Node3D.new()
+		pawn.position = Vector3((pieces.size() - 1.5) * 0.19, 0.804, 2.013)
+		pawn.rotation.y = -pawn.position.x * 0.8
+		add_child(pawn)
+		pieces[role] = pawn
+		_place(pawn, foot, 0.009)
+		_place(pawn, inset, 0.001)
+		_figure(pawn, role, material)
 	_light_chamber()
 	_film(0.0)
+
+func _tier(top: float, bottom: float, height: float, color: Color) -> CylinderMesh:
+	var rim := CylinderMesh.new()
+	rim.top_radius = top
+	rim.bottom_radius = bottom
+	rim.height = height
+	var finish := StandardMaterial3D.new()
+	finish.albedo_color = color
+	finish.metallic = 0.49
+	finish.roughness = 0.53
+	rim.material = finish
+	return rim
+
+func _place(pawn: Node3D, rim: CylinderMesh, height: float) -> void:
+	var tier := MeshInstance3D.new()
+	tier.mesh = rim
+	tier.position.y = height
+	pawn.add_child(tier)
+
+func _figure(pawn: Node3D, role: int, material: ShaderMaterial) -> void:
+	var figure := Actor.new(role, Vector3.UP * 0.017, 0.0, material)
+	figure.model.scale = Vector3.ONE * 0.073
+	pawn.add_child(figure.model)
+	var pose := WardrobePose.new()
+	pose.outfit_index = role
+	figure.rig.skeleton.add_child(pose)
+	pose._process_modification_with_delta(0.0)
+	pose.free()
+
+func _topple(time: float) -> void:
+	for role: int in FALLS:
+		var pawn := pieces[role]
+		var age: float = time - FALLS[role]
+		var fall := clampf(age / 0.31, 0.0, 1.0)
+		var bounce := maxf(0.0, age - 0.31)
+		var angle := 1.63 * fall * fall - 0.14 * absf(sin(bounce * 31.0)) * exp(-bounce * 11.0)
+		pawn.rotation.x = -angle
+		pawn.position.y = 0.804 + 0.051 * sin(angle)
+		pawn.position.z = 2.013 - 0.051 * (1.0 - cos(angle))
 
 func _light_chamber() -> void:
 	var air := Environment.new()
@@ -104,6 +156,7 @@ func _process(_delta: float) -> void:
 	frame += 1
 
 func _film(time: float) -> void:
+	_topple(time)
 	for actor in cast:
 		actor.perform(time)
 	for index in fire.size():
@@ -121,14 +174,20 @@ func _film(time: float) -> void:
 	elif time < 3.55:
 		var move := time - 2.45
 		_shot(Vector3(-0.70 + 0.36 * move, 2.21 - 0.33 * move, 2.66 - 0.06 * move), Vector3(-0.16, 0.96, 1.51), 34.0, 0.25, 0.05)
-	elif time < 6.45:
-		var move := (time - 3.55) / 2.9
+	elif time < 5.95:
+		var move := (time - 3.55) / 2.4
 		_shot(Vector3(-1.41 + 0.31 * move, 1.65 - 0.17 * move, 2.11 - 0.39 * move), Vector3(0.31, 1.46 + 0.06 * move, 0.47), 29.0 - 4.0 * move, 0.22, 0.12)
-	elif time < 9.0:
-		var move := smoothstep(6.45, 8.29, time)
+	elif time < 7.65:
+		var move := smoothstep(5.95, 7.49, time)
 		_shot(Vector3(1.12 - 0.24 * move, 1.38 - 0.035 * move, 1.69 - 0.16 * move), Vector3(-0.28, 1.51 + 0.07 * move, 0.38), 25.0, 0.16, 0.093)
+	elif time < 9.0:
+		var dolly := smoothstep(8.35, 9.09, time)
+		_shot(Vector3(-0.06, 1.28, 2.76).lerp(Vector3(-0.121, 0.959, 2.235), dolly), Vector3(-0.095 * dolly, 0.886 + 0.041 * dolly, 1.988), 32.0, 0.092, 0.16)
+	elif time < 10.15:
+		var lift := smoothstep(8.86, 10.26, time)
+		_shot(Vector3(-0.06 + 0.08 * lift, 1.3 + 0.30 * lift, 2.72 - 0.34 * lift), Vector3(0, 0.872, 1.935), 32.0, 0.092, 0.16)
 	elif time < 11.46:
-		var move := (time - 9.0) / 2.46
+		var move := (time - 10.15) / 1.31
 		_shot(Vector3(1.19 - 0.21 * move, 1.51, 2.28 - 0.39 * move), Vector3(-0.27, 1.41 + 0.1 * move, 0.55), 31.0 - 3.0 * move, 0.21, 0.079)
 	else:
 		var move := (time - 11.46) / 1.54

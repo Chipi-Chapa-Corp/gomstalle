@@ -202,12 +202,12 @@ def hall(mix: np.ndarray) -> np.ndarray:
 	return signal.oaconvolve(feed, impulse.astype(np.float32), axes=0)[:len(mix)]
 
 
-def master_passage(dry: np.ndarray, last: bool) -> np.ndarray:
+def master_score(dry: np.ndarray) -> np.ndarray:
 	mix = dry + hall(dry)
 	for crossover, band, gain in ((155, "lowpass", 0.52), (2250, "highpass", 0.46)):
 		shelf = signal.butter(2, crossover, band, fs=RATE, output="sos")
 		mix += gain * signal.sosfiltfilt(shelf, mix, axis=0)
-	fade = round(RATE * (0.63 if last else 0.012))
+	fade = round(RATE * 0.63)
 	mix[:144] *= np.linspace(0, 1, 144)[:, None]
 	mix[-fade:] *= np.cos(np.linspace(0, np.pi / 2, fade))[:, None] ** 2
 	return mix
@@ -250,7 +250,7 @@ class Orchestra:
 		body *= (1 - np.exp(-260 * seconds)) * np.exp(-4.4 * seconds)
 		place(self.audio, (body * level * 1.58)[:, None], at)
 
-	def render(self, output: Path, passages: tuple[tuple[float, float], ...]) -> None:
+	def render(self, output: Path) -> None:
 		paths = sorted({path for _, path, _ in self.parts})
 		print(f"Scoring {sum(self.takes.values())} notes from {len(paths)} VSCO CE recordings", flush=True)
 		with ThreadPoolExecutor(6) as pool:
@@ -261,10 +261,7 @@ class Orchestra:
 			source = recording(path, shift, player, length)
 			for note in notes:
 				place(self.audio, shape(source, note, player), note.at)
-		master = np.zeros_like(self.audio)
-		for start, stop in passages:
-			portion = slice(round(start * RATE), round(stop * RATE))
-			master[portion] = master_passage(self.audio[portion], stop == SECONDS)
+		master = master_score(self.audio)
 		master = np.tanh(master / (8.5 * master.std()))
 		master *= 0.83 / np.max(np.abs(master))
 		output.parent.mkdir(parents=True, exist_ok=True)

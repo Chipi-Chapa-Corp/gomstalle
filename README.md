@@ -31,7 +31,7 @@ Run `./scripts/run_tests.sh` for the Godot suite, `python3 scripts/run_e2e_tests
 With the editor above, a GPU display, FFmpeg and uv, run
 
 ```sh
-uv run --python 3.12 --with-requirements scripts/trailer/nocturne/requirements-voice.txt scripts/trailer/nocturne/film.py
+uv run --python 3.12 --with-requirements scripts/trailer/nocturne/requirements.txt scripts/trailer/nocturne/film.py
 ```
 
-The film uses the current game assets and the selected English voice takes. The first score render downloads the pinned orchestral samples. Use `--render clutch` to reshoot the escape and remix an existing cut. See `scripts/trailer/nocturne/cast.py` to direct fresh performances with VoxCPM2.
+The film tells the story through the current game assets, character animation, sound effects and an orchestral score. The first score render downloads the pinned instrument recordings. Use `--render clutch` to reshoot the escape and remix an existing cut. The earlier voice auditions are available separately through `scripts/trailer/nocturne/voice.py`.

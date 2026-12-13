@@ -6,7 +6,6 @@ import numpy as np
 from ensemble import Orchestra, RATE, midi, place
 
 
-PASSAGES = ((0, 8.38), (9, 30), (34.70, 39), (41.50, 47.90), (48, 53.75), (53.75, 57.20), (57.50, 60))
 THEME = "D4 - Bb4 - A4 G4"
 ANSWER = "F#4 - G4 - - ."
 
@@ -169,12 +168,12 @@ class Plan(Orchestra):
 		self.impact(28.50, "G1", 1.64)
 		self.chord("forte", 28.50, 1.1, "G1 G2 Db3 G3", 0.72)
 		self.play("drum", 0, 28.61, 0.96, 0.47)
-		self.play("tuba", "G1", 28.5, 1.48, 0.66)
-		self.chord("trombone", 28.51, 1.43, "G2 Db3", 0.67)
-		self.chord("horns", 28.51, 1.43, "Bb3 E4", 0.70)
-		self.chord("shiver", 28.53, 1.45, "Bb4 Db5 E5", 0.44, 0.64)
-		self.line("spiccato", 28.51, 1.48, "G2 . . G2 . G2", 0.94)
-		self.play("snarl", "G2", 29.75, 0.26, 0.65)
+		self.play("tuba", "G1", 28.5, 1.18, 0.66)
+		self.chord("trombone", 28.51, 1.05, "G2 Db3", 0.67)
+		self.chord("horns", 28.51, 0.91, "Bb3 E4", 0.70)
+		self.chord("shiver", 28.53, 1.19, "Bb4 Db5 E5", 0.44, 0.64)
+		self.line("spiccato", 28.51, 0.99, "G2 . . G2", 0.94)
+		self.play("cello", "G2", 29.18, 1.56, 0.18)
 
 	def argument(self) -> None:
 		self.roll("brush", 0, 34.73, 35, 4, 0.32)
@@ -301,7 +300,7 @@ def main() -> None:
 	score.escape()
 	score.punchline()
 	score.title()
-	score.render(args.output, PASSAGES)
+	score.render(args.output)
 
 
 if __name__ == "__main__":

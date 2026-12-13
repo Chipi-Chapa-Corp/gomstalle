@@ -15,7 +15,7 @@ ROOT = HERE.parents[2]
 FPS = 60
 FRAMES = {"table": 780, "heist": 1260, "clutch": 1425, "title": 135}
 INTRO = 9 * FPS
-PARTS = ["voice", "score", *FRAMES]
+PARTS = ["score", *FRAMES]
 
 
 def ffmpeg(*args) -> None:
@@ -72,12 +72,11 @@ def assemble(directory: Path, output: Path) -> None:
 	output.parent.mkdir(parents=True, exist_ok=True)
 	with TemporaryDirectory(dir=output.parent) as spool:
 		preview = Path(spool) / "premiere.mp4"
-		ffmpeg(*inputs, "-i", directory / "mix.wav", "-i", directory / "voice.srt",
-			"-filter_complex", edit, "-map", "[cut]", "-map", "4:a", "-map", "5:s",
+		ffmpeg(*inputs, "-i", directory / "mix.wav",
+			"-filter_complex", edit, "-map", "[cut]", "-map", "4:a",
 			"-c:v", "libx264", "-preset", "medium", "-crf", "15", "-pix_fmt", "yuv420p", "-r", str(FPS),
-			"-c:a", "aac", "-b:a", "320k", "-c:s", "mov_text", "-metadata", "title=Gömställe | The Plan",
-			"-metadata:s:a:0", "language=eng", "-metadata:s:s:0", "language=eng",
-			"-disposition:s:0", "0", "-movflags", "+faststart", preview)
+			"-c:a", "aac", "-b:a", "320k", "-metadata", "title=Gömställe | The Plan",
+			"-metadata:s:a:0", "language=zxx", "-movflags", "+faststart", preview)
 		check(preview, FPS * 60)
 		preview.replace(output)
 
@@ -85,8 +84,8 @@ def assemble(directory: Path, output: Path) -> None:
 def main() -> None:
 	parser = argparse.ArgumentParser(description="Rebuild The Plan from the current Gömställe project, then cut and mix it.")
 	parser.add_argument("--godot", type=Path, default=os.getenv("GODOT_BIN", ROOT / "third_party/godotsteam/godotsteam"))
-	parser.add_argument("--work-dir", type=Path, default=ROOT / "build/nocturne")
-	parser.add_argument("--output", type=Path, default=ROOT / "build/Gomstalle-The-Plan.mp4")
+	parser.add_argument("--work-dir", type=Path, default=ROOT / "build/nocturne-visual")
+	parser.add_argument("--output", type=Path, default=ROOT / "build/Gomstalle-The-Plan-Visual-Cut.mp4")
 	parser.add_argument("--render", nargs="*", choices=PARTS, default=PARTS,
 		help="Only rebuild these parts, reusing the rest. With no names, just edit and mix.")
 	parser.add_argument("--no-edit", action="store_true", help="Render selected parts without assembling the film.")

@@ -63,11 +63,11 @@ func _mage() -> void:
 	var right := _beat(0.89, 1.23, 1.61)
 	var offer := _hold(1.48, 2.12, 2.38, 2.95)
 	var cast := _hold(2.24, 2.94, 3.38, 4.32)
-	var reply := _beat(6.88, 7.03, 7.32)
-	var chin := _hold(7.05, 7.42, 8.62, 9.0)
-	var see := _beat(9.03, 9.34, 9.76)
-	var credit := _hold(9.73, 10.24, 11.23, 11.96)
-	var nod := _beat(10.23, 10.55, 10.97)
+	var reply := _beat(6.31, 6.56, 6.89)
+	var chin := _hold(6.48, 6.96, 7.67, 8.29)
+	var see := _beat(9.98, 10.36, 10.75)
+	var credit := _hold(10.43, 10.86, 11.32, 11.96)
+	var nod := _beat(10.72, 10.94, 11.15)
 	var smug := chin + credit + see * 0.48
 	var chart := 1.0 - smoothstep(0.55, 1.09, time) + _hold(2.05, 2.62, 3.62, 4.34)
 	var turn := smoothstep(1.21, 2.09, time) - smoothstep(2.29, 2.96, time) + smoothstep(3.75, 4.58, time)
@@ -86,22 +86,13 @@ func _mage() -> void:
 			Vector3(0.53 - 1.38 * cast, 1.0 - 1.49 * cast, -0.11 + 0.48 * cast - 0.056 * sweep), -2.19)
 	var glance := 1.0 - smoothstep(0.42, 0.52, time) + _hold(1.99, 2.13, 3.56, 3.69)
 	var look := _hold(1.36, 1.48, 2.0, 2.12) + smoothstep(3.55, 3.68, time)
-	var blink := _beat(0.63, 0.713, 0.83) + _beat(2.26, 2.34, 2.45) + _beat(6.64, 6.755, 6.96) + _beat(9.68, 9.785, 9.93)
+	var wink := _hold(6.93, 7.06, 7.15, 7.35)
+	var blink := _beat(0.63, 0.713, 0.83) + _beat(2.26, 2.34, 2.45) + _beat(6.13, 6.24, 6.4) + _beat(10.42, 10.51, 10.63)
 	var squint := -0.22 * (right + see) + 0.27 * smug + 0.11 * reply
 	var arch := 0.34 * chart - 0.64 * (right + see) + 0.22 * cast
-	costume.set_instance_shader_parameter(&"eyeline", Vector4(0.36 * look - 0.23 * glance, -0.41 * glance - 0.13 * smug, blink, blink))
+	costume.set_instance_shader_parameter(&"eyeline", Vector4(0.36 * look - 0.23 * glance, -0.41 * glance - 0.13 * smug, blink + wink, blink))
 	costume.set_instance_shader_parameter(&"brows", Vector4(arch + 0.34 * smug, arch - 0.85 * smug, squint, squint - 0.11 * smug))
-	var mouth := 0.0
-	for vowel: Vector4 in [
-		Vector4(0.98, 1.14, 1.35, 0.93), Vector4(1.82, 1.94, 2.06, 0.62), Vector4(2.02, 2.12, 2.23, 0.85),
-		Vector4(2.15, 2.21, 2.31, 0.35), Vector4(2.29, 2.49, 2.75, 0.93),
-		Vector4(6.9, 7.01, 7.12, 0.39), Vector4(7.08, 7.23, 7.52, 0.78),
-		Vector4(9.12, 9.31, 9.63, 0.49), Vector4(9.79, 9.91, 10.04, 0.5), Vector4(9.99, 10.13, 10.27, 0.75),
-		Vector4(10.2, 10.28, 10.37, 0.56), Vector4(10.42, 10.56, 10.91, 0.9)
-	]:
-		mouth += _beat(vowel.x, vowel.y, vowel.z) * vowel.w
-	var roundness := _beat(0.96, 1.05, 1.22) + _beat(2.01, 2.1, 2.22) + _beat(7.01, 7.19, 7.47)
-	costume.set_instance_shader_parameter(&"speech", Vector3(mouth, roundness, 0.9 * smug + 0.19 * offer))
+	costume.set_instance_shader_parameter(&"smile", 0.9 * smug + 0.19 * offer)
 
 func _knight() -> void:
 	var doubt := _hold(3.19, 3.92, 4.23, 4.82)

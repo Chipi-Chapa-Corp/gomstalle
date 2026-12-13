@@ -355,23 +355,28 @@ func _escape() -> void:
 		knight.sight.spotted = true
 	var time := (mini(frame, MAGE_HIT) - 936) / FPS
 	var escape := maxf(0.0, (frame - MAGE_HIT) / FPS)
-	var runner := Vector3(-0.65 + 0.37 * sin(time * 2.0), 0.0, -9.32 + time * 4.38)
-	var gap := 4.62 - 3.23 * smoothstep(1.1, 3.9, time)
+	var drift := smoothstep(0.0, 3.65, time)
+	var runner := Vector3(-0.65 + 5.9 * drift, 0.0, -5.15 + time * 4.12)
+	var forward := Vector3(0.59 * sin(PI * drift), 0, 1)
+	var gap := lerpf(3.55, 1.39, smoothstep(1.1, 3.9, time))
+	var flank := 1.0 - smoothstep(0.7, 2.9, time)
 	var brake := smoothstep(0.0, 0.29, escape)
 	if frame <= MAGE_HIT:
-		_move(mage, runner, Vector3.BACK)
-	_move(knight, runner + Vector3(1.62 + escape * 4.9, 0, 1.55 + 0.12 * time + escape * 4.6), Vector3.BACK.rotated(Vector3.UP, 0.82 * brake))
-	_move(pumpkin, runner + Vector3(-0.53, 0, -gap + 0.51 * brake), Vector3.BACK, 1.0 - brake)
+		_move(mage, runner, forward)
+	_move(knight, runner + Vector3(1.62 + escape * 4.9, 0, 1.55 + 0.12 * time + escape * 4.6), forward.rotated(Vector3.UP, 0.82 * brake))
+	_move(pumpkin, runner + Vector3(-0.53 - 1.42 * flank, 0, -gap + 0.51 * brake), forward + Vector3.RIGHT * 0.33 * flank, 1.0 - brake)
 	if frame < 1020:
-		_lens(runner + Vector3(0.85, 1.23, 0.85), Vector3(-1.67 + 1.12 * time, 0.68, 5.28 - time * 0.48), 34.0, 2.6 - time * 2.0)
+		_lens(runner + Vector3(0.13, 1.17, 0.85), Vector3(-1.06 + 0.57 * time, 0.76, 5.28 - time * 0.48), 38.0, 2.6 - time * 2.0)
+		glass.dof_blur_far_distance += 2.7
 	elif frame < 1113:
 		_lens(runner + Vector3(0.44, 0.62, 0.0), Vector3(5.4, 9.6, 6.65), 40.0, 0.0, true)
 	else:
 		var doom := smoothstep(1113.0, 1170.0, frame)
 		var rush := smoothstep(0.21, 0.99, escape)
 		var target := runner + Vector3(0.23 - 0.42 * doom - brake * 0.34, 1.19 + 0.45 * brake, 0.38 - doom * 0.82 - brake * 0.44)
-		_lens(target, Vector3(-2.79, 0.68, 4.07 - doom * 0.73).lerp(Vector3(0.1, -0.1, 1.71), rush), 35.0, -2.0 - rush * 6.0)
+		_lens(target, Vector3(-2.51, 0.68, 4.07 - doom * 0.73).lerp(Vector3(0.1, -0.1, 1.71), rush), 35.0, -2.0 - rush * 6.0)
 	_catch(mage, MAGE_HIT, runner, Vector3.BACK)
 	if frame == 1227:
 		blackout.show()
 		CastleAudio.play_ui(&"impact")
+	blackout.color.a = smoothstep(1227.0, 1255.0, frame)

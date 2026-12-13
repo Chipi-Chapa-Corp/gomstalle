@@ -36,6 +36,7 @@ func _ready() -> void:
 	var grain := _finish_slates(scenery.get_node("Floors"))
 	_cutaways.append_array(preload("res://scenes/world/reading_hall.gd").install(scenery))
 	preload("res://scenes/world/gatehouse.gd").install(scenery)
+	preload("res://scenes/world/grounds.gd").install(scenery)
 	_prepare_cutaways(scenery, grain)
 	add_child(_dust)
 	for light: OmniLight3D in scenery.find_children("*", "OmniLight3D", true, false):
@@ -113,9 +114,9 @@ func _focus(camera: Camera3D) -> void:
 	var camera_control: CharacterCameraUtils = player.camera_utils
 	var target: Vector3 = camera_control.camera_override_target if camera_control.camera_override_active else camera_control.focus_position()
 	_dust.global_position = target + Vector3.UP * 1.5
-	var center := target + Vector3.UP
+	var center := target + Vector3.UP * (0.65 if camera_control.camera_override_active else 1.0)
 	var sightline := center.direction_to(camera.global_position)
-	var focus := Vector4(center.x, center.y, center.z, 3.3)
+	var focus := Vector4(center.x, center.y, center.z, 2.75 if camera_control.camera_override_active else 3.3)
 	for material in _cutaways:
 		material.set_shader_parameter(&"focus", focus)
 		material.set_shader_parameter(&"sightline", sightline)

@@ -1,4 +1,4 @@
-extends "res://scripts/art/tracery_detail.gd"
+extends "res://scripts/art/passage_props.gd"
 
 const STAVES := 14
 const CHESTNUT := Color("995939")
@@ -58,12 +58,13 @@ func _place(title: String, horizontal: float, depth: float, turn: float) -> void
 		if shape is CylinderShape3D:
 			obstacle.rotation.y = -turn
 		bounds.append(stack.transform * obstacle.transform * shape.get_debug_mesh().get_aabb())
-		var half: float = shape.size.x * 0.5 if shape is BoxShape3D else shape.radius * 0.86
-		var corner := 0.095 if shape is BoxShape3D else half
-		shadows.set_color(Color(half - corner, corner, 0.0))
+		var half: Vector2 = Vector2(shape.size.x, shape.size.z) * 0.5 if shape is BoxShape3D else Vector2.ONE * shape.radius * 0.86
+		var shorter := minf(half.x, half.y)
+		var corner := 0.095 if shape is BoxShape3D else shorter
+		shadows.set_color(Color(shorter - corner, corner, 0.0))
 		for offset: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-			var point := offset * (half + 0.36)
-			shadows.set_uv(point)
+			var point := offset * (half + Vector2.ONE * 0.36)
+			shadows.set_uv(offset * (shorter + 0.36))
 			shadows.add_vertex(obstacle.transform * Vector3(point.x, 0.031 - obstacle.position.y, point.y) - freight.position)
 	shadows.index()
 	shadows.commit(freight.mesh)
@@ -75,6 +76,25 @@ func _solid(shape: Shape3D, height: float) -> void:
 	obstacle.shape = shape
 	obstacle.transform = frame.translated_local(Vector3.UP * height * 0.5)
 	stack.add_child(obstacle, true)
+
+func _block(size: Vector3) -> void:
+	var shape := BoxShape3D.new()
+	shape.size = size
+	_solid(shape, size.y)
+
+func _lamp(at: Vector3) -> void:
+	_hand_lamp(at)
+	var light := OmniLight3D.new()
+	light.position = frame * (at + Vector3.UP * 0.39)
+	light.light_bake_mode = Light3D.BAKE_DISABLED
+	light.light_color = AMBER
+	light.light_energy = 1.49
+	light.omni_range = 4.1
+	light.omni_attenuation = 0.86
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 26
+	light.distance_fade_length = 9
+	stack.add_child(light, true)
 
 func _timber(points: PackedVector3Array, tint: Color, grain: Vector2, variation: float) -> void:
 	var normal := (points[1] - points[0]).cross(points[2] - points[0]).normalized()
@@ -105,6 +125,19 @@ func _plank(outline: PackedVector2Array, front: float, tint: Color, grain: Vecto
 func _board(low: Vector2, high: Vector2, front: float, tint: Color) -> void:
 	var grain := Vector2.RIGHT if high.x - low.x > high.y - low.y else Vector2.DOWN
 	_plank([low, Vector2(high.x, low.y), high, Vector2(low.x, high.y)], front, tint, grain)
+
+func _skids(width: float, depth: float, offset: float) -> void:
+	var half := width * 0.5
+	frame = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(0, 0, offset))
+	for index in 9:
+		var start := (index / 9.0 - 0.5) * depth
+		var end := start + depth / 9.0 - 0.018
+		var edge := half - rng.randf_range(0.0, 0.046)
+		_board(Vector2(-edge, start), Vector2(edge, end), 0.025, CHESTNUT.darkened(rng.randf_range(0.05, 0.21)))
+		for side: int in [-1, 1]:
+			var nail := Vector3((half - 0.117) * side, 0.5 * (start + end), 0.025)
+			rod(nail, nail + Vector3.BACK * 0.008, 0.024, IRON, 6)
+	frame = Transform3D.IDENTITY
 
 func _crate_side(width: float, height: float, oak: Color, crossed: bool) -> void:
 	var rim := width * 0.119
@@ -141,10 +174,9 @@ func _crate_side(width: float, height: float, oak: Color, crossed: bool) -> void
 func _crate(horizontal: float, depth: float, width: float, height: float, yaw: float, oak: Color = CHESTNUT) -> void:
 	var origin := Transform3D(Basis(Vector3.UP, yaw), Vector3(horizontal, 0, depth))
 	frame = origin
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(width, height, width)
-	_solid(shape, height)
-	box(Vector3.UP * height * 0.5, shape.size - Vector3.ONE * 0.14, PITCH)
+	var size := Vector3(width, height, width)
+	_block(size)
+	box(Vector3.UP * height * 0.5, size - Vector3.ONE * 0.14, PITCH)
 	for side in 4:
 		frame = origin * Transform3D(Basis(Vector3.UP, side * PI / 2.0), Vector3.UP * height * 0.5)
 		frame = frame.translated_local(Vector3.BACK * width * 0.5)
@@ -198,12 +230,15 @@ func _hoop(radius: float, height: float, middle: float, buckle: bool) -> void:
 		rod(center + Vector3.BACK * 0.01, center + Vector3.BACK * 0.026, 0.022, BRASS, 6)
 
 func _cask(horizontal: float, depth: float, radius: float, height: float, oak: Color = CHESTNUT) -> void:
-	var origin := Transform3D(Basis(Vector3.UP, rng.randf_range(-0.9, 0.9)), Vector3(horizontal, 0, depth))
-	frame = origin
+	frame = Transform3D(Basis(Vector3.UP, rng.randf_range(-0.9, 0.9)), Vector3(horizontal, 0, depth))
 	var shape := CylinderShape3D.new()
 	shape.height = height
 	shape.radius = radius + 0.033
 	_solid(shape, height)
+	_barrel(radius, height, oak)
+
+func _barrel(radius: float, height: float, oak: Color) -> void:
+	var origin := frame
 	var crown := _belly(radius, 1.0)
 	shaft(Vector3.UP * (0.5 * height - 0.033), crown * 0.993, height - 0.066, PITCH, STAVES)
 	for index in STAVES:
@@ -285,35 +320,134 @@ func _library() -> void:
 	_cask(0.795, 0.196, 0.421, 0.935)
 	_place("Cartography", -21.74, 1.965, 0.34)
 
-func _gatehouse() -> void:
-	_cask(-0.63, -0.375, 0.422, 1.24, RED_OAK)
-	_crate(0.51, -0.38, 1.065, 1.225, -0.074)
-	_crate(-0.504, 0.68, 0.947, 0.934, 0.07, HONEY)
-	_drape(0.947, VELVET)
-	_dispatches()
+func _customs_desk() -> void:
+	_mat(Vector3(0.062, 0, -0.112), 2.454, 3.064, Color("236666"))
+	frame = Transform3D(Basis(Vector3.UP, -0.074), Vector3(0.28, 0, -0.73))
+	_block(Vector3(1.225, 1.166, 1.944))
+	frame *= Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO)
+	var desk := frame
+	box(Vector3.UP * 0.557, Vector3(1.824, 1.112, 1.117), WALNUT, 0.02)
+	for direction: int in [-1, 1]:
+		frame = desk * Transform3D(Basis(Vector3.UP, 0.0 if direction > 0 else PI), Vector3.ZERO)
+		for index in 9:
+			var left := -0.892 + index * 0.198
+			_board(Vector2(left, 0.139), Vector2(left + 0.195, 1.048), 0.568, CINNAMON.darkened(rng.randf_range(0, 0.23)))
+		for offset: float in [-0.863, -0.29, 0.29, 0.863]:
+			box(Vector3(offset, 0.581, 0.568), Vector3(0.1, 0.828, 0.063), OAK, 0.013)
+			for elevation: float in [0.226, 0.961]:
+				box(Vector3(offset, elevation, 0.583), Vector3(0.146, 0.078, 0.048), BRASS, 0.009)
+		var front := frame
+		frame *= Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO)
+		_board(Vector2(-0.549, 0.173), Vector2(0.549, 1.027), 0.914, CHESTNUT)
+		box(Vector3(0, 0.303, 0.92), Vector3(1.073, 0.085, 0.041), BRASS, 0.009)
+		frame = front * Transform3D(FACE_FRONT, Vector3(-0.563, 0.58, 0.597))
+		_seal(Vector3.ZERO, 0.185, GREEN)
+	frame = desk
+	for elevation: float in [0.121, 1.051]:
+		box(Vector3.UP * elevation, Vector3(1.918, 0.155, 1.205), OAK, 0.027)
+		box(Vector3.UP * (elevation + 0.026), Vector3(1.923, 0.033, 1.212), BRASS)
+	frame *= Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3.UP * 1.166)
+	for index in 5:
+		var edge := index * 0.245 - 0.6125
+		_board(Vector2(-0.972, edge), Vector2(0.972, edge + 0.243), 0.0, CHESTNUT.lightened(rng.randf_range(0.0, 0.144)))
+	var top := desk.translated_local(Vector3.UP * 1.167)
+	frame = top.translated_local(Vector3(-0.464, 0, 0))
+	_drape(1.225, VELVET)
+	_letter(Vector3(0, 0.016, 0.236), 0.12, 0.864, true)
+	_scroll(Vector3(0.012, 0.009, -0.131), -0.065, 0.795)
+	frame = top
+	_balance(Vector3(0.396, 0, -0.03))
+	_lamp(Vector3(-0.734, 0, -0.39))
+	_cask(-0.875, -0.413, 0.364, 1.195, RED_OAK)
+	_plume(Vector3(-0.064, 0.0, 0.007))
+	_cask(-0.496, 0.651, 0.419, 0.964, HONEY)
+	_rope(Vector3.UP * 0.033, 0.273)
 	_cask(0.607, 0.736, 0.389, 1.075)
+	frame = Transform3D(Basis(Vector3.UP, -0.327), Vector3(1.103, 0.034, -0.179))
+	_letter(Vector3.ZERO, 0.617, 0.714, false)
+	_letter(Vector3(0.06, 0.005, -0.204), 0.17, 0.681, true)
 	_place("LettersOfPassage", -6.32, -1.92, 0.29)
-	_crate(-0.37, -0.475, 0.913, 0.935, 0.066)
-	_cask(0.518, -0.837, 0.367, 1.06, CINNAMON)
-	_cask(0.65, 0.197, 0.477, 1.284, HONEY)
-	_crate(-0.411, 0.622, 0.964, 1.115, -0.132, RED_OAK)
-	_place("CoachmansToll", 6.43, 2.26, -0.51)
-	_cask(-0.41, 0.184, 0.447, 1.221)
-	_cask(0.275, -0.565, 0.388, 1.062, HONEY)
-	_crate(0.652, 0.524, 0.926, 0.941, 0.17, CINNAMON)
-	_place("Customs", -6.72, -6.66, 0.58)
-	_crate(0.61, -0.39, 1.035, 1.275, -0.045, RED_OAK)
-	_crate(-0.524, -0.2, 1.023, 1.015, 0.079)
-	_drape(1.023, GREEN)
-	_letter(Vector3(0, 0.012, 0.106), 0.15, 0.64, true)
-	_place("Valet", 5.94, 13.88, -0.203)
+
+func _handcart() -> void:
+	frame = Transform3D.IDENTITY
+	_block(Vector3(2.336, 1.052, 1.51))
+	box(Vector3.UP * 0.484, Vector3(2.341, 0.161, 1.239), CINNAMON, 0.019)
+	for direction: int in [-1, 1]:
+		frame = Transform3D(Basis(Vector3.UP, 0.0 if direction > 0 else PI), Vector3.ZERO)
+		for board in 3:
+			var level := 0.544 + 0.15 * board
+			_board(Vector2(-1.154, level), Vector2(1.154, level + 0.142), 0.621, HONEY if board == 2 else CHESTNUT)
+		box(Vector3(0, 1.001, 0.666), Vector3(2.358, 0.101, 0.18), CINNAMON, 0.014)
+		box(Vector3(0, 1.017, 0.761), Vector3(2.366, 0.027, 0.015), BRASS)
+		for post: float in [-1.077, 0, 1.077]:
+			box(Vector3(post, 0.743, 0.612), Vector3(0.136, 0.609, 0.095), CINNAMON, 0.015)
+			for level: float in [0.509, 0.99]:
+				box(Vector3(post, level, 0.643), Vector3(0.152, 0.121, 0.068), IRON, 0.012)
+				rod(Vector3(post, level, 0.664), Vector3(post, level, 0.694), 0.036, GOLD, 6)
+		frame *= Transform3D(Basis(Vector3.UP, PI / 2), Vector3.ZERO)
+		for board in 3:
+			var level := 0.532 + 0.148 * board
+			_board(Vector2(-0.571, level), Vector2(0.571, level + 0.14), 1.167, CHESTNUT)
+		frame = Transform3D.IDENTITY
+		var axle := Vector3(0.725 * direction, 0.473, 0)
+		rod(axle + Vector3.FORWARD * 0.839, axle + Vector3.BACK * 0.839, 0.088, LEAD)
+		for side: int in [-1, 1]:
+			_wheel(axle + Vector3.BACK * side * 0.756, 0.466, side)
+		var handle := Vector3(-1.107, 0.612, direction * 0.443)
+		var grip := handle + Vector3(-0.218, 0.438, 0)
+		rod(handle, grip, 0.063, HONEY)
+		rod(grip, grip + Vector3(-0.049, 0.193, 0), 0.073, LEATHER)
+		rod(grip, grip + Vector3(-0.012, 0.042, 0), 0.08, BRASS)
+	frame = Transform3D(Basis(Vector3.UP, 0.37), Vector3(0.65, 0.556, 0))
+	_barrel(0.392, 0.926, HONEY)
+	frame = Transform3D(Basis(Vector3.UP, -0.035), Vector3(-0.432, 0.556, 0.129))
+	_coffer(1.183, 0.771, 0.78, BLUE)
+	frame = Transform3D.IDENTITY
+	box(Vector3(-0.435, 0.738, -0.394), Vector3(1.252, 0.38, 0.312), OAK)
+	_bedroll(Vector3(-0.436, 0.933, -0.386), 1.217, VELVET, 0.046)
+	_bedroll(Vector3(-0.461, 1.221, -0.364), 1.163, JADE, -0.015)
+	_claim_tag(Vector3(0.11, 1.024, 0.773))
+	_rope(Vector3(0.014, 0.048, 0.934), 0.313)
+	_packing_straw(Vector3(-1.073, 0.025, 0.52))
+	_packing_straw(Vector3(0.752, 0.024, 0.922))
+	_place("Customs", -6.236, -6.57, 0.444)
+
+func _gatehouse() -> void:
+	_customs_desk()
+	_handcart()
+	_skids(2.94, 2.71, 0.087)
+	_cask(-0.748, -0.357, 0.39, 1.184, RED_OAK)
+	_cask(0.208, -0.514, 0.417, 1.295, HONEY)
+	_letter(Vector3(0.01, 0.005, -0.037), -0.157, 0.669, true)
+	_cask(1.028, -0.09, 0.353, 0.96, CINNAMON)
+	_lamp(Vector3.ZERO)
+	frame = Transform3D(Basis(Vector3.UP, 0.027), Vector3(-0.214, 0, 0.711))
+	_block(Vector3(1.702, 1.032, 1.004))
+	_coffer(1.702, 1.004, 1.124, WINE)
+	_claim_tag(Vector3(0.518, 0.856, 0.577))
+	_packing_straw(Vector3(1.078, 0.043, 0.73))
+	_packing_straw(Vector3(-0.765, 0.037, 1.332))
+	_place("CoachmansToll", 6.32, 2.074, 0.159)
+	frame = Transform3D(Basis(Vector3.UP, 0.136), Vector3(-0.276, 0, 0.382))
+	_block(Vector3(1.785, 1.044, 1.079))
+	_coffer(1.785, 1.079, 1.118, GREEN)
+	_claim_tag(Vector3(-0.56, 0.849, 0.619))
+	_crate(-0.389, -0.846, 1.038, 0.961, 0.074, HONEY)
+	_drape(1.038, BLUE)
+	_lamp(Vector3(-0.04, 0, -0.155))
+	_scroll(Vector3(0.031, 0, 0.21), 0.19, 0.796)
+	frame = Transform3D(Basis(Vector3.UP, -0.054), Vector3(0.694, 0, -0.754))
+	_block(Vector3(0.978, 1.004, 0.89))
+	_coffer(0.978, 0.89, 1.08, CINNAMON)
+	_bedroll(Vector3(0, 1.116, 0), 0.958, VELVET, 0)
+	_place("Valet", 5.976, 13.59, 0.277)
 
 func _laboratory() -> void:
 	_cask(-0.425, 0.04, 0.392, 1.12)
 	_crate(0.65, -0.156, 0.871, 0.93, 0.08, HONEY)
 	_flask(Vector3(-0.116, 0, 0.084), 0, 0.868)
 	_flask(Vector3(0.16, 0, -0.033), 3, 0.665)
-	_place("Reagents", 15.48, -8.262, 1.397)
+	_place("Reagents", 16.23, -8.862, 0)
 	_cask(0.527, 0.048, 0.417, 1.18, HONEY)
 	_crate(-0.573, 0.036, 1.019, 1.054, -0.093, CINNAMON)
 	_drape(1.019, GREEN)
@@ -321,6 +455,8 @@ func _laboratory() -> void:
 	_flask(Vector3(-0.11, 0, -0.067), 5, 0.531)
 	_place("Distillates", 26.415, -6.757, 1.496)
 	_crate(-0.478, -0.316, 0.938, 1.153, 0.172)
+	_flask(Vector3(-0.168, 0, -0.103), 5, 0.813)
+	_scroll(Vector3(0.095, 0, 0.146), 0.368, 0.724)
 	_cask(0.644, 0.192, 0.423, 1.286, RED_OAK)
 	_cask(-0.571, -1.346, 0.379, 1.023)
 	_place("SaltAndSoda", 41.35, -6.011, 0.085)
@@ -335,7 +471,10 @@ func _stores() -> void:
 	_crate(-0.782, -0.218, 0.904, 0.89, 0.135)
 	_dispatches()
 	_place("Gilding", -13.69, 22.561, -0.314)
+	_skids(2.425, 2.118, -0.059)
 	_cask(0.576, 0.258, 0.492, 1.273, RED_OAK)
 	_cask(-0.526, 0.31, 0.417, 1.135)
+	_rope(Vector3.UP * 0.035, 0.275)
 	_cask(0.027, -0.563, 0.395, 1.036, HONEY)
+	_lamp(Vector3.ZERO)
 	_place("Cellarmaster", -33.762, 25.868, -0.423)

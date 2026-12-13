@@ -36,34 +36,26 @@ float stripe(float distance_to_line, float width, float feather) {
 }
 
 vec3 parquet(vec2 plane, out float varnish) {
-	const float radius = 1.30;
-	vec2 cell = floor(plane / (radius * 2.0) + 0.5);
-	vec2 local = plane - cell * (radius * 2.0);
-	vec2 corner = abs(local);
-	float edge = radius - max(corner.x, corner.y);
-	float mitre = abs(corner.x - corner.y) * 0.7071;
-	float feather = clamp(length(fwidth(plane)) * 0.42, 0.003, 0.033);
-	vec2 across = corner.x > corner.y ? local.yx : local;
-	float side = sign(across.y);
-	float boundary = min(edge - 0.117, mitre - 0.055);
-	float joinery = 1.0 - smoothstep(-feather, feather, boundary);
-	vec2 lines = vec2((across.x + across.y) * 0.7071, (across.y - across.x) * 0.7071);
-	float plank = floor(lines.y / 0.32);
-	float gap = 0.16 - abs(lines.y - plank * 0.32 - 0.16);
-	vec2 board = mix(lines, edge < 0.117 ? across : vec2(length(local), mitre), joinery);
-	float seed = variation(cell * 9.0 + vec2(side, mix(plank, 0.0, joinery)));
-	float fiber = wood(board, seed);
-	float contact = min(abs(boundary), mix(gap, edge, joinery));
-	float seam = stripe(contact, 0.009, feather);
-	float polish = stripe(contact - 0.023, 0.011, feather);
-	float thread = stripe(edge - 0.081, 0.009, feather);
-	float diamond = abs(corner.x + corner.y - 0.19);
-	float key = stripe(diamond, 0.016, feather) + stripe(corner.x + corner.y, 0.071, feather);
-	float finish = (0.66 + 0.70 * fiber) * (0.85 + 0.30 * seed);
-	vec3 walnut = mix(vec3(0.186, 0.091, 0.052), vec3(0.131, 0.058, 0.035), joinery);
-	walnut *= (1.0 - 0.65 * seam + 0.14 * polish) * finish;
-	varnish = 0.72 - 0.24 * fiber + seam * 0.23;
-	return mix(walnut, vec3(0.43, 0.24, 0.091) * finish, max(thread * 0.56, key * 0.79));
+	const float width = 0.29;
+	const float span = 5.0;
+	vec2 grid = vec2(plane.x + plane.y, plane.y - plane.x) * (0.707107 / width);
+	vec2 cell = floor(grid);
+	float offset = mod(cell.x - cell.y, 2.0 * span);
+	bool along = offset < span;
+	vec2 base = along ? cell - vec2(offset, 0.0) : cell - vec2(0.0, 2.0 * span - 1.0 - offset);
+	vec2 board = along ? grid - base : grid.yx - base.yx;
+	float seed = variation(base);
+	vec2 margins = min(board, vec2(span, 1.0) - board) * width;
+	float contact = min(margins.x, margins.y);
+	float feather = clamp(length(fwidth(plane)) * 0.36, 0.003, 0.025);
+	float fiber = wood(board * width, seed);
+	float seam = stripe(contact, 0.0065, feather);
+	float bevel = stripe(contact - 0.016, 0.008, feather);
+	float wax = texture(grain, plane / 6.5).r;
+	vec3 walnut = mix(vec3(0.125, 0.058, 0.032), vec3(0.223, 0.111, 0.057), seed);
+	walnut *= (0.64 + 0.54 * fiber + 0.18 * wax) * (1.0 - 0.57 * seam + 0.16 * bevel);
+	varnish = 0.74 - 0.15 * fiber - 0.16 * wax + seam * 0.22;
+	return walnut;
 }
 
 void fragment() {

@@ -21,7 +21,6 @@ func before_all() -> void:
 	var scene := preload("res://scenes/world/scene.tscn").instantiate()
 	scene.set_script(ChartWorld)
 	world = scene
-	world.get_node("Background").free()
 	add_child(world)
 	world.shrine_utils.register_shrines()
 	for peer_id in [1, -2, -3]:

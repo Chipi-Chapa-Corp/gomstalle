@@ -45,7 +45,7 @@ const RUN_SPEED := 5.8
 const AIR_TIME := 0.61
 const RESCUE := 4
 const PEN := 5
-const SPAWNS := [Vector2(3.4, -18.4), Vector2(5, -17.8), Vector2(6.6, -18.4), Vector2(4.2, -19.4), Vector2(5.8, -19.4), Vector2(-6, -9)]
+const SPAWNS := [Vector2(3.4, -18.4), Vector2(5, -17.8), Vector2(6.6, -18.4), Vector2(4.2, -19.4), Vector2(5.8, -19.4), Vector2(-12, -3)]
 const ACTIONS := [&"idle", &"run", &"crouch", &"dash", &"jump", &"rescue", &"carried", &"grab", &"stun", &"cheer", &"stone", &"plant", &"stoop", &"caged", &"stash", &"roar", &"leap"]
 
 class Actor:
@@ -91,7 +91,10 @@ var slapped := -1
 var jolt := 0.0
 var elapsed := 0.0
 var seconds := DURATION
-var kind := Abilities.ELDER
+var kind := Abilities.ELDER:
+	set(chosen):
+		kind = chosen
+		paths.fit(Abilities.STATURE[chosen])
 var outcome := 0
 var rescued := 0
 var struggle := 0.0
@@ -479,7 +482,7 @@ func _hunt(troll: Actor, delta: float) -> void:
 			troll.recovery = GRAB_RECOVERY
 		else:
 			troll.pose(&"run" if troll.move else &"idle")
-			var speed := (5.65 - sack.size() * 0.12) * (0.54 if struggle > 0 else 1.0)
+			var speed := (5.65 - sack.size() * 0.12) * (0.54 if struggle > 0 else 1.0) * Abilities.PACE[kind]
 			var previous := troll.pos
 			_move(troll, troll.move * speed, delta, true)
 			_trample(previous, troll.pos)
@@ -515,7 +518,7 @@ func _hunt(troll: Actor, delta: float) -> void:
 		return
 	var victim := in_reach()
 	if victim < 0:
-		_slap(troll.pos + troll.face * REACH)
+		_slap(troll.pos + troll.face * reach())
 	else:
 		if victim == vine_owner:
 			_cancel_planting()
@@ -553,9 +556,12 @@ func _slap(hand: Vector2) -> void:
 			actor.reset_scent()
 		return
 
+func reach() -> float:
+	return REACH * Abilities.STATURE[kind]
+
 func in_reach(visible_only := false) -> int:
 	var troll := actors[TROLL]
-	var hand := troll.pos + troll.face * REACH
+	var hand := troll.pos + troll.face * reach()
 	var distance := 1.25
 	var victim := -1
 	if not sack.is_empty():

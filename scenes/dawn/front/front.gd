@@ -21,6 +21,7 @@ const HEIGHTS := {Kind.PRIMARY: 80, Kind.SECONDARY: 56, Kind.LINK: 52, Kind.SEGM
 const HATS := ["Red cap", "Blue pompom", "Forest scout", "Ochre trapper", "Violet witch"]
 const TROLLS := ["Old Moss", "Crag Howler", "Bog Leaper"]
 const TROLL_HINTS := ["Stand still to sniff out\ngnomes who stopped moving.", "Roar to shake every hidden\ngnome out of the leaves.", "Leap far ahead and stun\ngnomes where you land."]
+const TROLL_FOLK := ["Forest elders, slow as old oaks.\nBark-woven cloaks, carved charms.", "Mountain clans of stone and scrap.\nSlate, hide and iron, crystal-crowned.", "Fen folk of reed and bone.\nThey net the mire and leap its pools."]
 
 var _hunter := false
 var _hat := 0
@@ -171,7 +172,7 @@ func _refresh() -> void:
 	_name.text = HATS[_hat]
 	_objective.theme_type_variation = &""
 	_objective.position.y = 468 if _hunter else 450
-	_objective.text = tr("At dawn, you turn to stone.") if _hunter else tr("Hide until dawn. Rescue your friends.")
+	_objective.text = tr(TROLL_FOLK[_kind]) if _hunter else tr("Hide until dawn. Rescue your friends.")
 
 func _show_join(empty := false) -> void:
 	_page(show_home, 244, 680)

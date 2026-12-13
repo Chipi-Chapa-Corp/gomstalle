@@ -189,6 +189,7 @@ func _plant() -> Night:
 	var night := Night.new()
 	var troll := night.actors[TROLL]
 	var friend := night.actors[1]
+	troll.pos = Vector2(0, -4.7)
 	night.actors[0].pos = troll.pos + troll.face * Night.REACH
 	_expect(not night.can_plant(friend), "Planted with an empty sack")
 	_swing(night, troll.face)

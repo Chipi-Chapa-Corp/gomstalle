@@ -118,7 +118,7 @@ func rim(center: Vector3, width: float, depth: float, radius: float, color: Colo
 	cord(path, radius, color, 8)
 
 
-func lock(start: Vector3, bend: Vector3, end: Vector3, width: float, depth: float, color: Color, rows := 9) -> void:
+func lock(start: Vector3, bend: Vector3, end: Vector3, width: float, depth: float, color: Color, rows := 9, taper := 0.0) -> void:
 	const SIDES := 10
 	var first := vertices.size()
 	color.a = minf(color.a, fiber)
@@ -130,7 +130,8 @@ func lock(start: Vector3, bend: Vector3, end: Vector3, width: float, depth: floa
 		var axis := (right - left).normalized()
 		var lateral := axis.cross(Vector3.BACK).normalized()
 		var front := axis.cross(lateral)
-		var radius := pow(maxf(0.001, sin(PI * pow(phase, 0.72))), 0.76)
+		var spindle := pow(maxf(0.001, sin(PI * pow(phase, 0.72))), 0.76)
+		var radius := lerpf(spindle, sqrt(smoothstep(0.0, 0.14, phase)) * pow(maxf(0.001, 1.0 - phase), 0.62), taper)
 		for side in SIDES:
 			var angle := TAU * side / SIDES
 			var offset := width * cos(angle) * lateral + depth * sin(angle) * front

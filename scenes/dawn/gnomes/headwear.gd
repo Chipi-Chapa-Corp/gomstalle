@@ -115,6 +115,27 @@ func _pointed(felt: Color) -> void:
 			var center := vertices[row * 32 + 3].lerp(vertices[(row + 1) * 32 + 3], 0.46)
 			var lift := normals[row * 32 + 3]
 			cord([start.lerp(center, 0.46), center + lift * (0.25 if slant == 2 else 0.09), end.lerp(center, 0.46)], 0.23, Color("cda36c"), 6)
+	const SIDES := 64
+	var brim := vertices.size()
+	lathe(
+		Vector3.ZERO,
+		[
+			Vector4(15.9, 0.6, 15.9, 0), Vector4(21, -0.3, 21, 0), Vector4(26.4, -2.5, 26.4, 0), Vector4(27.3, -3.2, 27.3, 0),
+			Vector4(26.5, -3.7, 26.5, 0), Vector4(21, -1.4, 21, 0), Vector4(15.9, -0.4, 15.9, 0)
+		],
+		felt.darkened(0.12),
+		SIDES
+	)
+	var front := Vector2(0.825, 0.565)
+	for index in range(brim, vertices.size()):
+		var point := vertices[index]
+		var flat := Vector2(point.x, point.z)
+		var angle := atan2(point.x, point.z)
+		var reach := smoothstep(17.0, 27.0, flat.length())
+		point.y += reach * (1.7 * sin(2.0 * angle + 0.4) + 0.8 * cos(3.0 * angle) + 2.4 * flat.normalized().dot(front))
+		vertices[index] = point
+	_smooth(brim, 7, SIDES)
+	_welt(brim + 3 * SIDES, SIDES, Color("682523"), Color("d68244"))
 
 
 func _beanie(felt: Color) -> void:

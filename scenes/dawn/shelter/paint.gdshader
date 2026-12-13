@@ -15,6 +15,7 @@ instance uniform vec3 palm = vec3(0.0, 10.0, 0.0);
 varying vec3 local;
 varying float slope;
 varying vec3 habitat;
+varying float barrel;
 
 float grain(vec2 point) {
 	vec3 seed = fract(vec3(point.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -109,16 +110,24 @@ void fold(inout vec3 point, inout vec3 normal) {
 	float second = limit_at(index + 1);
 	float limit = mix(first, second, smoothstep(0.0, 1.0, phase));
 	float incline = (second - first) * 24.0 * phase * (1.0 - phase);
-	float depth = max(0.0, limit - dot(point, direction) + 0.16);
-	float push = flex.w * depth * depth / (depth + 0.16);
-	float angle = 1.34 * (1.0 - exp(-push * 2.4));
+	float side = dot(point, across);
+	float reach = dot(point, direction);
+	float overlap = limit + sqrt(max(0.0, 2.25 - side * side));
+	float nominal = clamp(overlap, 0.02, 0.42);
+	float hinge = min(limit + 0.1 + nominal, 0.05);
+	float run = max(0.0, hinge - reach);
+	float radius = min(nominal, max(hinge - limit - 0.1, 0.08));
+	float loose = radius / max(flex.w, 0.001);
+	float angle = min(run / loose, 1.75);
 	float c = cos(angle);
 	float s = sin(angle);
-	float layer = local.y - 1.57;
-	float wrap = 0.38 * tanh(dot(point, across) * 1.7);
-	point += direction * (push + s * layer);
-	point += across * (wrap * (1.0 - c));
-	point.y += (1.0 - c) * (0.50 - layer);
+	float layer = local.y - 1.52;
+	float furled = mix(layer, layer * loose / (loose + max(layer, 0.0)), smoothstep(0.0, 1.0, angle));
+	if (run > 0.0) {
+		float straight = max(0.0, run - angle * loose);
+		point += direction * (hinge - reach + s * (furled - loose) - c * straight);
+		point.y += loose * (1.0 - c) + furled * c - layer + s * straight;
+	}
 	float along = dot(normal, direction);
 	float face = c * along + s * normal.y;
 	normal.y = c * normal.y - s * along;
@@ -148,11 +157,9 @@ void arch(inout vec3 point, inout vec3 normal) {
 }
 
 void vertex() {
+	barrel = 0.0;
 	if (UV2.x == 1.0) {
-		bool fallen_log = UV.y == VERTEX.x;
-		if (fallen_log) {
-			UV.x = 0.75 + atan(VERTEX.z, VERTEX.y - 0.74) / TAU;
-		}
+		barrel = float(UV.y == VERTEX.x);
 		UV.y += grain(MODEL_MATRIX[3].xz) * 4.0;
 	} else if (UV2.x == 5.0) {
 		VERTEX.xz += vec2(0.10, 0.04) * sin(TIME * 1.37 + VERTEX.y * 1.42 + VERTEX.z);
@@ -200,11 +207,12 @@ void fragment() {
 	}
 	if (style == 1) {
 		vec3 wood = tint;
-		float rib = 15.0 * UV.x;
+		float turn = barrel > 0.5 ? 0.75 + atan(local.z, local.y - 0.74) / TAU : UV.x;
+		float rib = 15.0 * turn;
 		vec2 timber = vec2(rib, 2.3 * UV.y);
 		float swell = brush(timber * vec2(1.41, 1.63) + 0.78) - 0.5;
 		float ripple = brush(timber * vec2(2.31, 4.32) + 0.65 * swell) - 0.5;
-		float sweep = 0.4 * swell + 0.165 * ripple + 0.063 * (broad - 0.5) + 0.021 * (strokes - 0.5);
+		float sweep = (barrel > 0.5 ? 0.13 : 0.4) * swell + 0.165 * ripple + 0.063 * (broad - 0.5) + 0.021 * (strokes - 0.5);
 		float knot = bend_grain(timber, sweep, ripple, broad);
 		float plate = brush(timber * vec2(3.6, 1.61));
 		float fiber = brush(timber * vec2(13.7, 5.8) + 1.21 * plate);
@@ -212,7 +220,7 @@ void fragment() {
 		float bristle = mix(0.5, brush(timber * vec2(39.0, 13.9) + 0.84 * fiber), detail);
 		float split = timber.x * 2.38 + 0.86 * plate + 0.14 * fiber + 0.048 * bristle;
 		float taper = smoothstep(0.26, 0.78, plate - ripple * 0.47);
-		float crack = groove(split, 0.03 + 0.1 * taper) * (0.42 + 0.58 * taper);
+		float crack = groove(split, (0.03 + 0.1 * taper) * (1.0 + 0.9 * barrel)) * (0.42 + 0.58 * taper);
 		float lip = groove(split - 0.116, 0.054) * smoothstep(0.21, 0.7, fiber);
 		float splinter = groove(timber.x * 8.71 + 0.67 * plate + 0.46 * fiber, 0.074);
 		float fissure = max(max(crack, knot), 0.63 * splinter * smoothstep(0.31, 0.7, bristle));
@@ -268,8 +276,8 @@ void fragment() {
 		}
 		if (UV2.y < 0.0) {
 			float end = smoothstep(0.0, 1.0, -UV2.y);
-			float radius = length(vec2(local.z + 0.016, max(0.0, local.y - 0.69)));
-			float year = radius * 38.0 + 0.67 * broad + 0.17 * strokes + 0.48 * sin(radius * 55.0 + rib);
+			float radius = barrel > 0.5 ? length(vec2(local.z, local.y - 0.74)) : length(vec2(local.z + 0.016, max(0.0, local.y - 0.69)));
+			float year = barrel > 0.5 ? radius * 46.0 + 0.22 * broad + 0.08 * strokes : radius * 38.0 + 0.67 * broad + 0.17 * strokes + 0.48 * sin(radius * 55.0 + rib);
 			float latewood = groove(year, 0.13 + 0.064 * sin(year * 1.7));
 			float ray = rib * 2.32 + 0.21 * broad + 0.086 * strokes;
 			float depth = smoothstep(0.34, 0.87, brush(vec2(floor(ray + 0.5), radius * 5.4)));
@@ -362,13 +370,14 @@ void fragment() {
 	} else if (style == 12) {
 		light = 2.63 + 1.81 * sin(TIME * 1.93 + 13.0 * local.x);
 	} else if (style == 13) {
-		float zone = UV.y * 17.0 + 1.6 * broad + 0.7 * brush(vec2(UV.x * 31.0, UV.y * 7.0));
-		float ring = groove(zone, 0.16);
+		float wobble = brush(vec2(UV.x * 23.0, UV.y * 3.0) + broad) + 0.5 * brush(vec2(UV.x * 61.0, UV.y * 9.0));
+		float zone = UV.y * 6.5 + 1.1 * wobble + 0.6 * broad;
+		float ring = groove(zone, 0.1) * smoothstep(0.35, 0.75, brush(vec2(UV.x * 9.0, zone)));
 		float velvet = brush(plane * vec2(173.0, 151.0) + 2.0 * strokes);
-		float pale = smoothstep(0.35, 0.65, abs(fract(zone * 0.5) - 0.5) * 2.0);
-		tint = mix(tint, tint * vec3(1.22, 1.12, 0.92), 0.45 * pale);
-		value *= 0.84 + 0.18 * velvet + 0.12 * stipple - 0.24 * ring;
-		relief += 0.0022 * ring + 0.0007 * velvet;
+		float margin = smoothstep(0.78, 0.97, UV.y + 0.06 * wobble);
+		tint = mix(tint, tint * vec3(1.18, 1.1, 0.94), 0.3 * margin);
+		value *= 0.86 + 0.16 * velvet + 0.12 * stipple + 0.08 * (wobble - 0.75) - 0.1 * ring;
+		relief += 0.0014 * ring + 0.0009 * velvet + 0.0011 * wobble;
 		ROUGHNESS = 0.94;
 		SPECULAR = 0.1;
 	} else if (style == 14) {

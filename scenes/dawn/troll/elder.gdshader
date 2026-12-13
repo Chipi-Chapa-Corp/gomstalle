@@ -3,6 +3,7 @@ shader_type spatial;
 uniform float stone;
 uniform float ground;
 uniform float charge;
+uniform int kin;
 varying vec3 local;
 varying vec3 world;
 
@@ -14,10 +15,14 @@ const int MOSS = 28;
 const int BRONZE = 38;
 const int BONE = 46;
 const int FUR = 53;
+const int HEARTWOOD = 58;
 const int NAIL = 62;
 const int EYE = 78;
+const int EMBER = 84;
 const int CRYSTAL = 88;
 const int FIRE = 96;
+const int ELDER_KIN = 0;
+const int CRAG_KIN = 1;
 
 vec3 scatter(vec3 cell) {
 	vec3 seed = fract(cell * vec3(0.1031, 0.11369, 0.13787));
@@ -115,6 +120,24 @@ void fragment() {
 			cut += 0.0038 * hide.x + 0.0013 * pulse - 0.00053 * spots;
 			roughness = 0.59 + 0.19 * hide.z;
 			angularity = 0.42;
+			if (kin == ELDER_KIN) {
+				vec4 grain = fracture(local * vec3(11.0, 2.6, 11.0) + 0.3 * stain);
+				float furrow = 1.0 - smoothstep(0.01, 0.07, grain.x);
+				surface *= 0.9 + 0.2 * grain.y - 0.3 * furrow;
+				cut -= 0.004 * furrow;
+				roughness = 0.78;
+			} else if (kin == CRAG_KIN) {
+				vec4 slab = fracture(local * 8.5 + 0.45 * stain);
+				float crack = 1.0 - smoothstep(0.006, 0.035, slab.x);
+				surface *= (0.88 + 0.22 * slab.y) * (1.0 - 0.32 * crack) + 0.08 * smoothstep(0.7, 0.95, tooth.x);
+				cut += 0.004 * slab.y - 0.006 * crack;
+				roughness = 0.86;
+				angularity = 0.6;
+			} else {
+				float blotch = smoothstep(0.52, 0.72, stain.x + 0.25 * hide.y);
+				surface *= mix(vec3(1.06, 1.04, 0.92), vec3(0.46, 0.5, 0.32), blotch);
+				roughness = 0.3 + 0.16 * hide.z;
+			}
 		} else if (material == LEATHER) {
 			float crease = 1.0 - smoothstep(0.0, 0.038, abs(hide.x + tooth.y * 0.12 - 0.65));
 			float wear = smoothstep(0.55, 0.94, 0.52 * stain.z + 0.23 * hide.z + 0.38 * tooth.z);
@@ -122,6 +145,18 @@ void fragment() {
 			surface += vec3(0.063, 0.033, 0.011) * wear;
 			cut += 0.0032 * hide.y - 0.0012 * crease;
 			roughness = 0.64 - 0.24 * wear;
+		} else if (material == HEARTWOOD) {
+			vec4 flake = fracture(local * vec3(7.5, 1.1, 7.5) + vec3(0.35, 0.05, 0.35) * stain + 0.1 * hide);
+			float fibre = facets(local * vec3(58.0, 5.0, 58.0) + 2.4 * stain).y;
+			float groove = 1.0 - smoothstep(0.008, 0.075, flake.x);
+			float lip = 1.0 - smoothstep(0.03, 0.12, abs(flake.x - 0.11));
+			float sap = (1.0 - smoothstep(0.0, 0.022, flake.x)) * smoothstep(0.64, 0.86, stain.y + 0.2 * flake.y);
+			float pulse = 0.5 + 0.5 * sin(TIME * 1.3 + 7.0 * stain.z);
+			surface *= 0.6 + 0.52 * flake.y + 0.42 * lip - 0.7 * groove + 0.22 * (fibre - 0.5) * detail;
+			glow = vec3(1.2, 0.46, 0.09) * sap * (0.6 + 0.3 * pulse) * charge;
+			cut += 0.006 * hide.x - 0.011 * groove + 0.005 * lip + 0.0016 * fibre * detail;
+			roughness = 0.78;
+			angularity = 0.5;
 		} else if (material == BARK) {
 			vec4 flake = fracture(local * vec3(9.4, 2.82, 9.4) + 0.39 * stain + 0.24 * hide);
 			float groove = 1.0 - smoothstep(0.01, 0.085, flake.x);
@@ -170,6 +205,11 @@ void fragment() {
 			glow = surface * vec3(0.55, 0.9, 1.15) * (0.3 + 0.22 * pulse + 2.3 * charge) * (0.6 + 0.6 * facet);
 			surface *= 0.42 + 0.3 * facet;
 			roughness = 0.12;
+			cut = 0.0;
+		} else if (material == EMBER) {
+			float flicker = 0.85 + 0.15 * sin(TIME * 9.3 + 5.0 * stain.y) * sin(TIME * 5.1);
+			glow = surface * vec3(2.3, 1.35, 0.55) * (flicker + 0.6 * charge);
+			roughness = 0.2;
 			cut = 0.0;
 		} else if (material == EYE) {
 			glow = surface * vec3(0.79, 0.53, 0.34);

@@ -4,6 +4,7 @@ const Night := preload("../night.gd")
 const RUNNER := 0
 const RESCUER := 1
 const HATS := [3, 4]
+const ARENA := {RUNNER: Vector2(-1, 7.7), RESCUER: Vector2(-4.3, 5.3), Night.TROLL: Vector2(0, -4.7)}
 
 var _scene: Node
 var _night: Night
@@ -34,6 +35,8 @@ func _run() -> void:
 	if _player == Night.TROLL:
 		for slot in range(HATS.size(), Night.TROLL):
 			_night.actors[slot].bot = false
+		for slot: int in ARENA:
+			_night.actors[slot].pos = ARENA[slot]
 	assert(_scene.slot == _player and _scene.roster == HATS.size() + 1)
 	assert(_scene.hud.visible and not _scene.front.visible)
 	for slot in HATS.size():

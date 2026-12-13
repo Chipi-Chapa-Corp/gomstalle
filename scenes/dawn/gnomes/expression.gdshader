@@ -30,8 +30,8 @@ void fragment() {
 		vec3 dark = vec3(0.11, 0.045, 0.066);
 		float span = elder ? 5.65 : tracker ? 5.22 : scout ? 5.83 : logger ? 6.01 : 5.72;
 		vec2 eye = vec2(abs(face.x) - span, face.y - (tracker ? 0.72 : logger ? 1.06 : 1.38));
-		float width = elder ? 2.92 : tracker ? 2.54 : scout ? 3.34 : logger ? 2.93 : 3.57;
-		float aperture = elder ? 1.18 : tracker ? 1.55 : scout ? 1.72 : logger ? 1.32 : 1.39;
+		float width = elder ? 2.62 : tracker ? 2.54 : scout ? 3.34 : logger ? 2.93 : 3.57;
+		float aperture = elder ? 1.04 : tracker ? 1.55 : scout ? 1.72 : logger ? 1.32 : 1.39;
 		float angle = elder ? 0.05 : tracker ? -0.13 : scout ? 0.39 : logger ? -0.12 : 0.58;
 		float along = eye.x / width;
 		float tilt = (angle + 0.23 * gaze.w - 0.39 * mood.x) * along + 0.08 * side;
@@ -43,14 +43,14 @@ void fragment() {
 		float lower = low + tilt - eye.y;
 		float edge = abs(eye.x) - width;
 		float opening = ink(max(edge, max(upper, lower)), aa);
-		float size = elder ? 1.24 : tracker ? 1.51 : scout ? 1.72 : logger ? 1.47 : 1.54;
+		float size = elder ? 1.06 : tracker ? 1.51 : scout ? 1.72 : logger ? 1.47 : 1.54;
 		vec2 pupil = (vec2(eye.x * side, eye.y) - gaze.xy + vec2(side * 0.25, 0.06)) / size;
 		float radius = length(pupil * vec2(1.08, 0.91));
 		vec3 hue = elder ? vec3(0.38, 0.69, 0.78) : tracker ? vec3(0.97, 0.61, 0.26) : scout ? vec3(0.28, 0.76, 0.55)
 			: logger ? vec3(0.79, 0.56, 0.34) : vec3(0.83, 0.54, 0.92);
 		float iris = ink(radius - 1.0, aa / size);
 		float jewel = smoothstep(0.48, 0.69, radius) * ink(radius - 0.86, 0.17) * smoothstep(-0.25, 0.58, -pupil.y);
-		vec3 sclera = mix(vec3(0.96, 0.89, 0.79), vec3(0.54, 0.4, 0.37), smoothstep(-1.08, 0.12, upper));
+		vec3 sclera = mix(elder ? vec3(0.86, 0.79, 0.7) : vec3(0.96, 0.89, 0.79), vec3(0.54, 0.4, 0.37), smoothstep(-1.08, 0.12, upper));
 		vec3 eye_paint = mix(sclera, mix(dark, hue, jewel), iris);
 		float spark = ink(length(pupil - vec2(-0.31, 0.28)) - 0.17, aa / size);
 		spark *= min(1.0, 0.17 * size / aa);
@@ -67,9 +67,28 @@ void fragment() {
 			float wing = ink(max(abs(eye.y - tilt - 0.27 - 0.54 * edge) - 0.26 + 0.16 * edge, abs(edge - 0.48) - 0.91), aa);
 			dye = mix(dye, dark, wing);
 		}
+		if (elder) {
+			float hood = (1.0 - smoothstep(0.0, 1.6, upper)) * step(0.0, upper) * ink(edge - 0.4, aa + 0.3);
+			dye *= 1.0 - 0.24 * hood;
+			vec2 corner = vec2(abs(face.x) - span - width - 0.25, face.y - 1.38);
+			float feet = 0.0;
+			for (int line = 0; line < 3; line++) {
+				float turn = -0.42 + 0.4 * float(line);
+				vec2 axis = vec2(cos(turn), sin(turn));
+				float reach = dot(corner, axis);
+				float across = abs(dot(corner, vec2(-axis.y, axis.x)) - 0.04 * reach * reach);
+				feet = max(feet, ink(max(across - 0.055, abs(reach - 1.05) - 0.85), aa + 0.03) * (1.0 - 0.5 * smoothstep(0.6, 1.9, reach)));
+			}
+			float forehead = 0.0;
+			for (int line = 0; line < 2; line++) {
+				float height = 6.45 + 0.85 * float(line) + 0.02 * face.x * face.x + 0.12 * sin(face.x * 0.9 + float(line));
+				forehead = max(forehead, ink(abs(face.y - height) - 0.06, aa + 0.05) * (1.0 - smoothstep(2.5, 5.6, abs(face.x))));
+			}
+			dye *= 1.0 - 0.3 * feet - 0.22 * forehead;
+		}
 		if (elder || logger) {
-			float wrinkle = ink(max(abs(eye.y + 1.93 - 0.094 * eye.x * eye.x - 0.085 * eye.x) - 0.128, abs(eye.x - 0.52) - 2.34), aa);
-			dye *= 1.0 - 0.34 * wrinkle;
+			float wrinkle = ink(max(abs(eye.y + (elder ? 1.62 : 1.93) - 0.094 * eye.x * eye.x - 0.085 * eye.x) - 0.128, abs(eye.x - 0.52) - 2.34), aa);
+			dye *= 1.0 - (elder ? 0.17 : 0.34) * wrinkle;
 		}
 		if (scout || tracker) {
 			vec2 spots = vec2(abs(face.x) - 7.62, face.y + 2.92 + side * 0.28);

@@ -261,11 +261,12 @@ func _log() -> void:
 	const FLUTES := [0.0, 0.085, 0.28, 0.72, 0.93]
 	var lengths_left := PackedFloat32Array()
 	var lengths_right := PackedFloat32Array()
-	var ridges := PackedFloat32Array()
 	for rib in RIBS:
 		lengths_left.append(random.randf_range(-2.12, -1.77))
 		lengths_right.append(random.randf_range(1.77, 2.12))
-		ridges.append(random.randf_range(-0.04, 0.045))
+	var splinters := PackedVector2Array()
+	for column in RIBS * FLUTES.size():
+		splinters.append(Vector2(pow(random.randf(), 2.4), pow(random.randf(), 2.4)) * 0.4)
 	for row in 25:
 		for rib in RIBS:
 			for index in FLUTES.size():
@@ -273,10 +274,11 @@ func _log() -> void:
 				turn += sin(TAU * turn * 6 + phase) * 0.009
 				var angle := turn * TAU
 				var seam := float(index == 0)
-				var ridge := ridges[rib] + 0.036 * sin(7 * angle + phase)
+				var ridge := 0.03 * sin(3 * angle + phase) + 0.021 * sin(5 * angle - phase) + 0.013 * sin(7 * angle + phase)
 				var roughness := 0.093 * sin(4 * angle + 0.91 * phase)
-				var left := lengths_left[rib] + roughness
-				var right := lengths_right[rib] - roughness
+				var tooth := splinters[rib * FLUTES.size() + index]
+				var left := lengths_left[rib] + roughness + tooth.x
+				var right := lengths_right[rib] - roughness - tooth.y
 				var radius := 0.749 + 0.01 * sin(angle * 4)
 				var distance: float
 				var ring := 0.0
@@ -298,14 +300,15 @@ func _log() -> void:
 					var length := (row - 11.0) / 9.0
 					distance = lerpf(left + 0.074, right - 0.074, length)
 					angle += sin(length * PI) * sin(phase + 2.0 * angle + length * TAU) * 0.064
-					var flute: float = [-0.093, -0.014, 0.022, 0.015, -0.026][index]
+					var flute: float = [-0.034, -0.006, 0.016, 0.012, -0.014][index]
 					radius = 1.049 + ridge + flute + 0.023 * sin(7 * angle + distance * 3)
-					color = BARK_COLOR.darkened(ridges[rib] * 2.98 - flute * 1.68 - 0.06)
+					color = BARK_COLOR.darkened(-ridge * 1.4 - flute * 2.4 - 0.06)
 				var depth := sin(angle)
 				var sink := lerpf(0.53, 0.073, smoothstep(0.775, 1.091, radius)) * smoothstep(0, 0.18, depth)
 				var point := Vector3(distance, 0.74 - radius * depth - sink, radius * cos(angle))
-				color = color.darkened(seam * 0.44 + 0.28 * clampf(0.64 - point.y, 0, 1))
-				color.a = float(row >= 11 and row <= 20)
+				var outside := row >= 11 and row <= 20
+				color = color.darkened(seam * (0.12 if outside else 0.44) + 0.28 * clampf(0.64 - point.y, 0, 1))
+				color.a = float(outside)
 				_point(point, color, BARK, Vector2(turn, distance), ring)
 		if row:
 			_band(RIBS * FLUTES.size())
@@ -346,7 +349,7 @@ func _shelf(center: Vector3, size: float) -> void:
 	var curl := random.randf() * TAU
 	var breadth := random.randf_range(0.87, 1.28)
 	var weathering := 0.24 * sin(curl * 3.0)
-	var colors := [Color("753d28"), Color("ac7343"), Color("edcf8e"), Color("a55428"), Color("c07037"), Color("733d24"), Color("703b23")]
+	var colors := [Color("5e3424"), Color("9a6a44"), Color("e2c690"), Color("b07746"), Color("93552e"), Color("713e25"), Color("66361f")]
 	for row in 7:
 		var radius: float = [0.0, 0.86, 1.0, 0.91, 0.7, 0.43, 0.0][row]
 		var height: float = [-0.49, -0.11, 0, 0.095, 0.168, 0.19, 0.23][row]

@@ -8,6 +8,8 @@ const ROOT_PATH := "res://scenes/dawn/shelter/root_%d.res"
 const VARIANTS := 4
 const SECTION := AABB(Vector3(-1.85, 1.26, -1.85), Vector3(3.7, 1.15, 3.7))
 const MAX_ANGLE := 14.8 * PI / 180.0
+const LEAN := 0.34
+const FOOTPRINT := 1.5
 const SAMPLES := 16
 const WIDTH := 0.25
 const PITCH := 0.09
@@ -88,8 +90,8 @@ func setup(kind: int, variant: int) -> void:
 		glow.position = Vector3(0, GLOW_HEIGHT, 0 if kind == 0 else 0.94)
 		glow.light_color = Color("ffac56")
 		glow.light_specular = 0.0
-		glow.light_energy = 1.1 if kind == 0 else 0.65
-		glow.omni_range = 2.67 if kind == 0 else 2.2
+		glow.light_energy = 1.76 if kind == 0 else 0.65
+		glow.omni_range = 4.54 if kind == 0 else 2.2
 		glow.omni_attenuation = 0.62
 		glow.visible = kind == 0
 		add_child(glow)
@@ -171,16 +173,23 @@ func _trace(axis: Vector2, delta: float) -> float:
 			if not hit.is_empty():
 				var point: Vector3 = hit.position
 				depth = maxf(depth, reach - basis_x.dot(point))
-	if depth > 0.0:
+	var lingering := depth <= 0.0 and flex.w > 0.0
+	if depth > 0.0 or lingering:
+		var occupied := false
 		for part in _parts:
 			var pose := inverse * part.global_transform
 			if not SECTION.grow(0.44).intersects(pose * part.get_aabb()):
 				continue
 			for point in pose * supports[part.mesh]:
-				if point.y < 1.03 or point.y > 2.45 or point.x < -1.9 or absf(point.z) >= 2.0:
+				if point.y < 1.35 or point.y > 2.45 or point.x < -1.9 or absf(point.z) >= 2.0:
 					continue
 				var column := floori(point.z / WIDTH + 8.0)
 				samples[column] = maxf(samples[column], point.x)
+				occupied = occupied or point.x * point.x + point.z * point.z < FOOTPRINT * FOOTPRINT
+		if lingering:
+			if not occupied:
+				return 0.0
+			depth = maxf(flex.z / LEAN, 0.001)
 		for i in SAMPLES:
 			var neighbor := maxf(samples[maxi(i - 1, 0)], samples[mini(i + 1, SAMPLES - 1)])
 			var side := maxf(samples[maxi(i - 2, 0)], samples[mini(i + 2, SAMPLES - 1)])
@@ -206,7 +215,7 @@ func bend(elder: Elder, delta: float) -> void:
 	if depth <= 0.0 and flex == Vector4.ZERO:
 		return
 	if depth > 0.0:
-		var angle := lerpf(flex.z, minf(MAX_ANGLE, depth * 0.34), 1.0 - exp(-delta * 23.0))
+		var angle := lerpf(flex.z, minf(MAX_ANGLE, depth * LEAN), 1.0 - exp(-delta * 23.0))
 		pivots = Vector3(axis.dot(_rings[0]), axis.dot(_rings[1]), axis.dot(_rings[2]))
 		var contact := minf(1.0, flex.w + delta * 34.0)
 		flex = Vector4(axis.x, axis.y, angle, contact)

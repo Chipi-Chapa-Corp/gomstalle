@@ -33,7 +33,9 @@ func _record() -> void:
 		while true:
 			var point := Vector2(column + random.randf(), row + random.randf())
 			actor.pos = (point / 1.5 - Vector2.ONE) * MAP.LIMIT
-			if night.paths.slide(actor.pos, Vector2.ZERO, troll).is_equal_approx(actor.pos):
+			var head := MAP.point(actor.pos, 0.62)
+			var walkable := night.paths.slide(actor.pos, Vector2.ZERO, troll).is_equal_approx(actor.pos)
+			if walkable and (troll or not (game.grove.boom.touches(head, 0.19) or game.grove.boom.buried(head))):
 				break
 		game.yaw = random.randf_range(-PI, PI)
 		actor.face = Vector2.UP.rotated(-game.yaw)

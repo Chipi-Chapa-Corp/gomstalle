@@ -17,7 +17,7 @@ def nail(hand, center, axis, outward, radius, length):
     colors[2:4, 2:5, :3] = rgb("c3ad89")
 
 
-def thumb(hand, side, grip):
+def thumb(hand, side, grip, claw):
     turn = grip / 3
     points = np.array(
         [
@@ -42,10 +42,10 @@ def thumb(hand, side, grip):
     phase = np.arange(10)[None, :, None] * tau / 10
     section = lateral[:, None, :] * rounded(np.cos(phase), 0.777) + normals[:, None, :] * rounded(np.sin(phase), 0.698)
     hand.strips(points[:, None, :] + section * width[:, None, None], SKIN_TONE, SKIN, reverse=True, shade=np.array([0.7, 0.86, 1, 0.91, 1, 0.91, 1.1, 0.98, 0.89, 0.73])[:, None])
-    nail(hand, points[7], axis[7], normals[7], 0.102, 0.079)
+    nail(hand, points[7], axis[7], normals[7], 0.102, 0.079 * claw)
 
 
-def fingers(hand, side, grip):
+def fingers(hand, side, grip, knotted, claw):
     sections = np.array(
         [
             (0.247, 0.016, 0.018, -0.003),
@@ -107,18 +107,22 @@ def fingers(hand, side, grip):
             rows.append(center + ring * radius)
             last = progress
             if index == 8:
-                nail(hand, center + axis * length * 0.012, axis, normal, radius, length * 0.145)
+                nail(hand, center + axis * length * 0.012, axis, normal, radius, length * 0.145 * claw)
+            if knotted and index in (1, 5):
+                hand.oval(
+                    "4f4436", center + normal * radius * 0.38 + lateral * radius * 0.12 * (digit - 1.5), (radius * 0.84, radius * 0.8, radius * 0.84), 10, 6, mark=SKIN, shape=0.82
+                )
         hand.strips(np.array(rows), SKIN_TONE, SKIN, reverse=side > 0, shade=np.array([1.0, 1, 0.96, 0.89, 0.961, 1.086, 0.99, 0.943, 1.0, 0.946, 0.91, 0.9, 0.893])[:, None])
         tone = hand.parts[-1][2].reshape((-1, 12, 4))
         tone[1, 2:5, :3] *= 1.16
         tone[4, 2:5, :3] *= 0.786
         tone[5, 2:5, :3] *= 1.148
         tone[7, 2:5, :3] *= 0.8
-    thumb(hand, side, grip)
+    thumb(hand, side, grip, claw)
 
 
-def sculpt_hand(tag, forearm, side):
+def sculpt_hand(tag, forearm, side, knotted, claw):
     hand = Joint("Hand" + tag, forearm, (0, -0.959, 0))
-    fingers(hand, side, 1)
+    fingers(hand, side, 1, knotted, claw)
     for grip, label in ((0, "Open"), (2, "Hook"), (3, "Fist")):
-        hand.pose(label, fingers, side, grip)
+        hand.pose(label, fingers, side, grip, knotted, claw)

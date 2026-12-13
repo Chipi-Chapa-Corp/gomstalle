@@ -19,7 +19,7 @@ const EMOTES := [
 const CHEERS := [&"pump", &"leap", &"clap", &"stomp", &"salute"]
 const RESTS := [&"behind", &"hang", &"hang", &"thumbs", &"hang"]
 const SPELLS := [7.3, 6.1, 6.7, 8.4, 7.7]
-const PIVOT := Vector3(0, 0.21, 0)
+const PIVOT := Vector3(0, 0.0, 0.13)
 
 static var cloth := ShaderMaterial.new()
 static var millinery: Dictionary[int, ArrayMesh] = {}
@@ -61,7 +61,6 @@ var sway_speed := Vector3.ZERO
 var footing: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var slips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var prints: Array[Vector3] = [Vector3.INF, Vector3.INF]
-var launches := Vector2.ZERO
 var catches := Vector2.ZERO
 var _crown := Vector3.INF
 var _crown_speed := Vector3.ZERO
@@ -100,8 +99,8 @@ func setup(index: int) -> void:
 	stride = fposmod(index * 0.382 + offset * 0.219, 1.0)
 	torso = _dress(frame, pattern.coat)
 	if index == 0 or index == 4:
-		cape = _dress(torso, pattern.mantle, Vector3(0, 22.72, -8.86))
-	head = _dress(torso, pattern.face, Vector3.UP * 37.86)
+		cape = _dress(torso, pattern.mantle, Vector3(0, 22.72, -11.4 if index == 0 else -8.86))
+	head = _dress(torso, pattern.face, Vector3(0, 33.4, 8.6) if index == 0 else Vector3.UP * 37.86)
 	expression = ShaderMaterial.new()
 	expression.shader = preload("expression.gdshader")
 	expression.set_shader_parameter(&"identity", index)
@@ -284,7 +283,7 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 			var side := 2 * lead - 1
 			var beat := time * TAU * (1.5 + 0.8 * urgent) * energy
 			var raised := smoothstep(0.0, 0.45, time)
-			reach[lead] = Vector3(side * (19.5 + 3.6 * sin(beat)), 31.0 + 4.0 * raised + 1.2 * cos(2.0 * beat), 7.0)
+			reach[lead] = Vector3(side * (22.0 + 3.0 * sin(beat)), 30.0 + 4.0 * raised + 1.2 * cos(2.0 * beat), 6.0)
 			roll[lead] = side * 0.55 * sin(beat - 0.6)
 			curl[lead] = 0.12
 			hold[lead] = raised
@@ -304,7 +303,7 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 			var shake := smoothstep(3.6, 3.9, time) * (1.0 - smoothstep(4.4, 4.9, time))
 			for index in 2:
 				var side := 2 * index - 1
-				reach[index] = Vector3(side * (14.5 + 1.2 * sin(time * 1.3 + index)), 38.5, -1.5)
+				reach[index] = Vector3(side * (19.0 + 1.0 * sin(time * 1.3 + index)), 35.5, -2.5)
 				roll[index] = side * 0.6
 			hold = Vector2.ONE * up
 			curl = Vector2(0.15, 0.15)
@@ -321,7 +320,7 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 			for index in 2:
 				var side := 2 * index - 1
 				var rub := sin(time * TAU * 2.3 + index * PI) * (1.0 - blow)
-				reach[index] = Vector3(side * 2.7, 18.5 + 1.6 * rub + 8.5 * blow, 16.5 + 0.6 * blow)
+				reach[index] = Vector3(side * 2.7, 18.5 + 1.6 * rub + 5.0 * blow, 16.5 + 1.2 * blow)
 				roll[index] = -side * 1.15
 			hold = Vector2.ONE
 			curl = Vector2(0.35, 0.35)
@@ -378,7 +377,7 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 			var side := 2 * lead - 1
 			var beat := sin(time * TAU * 1.35)
 			var punch := 0.5 + 0.5 * beat
-			reach[lead] = Vector3(side * 15.0, 30.0 + 7.5 * punch, 7.0)
+			reach[lead] = Vector3(side * 19.5, 29.0 + 6.5 * punch, 8.0)
 			curl[lead] = 1.25
 			reach[other] = Vector3(-side * 17.6, 10.5, 1.8)
 			curl[other] = 1.1
@@ -408,7 +407,7 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 			var apart := 0.5 + 0.5 * cos(beat)
 			for index in 2:
 				var side := 2 * index - 1
-				reach[index] = Vector3(side * (2.0 + 7.5 * apart), 25.0 + 1.5 * apart, 16.5 - 1.2 * apart)
+				reach[index] = Vector3(side * (2.0 + 7.5 * apart), 22.0 + 1.5 * apart, 16.5 - 1.2 * apart)
 				roll[index] = -side * 1.35
 			hold = Vector2.ONE
 			curl = Vector2(0.1, 0.1)
@@ -434,7 +433,7 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 		&"salute":
 			var other := 1 - lead
 			var side := 2 * lead - 1
-			reach[lead] = Vector3(side * 12.5, 38.0 + 0.8 * sin(time * 2.2), 8.5)
+			reach[lead] = Vector3(side * 20.5, 35.5 + 0.8 * sin(time * 2.2), 5.0)
 			curl[lead] = 0.3
 			roll[lead] = side * 0.3
 			reach[other] = Vector3(-side * 3.2, 22.5, 14.0)
@@ -462,9 +461,6 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 		&"brace":
 			var other := 1 - lead
 			var side := 2 * lead - 1
-			feet[lead] = Vector3(0, 0, 6.0)
-			feet[other] = Vector3(-side * 0.8, 1.2, -5.5)
-			toes[other] = 0.45
 			knee = lead
 			hold[lead] = 1.0
 			curl[lead] = 0.85
@@ -478,16 +474,16 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 			worry = 0.25
 		&"daze":
 			var wobble := smoothstep(0.24, 0.32, time) * (1.0 - smoothstep(0.55, 1.0, time))
-			var tuck := smoothstep(0.0, 0.06, time) * (1.0 - smoothstep(0.2, 0.3, time))
+			var tuck := smoothstep(0.0, 0.08, time) * (1.0 - smoothstep(0.24, 0.38, time))
 			for index in 2:
 				var side := 2 * index - 1
-				reach[index] = Vector3(side * 6.0, 2.0, 14.0)
-				feet[index] = Vector3(0, 8.0 * tuck, 5.0 * tuck)
+				reach[index] = Vector3(side * 9.0, 0.5, 17.0)
+				feet[index] = Vector3(0, 3.0 * tuck * float(index == 1), -4.0 * tuck)
 			hold = Vector2.ONE * tuck
-			curl = Vector2(1.0, 1.0)
-			rise = -6.0 * tuck - 3.0 * wobble
-			bow = 0.5 * tuck + 0.1 * wobble
-			nod = 0.4 * tuck + 0.16 * wobble * sin(age * 5.3)
+			curl = Vector2(0.2, 0.2)
+			rise = -3.0 * wobble
+			bow = 0.12 * tuck + 0.1 * wobble
+			nod = -0.35 * tuck + 0.16 * wobble * sin(age * 5.3)
 			cock = 0.2 * wobble * cos(age * 5.3)
 			sway_x = 1.6 * wobble * sin(age * 2.6)
 			look = 0.2 * wobble * sin(age * 3.1)
@@ -512,8 +508,8 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 
 
 func _tumble(phase: float) -> void:
-	var turn := TAU * smoothstep(0.02, 0.26, phase)
-	var spin := Basis(Vector3.RIGHT, turn)
+	var fall := 1.05 * smoothstep(0.02, 0.13, phase) * (1.0 - smoothstep(0.2, 0.4, phase))
+	var spin := Basis(Vector3.RIGHT, fall)
 	frame.basis = spin.scaled_local(figure)
 	frame.position = PIVOT - spin * PIVOT
 
@@ -527,17 +523,17 @@ func _follow(delta: float) -> void:
 		steps = 0
 	if steps > 0:
 		var velocity := (crown - _crown) / delta
-		var push := (head.global_basis.orthonormalized().inverse() * (velocity - _crown_speed) / delta).limit_length(40.0)
+		var push := (head.global_basis.orthonormalized().inverse() * (velocity - _crown_speed) / delta).limit_length(14.0)
 		_crown = crown
 		_crown_speed = velocity
 		var tick := delta / steps
 		for step in steps:
-			sway_speed += (Vector3(-push.z, 0, push.x) * 3.4 - sway * 227.0 - sway_speed * 7.5) * tick
+			sway_speed += (Vector3(-push.z, 0, push.x) * 2.6 - sway * 227.0 - sway_speed * 7.5) * tick
 			sway += sway_speed * tick
 	hat.rotation += Vector3(sway.x, 0, sway.z)
 	for braid in braids:
 		braid.rotation += Vector3(1.6 * sway.x, 0, 1.3 * sway.z)
-	if cape:
+	if variant == 0 or variant == 4:
 		cape.rotation += Vector3(1.2 * sway.x, 0, 0.6 * sway.z)
 
 
@@ -750,34 +746,31 @@ func _step(index: int, side: int, cadence: float, lift: float, phase: float, del
 	roll = lerpf(roll, 0.23 - 0.26 * side, jumping)
 	var ankle := Vector3(side * (6.36 + 1.9 * sneaking), 4.04 + lift + rise, forward)
 	var grounded := (1.0 - jumping) * (1.0 - trapped) * (1.0 - reaching) * (1.0 - dazing)
-	var stepping := catches[index] > 0.0
-	catches[index] = maxf(0.0, catches[index] - delta / maxf(0.2, slips[index].length() / 30.0))
-	if stepping and catches[index] == 0.0:
-		slips[index] = Vector3.ZERO
+	catches[index] = maxf(0.0, catches[index] - delta / 0.24)
+	var last := frame.to_local(prints[index]) if prints[index] != Vector3.INF else ankle
 	if progress < contact and catches[index] == 0.0:
-		if footing[index] == Vector3.INF and pace > 0.2:
-			footing[index] = prints[index] if prints[index] != Vector3.INF else frame.to_global(ankle)
-		var fixed := frame.to_local(footing[index]) - ankle if footing[index] != Vector3.INF else Vector3.ZERO
+		if footing[index] == Vector3.INF:
+			footing[index] = frame.to_global(last)
+		var fixed := frame.to_local(footing[index]) - ankle
 		slips[index] = Vector3(fixed.x, 0, fixed.z)
-		launches[index] = 0.0
 		if slips[index].length() > 25.0:
 			footing[index] = Vector3.INF
 			slips[index] = Vector3.ZERO
 		elif slips[index].length() > 9.0:
 			footing[index] = Vector3.INF
 			catches[index] = 1.0
-	elif footing[index] != Vector3.INF:
+	else:
 		footing[index] = Vector3.INF
-		var placed := frame.to_local(prints[index]) - ankle
-		slips[index] = Vector3(placed.x, 0, placed.z).limit_length(12.0)
-		launches[index] = recovery
-	var launch := launches[index]
-	var carry := 1.0 if progress < contact else 1.0 - smoothstep(launch, launch + 0.5 * (1.0 - launch), recovery)
-	var catch := catches[index]
-	if catch > 0.0:
-		carry = smoothstep(0.0, 1.0, catch)
-		ankle.y += 3.6 * sin(PI * catch) * grounded * (1.0 - 0.6 * sneaking)
-	ankle += slips[index] * carry * grounded
+		slips[index] *= exp(-delta * 9.0)
+	ankle.y += 3.6 * sqrt(sin(PI * catches[index])) * grounded * (1.0 - 0.6 * sneaking)
+	var placed := ankle + slips[index] * grounded
+	var shift := Vector2(placed.x - last.x, placed.z - last.z)
+	var limit := (40.0 + 2.6 * stride_scale * pace * smoothstep(0.2, 1.5, placed.y - 4.04)) * delta
+	if grounded > 0.99 and shift.length() > limit and shift.length() < 25.0:
+		shift = shift.limit_length(limit)
+		placed = Vector3(last.x + shift.x, placed.y, last.z + shift.y)
+		slips[index] = Vector3(placed.x - ankle.x, 0, placed.z - ankle.z)
+	ankle = placed
 	prints[index] = frame.to_global(ankle)
 	_leg(index, side, ankle, roll)
 

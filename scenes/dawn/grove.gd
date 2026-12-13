@@ -37,6 +37,7 @@ var scent := preload("scent/scent.gd").new()
 var snare := preload("snare/snare.gd").new()
 var morning := preload("sunbreak/sunbreak.gd").new()
 var cutaway := preload("cutaway.gd").new()
+var boom := preload("boom.gd").new()
 var hands := preload("troll/hands.gd").new()
 var sleeves := preload("gnomes/sleeves.gd").new()
 var lantern := preload("troll/lantern.gd").new()
@@ -110,6 +111,7 @@ func _ready() -> void:
 	for site in [mill, marsh, owl, tree, house, cave, pantry, pen]:
 		add_child(site)
 		site.setup()
+	var scenery: Array[Node3D] = [forest, mill, owl, tree, house, cave, pen]
 	add_child(tracks)
 	add_child(scent)
 	add_child(snare)
@@ -121,6 +123,7 @@ func _ready() -> void:
 		post.position = Map.point(lanterns[index])
 		post.rotation.y = -Vector2.LEFT.angle_to(Map.MILL - lanterns[index])
 		post.setup(index)
+		scenery.append(post)
 	for kind in 4:
 		var sites: Array = [Map.CAPS, Map.LOGS, Map.ROOTS, Map.STONES][kind]
 		for index in sites.size():
@@ -129,6 +132,7 @@ func _ready() -> void:
 			spot.rotation.y = Map.ANGLES[index] if kind == 1 else index * 2.4 if kind != 3 else 0.0
 			add_child(spot)
 			spot.setup(kind, CAP_PROFILES[index] if kind == 0 else index)
+			scenery.append(spot)
 			if kind == 0:
 				mushrooms.append(spot)
 			elif kind == 1:
@@ -153,6 +157,7 @@ func _ready() -> void:
 	elder.add_child(lantern)
 	lantern.setup(elder, elder._sides[0].hand)
 	cutaway.setup(self)
+	boom.setup(self, scenery)
 	stall(false, 0)
 
 func compose(eye: Vector3, focus: Vector3, angle: float) -> void:
@@ -451,7 +456,7 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 		_fade_player(0.0)
 		yaw = elder.rotation.y + 0.34
 		_anchor = elder.position + Vector3.UP * 2.1
-		compose(_anchor + Vector3(0, 0.35, 6.55).rotated(Vector3.UP, yaw), _anchor, 53.0)
+		compose(boom.follow(_anchor, _anchor, _anchor + Vector3(0, 0.35, 6.55).rotated(Vector3.UP, yaw), delta), _anchor, 53.0)
 		cutaway.apply(lens.position, _anchor)
 		return
 	var blend := 1.0 if delta == 0 else 1.0 - exp(-delta * 16)
@@ -492,11 +497,13 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 	angle = lerpf(deg_to_rad(5) - tilt, angle, shoulder) + deg_to_rad(9) * survey
 	angle -= lerpf(0.009, 0.014, sprint) * rise * (1.0 - shoulder)
 	var back := Vector3.BACK.rotated(Vector3.RIGHT, -angle).rotated(Vector3.UP, yaw)
-	var eye := eyes.lerp(_anchor, shoulder) + back * reach
-	eye.y = maxf(eye.y, lerpf(0.36, 0.47, shoulder))
-	var focus_point := eye - back * maxf(0.28, reach)
+	var pivot := eyes.lerp(_anchor, shoulder)
+	var desired := pivot + back * reach
+	desired.y = maxf(desired.y, lerpf(0.36, 0.47, shoulder))
+	var eye: Vector3 = boom.follow(eyes, pivot, desired, delta)
+	var focus_point: Vector3 = eye - boom.turned(back, boom.swing) * maxf(0.28, boom.length)
 	compose(eye, focus_point, lerpf(74.0, 62.0, shoulder) + 3.0 * survey)
 	lens.rotate_object_local(Vector3.BACK, lerpf(0.008, 0.011, sprint) * sway * (1.0 - shoulder))
-	_fade_player(1.0 - smoothstep(0.52, 1.12, reach))
-	sleeves.pose(hero, local.action, local.phase, maxf(requested, reach), delta)
+	_fade_player(1.0 - smoothstep(0.52, 1.12, boom.length))
+	sleeves.pose(hero, local.action, local.phase, maxf(requested, boom.length), delta)
 	cutaway.apply(eye, focus_point)

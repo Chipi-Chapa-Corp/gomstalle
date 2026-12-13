@@ -310,7 +310,7 @@ func _present(delta: float) -> void:
 	var cooldown := 3.0
 	if slot == TROLL:
 		cooldown = Abilities.COOLDOWN[night.kind]
-		var reach := Map.point(local.pos + local.face * Night.REACH, 0.5)
+		var reach := Map.point(local.pos + local.face * night.reach(), 0.5)
 		hud.reach_point = Vector2.INF if grove.lens.is_position_behind(reach) else grove.lens.unproject_position(reach)
 		hud.aim(local.remaining <= 0 and local.recovery <= 0 and night.in_reach(true) >= 0, 1.0 - local.recovery / Night.GRAB_RECOVERY)
 		if local.action == &"stoop":

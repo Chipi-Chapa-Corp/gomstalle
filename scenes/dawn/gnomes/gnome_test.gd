@@ -30,6 +30,8 @@ func _run() -> void:
 			_walk(actor, &"dash", 9.6, rate)
 			_walk(actor, &"crouch", 1.72, rate)
 		_expect(actor.head.global_position.y < idle.origin.y - 0.1, "sneak lowers head")
+		for turn in [0.0, PI * 0.5, PI]:
+			_settle(actor, turn)
 		for action in [&"rescue", &"jump", &"cheer", &"carried"]:
 			for frame in 90:
 				actor.animate(TICK, 0.0, action, frame * TICK)
@@ -179,6 +181,34 @@ func _view(actor: Gnome, sleeves: Sleeves) -> void:
 
 func _fingers(hand: MeshInstance3D) -> Vector3:
 	return hand.to_global(hand.get_aabb().get_center())
+
+
+func _settle(actor: Gnome, turn: float) -> void:
+	actor.position = Vector3(40, 0, 0)
+	actor.rotation.y = 0.0
+	var target := actor.position
+	var anchors: Array[Vector3] = [Vector3.INF, Vector3.INF]
+	var ground := 4.04 * actor.figure.y + 0.0045
+	var slide := 0.0
+	for tick in 300:
+		var heading := Vector3.BACK.rotated(Vector3.UP, turn if tick >= 150 else 0.0)
+		var velocity := heading * 3.45 if tick > 60 and (tick < 200 or turn > 0.0) else Vector3.ZERO
+		target += velocity * TICK
+		actor.position = actor.position.lerp(target, 1.0 - exp(-TICK * 23.0))
+		if velocity:
+			actor.rotation.y = rotate_toward(actor.rotation.y, atan2(velocity.x, velocity.z), 13.0 * TICK)
+		actor.animate(TICK, velocity.length(), &"run", 0.0)
+		for index in 2:
+			var sole := actor.boots[index].global_position
+			if sole.y >= ground:
+				anchors[index] = Vector3.INF
+				continue
+			if anchors[index] == Vector3.INF:
+				anchors[index] = sole
+			slide = maxf(slide, Vector2(sole.x - anchors[index].x, sole.z - anchors[index].z).length())
+	actor.position = Vector3.ZERO
+	actor.rotation.y = 0.0
+	_expect(slide < (0.07 if turn > 3.0 else 0.04), "planted feet hold through starts, stops and a %.2f turn: outfit %d slide %.3f" % [turn, actor.variant, slide])
 
 
 func _walk(actor: Gnome, action: StringName, speed: float, rate: int) -> void:

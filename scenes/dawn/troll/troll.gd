@@ -8,11 +8,16 @@ const CENTER := Vector3(0, 0.5, Night.REACH)
 const PALM_CLEARANCE := Vector2(1.9, 1.36)
 const RELEASE := 0.89
 const RECOVERED := 1.23
+const SHRUG := 0.18
+const SIDLE := 0.4
+const CHIN_UP := 0.2
 
 class LimbRig:
 	const PALM := Vector3(0, -0.45, -0.36)
 	const KNEE_EASE := 0.16
 	const BOOT_CLEARANCE := 1.35
+	const STANCE := 0.258
+	const HIP_LIFT := 0.116
 
 	var signum: float
 	var arm: Node3D
@@ -40,13 +45,16 @@ class LimbRig:
 		brow = head.get_node("Brow" + tag)
 		ear = head.get_node("Ear" + tag)
 
+	func stand() -> float:
+		return shin.position.length() + foot.position.length() + HIP_LIFT
+
 	func plant(body: Transform3D, cycle: float, stride: float, stems: Array[Vector2]) -> float:
 		var phase := fposmod(cycle / TAU + (0.5 if signum < 0 else 0.0), 1.0)
 		var swing := clampf((phase - 0.4) / 0.6, 0.0, 1.0)
 		var travel := 1.0 - 5.0 * (phase - smoothstep(0.0, 1.0, swing))
 		var lift := sin(PI * swing) * stride
 		pitch = (0.36 * cos(PI * swing) + 0.1) * lift
-		ankle = Vector3(signum * (0.754 + 0.055 * lift), 0.261 + 0.35 * lift, stride * 0.66 * travel)
+		ankle = Vector3(signum * (absf(thigh.position.x) + STANCE + 0.055 * lift), 0.261 + 0.35 * lift, stride * 0.66 * travel)
 		for stem in stems:
 			var offset := Vector2(ankle.x + 0.03 * signum, ankle.z + 0.15) - stem
 			var depth := maxf(0.0, BOOT_CLEARANCE - offset.length())
@@ -107,7 +115,10 @@ class LimbRig:
 		arm.basis = body.basis.transposed() * upper_pose
 		forearm.basis = upper_pose.transposed() * lower_pose
 
+signal dressed
+
 var kind := 0
+var _stand: float
 var _model: Node3D
 var _body: Node3D
 var _head: Node3D
@@ -140,7 +151,6 @@ func setup() -> void:
 	_jaw = _head.get_node("Jaw")
 	_braid = _jaw.get_node("Braid")
 	_sack = _body.get_node("Sack")
-	_strap = _sack.position
 	_lantern = _body.get_node("Lantern")
 	_sides = [LimbRig.new(_body, _head, -1), LimbRig.new(_body, _head, 1)]
 	_surface.shader = SURFACE
@@ -152,14 +162,23 @@ func setup() -> void:
 	_flame.light_specular = 0.0
 	_flame.omni_range = 3.8
 	_flame.omni_attenuation = 1.6
-	animate(0, 0, &"idle", 0)
+	dress(kind)
 
 func dress(chosen: int) -> void:
 	kind = chosen
 	var source := KINS[kind].instantiate()
-	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D"):
-		part.mesh = source.get_node(_model.get_path_to(part)).mesh
+	for part: Node3D in _model.find_children("*", "Node3D"):
+		var twin: Node3D = source.get_node(_model.get_path_to(part))
+		part.position = twin.position
+		if part is MeshInstance3D:
+			part.mesh = twin.mesh
 	source.free()
+	scale = Vector3.ONE * Abilities.STATURE[kind]
+	_surface.set_shader_parameter(&"kin", kind)
+	_strap = _sack.position
+	_stand = _sides[0].stand()
+	animate(0, 0, &"idle", 0)
+	dressed.emit()
 
 func animate(delta: float, speed: float, action: StringName, phase: float) -> void:
 	var stone := phase if action == &"stone" else 0.0
@@ -173,6 +192,7 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	var center := Vector2(global_position.x, global_position.z)
 	var guard := 0.0
 	var roof := 0.0
+	var shrug := Vector2.ZERO
 	for site: Vector2 in Night.Map.CAPS:
 		if site.distance_squared_to(center) < 16.0:
 			var local := to_local(Night.Map.point(site))
@@ -180,6 +200,8 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 			_stems.append(stem)
 			guard = maxf(guard, 1.0 - smoothstep(0.48, 1.54, stem.distance_to(Vector2(0, 1.92))))
 			roof = maxf(roof, 1.0 - smoothstep(2.2, 3.6, stem.length()))
+			shrug += stem.normalized() * (1.0 - smoothstep(2.0, 3.2, stem.length()))
+	shrug = shrug.limit_length()
 	if action == &"grab":
 		if _grab < 0.6 and (phase < 0.55 or _target != Vector3.INF):
 			var goal := to_local(_target) if _target != Vector3.INF else _empty_reach()
@@ -213,7 +235,7 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	var swoop := sin(7.5 * _age) * cheer
 	_body.position = Vector3(
 		0.095 * sway + 0.14 * stagger - 0.04 * reach + 0.075 * twist + 0.13 * lean.x,
-		1.44 + 0.027 * breath - 0.1 * stride - 0.071 * bob - 0.42 * reach - 0.245 * stun + 0.08 * shock + 0.072 * swoop,
+		_stand + 0.027 * breath - 0.1 * stride - 0.071 * bob - 0.42 * reach - 0.245 * stun + 0.08 * shock + 0.072 * swoop,
 		0.18 * reach - 0.07 * windup - 0.08 * twist + 0.14 * lean.z
 	)
 	_body.rotation = Vector3(
@@ -231,7 +253,7 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 		0.075 * sway - 0.24 * stagger + 0.18 * shock + 0.04 * breath
 	)
 	_head.rotation += Vector3(0.19, 0.32, 0.1) * bow
-	_head.rotation.x -= 0.35 * recoil + 0.21 * guard
+	_head.rotation.x -= 0.35 * recoil + 0.21 * guard + CHIN_UP * shrug.length()
 	_jaw.rotation.x = -0.027 + 0.021 * breath + 0.08 * windup + 0.09 * reach + 0.15 * stun + 0.25 * shock + 0.28 * cheer
 	var roaring := action == &"roar"
 	var rear := smoothstep(0.0, Abilities.ROAR_BLAST, phase) * (1.0 - smoothstep(Abilities.ROAR_BLAST, Abilities.ROAR_BLAST + 0.07, phase)) if roaring else 0.0
@@ -250,6 +272,9 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_jaw.rotation.x += 0.16 * rear + 0.62 * bellow + 0.2 * soar
 	_braid.rotation = Vector3(-0.28 + 0.13 * lag - 0.32 * reach + 0.3 * guard, 0.0, 0.17 * sway + 0.035 * breath)
 	var blink := 1.0 - 0.95 * smoothstep(0.97, 1.0, cos(1.87 * _age + 2.0))
+	shrug *= 1.0 - hold
+	_body.position -= Vector3(shrug.x, 0.0, shrug.y) * SIDLE
+	_body.rotation = (Basis.from_euler(Vector3(-shrug.y, 0.0, shrug.x) * SHRUG) * _body.basis).get_euler()
 	for side in _sides:
 		_body.position.y = side.plant(_body.transform, _cycle, stride, _stems)
 	_sack.scale = Vector3(0.79 + _load * 0.102, 0.81 + _load * 0.057, 0.77 + _load * 0.12)
@@ -287,7 +312,7 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 		side.eye.scale.y = lerpf(blink, 1.15, shock) * (1.0 - 0.94 * stun)
 		side.ear.rotation.z = direction * (0.07 * bob + 0.048 * breath - 0.24 * stun + 0.16 * snatch)
 	_lantern.rotation = Vector3(-0.31 - 0.21 * swing - 0.21 * reach, 0.19 * breath, 0.11 + 0.106 * sway)
-	_flame.light_energy = (1.65 + 0.09 * sin(15.7 * _age)) * (1.0 - smoothstep(0.21, 0.37, stone))
+	_flame.light_energy = (3.3 + 0.18 * sin(15.7 * _age)) * (1.0 - smoothstep(0.21, 0.37, stone))
 	_surface.set_shader_parameter(&"stone", stone)
 	_surface.set_shader_parameter(&"ground", global_position.y)
 	_surface.set_shader_parameter(&"charge", 0.35 * rear + bellow + 0.8 * soar + slam)

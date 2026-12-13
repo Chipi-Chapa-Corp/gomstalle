@@ -9,10 +9,11 @@ var failures := 0
 func _init() -> void:
 	for troll: bool in [false, true]:
 		var radius := Paths.TROLL if troll else Paths.GNOME
-		var edge := Map.LIMIT - Vector2.ONE * (Paths.TROLL_EDGE if troll else radius)
-		_expect(paths.slide(Vector2(19, 0), Vector2(4, 0), troll).is_equal_approx(Vector2(edge.x, 0)), "east bound")
-		_expect(paths.slide(Vector2(0, -9.6), Vector2(0, -6), troll).is_equal_approx(Vector2(0, -10.8 + radius)), "deck")
-		_expect(paths.slide(Vector2(1, -9.6), Vector2(3, -2), troll).is_equal_approx(Vector2(4, -10.8 + radius)), "deck slide")
+		var edge := Paths.TROLL_EDGE if troll else radius
+		for start: Vector2 in [Vector2(27, 0), Vector2(0, -19.5), Vector2(-27, -9), Vector2(6, 19)]:
+			var heading := Vector2(signf(start.x) if absf(start.x) > 20 else 0.0, signf(start.y) if absf(start.x) < 20 else 0.0)
+			var stop := paths.slide(start, heading * 6, troll)
+			_expect(absf(Map.rim(stop) + edge) < 0.01 and stop.dot(heading) > start.dot(heading) + 0.5, "cliff %s" % heading)
 		_expect(paths.slide(Map.MILL + Vector2(0, 3), Vector2.UP * 5, troll).is_equal_approx(Map.MILL + Vector2(0, 1.56 + radius)), "cabin")
 		_expect(paths.slide(Map.MILL + Vector2(6, 0), Vector2.LEFT * 5, troll).is_equal_approx(Map.MILL + Vector2(3.68 + radius, 0)), "wheel")
 		_expect(paths.slide(Map.MILL + Vector2(6, -3), Vector2.LEFT * 5, troll).is_equal_approx(Map.MILL + Vector2(4.3 + radius, -3)), "spring")
@@ -55,7 +56,6 @@ func _init() -> void:
 	var spur := Vector2(18.65, 12.8)
 	_expect(paths.slide(spur, Vector2.ZERO, false).distance_to(spur) > 0.15, "South-east root in the gnome's eyes")
 	_expect(paths.clear(Vector2.ZERO, Vector2(3, 0)), "open sight")
-	_expect(not paths.clear(Vector2(0, -10), Vector2(0, -11)), "deck sight")
 	for local: Vector2 in [Vector2.ZERO, Vector2(3.67, 1.54), Vector2(4.29, -4.39), Vector2(1.51, -4.39)]:
 		var point := Map.MILL + local
 		_expect(not paths.clear(point, point + Vector2.RIGHT), "mill sight %s" % local)

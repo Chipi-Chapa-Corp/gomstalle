@@ -64,7 +64,6 @@ func _ready() -> void:
 		var spread := Map.LIMIT * Vector2((glade % 3 - 1) * 0.66, glade / 3 - 0.5)
 		pool.position = Vector3(spread.x, 20.0, spread.y)
 		pool.rotation_degrees.x = -90.0
-		pool.light_color = Color("a6c0ff")
 		pool.spot_range = 36.0
 		pool.spot_angle = 60.0
 		pool.spot_attenuation = 0.4
@@ -177,7 +176,7 @@ func night(daylight: float, keen: bool) -> void:
 	environment.adjustment_enabled = true
 	environment.tonemap_exposure = lerpf(1.1 if keen else 0.85, 0.71, daylight)
 	environment.ambient_light_energy = lerpf(0.42, 0.68, daylight)
-	environment.ambient_light_color = Color("4a6cbf").lerp(Color("adc0e0"), daylight)
+	environment.ambient_light_color = (Color("6e665e") if keen else Color("4a6cbf")).lerp(Color("adc0e0"), daylight)
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.22
 	environment.fog_light_energy = lerpf(0.6, 0.41, daylight)
@@ -188,10 +187,11 @@ func night(daylight: float, keen: bool) -> void:
 	var axis := sun.basis.z
 	canopy.position = axis * (10.0 / axis.y)
 	haze.set_shader_parameter(&"slope", Vector2(axis.x, axis.z) / axis.y)
-	var dawn := Color("99baff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
+	var dawn := (Color("e8dcc6") if keen else Color("99baff")).lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
 	sun.light_color = dawn.lerp(Color("ffbe83"), smoothstep(0.55, 1.0, daylight))
 	sun.light_energy = lerpf(4.0, 10.1, daylight)
 	for pool: SpotLight3D in glades.get_children():
+		pool.light_color = Color("e4dac8") if keen else Color("a6c0ff")
 		pool.light_energy = lerpf(6.0, 0.0, daylight)
 	sun.light_volumetric_fog_energy = lerpf(2.9, 1.65, daylight)
 	edge.rotation_degrees = Vector3(-50, 47, 0).lerp(Vector3(-17, 26, 0), daylight)

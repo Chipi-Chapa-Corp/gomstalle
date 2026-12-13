@@ -101,10 +101,16 @@ func _coat() -> Sculpt:
 		],
 		COATS[variant],
 		9,
-		1.68,
+		2.35 if variant == 0 else 1.68,
 		CREAM if variant == 1 else COATS[variant].darkened(0.31),
 		0.29
 	)
+	if variant == 0:
+		for stitch in 54:
+			var start := jacket.vertices[306 + stitch]
+			var end := start.lerp(jacket.vertices[306 + (stitch + 1) % 54], 0.56)
+			var lift := jacket.normals[306 + stitch] * 0.22
+			jacket.cord([start + lift, (start + end) * 0.5 + lift * 2.2, end + lift], 0.13, Color("d6a466"), 5)
 	jacket.lathe(Vector3.ZERO, [Vector4(12.45, 3.8, 9.3, 0), Vector4(13.5, 4, 10, 0), Vector4(13.5, 7.2, 10, 0), Vector4(12, 7.6, 9.4, 0)], BELT)
 	jacket.oval(Vector3(0, 5.6, 10), Vector3(3.2, 2.4, 0.65), BRASS, Vector3.ZERO, 16, 0.3)
 	jacket.oval(Vector3(0, 5.6, 10.55), Vector3(2.15, 1.43, 0.35), BELT, Vector3.ZERO, 12, 0.3)
@@ -210,6 +216,12 @@ func _coat() -> Sculpt:
 			for stitch in 3:
 				var start := Vector3(side * (1.73 + 1.32 * stitch), -2.08, -1.53)
 				jacket.cord([flap + fold * start, flap + fold * (start + Vector3(side * 0.83, 0, 0))], 0.15, Color("d9a25f"), 5)
+	if variant == 0:
+		for index in jacket.vertices.size():
+			var point := jacket.vertices[index]
+			var hump := exp(-pow((point.y - 19.5) / 6.2, 2)) * smoothstep(-1.0, -9.0, point.z)
+			var stoop := smoothstep(16.0, 27.0, point.y)
+			jacket.vertices[index] += Vector3(0, 1.1 * hump - 2.2 * stoop, 5.2 * stoop - 4.2 * hump)
 	add_spool(jacket)
 	var pouch := Vector3(-12.2, 4.7, -6.27) if variant == 0 else Vector3(12.2, 4, -5.7)
 	var tilt := Vector3(0, -2.13 if variant == 0 else 2.16, 0.11)

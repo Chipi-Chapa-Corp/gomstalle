@@ -156,6 +156,10 @@ func _init() -> void:
 	for index in Map.LOGS.size():
 		_outdoors.solids.append(Solid.new(Map.LOGS[index], Vector2(LOG_HALF.x - GNOME + CONTACT, OPENING), Map.ANGLES[index]))
 
+func fit(stature: float) -> void:
+	_troll.body = TROLL * stature
+	_troll.grid = null
+
 func tunnel(at: Vector2) -> bool:
 	return tunnel_exit(at) != Vector2.ZERO
 

@@ -5,12 +5,15 @@ import numpy as np
 
 from palette import (
     BEARD,
+    BOG,
     BONE,
     BRONZE,
+    CRAG,
     EYE,
     FANG,
     FUR,
     METAL,
+    MOSS,
     SHADE,
     SKIN,
     SKIN_TONE,
@@ -109,7 +112,21 @@ def face(head):
         )
 
 
-def beard(head):
+def tusks(jaw):
+    for side in (-1, 1):
+        jaw.path(FANG, [(side * 0.36, -0.12, 0.42), (side * 0.4, 0.05, 0.52), (side * 0.47, 0.24, 0.55), (side * 0.56, 0.36, 0.48)], [0.075, 0.068, 0.045, 0.004], 9, 2, BONE)
+
+
+def barbels(jaw):
+    braid = Joint("Braid", jaw, (-0.23, -0.753, 0.504))
+    for side in (-1, 1):
+        jaw.path(SKIN_TONE, [(side * 0.48, -0.12, 0.42), (side * 0.6, -0.3, 0.46), (side * 0.62, -0.6, 0.4), (side * 0.55, -0.85, 0.42)], [0.045, 0.035, 0.022, 0.004], 7, 2, SKIN)
+    braid.path("3f4a2c", [(0.0, 0.5, -0.05), (0.03, 0.2, 0.0), (-0.02, -0.1, 0.02), (0.02, -0.35, 0.0)], [0.05, 0.04, 0.03, 0.004], 7, 2, MOSS)
+    braid.oval("d8cfb6", (0.01, -0.02, 0.04), (0.08, 0.06, 0.04), 9, 5, mark=BONE)
+    return jaw
+
+
+def beard(head, kind):
     jaw = Joint("Jaw", head, (0, -0.282, 0.199))
     jaw.form(
         SKIN_TONE,
@@ -145,9 +162,23 @@ def beard(head):
         aspect=0.879,
         shape=0.665,
     )
+    if kind == BOG:
+        return barbels(jaw)
+    fall = 0.45 if kind == CRAG else 1.0
+    if kind == CRAG:
+        tusks(jaw)
     jaw.form(
         BEARD,
-        [(-0.93, 0.105, 0.162, 0.371), (-0.827, 0.324, 0.212, 0.323), (-0.57, 0.553, 0.286, 0.259), (-0.341, 0.646, 0.328, 0.169), (-0.219, 0.549, 0.335, 0.12)],
+        [
+            (-0.219 + (height + 0.219) * fall, width, depth, forward)
+            for height, width, depth, forward in (
+                (-0.93, 0.105, 0.162, 0.371),
+                (-0.827, 0.324, 0.212, 0.323),
+                (-0.57, 0.553, 0.286, 0.259),
+                (-0.341, 0.646, 0.328, 0.169),
+                (-0.219, 0.549, 0.335, 0.12),
+            )
+        ],
         16,
         2,
         FUR,
@@ -159,8 +190,8 @@ def beard(head):
             spread = abs(ratio)
             shade = tint(("2c2d31", "34393a", "434741")[row], uniform(0.76, 1.148))
             offset = (index + 0.41 * (row % 2)) * 0.105
-            edge = -1.05 + spread * 0.286 + row * 0.141 + uniform(-0.141, 0.053)
             root = -0.379 + row * 0.076
+            edge = root + (-1.05 + spread * 0.286 + row * 0.141 + uniform(-0.141, 0.053) - root) * fall
             forward = 0.528 - spread**2 * 0.196 + 0.028 * row
             tip_x = offset * (0.614 + row * 0.18) + 0.069 * sin(index + row * 2)
             points = [
@@ -170,7 +201,7 @@ def beard(head):
                 (tip_x, edge, forward + 0.07 + uniform(-0.023, 0.069)),
             ]
             tuft(jaw, shade, points, [0.043, 0.114, 0.087, 0.001])
-    braid = Joint("Braid", jaw, (-0.23, -0.753, 0.504))
+    braid = Joint("Braid", jaw, (-0.23, -0.379 - 0.374 * fall, 0.504))
     for signum in (-1, 1):
         braid.path(
             "363532", [(signum * 0.048 * cos(level * 2.14), 0.059 - 0.051 * level, 0.032 * signum * sin(level * 2.09)) for level in range(10)], [0.068] * 9 + [0.007], 7, 2, FUR
@@ -369,10 +400,10 @@ def side_features(head, jaw, side, tag):
         ear.oval(TARNISH, (0.213, -0.129, 0.091), (0.044, 0.045, 0.045), 9, 5, mark=METAL)
 
 
-def sculpt_head(body):
+def sculpt_head(body, kind):
     head = Joint("Head", body, (0, 1.969, 1.136))
     face(head)
-    jaw = beard(head)
+    jaw = beard(head, kind)
     for side, tag in ((-1, "West"), (1, "East")):
         side_features(head, jaw, side, tag)
     return head

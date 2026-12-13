@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Night := preload("night.gd")
+const Map := preload("clearing.gd")
 const STEP := 1.0 / 60.0
 const HATS: Array[int] = [0, 1, 2, 3, 4, 0]
 var game: Node
@@ -70,11 +71,47 @@ func _run() -> void:
 	game._unhandled_input(toggle)
 	game._present(0.0)
 	_expect(game.zoom == far and absf(lens.position.y - 3.14) < 0.05, "Gnome zoom changed troll camera")
+	_backed_against_scenery()
 	for failure in failures:
 		push_error(failure)
 	print("Camera failures ", failures.size(), ", vertical stride ", top - bottom)
 	await root.get_node("CastleAudio").shutdown()
 	quit(int(not failures.is_empty()))
+
+func _backed_against_scenery() -> void:
+	game._start(0, HATS)
+	var night: Night = game.night
+	var hero := night.actors[0]
+	var boom = game.grove.boom
+	var lens: Camera3D = game.grove.lens
+	var shortened := 0
+	var clipped := 0
+	var sites: Array[Vector2] = [Map.ROOTS[0], Map.LOGS[0], Map.CAPS[0], Map.STONES[0], Map.BURROW, Map.MILL]
+	for site in sites:
+		for side in 8:
+			var start := site + Vector2.from_angle(side * TAU / 8) * 4.0
+			for step in 80:
+				start = night.paths.slide(start, start.direction_to(site) * 0.05, false, true)
+			hero.pos = start
+			var head := Map.point(hero.pos, 0.62)
+			if boom.touches(head, 0.19) or boom.buried(head):
+				continue
+			for zoom: float in [1.0, 2.4]:
+				game.zoom = zoom
+				game.yaw = atan2(site.x - hero.pos.x, site.y - hero.pos.y) - 0.6
+				game.grove.begin(night, HATS, 0)
+				game._present(0.0)
+				var eye := lens.position
+				for tick in 45:
+					game.yaw += 1.6 * STEP
+					game._present(STEP)
+					clipped += int(boom.touches(lens.position, 0.06) or boom.buried(lens.position))
+					_expect(eye.distance_to(lens.position) < 1.2, "Camera popped near %s" % site)
+					eye = lens.position
+				shortened += int(boom.length < zoom * 1.5)
+	_expect(clipped == 0, "Camera entered scenery in %d frames" % clipped)
+	_expect(shortened > 10, "Scenery never shortened the arm, nothing was tested")
+	print("Scenery sweeps shortened ", shortened, ", clipped frames ", clipped)
 
 func _mouse(button: MouseButton, pressed := true) -> void:
 	var event := InputEventMouseButton.new()

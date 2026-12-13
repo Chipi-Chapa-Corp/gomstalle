@@ -16,6 +16,7 @@ func setup(elder: Elder) -> void:
 	_elder = elder
 	_lens = get_parent()
 	_rest = _eyes()
+	elder.dressed.connect(func() -> void: _rest = _eyes())
 	var body: MeshInstance3D = elder._body
 	var head: MeshInstance3D = elder._head
 	body.layers = SELF_LAYER

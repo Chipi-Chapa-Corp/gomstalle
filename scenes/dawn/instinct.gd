@@ -6,7 +6,7 @@ const Paths := preload("paths.gd")
 const Abilities := preload("troll/abilities.gd")
 const TROLL := Night.TROLL
 const GUARD := 0.4
-const TRAIL := [Vector2(-13, 6), Vector2(-8, -5), Vector2(1, -3), Vector2(13, -6), Vector2(14, 9), Vector2(-2, 9)]
+const TRAIL := [Vector2(-19, 4), Vector2(-18, -10), Vector2(-6, -14), Vector2(6, -13), Vector2(18, -11), Vector2(20, 1), Vector2(19, 14), Vector2(5, 14), Vector2(-9, 15), Vector2(-3, 2)]
 
 enum Task { SEEK, HIDE, RUNE, FREE, CHASE, PATROL, SCENT, CARRY, SLAP, UNPEN }
 

@@ -310,6 +310,7 @@ func _gate(origin: Vector3, yaw: float, size: float, color: Color, side: int, ov
 	_lamp(Vector3(side * 1.085, 1.15, 0.88 if cellar else 0.38), size, cellar)
 	if cellar:
 		_pool(window + Vector3(-0.15, -0.18, 0.56), 0.31, 1.88)
+	_seal(window)
 	art.frame = Transform3D.IDENTITY
 
 func _roundel(center: Vector3) -> void:
@@ -585,3 +586,34 @@ func _cottage(center: Vector3, size: float, roof: Color, openings: Array[int] = 
 	art.rod(ridge, ridge + Vector3.UP * 0.38, 0.27, BRASS, 0.29)
 	art.oval(ridge + Vector3.UP * 0.39, Vector3.ONE * 0.138, BRASS)
 	art.frame = Transform3D.IDENTITY
+
+func _seal(window: Vector3) -> void:
+	art.rod(window + Vector3.BACK * 0.085, window + Vector3.BACK * 0.09, 0.258, Color("c8611c"), 1.0, 28, Joinery.GLOW)
+	art.rod(window + Vector3.BACK * 0.09, window + Vector3.BACK * 0.13, 0.236, OAK.darkened(0.25), 1.0, 28)
+	for strap: int in [-1, 1]:
+		art.block(window + Vector3(0, strap * 0.09, 0.14), Vector3(0.5, 0.045, 0.014), IRON, Basis.IDENTITY, 1.0, Joinery.METAL)
+	for height: float in [0.3, 0.98]:
+		art.block(Vector3(0, height, 0.1), Vector3(1.04, 0.06, 0.016), IRON, Basis.IDENTITY, 1.0, Joinery.METAL)
+		for rivet in 7:
+			art.oval(Vector3(-0.45 + rivet * 0.15, height, 0.11), Vector3.ONE * 0.016, IRON.lightened(0.2), Basis.IDENTITY, 6, Joinery.METAL)
+	for side: int in [-1, 1]:
+		var cradle := Vector3(side * 0.7, 0.6, 0.27)
+		art.block(cradle + Vector3.DOWN * 0.085, Vector3(0.12, 0.03, 0.2), IRON, Basis.IDENTITY, 1.0, Joinery.METAL)
+		art.block(cradle + Vector3.BACK * 0.085, Vector3(0.12, 0.2, 0.03), IRON, Basis.IDENTITY, 1.0, Joinery.METAL)
+		for bolt: int in [-1, 1]:
+			art.oval(cradle + Vector3(bolt * 0.035, -0.07, 0.1), Vector3.ONE * 0.018, IRON.lightened(0.15), Basis.IDENTITY, 6, Joinery.METAL)
+	art.limb([Vector4(-0.86, 0.6, 0.27, 0.07), Vector4(-0.3, 0.61, 0.27, 0.075), Vector4(0.3, 0.6, 0.27, 0.074), Vector4(0.86, 0.6, 0.265, 0.068)], OAK.darkened(0.18), 9, Joinery.TIMBER)
+	var lock := Vector3(0.7, 0.46, 0.36)
+	art.block(lock, Vector3(0.1, 0.12, 0.05), IRON.lightened(0.05), Basis.IDENTITY, 1.0, Joinery.METAL)
+	art.oval(lock + Vector3(0, -0.015, 0.027), Vector3(0.012, 0.02, 0.006), INK, Basis.IDENTITY, 6)
+	for link in 3:
+		art.oval(lock + Vector3(0, 0.08 + link * 0.035, -0.02 - link * 0.02), Vector3(0.016, 0.024, 0.008), IRON.lightened(0.2), Basis(Vector3.UP, link * 1.57), 6, Joinery.METAL)
+	var shoe := Vector3(0, 1.7, 0.27)
+	for segment in 13:
+		var angle := lerpf(-2.35, 2.35, segment / 12.0)
+		var arc := Vector3(sin(angle), -cos(angle), 0.0)
+		var next := Vector3(sin(angle + 0.39), -cos(angle + 0.39), 0.0)
+		if segment < 12:
+			art.rod(shoe + arc * 0.15, shoe + next * 0.15, 0.026, IRON.lightened(0.1), 1.0, 6, Joinery.METAL)
+	for nail: float in [-1.6, -0.8, 0.8, 1.6]:
+		art.oval(shoe + Vector3(sin(nail), -cos(nail), 0.0) * 0.15 + Vector3.BACK * 0.024, Vector3.ONE * 0.015, IRON.lightened(0.3), Basis.IDENTITY, 4, Joinery.METAL)

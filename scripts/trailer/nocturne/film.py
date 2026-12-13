@@ -93,6 +93,8 @@ def main() -> None:
 	args = parser.parse_args()
 	directory = args.work_dir.resolve()
 	directory.mkdir(parents=True, exist_ok=True)
+	if directory.is_relative_to(ROOT / "build"):
+		(directory / ".gdignore").touch()
 	godot = args.godot.resolve()
 	if set(FRAMES).intersection(args.render):
 		os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [str(godot.parent), os.getenv("LD_LIBRARY_PATH")]))

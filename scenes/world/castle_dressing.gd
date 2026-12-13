@@ -27,6 +27,7 @@ var _prop_count: int = 0
 var _furniture_bounds: Array[AABB] = []
 
 const ECHO_BELL_SCENE: PackedScene = preload("res://scenes/echo_bell/scene.tscn")
+const CLOISTER: PackedScene = preload("res://assets/castle/tracery/cloister.scn")
 
 static func get_room_name(world_position: Vector3) -> String:
 	var floor_position := Vector2(world_position.x, world_position.z)
@@ -61,7 +62,12 @@ func _ready() -> void:
 		baked_scene = load("res://assets/lighting/castle.scn")
 	if baked_scene != null and lighting_mode != "source":
 		_load_baked_castle()
-		return
+	else:
+		_build_castle()
+	if OS.get_environment("GOMSTALLE_LIGHTMAP_SCENE").is_empty():
+		add_child(CLOISTER.instantiate())
+
+func _build_castle() -> void:
 	_build_library()
 	_build_scriptorium()
 	_build_arrival()
@@ -96,9 +102,24 @@ func _load_baked_castle() -> void:
 		child.reparent(self, false)
 	saved.free()
 
-func open_baked_floor(cell: Vector3i) -> void:
+func open_baked_floor(cell: Vector3i) -> Material:
+	var bounds: AABB
+	var finish: Material
 	if uses_baked_lighting:
-		get_node("Floors/Floor_%d_%d_%d" % [cell.x, cell.y, cell.z]).visible = false
+		var floor_tile: MeshInstance3D = get_node("Floors/Floor_%d_%d_%d" % [cell.x, cell.y, cell.z])
+		floor_tile.visible = false
+		finish = floor_tile.material_override
+		bounds = floor_tile.global_transform * floor_tile.get_aabb()
+	else:
+		var grid: GridMap = get_parent().get_node("GridMap")
+		var item := grid.get_cell_item(cell)
+		var tile_transform := Transform3D(grid.get_cell_item_basis(cell), grid.map_to_local(cell))
+		bounds = grid.global_transform * tile_transform * grid.mesh_library.get_item_mesh_transform(item) * grid.mesh_library.get_item_mesh(item).get_aabb()
+	var center := bounds.get_center()
+	var opening := Vector4(center.x, center.z, bounds.size.x * 0.5, bounds.size.z * 0.5)
+	for ornament: MeshInstance3D in $Cloister/Inlays.get_children():
+		ornament.set_instance_shader_parameter(&"open_tile", opening)
+	return finish
 
 func _room(room_index: int, accent: Color) -> Node3D:
 	var room := Node3D.new()

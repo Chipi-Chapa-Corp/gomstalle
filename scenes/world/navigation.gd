@@ -8,6 +8,7 @@ var world: Node3D
 var graph := AStar3D.new()
 var points: Dictionary[Vector2i, Array] = {}
 var excluded_bodies: Array[RID] = []
+var doors: Array[Door] = []
 var _space: PhysicsDirectSpaceState3D
 
 func _init(node: Node3D) -> void:
@@ -27,12 +28,14 @@ func build() -> void:
 		excluded_bodies.append(player.get_rid())
 	for interaction in world.get_tree().get_nodes_in_group("interactible"):
 		if interaction is Door:
+			doors.append(interaction)
 			excluded_bodies.append(interaction.body.get_rid())
 		elif interaction is RigidBody3D:
 			excluded_bodies.append(interaction.get_rid())
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.3
-	capsule.height = 1.4
+	capsule.radius = 0.5
+	capsule.height = 1.75
+	var capsule_offset := Vector3.UP * 1.125
 	var shape_query := PhysicsShapeQueryParameters3D.new()
 	shape_query.shape = capsule
 	shape_query.collision_mask = 1
@@ -41,7 +44,7 @@ func build() -> void:
 		for grid_z in range(floori(minimum.z) - 2, ceili(maximum.z) + 3):
 			var top := maximum.y + 1.5
 			for layer in 3:
-				var origin := Vector3((grid_x + 0.25) * GRID_SPACING, top, (grid_z + 0.25) * GRID_SPACING)
+				var origin := Vector3((grid_x - 0.25) * GRID_SPACING, top, (grid_z + 0.25) * GRID_SPACING)
 				var destination := Vector3(origin.x, minimum.y - 1.0, origin.z)
 				var ray := PhysicsRayQueryParameters3D.create(origin, destination, 1, excluded_bodies)
 				var hit := _space.intersect_ray(ray)
@@ -50,9 +53,9 @@ func build() -> void:
 				var position: Vector3 = hit["position"]
 				top = position.y - 0.35
 				var normal: Vector3 = hit["normal"]
-				if normal.y < 0.7:
+				if hit["collider"] != world.grid_map or normal.y < 0.7:
 					continue
-				shape_query.transform = Transform3D(Basis.IDENTITY, position + Vector3.UP * 0.95)
+				shape_query.transform = Transform3D(Basis.IDENTITY, position + capsule_offset)
 				if not _space.intersect_shape(shape_query, 1).is_empty():
 					continue
 				var identifier := graph.get_available_point_id()
@@ -73,11 +76,23 @@ func build() -> void:
 					var finish := graph.get_point_position(end_id)
 					if absf(start.y - finish.y) > MAX_SLOPE_RISE * GRID_SPACING:
 						continue
-					if not segment_clear(start, finish):
+					shape_query.transform = Transform3D(Basis.IDENTITY, start + capsule_offset)
+					shape_query.motion = finish - start
+					if _space.cast_motion(shape_query)[0] < 1.0:
+						continue
+					shape_query.transform = Transform3D(Basis.IDENTITY, finish + capsule_offset)
+					shape_query.motion = start - finish
+					if _space.cast_motion(shape_query)[0] < 1.0:
 						continue
 					graph.connect_points(start_id, end_id)
 	var links_finished := Time.get_ticks_usec()
 	_retain_reachable_floor()
+	for door in doors:
+		var swing := AABB(door.body.global_position, Vector3.ZERO).grow(2.5)
+		for identifier in _points_in(swing):
+			var hinge_offset := door.body.to_local(graph.get_point_position(identifier))
+			if absf(hinge_offset.x) < 1.15 and absf(hinge_offset.y) < 1.0:
+				graph.set_point_weight_scale(identifier, 8.0)
 	print("CASTLE_NAVIGATION points=%d samples_ms=%.1f links_ms=%.1f connected_ms=%.1f" % [graph.get_point_count(),
 		float(samples_finished - build_started) / 1000.0, float(links_finished - samples_finished) / 1000.0,
 		float(Time.get_ticks_usec() - links_finished) / 1000.0])
@@ -102,23 +117,43 @@ func _reachable_points() -> Dictionary[int, bool]:
 				pending.append(neighbor)
 	return visited
 
+func _points_in(bounds: AABB) -> Array[int]:
+	var identifiers: Array[int] = []
+	var lower := Vector3i((bounds.position / GRID_SPACING).floor())
+	var upper := Vector3i((bounds.end / GRID_SPACING).ceil())
+	for grid_x in range(lower.x, upper.x + 1):
+		for grid_z in range(lower.z, upper.z + 1):
+			for identifier: int in points.get(Vector2i(grid_x, grid_z), []):
+				if graph.has_point(identifier) and bounds.has_point(graph.get_point_position(identifier)):
+					identifiers.append(identifier)
+	return identifiers
+
 func try_reserve_obstacle(obstacle: AABB, interaction_position: Vector3, interaction_distance: float) -> bool:
 	var clearance := obstacle.grow(0.35)
 	var blocked: Array[int] = []
 	var disconnected: Array[Vector2i] = []
-	for identifier in graph.get_point_ids():
+	var boundary: Dictionary[int, bool] = {}
+	for identifier in _points_in(clearance.grow(GRID_SPACING * 1.5)):
 		var position := graph.get_point_position(identifier)
 		if clearance.has_point(position):
 			blocked.append(identifier)
 			graph.set_point_disabled(identifier, true)
-		if not clearance.grow(GRID_SPACING * 1.5).has_point(position):
-			continue
 		for neighbor in graph.get_point_connections(identifier):
 			if identifier < neighbor and clearance.intersects_segment(position, graph.get_point_position(neighbor)) != null:
 				disconnected.append(Vector2i(identifier, neighbor))
 	for edge in disconnected:
 		graph.disconnect_points(edge.x, edge.y)
-	var connected := blocked.size() < graph.get_point_count() and _reachable_points().size() == graph.get_point_count() - blocked.size()
+		if not graph.is_point_disabled(edge.x):
+			boundary[edge.x] = true
+		if not graph.is_point_disabled(edge.y):
+			boundary[edge.y] = true
+	var connected := blocked.size() < graph.get_point_count()
+	if boundary.size() > 1:
+		var anchor: int = boundary.keys()[0]
+		for identifier in boundary:
+			if graph.get_id_path(anchor, identifier).is_empty():
+				connected = false
+				break
 	if connected:
 		var approach := graph.get_point_position(graph.get_closest_point(interaction_position))
 		connected = approach.distance_to(interaction_position) < interaction_distance

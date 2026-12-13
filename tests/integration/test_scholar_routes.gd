@@ -34,7 +34,7 @@ func test_observatory_reaches_stairs_and_upper_shrine() -> void:
 		_assert_clear(Vector3(5, 0, depth))
 	for depth in range(85, 92, 2):
 		_assert_clear(Vector3(10, 4, depth))
-	_assert_clear(Vector3(11, 4, 91))
+	_assert_clear(Vector3(9.25, 4, 89.25))
 
 func _assert_clear(position_value: Vector3) -> void:
 	var blockers := CastleClearance.blockers(dressing.get_furniture_bounds(), position_value)

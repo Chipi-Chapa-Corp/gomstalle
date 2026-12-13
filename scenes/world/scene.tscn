@@ -1059,20 +1059,31 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 12, 
 
 [node name="Shrines" type="Node" parent="."]
 
+[node name="Library" parent="Shrines" instance=ExtResource("13_k3o70")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.25, 0, -5.75)
+kind = 1
+
+[node name="Laboratory" parent="Shrines" instance=ExtResource("13_k3o70")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, -5)
+
 [node name="post_skull2" parent="Shrines" instance=ExtResource("13_k3o70")]
 transform = Transform3D(-0.34365967, 0, 0.93909425, 0, 1, 0, -0.93909425, 0, -0.34365967, -34, 0, 18)
+kind = 1
 
 [node name="post_skull4" parent="Shrines" instance=ExtResource("13_k3o70")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 23)
 
 [node name="post_skull5" parent="Shrines" instance=ExtResource("13_k3o70")]
 transform = Transform3D(0.73845536, 0, 0.6743024, 0, 1, 0, -0.6743024, 0, 0.73845536, -18, 0, 70)
+kind = 1
 
 [node name="post_skull6" parent="Shrines" instance=ExtResource("13_k3o70")]
-transform = Transform3D(-0.603208, 0, -0.7975839, 0, 1, 0, 0.7975839, 0, -0.603208, 11, 4, 91)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.25, 4, 89.25)
+kind = 2
 
 [node name="post_skull7" parent="Shrines" instance=ExtResource("13_k3o70")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42, 0, 47)
+kind = 2
 
 [node name="post_skull8" parent="Shrines" instance=ExtResource("13_k3o70")]
 transform = Transform3D(0.78693503, 0, -0.61703587, 0, 1, 0, 0.61703587, 0, 0.78693503, 46, 0, 14)

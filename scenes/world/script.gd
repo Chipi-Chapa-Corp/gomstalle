@@ -13,7 +13,7 @@ extends Node3D
 @export var portal_tile_slide_duration: float = 1.5
 @export var portal_tile_slide_distance_multiplier: float = 1.0
 @export var portal_depth_offset: float = 0.05
-@export var portal_camera_zoom_fov: float = 55.0
+@export var portal_camera_zoom_fov: float = 31.0
 @export var portal_camera_return_duration: float = 1.5
 @export var portal_open_hold_duration: float = 1.0
 
@@ -23,11 +23,18 @@ extends Node3D
 @onready var round_utils := WorldRoundUtils.new(self)
 @onready var castle_hud := CastleHud.new(self)
 
+func _enter_tree() -> void:
+	if DisplayServer.get_name() == "headless":
+		$Background/ProtonScatter.force_rebuild_on_load = false
+
 func _ready():
 	if $CastleDressing.uses_baked_lighting:
 		grid_map.visible = false
 		$Light/Moonlight.visible = false
+		if DisplayServer.get_name() != "headless":
+			add_child(preload("res://scenes/world/castle_light.gd").new())
 	CastleDressing.spawn_echo_bells(self)
+	preload("res://scenes/world/castle_cover.gd").install(self)
 	for helper in [player_list_utils, portal_utils, shrine_utils]:
 		helper.name = helper.get_script().get_global_name()
 		add_child(helper)
@@ -47,6 +54,8 @@ func _ready():
 	hud.visible = false
 	add_child(round_utils)
 	add_child(castle_hud)
+	if DisplayServer.get_name() != "headless":
+		add_child(preload("res://scenes/world/chart.gd").new(self))
 	await round_utils.initialize()
 	while not round_utils.initialized or get_viewport().get_camera_3d() == null:
 		await get_tree().process_frame

@@ -1,0 +1,46 @@
+extends GPUParticles3D
+
+func _init(radius: Vector3, count: int, tint: Color) -> void:
+	amount = count
+	lifetime = 8.0
+	preprocess = 4.0
+	fixed_fps = 24
+	interpolate = true
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visibility_aabb = AABB(-radius, radius * 2.0).grow(2.0)
+	var drift := ParticleProcessMaterial.new()
+	drift.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	drift.emission_box_extents = radius
+	drift.direction = Vector3(0.4, 1.0, 0.0)
+	drift.spread = 65.0
+	drift.gravity = Vector3.ZERO
+	drift.initial_velocity_min = 0.05
+	drift.initial_velocity_max = 0.32
+	drift.scale_min = 0.25
+	drift.scale_max = 1.4
+	var fade := GradientTexture1D.new()
+	fade.gradient = Gradient.new()
+	fade.gradient.offsets = PackedFloat32Array([0.0, 0.28, 0.74, 1.0])
+	fade.gradient.colors = PackedColorArray([Color.TRANSPARENT, tint, tint, Color.TRANSPARENT])
+	drift.color_ramp = fade
+	process_material = drift
+	var mote := StandardMaterial3D.new()
+	mote.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mote.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mote.vertex_color_use_as_albedo = true
+	mote.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	var feather := GradientTexture2D.new()
+	feather.width = 32
+	feather.height = 32
+	feather.fill = GradientTexture2D.FILL_RADIAL
+	feather.fill_from = Vector2(0.5, 0.5)
+	feather.fill_to = Vector2(0.5, 0.0)
+	feather.gradient = Gradient.new()
+	feather.gradient.colors = PackedColorArray([Color(3.0, 2.6, 2.3), Color.TRANSPARENT])
+	feather.use_hdr = true
+	mote.albedo_texture = feather
+	var speck := QuadMesh.new()
+	speck.size = Vector2.ONE * 0.039
+	speck.material = mote
+	draw_pass_1 = speck

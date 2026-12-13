@@ -40,6 +40,7 @@ var shrines_completed: int = 0
 var shrines_total: int = 0
 var target_player_count: int = 6
 var solo_session: bool = false
+var launch_arguments := OS.get_cmdline_args()
 var _clock_publish_time: float = 0.0
 var _reload_step := ReloadStep.NONE
 var _reload_waiting: Array[int] = []

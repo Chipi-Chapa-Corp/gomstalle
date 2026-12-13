@@ -1,9 +1,10 @@
 extends RefCounted
 class_name CastleBotController
 
-const SIGHT_DISTANCE: float = 18.0
-const FLEE_DISTANCE: float = 11.0
 const INTERACTION_DISTANCE: float = 1.8
+const PILE := preload("res://scenes/pile/script.gd")
+const SCAN_TIME := 1.6
+const DECISION_INTERVAL := 0.3
 
 var character: CharacterBody3D
 var _destination := Vector3.ZERO
@@ -15,18 +16,27 @@ var _stuck_time: float = 0.0
 var _last_position := Vector3.ZERO
 var _memory_time: float = 0.0
 var _target_peer_id: int = 0
+var _target: CharacterBody3D
+var _last_velocity := Vector3.ZERO
+var _sweep_time := 0.0
+var _checkpoint := Vector3.INF
+var _last_shrines := 0
 var _interaction: Interactable
 var _echo_bell: EchoBell
 var _fleeing: bool = false
+var _creeping := false
 var _delivering: bool = false
-var _avoidance_target := Vector3.ZERO
-var _avoidance_time: float = 0.0
+var _dodge := Vector3.ZERO
+var _dodge_time := 0.0
+var _door_time := 0.0
 var _random := RandomNumberGenerator.new()
 
 func _init(player: CharacterBody3D) -> void:
 	character = player
 	_last_position = character.position
 	_random.seed = absi(character.peer_id) * 7919
+	_decision_time = _random.randf_range(0.0, DECISION_INTERVAL)
+	_path_time = _decision_time
 
 func handle(delta: float) -> void:
 	character.actions.advance_attack(delta)
@@ -37,123 +47,182 @@ func handle(delta: float) -> void:
 	var navigation: CastleNavigation = world.round_utils.navigation
 	_decision_time -= delta
 	_path_time -= delta
+	_door_time -= delta
+	_dodge_time -= delta
 	_memory_time = maxf(0.0, _memory_time - delta)
 	if _decision_time <= 0.0:
-		_decision_time = 0.35
+		_decision_time = DECISION_INTERVAL * 0.5 if character.is_hunter else DECISION_INTERVAL
+		var previous := _destination
 		_choose_destination(world, navigation)
-	if _path_time <= 0.0 or _path.is_empty():
-		_path_time = 0.8
-		_path = navigation.find_path(character.global_position, _destination)
+		if previous != _destination:
+			_path_time = 0.0
+	if character.is_hunter and _sweep_time > 0.0:
+		_sweep_time -= delta
+		character.model.rotation.y += TAU * delta / SCAN_TIME
+		character.movement._apply_movement(delta, Vector2.ZERO, false)
+		return
+	if _path_time <= 0.0:
+		_path_time = INF
+		if _target_peer_id != 0 and character.global_position.distance_to(_destination) < 6.0 \
+			and navigation.segment_clear(character.global_position, _destination):
+			_path = PackedVector3Array([_destination])
+		else:
+			_path = navigation.find_path(character.global_position, _destination)
 		_path_index = 0
-	while _path_index < _path.size() and _horizontal_distance(character.global_position, _path[_path_index]) < 0.55:
+	while _path_index < _path.size() and _horizontal_distance(character.global_position, _path[_path_index]) < 0.45:
 		_path_index += 1
 	var direction := Vector3.ZERO
-	if _path_index < _path.size():
-		direction = _path[_path_index] - character.global_position
+	if _path_index < _path.size() or is_instance_valid(_interaction) and not _fleeing:
+		var waypoint := _path[_path_index] if _path_index < _path.size() else _destination
+		direction = waypoint - character.global_position
 		direction.y = 0.0
 		direction = direction.normalized()
-	if is_instance_valid(_interaction) and _horizontal_distance(character.global_position, _interaction.global_position) <= INTERACTION_DISTANCE:
+	if not _fleeing and is_instance_valid(_interaction) \
+		and _horizontal_distance(character.global_position, _interaction.global_position) <= INTERACTION_DISTANCE \
+		and _interaction.can_player_interact(character, true):
 		_face(_interaction.global_position - character.global_position, delta)
-		_interaction.interact_for_player(character, true)
+		if character.cooldown_timer.is_stopped():
+			character.cooldown_timer.start()
+			_interaction.interact_for_player(character, true)
+			character.rpc("play_action_animation", &"Interact")
+			_decision_time = 0.0
 		direction = Vector3.ZERO
-	_open_nearby_door(direction)
-	direction = _steer_around_moving_obstacles(direction, delta)
-	if character.is_hunter:
-		var target := _find_player(_target_peer_id)
-		if target != null and _horizontal_distance(character.global_position, target.global_position) < 3.0:
-			_face(target.global_position - character.global_position, delta)
-			if character.can_reach_attack(target):
-				character.actions.start_attack()
-				direction *= 0.25
+	if _door_time <= 0.0:
+		_door_time = 0.15
+		_open_nearby_door(direction, navigation)
+	if _dodge_time > 0.0:
+		direction = _dodge
 	if direction != Vector3.ZERO:
 		_face(direction, delta)
-		_stuck_time += delta
-		if _stuck_time >= 1.2:
-			if _horizontal_distance(character.global_position, _last_position) < 0.4:
-				character.movement.request_jump()
-				_path_time = 0.0
-				_decision_time = 0.0
-				_destination += Vector3(direction.z, 0.0, -direction.x) * 2.0
-			_last_position = character.global_position
-			_stuck_time = 0.0
-	if _fleeing and character.ability_cooldown_timer.time_left <= 0.0:
+		_check_progress(direction, delta)
+	else:
+		_stuck_time = 0.0
+	if _target_peer_id != 0 and is_instance_valid(_target) \
+		and character.attack_cooldown_timer.is_stopped() and character.can_reach_attack(_target):
+		character.actions.start_attack()
+	if _fleeing and character.stamina >= CharacterMovement.AIR_SLIDE_STAMINA \
+		and character.ability_cooldown_timer.is_stopped() and character.velocity.dot(direction) > 5.0:
 		if character.is_on_floor():
 			character.movement.request_jump()
 		else:
 			character.movement.start_air_slide()
 	var local_direction := direction.rotated(Vector3.UP, -character.camera_utils.camera_yaw_offset)
-	var sprint: bool = (_fleeing or character.is_hunter and _memory_time > 0.0) and character.stamina > 8.0
-	character.movement._apply_movement(delta, Vector2(local_direction.x, local_direction.z), sprint)
+	var sprint: bool = _fleeing or character.is_hunter and (_memory_time > 0.0 or GameState.portal_active or character.stamina > 32.0)
+	character.movement._apply_movement(delta, Vector2(local_direction.x, local_direction.z), sprint, _creeping)
 
 func _choose_destination(world: Node3D, navigation: CastleNavigation) -> void:
-	_interaction = null
-	_fleeing = false
 	if character.is_hunter:
 		_choose_hunter_destination(world, navigation)
 		return
-	var hunter := _find_player(GameState.hunter_peer_id)
-	if GameState.game_state == GameState.State.STARTED and hunter != null \
-		and _horizontal_distance(character.global_position, hunter.global_position) < FLEE_DISTANCE and _can_see(hunter):
-		_fleeing = true
-		_destination = _flee_destination(hunter.global_position, navigation)
+	_creeping = false
+	var hunter := world.player_container.get_node(str(GameState.hunter_peer_id)) as CharacterBody3D
+	if GameState.game_state == GameState.State.STARTED and not hunter.is_stunned:
+		var offset := character.global_position - hunter.global_position
+		var distance := offset.length()
+		if distance < 15.0 and _can_see(hunter):
+			var approaching := hunter.velocity.dot(offset.normalized()) > 1.0
+			var facing: bool = hunter.model.global_basis.z.dot(offset.normalized()) > 0.6
+			var finishing := GameState.portal_active and character.global_position.distance_to(GameState.portal_position) < 7.0
+			if not finishing and (distance < 3.5 or distance < 9.0 and approaching and facing):
+				if not _fleeing or _memory_time < 0.6 or _path_index >= _path.size():
+					_destination = _flee_destination(hunter.global_position, navigation)
+					_memory_time = 1.6
+				_fleeing = true
+				return
+			_creeping = not _fleeing and not finishing and distance < 12.0 and not facing
+	if _fleeing and _memory_time > 0.0 and _path_index < _path.size():
 		return
+	_fleeing = false
 	if GameState.portal_active:
+		_interaction = null
 		_destination = GameState.portal_position
 		return
 	var wood_count: int = character.inventory.items[CharacterInventory.InventoryItem.WOOD]
-	if wood_count >= 6 or wood_count >= 3 and GameState.shrines_completed == GameState.shrines_total - 1:
-		_delivering = true
-	elif wood_count < 3:
-		_delivering = false
-	var best_distance := INF
-	for candidate in world.get_tree().get_nodes_in_group("interactible"):
-		if not candidate is Interactable:
-			continue
-		var usable: bool
-		if _delivering:
-			usable = candidate.is_in_group("shrine") and candidate.is_active and not candidate.is_filled
-		else:
-			usable = candidate.get_script() == preload("res://scenes/pile/script.gd") and candidate.current_amount > 0
-		if not usable:
-			continue
-		var distance := character.global_position.distance_to(candidate.global_position)
-		if distance < best_distance:
-			best_distance = distance
-			_interaction = candidate
+	_delivering = wood_count >= RitualStation.required_amount or wood_count >= RitualStation.required_amount_per_use \
+		and (_delivering or GameState.shrines_completed == GameState.shrines_total - 1)
+	if not is_instance_valid(_interaction) or _interaction.is_in_group("shrine") != _delivering \
+		or (_interaction.is_filled if _delivering else _interaction.current_amount == 0):
+		_interaction = _choose_task(world, navigation)
 	if is_instance_valid(_interaction):
 		_destination = _interaction.global_position
-	elif _path_index >= _path.size():
-		_destination = _patrol_destination(navigation)
+
+func _choose_task(world: Node3D, navigation: CastleNavigation) -> Interactable:
+	var claimed: Dictionary[Interactable, int] = {}
+	for teammate in world.player_container.get_children():
+		if teammate == character or not teammate.is_bot or teammate.is_hunter or not GameState.can_player_act(teammate.peer_id):
+			continue
+		if is_instance_valid(teammate.bot_controller._interaction):
+			var assignment: Interactable = teammate.bot_controller._interaction
+			claimed[assignment] = claimed.get(assignment, 0) + 1
+	var best_distance := INF
+	var best: Interactable
+	var candidates: Array[Node] = world.shrine_utils.shrine_nodes if _delivering else world.get_tree().get_nodes_in_group("interactible")
+	for candidate in candidates:
+		if _delivering:
+			if not candidate.is_active or candidate.is_filled:
+				continue
+		elif candidate.get_script() != PILE or candidate.current_amount <= 0:
+			continue
+		var penalty := float(claimed.get(candidate, 0)) * (150.0 if _delivering else 12.0)
+		if not _delivering and candidate.current_amount < RitualStation.required_amount_per_use:
+			penalty += 10.0
+		if character.global_position.distance_to(candidate.global_position) + penalty >= best_distance:
+			continue
+		var route := navigation.find_path(character.global_position, candidate.global_position)
+		var distance := penalty
+		for index in range(1, route.size()):
+			distance += route[index - 1].distance_to(route[index])
+		if distance < best_distance:
+			best_distance = distance
+			best = candidate
+	return best
 
 func _choose_hunter_destination(world: Node3D, navigation: CastleNavigation) -> void:
 	var closest: CharacterBody3D
-	var nearest_distance := SIGHT_DISTANCE
+	var nearest_distance := INF
 	for player in world.player_container.get_children():
-		if player.is_hunter or not GameState.can_player_act(player.peer_id):
+		if not character.can_see_hider(player):
 			continue
 		var distance := character.global_position.distance_to(player.global_position)
-		if distance < nearest_distance and _can_see(player):
+		if player.peer_id == _target_peer_id:
+			distance -= 2.0
+		if distance < nearest_distance:
 			nearest_distance = distance
 			closest = player
+	_target = closest
 	if closest != null:
 		_target_peer_id = closest.peer_id
 		_echo_bell = null
+		_sweep_time = 0.0
 		_destination = closest.global_position
-		_memory_time = 4.0
+		_last_velocity = closest.velocity
+		_memory_time = 2.4
 		return
-	if is_instance_valid(_echo_bell) and _echo_bell.is_ringing:
+	if _target_peer_id != 0:
+		if GameState.can_player_act(_target_peer_id):
+			_destination += _last_velocity.limit_length(6.0) * 0.55
+		else:
+			_memory_time = 0.0
+			_sweep_time = SCAN_TIME
 		_target_peer_id = 0
+	if _memory_time > 0.0:
+		if _path_index < _path.size() and _horizontal_distance(character.global_position, _destination) > 1.0:
+			return
+		_memory_time = 0.0
+		_sweep_time = SCAN_TIME
+	_echo_bell = _nearest_echo_bell(world)
+	if _echo_bell != null:
+		_sweep_time = 0.0
 		_destination = _echo_bell.global_position
 		return
-	if _memory_time <= 0.0:
-		_echo_bell = _nearest_echo_bell(world)
-		if _echo_bell != null:
-			_target_peer_id = 0
-			_destination = _echo_bell.global_position
-			return
-		_target_peer_id = 0
-		if _path_index >= _path.size() or _horizontal_distance(character.global_position, _destination) < 1.5:
-			_destination = _patrol_destination(navigation)
+	if _sweep_time > 0.0:
+		return
+	if _last_shrines != GameState.shrines_completed or _path_index >= _path.size() or _destination != _checkpoint:
+		if _checkpoint == Vector3.INF or _destination == _checkpoint and _path_index >= _path.size():
+			_sweep_time = SCAN_TIME
+		_last_shrines = GameState.shrines_completed
+		_checkpoint = _patrol_destination(world, navigation)
+		_destination = _checkpoint
 
 func _nearest_echo_bell(world: Node3D) -> EchoBell:
 	var nearest_bell: EchoBell
@@ -170,81 +239,96 @@ func _nearest_echo_bell(world: Node3D) -> EchoBell:
 			nearest_bell = bell
 	return nearest_bell
 
-func _patrol_destination(navigation: CastleNavigation) -> Vector3:
-	var identifiers := navigation.graph.get_point_ids()
-	var identifier := identifiers[_random.randi_range(0, identifiers.size() - 1)]
-	return navigation.graph.get_point_position(identifier)
+func _patrol_destination(world: Node3D, navigation: CastleNavigation) -> Vector3:
+	if GameState.portal_active:
+		if _checkpoint != GameState.portal_position:
+			return GameState.portal_position
+		var approach := navigation.find_path(GameState.portal_position, GameState.player_spawn_center)
+		return approach[mini(7, approach.size() - 1)]
+	var best := Vector3.INF
+	var best_score := INF
+	for shrine in world.shrine_utils.shrine_nodes:
+		if not shrine.is_active or shrine.is_filled or shrine.global_position == _checkpoint:
+			continue
+		var score := character.global_position.distance_to(shrine.global_position) + _random.randf_range(0.0, 12.0)
+		if score < best_score:
+			best = shrine.global_position
+			best_score = score
+	if best != Vector3.INF:
+		return best
+	var angle := _random.randf_range(0.0, TAU)
+	var nearby := character.global_position + Vector3(cos(angle), 0.0, sin(angle)) * 9.0
+	return navigation.graph.get_point_position(navigation.graph.get_closest_point(nearby))
 
 func _flee_destination(hunter_position: Vector3, navigation: CastleNavigation) -> Vector3:
 	var best_position := character.global_position
 	var best_score := -INF
-	for index in 12:
-		var angle := TAU * float(index) / 12.0
-		var candidate := character.global_position + Vector3(cos(angle), 0.0, sin(angle)) * 12.0
-		var path := navigation.find_path(character.global_position, candidate)
-		if path.is_empty():
-			continue
-		var destination := path[path.size() - 1]
-		var score := _horizontal_distance(destination, hunter_position) - _horizontal_distance(destination, character.global_position) * 0.2
+	var origin := navigation.graph.get_closest_point(character.global_position)
+	var away := character.global_position - hunter_position
+	away.y = 0.0
+	for angle in [0.0, 0.8, -0.8, 1.6, -1.6]:
+		var candidate := character.global_position + away.normalized().rotated(Vector3.UP, angle) * 11.0
+		var path := navigation.graph.get_point_path(origin, navigation.graph.get_closest_point(candidate))
+		var destination := path[mini(9, path.size() - 1)]
+		var clearance := _horizontal_distance(path[mini(3, path.size() - 1)], hunter_position)
+		var score := _horizontal_distance(destination, hunter_position) + clearance
+		if not navigation.segment_clear(hunter_position, destination):
+			score += 3.0
 		if score > best_score:
 			best_score = score
 			best_position = destination
 	return best_position
 
-func _open_nearby_door(direction: Vector3) -> void:
+func _open_nearby_door(direction: Vector3, navigation: CastleNavigation) -> void:
 	if direction == Vector3.ZERO:
 		return
-	for interaction in character.get_tree().get_nodes_in_group("interactible"):
-		if not interaction is Door or not is_zero_approx(interaction.open_target_degrees):
+	for interaction in navigation.doors:
+		if not is_zero_approx(interaction.open_target_degrees):
 			continue
 		var offset: Vector3 = interaction.global_position - character.global_position
 		offset.y = 0.0
 		if offset.length() < 2.2 and offset.normalized().dot(direction) > 0.25:
 			interaction.interact_for_player(character, true)
 
-func _steer_around_moving_obstacles(direction: Vector3, delta: float) -> Vector3:
-	_avoidance_time = maxf(0.0, _avoidance_time - delta)
-	if _avoidance_time > 0.0 and _horizontal_distance(character.global_position, _avoidance_target) > 0.45:
-		var detour := _avoidance_target - character.global_position
-		detour.y = 0.0
-		return detour.normalized()
-	if _avoidance_time > 0.0:
-		_avoidance_time = 0.0
-		_path_time = 0.0
-	if direction == Vector3.ZERO:
-		return direction
-	var origin := character.global_position + Vector3.UP * 0.8
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 1.2, 1, [character.get_rid()])
-	var obstruction := character.get_world_3d().direct_space_state.intersect_ray(query)
-	if obstruction.is_empty() or not (obstruction["collider"] is AnimatableBody3D or obstruction["collider"] is RigidBody3D):
-		return direction
-	for angle in [60.0, -60.0, 90.0, -90.0, 120.0, -120.0]:
-		var candidate := direction.rotated(Vector3.UP, deg_to_rad(angle))
-		var side := Vector3(candidate.z, 0.0, -candidate.x) * 0.3
-		var clear := true
-		for offset in [side, -side]:
-			query.from = origin + offset
-			query.to = origin + offset + candidate * 2.2
-			if not character.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
-				clear = false
-				break
-		if clear:
-			_avoidance_target = character.global_position + candidate * 2.2
-			_avoidance_time = 1.2
-			return candidate
-	return direction
+func _check_progress(direction: Vector3, delta: float) -> void:
+	if _horizontal_distance(character.global_position, _last_position) >= 0.8:
+		_last_position = character.global_position
+		_stuck_time = 0.0
+		return
+	_stuck_time += delta
+	if _stuck_time < 0.75:
+		return
+	_stuck_time = 0.0
+	for index in character.get_slide_collision_count():
+		var contact := character.get_slide_collision(index)
+		var obstacle := contact.get_collider()
+		if obstacle is RigidBody3D:
+			character.movement.request_jump()
+			return
+		if obstacle is AnimatableBody3D:
+			var edge: Vector3 = obstacle.global_position + obstacle.global_basis.x * 2.7
+			var offset: Vector3 = obstacle.global_basis.z * signf(obstacle.global_basis.z.dot(contact.get_normal()))
+			var route := PackedVector3Array([edge + offset, edge - offset])
+			route.append_array(_path.slice(_path_index))
+			_path = route
+			_path_index = 0
+			return
+	_dodge_time = 0.35
+	_path_time = _dodge_time
+	_dodge = -direction
+	var side := -1.0 if _random.randf() < 0.5 else 1.0
+	for angle in [90.0, -90.0, 120.0, -120.0]:
+		var candidate := direction.rotated(Vector3.UP, deg_to_rad(angle * side))
+		if not character.test_move(character.global_transform, candidate * 1.5):
+			_dodge = candidate
+			return
+	character.movement.request_jump()
 
 func _can_see(target: CharacterBody3D) -> bool:
 	var origin := character.global_position + Vector3.UP
 	var destination := target.global_position + Vector3.UP
 	var query := PhysicsRayQueryParameters3D.create(origin, destination, 1, [character.get_rid(), target.get_rid()])
 	return character.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
-
-func _find_player(peer_id: int) -> CharacterBody3D:
-	for player in character.get_tree().get_nodes_in_group("players"):
-		if player.peer_id == peer_id:
-			return player
-	return null
 
 func _face(direction: Vector3, delta: float) -> void:
 	direction.y = 0.0

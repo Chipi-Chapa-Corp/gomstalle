@@ -1,30 +1,34 @@
 class_name CastleHud
 extends CanvasLayer
 
+const UI := preload("res://theme/castle/castle_theme.gd")
+const Meter := preload("res://theme/castle/meter.gd")
+const RoundMenu := preload("res://theme/castle/round_menu.gd")
+const Pile := preload("res://scenes/pile/script.gd")
+
 var world: Node3D
-var _root: Control
-var _play: Control
-var _room: Label
-var _clock: Label
+var _play: MarginContainer
+var _menu: RoundMenu
+var _local_player: CharacterBody3D
 var _objective: Label
-var _progress: Label
-var _status: Label
-var _fuel: Label
-var _skill: Label
-var _stamina: ProgressBar
+var _sigil: TextureRect
+var _ritual_meter: Meter
+var _clock: Label
+var _phase: Label
+var _room: Label
+var _team: VBoxContainer
+var _supplies: PanelContainer
+var _counter: Label
+var _counter_icon: TextureRect
+var _eye: TextureRect
+var _hidden_eye: TextureRect
+var _context: Label
+var _abilities: PanelContainer
+var _skill: TextureRect
+var _skill_key: Label
+var _stamina: Meter
 var _prompt: Label
 var _prompt_panel: PanelContainer
-var _clock_panel: PanelContainer
-var _progress_panel: PanelContainer
-var _lobby: PanelContainer
-var _lobby_names: Label
-var _lobby_start: Button
-var _pause: PanelContainer
-var _results: PanelContainer
-var _result_title: Label
-var _result_roster: GridContainer
-var _rematch: Button
-var _local_player: CharacterBody3D
 var _refresh_elapsed := 0.0
 
 func _init(node: Node3D) -> void:
@@ -32,244 +36,252 @@ func _init(node: Node3D) -> void:
 	layer = 8
 
 func _ready() -> void:
-	_root = Control.new()
-	CastleTheme.full_rect(_root)
-	_root.theme = CastleTheme.create()
-	add_child(_root)
-	_play = Control.new()
-	CastleTheme.full_rect(_play)
-	_root.add_child(_play)
+	var root := Control.new()
+	UI.full_rect(root)
+	root.theme = UI.create()
+	add_child(root)
+	_play = MarginContainer.new()
+	UI.full_rect(_play)
+	_play.add_theme_constant_override("margin_top", 17)
+	_play.add_theme_constant_override("margin_bottom", 15)
+	root.add_child(_play)
 	_build_play()
-	_build_lobby()
-	_build_pause()
-	_build_results()
+	_menu = RoundMenu.new(world)
+	root.add_child(_menu)
 	GameState.state_changed.connect(_state_changed)
+	GameState.round_changed.connect(_refresh_team)
 	_state_changed(GameState.game_state)
 
+func _plate(parent: Control, horizontal: Control.SizeFlags, vertical: Control.SizeFlags, style: StyleBoxTexture = UI.band(UI.BAND)) -> PanelContainer:
+	var plate := PanelContainer.new()
+	plate.size_flags_horizontal = horizontal
+	plate.size_flags_vertical = vertical
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_theme_stylebox_override("panel", style)
+	parent.add_child(plate)
+	return plate
+
 func _build_play() -> void:
-	var location := _column(_play, Vector2(28, 24), Vector2(370, 86))
-	location.add_theme_constant_override("separation", 6)
-	_room = CastleTheme.label("", 30, CastleTheme.PAPER, true)
+	var left := UI.column(_play, 12)
+	left.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var tasks := UI.row(_plate(left, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN, UI.band(UI.RIBBON)), 13)
+	_sigil = UI.image(UI.icon(UI.Icon.RITUAL), Vector2(43, 43), UI.MINT)
+	tasks.add_child(_sigil)
+	var objective := UI.column(tasks, 4)
+	_objective = UI.label("", 23, UI.PAPER, true)
+	objective.add_child(_objective)
+	_ritual_meter = Meter.new(172, 3)
+	objective.add_child(_ritual_meter)
+	var inset := MarginContainer.new()
+	inset.add_theme_constant_override("margin_left", 18)
+	left.add_child(inset)
+	_team = UI.column(inset, 9)
+	_team.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var time := UI.row(_plate(_play, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_BEGIN, UI.frame(20, 9)))
+	time.add_child(UI.image(UI.icon(UI.Icon.CLOCK), Vector2(23, 23), UI.GOLD))
+	_clock = UI.label("", 26)
+	time.add_child(_clock)
+	_phase = UI.label("", 17, UI.GOLD)
+	time.add_child(_phase)
+	var corner := MarginContainer.new()
+	corner.size_flags_horizontal = Control.SIZE_SHRINK_END
+	corner.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	corner.add_theme_constant_override("margin_right", 18)
+	_play.add_child(corner)
+	var location := UI.row(corner, 12)
+	_room = UI.label("", 26, UI.PAPER, true)
+	_room.add_theme_color_override("font_outline_color", UI.INK)
+	_room.add_theme_constant_override("outline_size", 4)
 	location.add_child(_room)
-	_status = CastleTheme.label("", 22, CastleTheme.PAPER, true)
-	location.add_child(_status)
-	_clock_panel = PanelContainer.new()
-	_clock_panel.position = Vector2(610, 20)
-	_clock_panel.custom_minimum_size = Vector2(220, 0)
-	_clock_panel.add_theme_stylebox_override("panel", CastleTheme.parchment(18, 12))
-	_play.add_child(_clock_panel)
-	var clock_column := VBoxContainer.new()
-	clock_column.add_theme_constant_override("separation", 0)
-	_clock_panel.add_child(clock_column)
-	_clock = CastleTheme.label("", 36)
-	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_column.add_child(_clock)
-	_objective = CastleTheme.label("", 20, CastleTheme.MUTED)
-	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_column.add_child(_objective)
-	_progress_panel = PanelContainer.new()
-	_progress_panel.position = Vector2(1110, 20)
-	_progress_panel.custom_minimum_size.x = 300
-	_progress_panel.add_theme_stylebox_override("panel", CastleTheme.parchment(18, 15))
-	_play.add_child(_progress_panel)
-	_progress = CastleTheme.label("", 26)
-	_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_progress_panel.add_child(_progress)
-	var resource_panel := PanelContainer.new()
-	resource_panel.position = Vector2(1070, 758)
-	resource_panel.custom_minimum_size.x = 340
-	resource_panel.add_theme_stylebox_override("panel", CastleTheme.parchment(18, 14))
-	_play.add_child(resource_panel)
-	var resources := VBoxContainer.new()
-	resources.add_theme_constant_override("separation", 6)
-	resource_panel.add_child(resources)
-	_fuel = CastleTheme.label("", 26)
-	resources.add_child(_fuel)
-	_skill = CastleTheme.label("", 22, CastleTheme.MUTED)
-	resources.add_child(_skill)
-	var stamina_row := HBoxContainer.new()
-	resources.add_child(stamina_row)
-	stamina_row.add_child(CastleTheme.label(tr("Stamina"), 20, CastleTheme.MUTED))
-	_stamina = ProgressBar.new()
-	_stamina.show_percentage = false
-	_stamina.custom_minimum_size = Vector2(180, 16)
-	_stamina.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_stamina.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_stamina.max_value = 50
-	stamina_row.add_child(_stamina)
-	var menu := CastleTheme.button(tr("Esc  Menu"), toggle_pause)
-	menu.position = Vector2(28, 826)
-	menu.custom_minimum_size = Vector2(160, 48)
-	menu.add_theme_font_size_override("font_size", 22)
-	_play.add_child(menu)
-	_prompt_panel = PanelContainer.new()
-	_prompt_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -250
-	_prompt_panel.offset_top = -112
-	_prompt_panel.offset_right = 250
-	_prompt_panel.offset_bottom = -54
-	_prompt_panel.add_theme_stylebox_override("panel", CastleTheme.parchment(18, 12))
-	_play.add_child(_prompt_panel)
-	_prompt = CastleTheme.label("", 24)
+	var menu := UI.button("Esc", toggle_pause)
+	menu.focus_mode = Control.FOCUS_NONE
+	menu.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	menu.add_theme_font_size_override("font_size", 16)
+	menu.custom_minimum_size.y = 36
+	location.add_child(menu)
+	_supplies = _plate(_play, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_END)
+	var inventory := UI.row(_supplies, 9)
+	_counter_icon = UI.image(UI.icon(UI.Icon.WOOD), Vector2(27, 27), UI.GOLD)
+	inventory.add_child(_counter_icon)
+	_counter = UI.label("", 20)
+	inventory.add_child(_counter)
+	inventory.add_child(VSeparator.new())
+	_eye = UI.image(UI.icon(UI.Icon.EYE), Vector2(24, 24), UI.MUTED)
+	_hidden_eye = UI.image(UI.icon(UI.Icon.HIDDEN), Vector2(24, 24), UI.MINT)
+	inventory.add_child(_eye)
+	inventory.add_child(_hidden_eye)
+	_context = UI.label("", 17)
+	inventory.add_child(_context)
+	_abilities = _plate(_play, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_END)
+	var actions := UI.row(_abilities, 10)
+	actions.add_child(UI.image(UI.icon(UI.Icon.SPRINT), Vector2(26, 26), UI.GOLD))
+	_stamina = Meter.new(140, 1)
+	actions.add_child(_stamina)
+	actions.add_child(UI.keycap("Shift"))
+	actions.add_child(VSeparator.new())
+	_skill = UI.image(UI.icon(UI.Icon.SLIDE), Vector2(30, 30), UI.MINT)
+	actions.add_child(_skill)
+	_skill_key = UI.keycap("")
+	actions.add_child(_skill_key)
+	_prompt_panel = _plate(_play, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_END)
+	_prompt = UI.label("", 18)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_panel.add_child(_prompt)
 
-func _build_lobby() -> void:
-	_lobby = _panel(Vector2(1030, 165), Vector2(380, 0))
-	var column := VBoxContainer.new()
-	_lobby.add_child(column)
-	column.add_child(CastleTheme.label(tr("Lobby"), 38))
-	_lobby_names = CastleTheme.label("", 24)
-	column.add_child(_lobby_names)
-	_lobby_start = CastleTheme.button(tr("Start game"), world._on_start_pressed, true)
-	column.add_child(_lobby_start)
-	column.add_child(CastleTheme.button(tr("Main menu"), world._on_quit_pressed))
-
-func _build_pause() -> void:
-	_pause = _panel(Vector2(470, 275), Vector2(500, 0))
-	_pause.visible = false
-	var column := VBoxContainer.new()
-	_pause.add_child(column)
-	column.add_child(CastleTheme.label(tr("Menu"), 42))
-	column.add_child(CastleTheme.button(tr("Resume"), toggle_pause, true))
-	column.add_child(CastleTheme.button(tr("Main menu"), world._on_quit_pressed))
-
-func _build_results() -> void:
-	_results = _panel(Vector2(420, 180), Vector2(600, 0))
-	_results.visible = false
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 24)
-	_results.add_child(column)
-	_result_title = CastleTheme.label("", 48)
-	column.add_child(_result_title)
-	_result_roster = GridContainer.new()
-	_result_roster.columns = 2
-	_result_roster.add_theme_constant_override("h_separation", 32)
-	_result_roster.add_theme_constant_override("v_separation", 10)
-	column.add_child(_result_roster)
-	_rematch = CastleTheme.button(tr("New game"), GameState.restart_round, true)
-	column.add_child(_rematch)
-	column.add_child(CastleTheme.button(tr("Main menu"), world._on_quit_pressed))
-
 func _process(delta: float) -> void:
 	_refresh_elapsed += delta
-	if _refresh_elapsed < 0.1:
+	if _refresh_elapsed < 0.05:
 		return
 	_refresh_elapsed = 0.0
 	if not is_instance_valid(_local_player):
 		for player in world.player_container.get_children():
-			player.hud.visible = false
 			if player.is_local_player():
 				_local_player = player
-	if not is_instance_valid(_local_player):
+				player.hud.hide()
+				_refresh_team()
+				break
+	if GameState.is_paused:
 		return
-	_refresh_play()
-	if GameState.game_state == GameState.State.LOBBY:
-		var names := PackedStringArray()
-		for player in world.player_container.get_children():
-			names.append(player.label.text)
-		_lobby_names.text = "\n".join(names)
-		_lobby_start.visible = NetworkManager.is_host()
-		_lobby_start.disabled = not world.round_utils.initialized
+	if GameState.game_state == GameState.State.LOBBY and not GameState.solo_session:
+		_menu.refresh_lobby()
+	_play.visible = GameState.game_state in [GameState.State.HIDING, GameState.State.STARTED] and is_instance_valid(_local_player) and not GameState.portal_cinematic_active
+	if _play.visible:
+		_refresh_play()
+
+func _refresh_team() -> void:
+	UI.clear(_team)
+	if not is_instance_valid(_local_player) or _local_player.peer_id == GameState.hunter_peer_id or GameState.game_state not in [GameState.State.HIDING, GameState.State.STARTED]:
+		return
+	for player in world.player_container.get_children():
+		if player == _local_player or player.peer_id == GameState.hunter_peer_id:
+			continue
+		var escaped := GameState.escaped_peer_ids.has(player.peer_id)
+		var caught := GameState.captured_peer_ids.has(player.peer_id)
+		var slot := PanelContainer.new()
+		slot.add_theme_stylebox_override("panel", UI.panel(UI.INK, UI.GOLD.darkened(0.23), 3, 3))
+		slot.tooltip_text = player.label.text
+		_team.add_child(slot)
+		var portrait := UI.image(UI.portrait(false, player.looks.outfit_index), Vector2(46, 46))
+		slot.add_child(portrait)
+		if escaped or caught:
+			portrait.self_modulate = Color(0.35, 0.35, 0.4)
+			var marker := UI.Icon.PORTAL if escaped else UI.Icon.GHOST
+			slot.add_child(UI.image(UI.icon(marker), Vector2(28, 28), UI.MINT if escaped else UI.PAPER))
+		else:
+			var pip := Panel.new()
+			pip.add_theme_stylebox_override("panel", UI.panel(UI.MINT, UI.INK, 0, 0, 2))
+			pip.position = Vector2(34, 34)
+			pip.size = Vector2(13, 13)
+			pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			portrait.add_child(pip)
 
 func _refresh_play() -> void:
 	var hunter: bool = _local_player.is_hunter
-	_room.text = tr(CastleDressing.get_room_name(_local_player.global_position))
+	var hiding := GameState.game_state == GameState.State.HIDING
 	var seconds := ceili(GameState.remaining_seconds)
 	_clock.text = "%02d:%02d" % [seconds / 60, seconds % 60]
-	_clock_panel.visible = GameState.game_state != GameState.State.LOBBY
-	_progress_panel.visible = _clock_panel.visible
-	_objective.text = tr("Hiding") if GameState.game_state == GameState.State.HIDING else tr("Hunt")
-	_progress.text = tr("Shrines  %d / %d") % [GameState.shrines_completed, GameState.shrines_total]
+	_clock.self_modulate = UI.DANGER if not hiding and seconds <= 30 else Color.WHITE
+	if _ritual_meter.visible == GameState.portal_active:
+		_sigil.texture = UI.icon(UI.Icon.PORTAL if GameState.portal_active else UI.Icon.RITUAL)
+		_ritual_meter.visible = not GameState.portal_active
 	if GameState.portal_active:
-		_progress.text = tr("Portal open")
-	_status.text = tr("%d escaped · %d caught") % [GameState.escaped_peer_ids.size(), GameState.captured_peer_ids.size()]
-	_status.visible = GameState.escaped_peer_ids.size() + GameState.captured_peer_ids.size() > 0
-	var fuel: int = _local_player.inventory.items[CharacterInventory.InventoryItem.WOOD]
-	_fuel.visible = not hunter
-	_fuel.text = tr("Wood  %d") % fuel
-	var cooldown: float = _local_player.ability_cooldown_timer.time_left
-	if hunter:
-		_skill.text = tr("Left mouse: Strike")
-	elif cooldown > 0.0:
-		_skill.text = tr("Air slide: %.1fs") % cooldown
-	elif _local_player.stamina < CharacterMovement.AIR_SLIDE_STAMINA:
-		_skill.text = tr("Air slide: Low stamina")
+		_objective.text = tr("GUARD THE PORTAL") if hunter else tr("REACH THE PORTAL")
 	else:
-		_skill.text = tr("Jump, then F: Air slide")
-	_stamina.value = _local_player.stamina
-	_prompt.text = _interaction_prompt()
-	if GameState.escaped_peer_ids.has(_local_player.peer_id):
-		_prompt.text = tr("Escaped")
-	elif _local_player.is_dead:
-		_prompt.text = tr("Caught")
-	elif _local_player.is_stunned:
-		_prompt.text = tr("Stunned")
+		_objective.text = tr("RITUALS    %d / %d") % [GameState.shrines_completed, GameState.shrines_total]
+		_ritual_meter.divisions = GameState.shrines_total
+		_ritual_meter.fraction = float(GameState.shrines_completed) / maxi(1, GameState.shrines_total)
+	var escaped := GameState.escaped_peer_ids.has(_local_player.peer_id)
+	var caught: bool = _local_player.is_dead or GameState.captured_peer_ids.has(_local_player.peer_id)
+	var watching: CharacterBody3D = _local_player.camera_utils.watching
+	var location: Vector3 = watching.global_position if is_instance_valid(watching) else _local_player.global_position
+	_room.text = tr(CastleDressing.get_room_name(location))
+	_supplies.visible = not (escaped or caught)
+	_abilities.visible = _supplies.visible and not (hunter and hiding)
+	if escaped or caught:
+		var outcome := tr("Escaped") if escaped else tr("Caught")
+		_phase.text = tr("WATCH")
+		_prompt.text = tr("%s     ·     ←   %s   →") % [outcome, watching.label.text] if is_instance_valid(watching) else outcome
+	else:
+		if hiding:
+			_phase.text = tr("WAIT") if hunter else tr("HIDE")
+		else:
+			_phase.text = tr("HUNT") if hunter else tr("SURVIVE")
+		_refresh_resources(hunter)
+		_prompt.text = _interaction_prompt(hiding)
 	_prompt_panel.visible = not _prompt.text.is_empty()
 
-func _interaction_prompt() -> String:
+func _refresh_resources(hunter: bool) -> void:
+	_stamina.fraction = _local_player.stamina / _local_player.max_stamina
+	var spotted: bool = not hunter and _local_player.sight.spotted
+	_context.self_modulate = UI.MUTED
+	var cooldown: float
+	if hunter:
+		_counter.text = tr("%d caught") % GameState.captured_peer_ids.size()
+		_context.text = tr("%d escaped") % GameState.escaped_peer_ids.size()
+		cooldown = _local_player.attack_cooldown_timer.time_left
+		_skill_key.text = tr("LMB")
+	else:
+		_counter.text = str(_local_player.inventory.items[CharacterInventory.InventoryItem.WOOD])
+		_context.text = tr("C  ·  Crouch")
+		if spotted:
+			_context.text = tr("Spotted")
+			_context.self_modulate = UI.DANGER
+		elif _local_player.is_crouching:
+			_context.text = tr("Concealed") if _local_player.is_concealed else tr("Crouching")
+			if _local_player.is_concealed:
+				_context.self_modulate = UI.MINT
+		cooldown = _local_player.ability_cooldown_timer.time_left
+		_skill_key.text = tr("%.1fs") % cooldown if cooldown > 0 else tr("F")
+	_eye.visible = spotted or not hunter and _local_player.is_crouching and not _local_player.is_concealed
+	_eye.self_modulate = UI.DANGER if spotted else UI.MUTED
+	_hidden_eye.visible = not hunter and not spotted and _local_player.is_concealed
+	var exhausted: bool = not hunter and _local_player.stamina < CharacterMovement.AIR_SLIDE_STAMINA
+	_skill.self_modulate = UI.DANGER if exhausted else UI.MUTED.darkened(0.45) if cooldown > 0.0 else UI.MINT
+
+func _interaction_prompt(hiding: bool) -> String:
+	if _local_player.is_stunned:
+		return tr("Stunned")
+	if hiding and _local_player.is_hunter:
+		return tr("Hunter    ·    Hold right click to aim, left click to strike")
 	if is_instance_valid(_local_player.item):
-		return tr("E / Left mouse: Throw")
-	if not is_instance_valid(_local_player.closest_item):
-		return ""
-	var target: PhysicsBody3D = _local_player.closest_item
-	var path: String = target.get_script().resource_path
-	if "shrine" in path:
-		return tr("E: Offer wood  %d / %d") % [target.current_amount, target.required_amount]
-	if "pile" in path:
-		return tr("E: Gather wood")
-	if "echo_bell" in path:
-		return tr("E: Echo Bell · Throw to distract")
-	if "door" in path:
-		return tr("E: Open / close door")
-	return tr("E: Pick up")
+		return tr("E  ·  Throw the bell to distract") if _local_player.item is EchoBell else tr("E  ·  Throw")
+	if is_instance_valid(_local_player.closest_item):
+		var target: PhysicsBody3D = _local_player.closest_item
+		if target is RitualStation:
+			if not _local_player.inventory.has_item(CharacterInventory.InventoryItem.WOOD, target.required_amount_per_use):
+				var action: String = target.skill_prompt() if target.current_amount > 0 else tr("Gather %d wood to begin") % target.required_amount_per_use
+				return "%s    ·    %s" % [target.task_name, action]
+			return "%s    ·    %s" % [target.task_name, target.interaction_prompt()]
+		if target is Pile:
+			if not GameState.portal_active and _local_player.inventory.has_item(CharacterInventory.InventoryItem.WOOD, RitualStation.required_amount_per_use):
+				return tr("E  ·  Gather wood      Tab  ·  Find a ritual")
+			return tr("E  ·  Gather wood")
+		if target is Door:
+			return tr("E  ·  Open door") if is_zero_approx(target.open_target_degrees) else tr("E  ·  Close door")
+		if target is EchoBell:
+			return tr("E  ·  Pick up echo bell")
+		return tr("E  ·  Pick up")
+	if hiding:
+		if GameState.remaining_seconds > GameState.HIDING_SECONDS * 0.5:
+			return tr("WASD  ·  Move      E  ·  Gather wood      Tab  ·  Map")
+		return tr("Space  ·  Jump      F  ·  Air slide      C  ·  Crouch")
+	return ""
 
 func toggle_pause() -> void:
 	if GameState.game_state == GameState.State.RESULTS:
 		return
-	_pause.visible = not _pause.visible
-	GameState.set_local_paused(_pause.visible)
-	_play.visible = not _pause.visible
-	_lobby.visible = not _pause.visible and GameState.game_state == GameState.State.LOBBY
+	GameState.set_local_paused(not GameState.is_paused)
+	_play.hide()
+	_menu.update_view()
 
 func _state_changed(state: GameState.State) -> void:
-	_lobby.visible = state == GameState.State.LOBBY
-	_results.visible = state == GameState.State.RESULTS
-	if state == GameState.State.RESULTS:
-		_pause.visible = false
-		_play.visible = false
+	if state in [GameState.State.RESULTS, GameState.State.IDLE]:
 		GameState.set_local_paused(false)
-		_result_title.text = tr("Skeletons win") if GameState.winner == 1 else tr("Knight wins")
-		for child in _result_roster.get_children():
-			_result_roster.remove_child(child)
-			child.queue_free()
-		for player in world.player_container.get_children():
-			var outcome := tr("Inside")
-			if player.is_hunter:
-				outcome = tr("Knight")
-			elif GameState.escaped_peer_ids.has(player.peer_id):
-				outcome = tr("Escaped")
-			elif GameState.captured_peer_ids.has(player.peer_id):
-				outcome = tr("Caught")
-			var player_name := CastleTheme.label(player.label.text, 25)
-			player_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_result_roster.add_child(player_name)
-			var result := CastleTheme.label(outcome, 25, CastleTheme.MUTED)
-			result.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			_result_roster.add_child(result)
-		_rematch.visible = NetworkManager.is_host()
-
-func _panel(origin: Vector2, extent: Vector2) -> PanelContainer:
-	var panel := PanelContainer.new()
-	panel.position = origin
-	panel.size = extent
-	_root.add_child(panel)
-	return panel
-
-func _column(parent: Control, origin: Vector2, extent: Vector2) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.position = origin
-	column.size = extent
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(column)
-	return column
+	_play.hide()
+	_menu.update_view()
+	if state == GameState.State.HIDING:
+		var hunter := multiplayer.get_unique_id() == GameState.hunter_peer_id
+		_counter_icon.texture = UI.icon(UI.Icon.HUNTER if hunter else UI.Icon.WOOD)
+		_skill.texture = UI.icon(UI.Icon.STRIKE if hunter else UI.Icon.SLIDE)
+		_refresh_elapsed = 1.0

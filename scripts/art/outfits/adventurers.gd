@@ -1,0 +1,281 @@
+extends "res://scripts/art/outfits/portrait.gd"
+
+const IRIS := "5840a3"
+const BERRY := "9c2a52"
+const EMERALD := "26866b"
+const ROYAL := "2a589f"
+const FUR := "805043"
+const SUN := "ec8b30"
+const SCARLET := "ce4150"
+
+func face(skin: String, hair: String, fringe := true, iris := "408a82", severity := 0.0, hooded := false) -> void:
+	portrait(skin, hair, fringe, iris, severity)
+	oval(hair, Vector3(0, 159, -4), Vector3(30, 34, 27), 20, 12)
+	if hooded:
+		flow(hair, [[21, 166, 17, 7], [10, 170, 27, 8], [-7, 167, 29, 6], [-22, 161, 21, 3.5], [-25, 155, 18, 0.23]], 10)
+	elif fringe:
+		oval(hair, Vector3(0, 177, 14), Vector3(31, 16, 20), 20, 10)
+		sweep(hair, [[8, 181, 26, 11], [-1, 175, 31, 10.4], [-13, 170, 29, 8.0], [-22, 165, 24, 6], [-28, 156, 18, 2.7], [-26, 150, 22, 0.4]], 12, 0.75)
+		sweep(hair, [[6, 182, 22, 11], [14, 171, 30, 9], [24, 163, 25, 6.4], [27, 150, 20, 3.8], [24, 141, 23, 0.25]], 12, 0.76)
+	softness = 0.74
+
+func star_mage() -> void:
+	grip_radius = 3.5
+	suit("504390", BERRY, GOLD, IRIS, BOOT, Cut.ROBE, 36)
+	face(PEACH, "472535", true, "3d98a9")
+	softness = 0.96
+	sweep("6f3543", [[9, 183, 30, 5], [0, 176, 38, 3.2], [-11, 172, 36, 2.2], [-21, 167, 31, 0.2]], 9, 0.55)
+	sweep("532639", [[2, 179, 36, 5], [-2, 170, 35, 3.5], [-6, 162, 34, 1.8], [-11, 161, 33, 0.13]], 10, 0.72)
+	for side in SIDES:
+		flow("321d35", [[side * 22, 179, -3, 18], [side * 29, 155, -8, 15], [side * 28, 128, -11, 14], [side * 36, 114, -18, 12], [side * 29, 95, -20, 6], [side * 36, 85, -28, 0.4]], 12)
+		flow("5f2d3b", [[side * 24, 180, 8, 11], [side * 31, 161, 12, 9.5], [side * 32, 143, 13, 8], [side * 29, 133, 17, 7.6], [side * 33, 121, 18, 6], [side * 41, 118, 20, 3.5], [side * 46, 125, 19, 0.25]], 12, 0.8)
+		sweep("a9594c", [[side * 35, 163, 18, 0.3], [side * 35, 148, 19, 1.8], [side * 31, 136, 22, 1.1], [side * 33, 128, 22, 0.18]], 8, 0.6)
+		sweep("4b2939", [[side * 25, 157, 17, 5.8], [side * 26, 143, 21, 4.7], [side * 23, 133, 22, 3.1], [side * 26, 123, 27, 0.25]], 10, 0.73)
+	softness = 0.74
+	witch_hat(IRIS, "a95141", GOLD, AQUA)
+	plumes(GOLD)
+	for side in SIDES:
+		oval(GOLD, Vector3(30 * side, 137, 16), Vector3(3.2, 3.2, 3.2), 7, 4)
+		gem(AQUA, Vector3(30 * side, 131, 16), 2.7, 4.2)
+	bind("handslot.l", true)
+	sweep(BOOT, [[0, -21, 0, 3.8], [0, 42, 0, 2.8], [0, 50, 0, 5]])
+	for ring in [-18, 13, 37]:
+		sweep(GOLD, [[0, ring, 0, 4.3], [0, ring + 2.4, 0, 4.3]], 10)
+	flow(BRASS, [[0, 14, 3, 1], [3, 20, 0, 1], [0, 25, -3, 1], [-3, 30, 0, 1], [0, 36, 3, 1]], 6)
+	sweep(GOLD, [[0, 42, 0, 5], [0, 45, 0, 6.4], [0, 49, 0, 5.3]], 10)
+	for side in SIDES:
+		flow(GOLD, [[0, 48, 0, 4.5], [side * 10, 54, 0, 3.3], [side * 13, 63, 0, 2.3], [side * 11, 71, 0, 0.35]])
+		gem(BERRY, Vector3(side * 10, 54, 2), 2.6, 4)
+	gem(AQUA, Vector3(0, 66, 0), 7.4, 14)
+	gem(GOLD, Vector3(0, 53, 0), 5, 7)
+	star(Vector3(0, 54, 4), 6.7, BERRY)
+	gem(GOLD, Vector3(0, -22, 0), 5, 7)
+	bind("chest")
+	cloth = true
+	frame = Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.31), Vector3(-4, 69, -47))
+	star(Vector3(0, 0, 2), 16, BERRY)
+
+func moss_rogue() -> void:
+	grip_radius = 3.0
+	suit("265355", "144c47", CARAMEL, "358675", BOOT)
+	face(SKIN, "6d352b", true, "a1612c", 2.9, true)
+	hood(EMERALD, "84cf88")
+	turn("1c343e", [[114, 22, 25, 0, 4], [119, 26, 32, 0, 5], [127, 28, 33, 0, 5], [136, 30, 33, 0, 5], [139, 29, 32, 0, 5]], 24, 0, _mask)
+	turn("336059", [[136.6, 30.1, 33.6, 0, 5], [139.5, 29.5, 32.6, 0, 5]], 24, 0, _mask, false)
+	flow("31524c", [[-21, 132, 29, 1.1], [-9, 130, 38, 1.3], [0, 128, 41.4, 1.1], [7, 127, 39.5, 1], [19, 127, 30, 0.6]], 7)
+	flow(EMERALD, [[-1, 189, -8, 8], [-9, 201, -20, 11], [-19, 202, -34, 8], [-21, 193, -47, 5], [-18, 184, -56, 1.1]])
+	flow("a6df65", [[19, 171, 37, 1], [33, 185, 32, 6.3], [39, 200, 21, 7.8], [40, 211, 13, 3.5], [37, 218, 7, 0.2]], 9, 0.42)
+	flow("4d9d59", [[19, 171, 37, 1], [33, 185, 35, 1.4], [39, 200, 25, 1.1], [39, 212, 13, 0.16]], 7)
+	oval(BRASS, Vector3(24, 177, 38), Vector3(6, 6, 4), 11)
+	gem("97d87f", Vector3(24, 177, 42), 3.5, 5)
+	bind("spine")
+	flow(LEATHER, [[-24, 69, 14, 6], [-9, 82, 20, 6], [8, 99, 22, 6], [25, 115, 15, 6]], 9, 0.45)
+	for stud in range(4):
+		var offset := 6 * stud - 12
+		oval(GOLD, Vector3(offset, 91 + offset, 24.9 - offset * offset * 0.02), Vector3.ONE * 1.3, 7, 4)
+	oval(LEATHER, Vector3(-29, 62, 15), Vector3(13, 12, 9), 8)
+	oval(GOLD, Vector3(-29, 64, 24), Vector3(3.4, 3.4, 2), 7, 4)
+	bind("chest")
+	cloth = true
+	sweep(BOOT, [[-19, 56, -44, 7], [18, 110, -31, 11]], 10)
+	sweep(LEATHER, [[-16, 60, -43, 7.8], [-12, 66, -42, 8.6]], 10)
+	sweep(BRASS, [[-20, 55, -44, 7.8], [-18, 58, -43, 8.1]], 10)
+	sweep(CARAMEL, [[13, 102, -33, 11.6], [17, 109, -31, 12]], 10)
+	for arrow in 3:
+		var offset := 6 * arrow
+		sweep(CARAMEL, [[12 + offset, 103, -32, 1.2], [25 + offset, 126, -33, 1.2]], 6)
+		sweep("d0de88", [[20 + offset, 119, -33, 2.2], [30 + offset, 133, -34, 3]], 4)
+	bind("handslot.l", true)
+	turn(BOOT, [[-14, 3], [13, 3]], 8)
+	turn(GOLD, [[11, 9, 4], [15, 9, 4]], 8)
+	plate(SILVER, [[-5, 15], [6, 15], [8, 38], [0, 53], [-5, 37]], 2.5, 5, 0.35)
+	plate(EMERALD, [[-1.6, 17], [2, 17], [3, 35], [0, 44]], 2.8, 1)
+
+func _mask(point: Vector3, angle: float) -> Vector3:
+	var center := pow(maxf(0, cos(angle)), 10)
+	point.z += (2.6 + 0.9 * smoothstep(128.0, 139.0, point.y)) * center
+	point.y += 5.0 * center * smoothstep(116.0, 138.0, point.y) - 1.2 * sin(angle * 3)
+	return point
+
+func dawn_knight() -> void:
+	grip_radius = 3.5
+	suit(STEEL_BLUE, ROYAL, GOLD, IRON, STEEL, Cut.PLATE, 44, 1)
+	face(SKIN, "603128", false, "2368a6", 1.7)
+	turn(IRON, [[118, 26, 23], [126, 34, 30], [141, 37, 34], [162, 38, 36], [180, 34, 32]], 22, 0.79)
+	turn(STEEL, [[162, 38, 35], [178, 39, 36], [187, 36, 34], [195, 30, 29], [201, 21, 20], [205, 8, 8]], 24)
+	turn(IRON, [[160, 38.5, 36.5], [164, 40, 38], [181, 39, 37]], 24, 0, _visor)
+	turn(SILVER, [[162, 40, 39], [165, 41, 40], [178, 40, 39], [182, 38.5, 38]], 24, 0, _visor)
+	turn(BRASS, [[161, 40.3, 39.5], [163.7, 41.5, 40.5]], 24, 0, _visor, false)
+	for side in SIDES:
+		for slot in range(3):
+			var offset: float = side * (0.17 + 0.242 * slot)
+			var shift := 2.4 * slot
+			frame = Transform3D(Basis(Vector3.UP, offset), Vector3(0, shift, 0))
+			plate(IRON, [[-2.6, 162], [0, 160], [2.6, 162], [2.2, 173], [0, 175], [-2.2, 173]], 40.5, 4)
+		frame = Transform3D(Basis(Vector3.UP, side * 0.98), Vector3(side * 29, 148, 18))
+		plate(STEEL, [[-side * 6, 23], [side * 14, 19], [side * 9, -17], [-side * 9, -27], [-side * 5, -5]], 4, 11, 0.22)
+		plate(STEEL_BLUE, [[-side * 5, 13], [side * 8, 12], [side * 5, -14], [-side * 6, -20]], 4.6, 5, 0.25)
+		gem(GOLD, Vector3(0, -4, 4), 3.3, 7)
+		frame = Transform3D.IDENTITY
+		oval(BRASS, Vector3(38 * side, 170, 2), Vector3(6, 10, 10), 12, 8)
+		oval(GOLD, Vector3(43 * side, 170, 2), Vector3(4, 6, 6))
+		flow(SILVER, [[side * 17, 180, 34, 3.2], [side * 16, 193, 24, 3], [side * 10, 203, 5, 2.7], [side * 11, 200, -19, 3], [side * 17, 181, -33, 3]], 8)
+	flow(GOLD, [[0, 159, 40, 1.4], [0, 181, 39, 4], [0, 203, 16, 5], [0, 205, -8, 4], [0, 184, -36, 3]], 8)
+	gem(SCARLET, Vector3(0, 178, 43), 3.9, 6)
+	turn(BRASS, [[201, 8], [205, 9], [210, 8], [213, 10]], 12)
+	flow(SCARLET, [[0, 209, 0, 6], [-3, 222, -4, 11], [-9, 228, -21, 13], [-15, 223, -40, 11], [-22, 201, -57, 6], [-29, 195, -65, 0.22]], 12)
+	flow("f16c55", [[-4, 215, 8, 0.25], [-11, 228, 0, 4], [-19, 233, -22, 4.6], [-25, 225, -44, 3.6], [-28, 208, -58, 0.22]], 9)
+	bind("handslot.l", true)
+	frame.basis *= Basis(Vector3.DOWN, Vector3.RIGHT, Vector3.BACK)
+	sweep(BOOT, [[0, -13, 0, 3.5], [0, 13, 0, 3.5]], 10)
+	for side in SIDES:
+		sweep(BRASS, [[0, side * 11, 0, 4], [0, side * 14, 1, 4.5], [0, side * 14, 15, 5]], 9)
+	frame.origin += frame.basis.z * 7
+	plate(SILVER, [[-26, 29], [0, 36], [26, 29], [24, -10], [0, -33], [-24, -10]], 15, 9)
+	plate(ROYAL, [[-21, 25], [0, 31], [21, 25], [19, -8], [0, -27], [-19, -8]], 17, 5)
+	plate(GOLD, [[0, 24], [5, 10], [16, 6], [5, 2], [0, -18], [-5, 2], [-16, 6], [-5, 10]], 20, 4)
+	gem(SCARLET, Vector3(0, 6, 21), 4, 6)
+	for side in SIDES:
+		for height in [-6, 9, 24]:
+			oval(BRASS, Vector3(side * 22, height, 16), Vector3.ONE * 2, 8, 5)
+		plate(SILVER, [[side * 17, -3], [side * 14, -12], [side * 3, -21], [side * 10, -11]], 17.8, 2)
+
+func bear_barbarian() -> void:
+	grip_radius = 3.85
+	suit(TAN, FUR, BONE, TAN, TAN, Cut.PELT, 51, 3)
+	face(TAN, "622f2a", false, "955224", 4.5)
+	oval(FUR, Vector3(0, 178, -4), Vector3(42, 34, 41), 18, 10)
+	oval("653637", Vector3(0, 175, 30), Vector3(25, 11, 15), 14)
+	oval("bc7852", Vector3(0, 179, 36), Vector3(22, 11, 16), 16, 8)
+	plate("2e202c", [[-10, 186], [-7, 190], [7, 190], [10, 186], [4, 179], [0, 177], [-4, 179]], 54, 12, 0.21)
+	for side in SIDES:
+		oval(FUR, Vector3(side * 31, 203, -8), Vector3(14, 15, 10), 12, 8)
+		oval("452732", Vector3(side * 31, 203, -1), Vector3(9, 9, 5))
+		oval(INK, Vector3(side * 17, 190, 30), Vector3(5, 4, 4.7), 12, 6)
+		oval("f3bb6b", Vector3(side * 17, 190, 34), Vector3.ONE * 1.8, 8, 4)
+		flow("5e3334", [[side * 10, 190, 33, 1.8], [side * 17, 194, 30, 4], [side * 26, 196, 23, 4.4], [side * 30, 192, 16, 1.2]], 9)
+		flow(IVORY, [[side * 17, 174, 42, 3.6], [side * 17, 166, 44, 2.5], [side * 14, 159, 43, 0.27]], 9)
+		flow(FUR, [[side * 37, 118, 0, 0.4], [side * 35, 136, 0, 10], [side * 32, 163, 2, 12], [side * 27, 180, 7, 14]], 11)
+		for tuft in range(5):
+			var start := 181 - 7 * tuft
+			flow("643332" if tuft % 2 == 0 else FUR, [[side * 29, start, 8, 9], [side * 38, start - 9, 11, 7], [side * (48 - tuft), start - 14, 10, 0.25]], 8)
+		flow("773c30", [[side * 13, 118, 26, 4], [side * 21, 133, 21, 8], [side * 28, 154, 12, 7]], 10)
+		flow("773627", [[side * 17, 132, 24, 8], [side * 20, 118, 23, 7], [side * 15, 105, 26, 0.3]], 10)
+		flow("aa5433", [[side * 1, 136, 33, 3], [side * 7, 136, 36, 5], [side * 15, 132, 33, 4], [side * 20, 134, 31, 3], [side * 22, 138, 29, 0.3]], 10)
+	turn("8c432d", [[94, 1, 2, 0, 31], [101, 9, 8, 0, 30], [109, 12, 10, 0, 27], [117, 18, 12, 0, 24], [127, 24, 14, 0, 20], [134, 22, 13, 0, 19]], 14)
+	turn(BRASS, [[103, 10, 10, 0, 30], [108, 13, 11, 0, 28]], 12)
+	flow("b86139", [[-6, 128, 33, 2], [-3, 117, 35, 3], [-5, 110, 36, 1.3]], 8)
+	bind("spine")
+	flow(BOOT, [[-26, 70, 13, 7], [0, 92, 23, 8], [26, 115, 13, 9]], 10, 0.54)
+	for tuft in 5:
+		sweep(FUR, [[26 + tuft * 5, 92 + tuft, 17 - tuft * 5, 1], [25 + tuft * 4, 104, 15 - tuft * 5, 9], [21 + tuft * 4, 111, 14 - tuft * 5, 8]], 9)
+	for tooth in range(3):
+		sweep(BONE, [[11 + tooth * 4, 99 + tooth * 3, 24 - tooth, 3.5], [12 + tooth * 5, 91 + tooth * 2, 24 - tooth, 0.45]], 6)
+	gem(GOLD, Vector3(2, 93, 28), 6, 8)
+	bind("handslot.l", true)
+	flow(BOOT, [[-5, -26, 0, 4.8], [0, -8, 0, 3.8], [0, 21, 0, 3.9], [-3, 54, 0, 5]], 10)
+	for ring in [-15, 12, 17, 29]:
+		sweep(CARAMEL, [[0, ring, 0, 4.9], [0, ring + 3, 0, 4.9]], 9)
+	plate(STEEL, [[-13, 36], [7, 31], [20, 17], [26, 28], [28, 41], [20, 57], [10, 51], [-17, 48]], 5, 10, 0.22)
+	for face in 2:
+		frame.basis *= Basis(Vector3.UP, PI)
+		var side := 1 if face == 1 else -1
+		plate(IRON, [[-9 * side, 38], [8 * side, 33], [18 * side, 24], [19 * side, 49], [-10 * side, 46]], 6, 4)
+		gem(BRASS, Vector3(0, 41, 6), 6, 9)
+
+func sun_alchemist() -> void:
+	grip_radius = 3.5
+	suit(SUN, "246477", BRASS, "ffc451", LEATHER, Cut.TUNIC, 44)
+	face("e79a6fbf", "b64c29", true, "47894a")
+	turn(LEATHER, [[169, 36, 34], [178, 37, 34], [190, 33, 32], [198, 27, 24], [203, 18, 16], [205, 5, 6]], 22)
+	turn(BOOT, [[171, 37, 35], [180, 38, 35]], 22)
+	flow(CARAMEL, [[0, 186, 30, 2.4], [0, 202, 19, 2.8], [0, 205, 0, 3.2], [0, 199, -20, 2.5], [0, 176, -35, 2.7]], 7)
+	sweep(BRASS, [[-10, 179, 36, 3.2], [10, 179, 36, 3.2]])
+	for side in SIDES:
+		oval("9f4227", Vector3(34 * side, 141, -16), Vector3(18, 23, 19), 14, 8)
+		for lock in 3:
+			flow("d36632" if lock % 2 == 0 else "bc502b", [[side * 26, 155 - lock * 5, -12, 8], [side * 38, 157 - lock * 5, -13 + lock * 5, 10.1], [side * 47, 150 - lock * 6, -12, 8.6], [side * 45, 136 - lock * 5, -17, 5], [side * 36, 132 - lock * 5, -19, 0.3]], 9)
+		flow("b94a28", [[side * 24, 173, 16, 8.5], [side * 28, 155, 15, 6], [side * 26, 141, 15, 4], [side * 32, 132, 16, 2.8], [side * 38, 136, 15, 0.4]], 9)
+		oval(BRASS, Vector3(side * 36, 175, 0), Vector3(4, 7, 7))
+		gem(GOLD, Vector3(side * 29, 130, 10), 3.6, 6)
+		oval(BOOT, Vector3(16 * side, 179, 31), Vector3(16, 16, 12), 12, 6)
+		oval(GOLD, Vector3(16 * side, 180, 37), Vector3(14, 14, 9), 12, 6)
+		oval("34babb80", Vector3(16 * side, 181, 41), Vector3(11, 11, 7), 12, 6)
+		oval("b0fbec", Vector3(16 * side - 3, 185, 47), Vector3(3.1, 4.5, 1.8), 7, 4, -0.6)
+	bind("spine")
+	plate(LEATHER, [[-14, 99], [14, 99], [20, 77], [-20, 77]], 24, 10)
+	for side in SIDES:
+		sweep(BOOT, [[side * 11, 97, 23, 3.4], [side * 21, 112, 16, 3.4]], 5)
+	gem(GOLD, Vector3(0, 88, 25), 6, 8)
+	for side in SIDES:
+		var offset: float = side * 22
+		var potion := "9ef83b00" if side == -1 else "49d9dd00"
+		oval(potion, Vector3(offset, 61, 21), Vector3(7.5, 9, 7), 8, 5)
+		turn(BRASS, [[66, 6, 6, offset, 21], [71, 5, 5, offset, 21]], 8)
+		turn(CARAMEL, [[71, 3, 3, offset, 21], [75, 4, 4, offset, 21]], 8)
+	bind("chest")
+	cloth = true
+	frame.basis = Basis(Vector3.UP, PI)
+	plate(LEATHER, [[-22, 62], [22, 62], [24, 98], [15, 106], [-16, 106], [-24, 98]], 46, 22)
+	plate(CARAMEL, [[-23, 98], [23, 98], [19, 86], [0, 79], [-19, 86]], 48, 7)
+	oval(GOLD, Vector3(0, 85, 49), Vector3(5, 5, 2), 8, 4)
+	sweep(IVORY, [[-30, 104, 35, 6], [30, 104, 35, 6]], 10)
+	for side in SIDES:
+		sweep(BOOT, [[side * 15, 104, 35, 7], [side * 20, 104, 35, 7]])
+	bind("handslot.l", true)
+	turn(BRASS, [[-14, 5.8], [-11, 4.7], [-8, 3.5], [10, 3.5], [13, 6], [17, 5.4]], 12)
+	turn("24997f80", [[15, 5.5], [19, 10], [25, 13], [31, 14], [39, 11], [44, 5.2]], 16)
+	turn("65f2b600", [[19, 10.3], [25, 13.5], [31, 14.4], [34, 13.9]], 16)
+	turn(GOLD, [[15, 6.7], [18, 10.5], [20, 11.6]], 16)
+	turn(GOLD, [[42, 7.8], [44, 6.7], [49, 6.7]], 12)
+	turn(LEATHER, [[48, 4.5], [54, 6.0]], 10)
+	oval("efffd9", Vector3(-5, 37, 10), Vector3(2.4, 3.6, 1.7), 8, 5, -0.5)
+	for side in SIDES:
+		flow(BRASS, [[0, 16, 0, 2.4], [side * 13, 21, 0, 2], [side * 15, 30, 0, 1.8], [side * 12, 39, 0, 1.7], [side * 6, 44, 0, 1.8]], 7)
+
+func storm_bard() -> void:
+	grip_radius = 3.5
+	suit(SCARLET, ROYAL, GOLD, "89294f", BOOT)
+	face("b86b49bf", "eac5a5", true, "5786c7", -1.0)
+	for side in SIDES:
+		for lock in 3:
+			var height := 176 - 9 * lock
+			flow("fae2c5" if lock == 0 else "e5bfa2", [[side * 23, height, 12 - 5 * lock, 8], [side * 31, height - 11, 15 - 5 * lock, 9], [side * 32, height - 21, 14 - 5 * lock, 8], [side * 27, height - 27, 19 - 5 * lock, 5], [side * 29, height - 32, 21 - 5 * lock, 2], [side * 33, height - 32, 22 - 5 * lock, 0.2]], 10)
+		gem(GOLD, Vector3(31 * side, 129, 14), 3.8, 7)
+	turn(ROYAL, [[170, 35, 31], [181, 40, 36], [196, 35, 34, 3, -5], [203, 24, 24, 5, -6], [206, 12, 12, 6, -6]], 20)
+	turn("243459", [[170, 34, 32], [171, 43, 40], [175, 51, 45], [185, 56, 49], [192, 57, 48], [192, 53, 45], [183, 51, 43], [175, 39, 35]], 36, 0, _tricorn, false)
+	turn(BRASS, [[189, 57.6, 49.4], [192.2, 58, 49.2], [193, 56, 47.5], [192, 52, 44]], 36, 0, _tricorn, false)
+	flow(SCARLET, [[-31, 190, 35, 2.3], [-40, 206, 30, 8], [-53, 222, 21, 10.5], [-64, 227, 12, 8.6], [-75, 223, 4, 4.3], [-80, 214, 0, 0.18]], 10, 0.47)
+	flow("ffc467", [[-31, 190, 39, 1.6], [-39, 206, 34, 1.6], [-53, 222, 26, 1.1], [-64, 227, 16, 0.5], [-72, 224, 9, 0.1]], 7)
+	oval(BRASS, Vector3(-30, 187, 38), Vector3(8, 9, 4), 12, 6)
+	gem(SCARLET, Vector3(-30, 187, 42), 4, 6)
+	bind("spine")
+	for row in [83, 93, 103]:
+		sweep(GOLD, [[-15, row, 18, 1], [0, row - 4, 23, 1], [15, row, 18, 1]], 5)
+		for side in SIDES:
+			oval(GOLD, Vector3(side * 15, row, 18), Vector3.ONE * 2.5, 6, 4)
+	bind("chest")
+	cloth = true
+	frame.basis = Basis(Vector3.UP, PI) * Basis(Vector3.BACK, -0.57)
+	frame.origin = Vector3(9, 77, -42)
+	oval(LEATHER, Vector3(0, -7, 0), Vector3(20, 25, 10), 12)
+	oval("eaa456", Vector3(0, -7, 6), Vector3(18, 23, 7), 12)
+	oval(INK, Vector3(0, 0, 13), Vector3(6, 6, 1.5))
+	turn(BOOT, [[8, 4, 3, 0, 8], [48, 4, 3, 0, 8], [56, 6, 4, 0, 8]], 8)
+	for string in [-2, 0, 2]:
+		sweep(GOLD, [[string, -17, 13, 0.6], [string, 53, 12, 0.6]], 4)
+	bind("handslot.l", true)
+	turn(BOOT, [[-18, 4], [-9, 3.5], [11, 3.5], [21, 5]], 10)
+	turn(GOLD, [[-22, 4], [-18, 5], [-15, 5]], 10)
+	turn(BRASS, [[11, 5], [15, 6], [20, 5], [28, 7], [37, 11], [43, 17]], 16)
+	turn(GOLD, [[41, 16.5], [43, 18], [45, 18], [45, 15]], 16)
+	turn(BOOT, [[22, 3], [36, 9], [44.8, 15]], 16, 0, Callable(), false)
+	turn(SCARLET, [[20, 5.6], [23, 6.4], [26, 6.9]], 16)
+	for loop in [0, 1]:
+		flow(GOLD, [[-4, 14, 0, 1.6], [-15, 15, 0, 1.6], [-20, 24 + 3 * loop, 0, 1.6], [-14, 32 + 3 * loop, 0, 1.6], [-8, 31 + 3 * loop, 0, 1.6]], 8)
+
+func _tricorn(point: Vector3, angle: float) -> Vector3:
+	var rise := 0.35 + smoothstep(168.0, 194.0, point.y)
+	point.y -= rise * (8.5 * cos(3 * angle) + 0.13 * point.x)
+	point.z += rise * cos(2 * angle) * 2.6
+	return point

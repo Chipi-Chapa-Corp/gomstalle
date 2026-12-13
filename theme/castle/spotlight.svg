@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="188" viewBox="0 0 480 94">
+	<defs>
+		<linearGradient id="wash">
+			<stop stop-color="#143846" stop-opacity="0"/><stop offset=".3" stop-color="#113737" stop-opacity=".75"/><stop offset=".5" stop-color="#255e57" stop-opacity=".76"/><stop offset=".7" stop-color="#113737" stop-opacity=".75"/><stop offset="1" stop-color="#143846" stop-opacity="0"/>
+		</linearGradient>
+		<radialGradient id="aura">
+			<stop stop-color="#5fffda" stop-opacity=".35"/><stop offset="1" stop-color="#35868c" stop-opacity="0"/>
+		</radialGradient>
+		<linearGradient id="beam">
+			<stop stop-color="#776545" stop-opacity="0"/><stop offset=".3" stop-color="#e1af65"/><stop offset=".5" stop-color="#fff4ba"/><stop offset=".7" stop-color="#e1af65"/><stop offset="1" stop-color="#776545" stop-opacity="0"/>
+		</linearGradient>
+		<g id="wing">
+			<ellipse cx="92" cy="47" rx="33" ry="33" fill="url(#aura)"/>
+			<path fill="#eecb89" d="M19 47 73 46 79 42 86 47 79 52 73 48ZM92 33l12 14-12 14-12-14ZM104 46l19 1-19 1 5 4-9-5 9-5Z"/>
+			<path fill="#122636" d="M92 36l9 11-9 11-9-11Z"/>
+			<path fill="#91ffed" d="m92 39 2 6 5 2-5 2-2 6-2-6-5-2 5-2Z"/>
+			<path fill="#b99457" d="M89 33q-8-14-29-7 15-10 29 7M89 61q-8 14-29 7 15 10 29-7M95 32q8-10 22-10-12 4-22 10M95 62q8 10 22 10-12-4-22-10"/>
+		</g>
+	</defs>
+	<path fill="url(#wash)" d="M0 16H480V78H0Z"/>
+	<ellipse fill="url(#aura)" cx="240" cy="47" rx="213" ry="47"/>
+	<path fill="url(#beam)" d="M17 16 206 15 224 14 240 10 256 14 274 15 463 16 272 17 240 14 208 17ZM17 78 206 79 224 80 240 84 256 80 274 79 463 78 272 77 240 80 208 77Z"/>
+	<path fill="#e6ca8c" d="m240 3 6 7-6 7-6-7Zm0 74 6 7-6 7-6-7Z"/>
+	<use href="#wing"/><use href="#wing" transform="translate(480) scale(-1 1)"/>
+</svg>

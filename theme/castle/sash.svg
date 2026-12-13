@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="64" viewBox="0 0 320 64">
+	<defs>
+		<linearGradient id="frame" x1="0%" y1="0%" x2="0%" y2="100%">
+			<stop stop-color="#fff3c1"/><stop offset=".25" stop-color="#e8c892"/><stop offset=".6" stop-color="#9c6130"/><stop offset=".9" stop-color="#fbdd9e"/><stop offset="1" stop-color="#99754c"/>
+		</linearGradient>
+		<linearGradient id="silk" x1="0%" y1="0%" x2="0%" y2="100%">
+			<stop stop-color="#46afad"/><stop offset=".2" stop-color="#218581"/><stop offset=".5" stop-color="#126463"/><stop offset=".8" stop-color="#115356"/><stop offset="1" stop-color="#092b36"/>
+		</linearGradient>
+	</defs>
+	<path fill="#060911" stroke="#040714" stroke-width="3" d="M16 3H304L318 32 304 62H16L2 32Z"/>
+	<path fill="url(#silk)" stroke="url(#frame)" stroke-width="2" d="M17 2H303L317 31 303 60H17L3 31Z"/>
+	<path fill="none" stroke="#d8ffdf" stroke-opacity=".45" d="M20 5.5H300L313 31 300 56.5H20L7 31Z"/>
+	<g fill="#f3d9a1">
+		<path d="M19 31 25 25 31 31 25 37ZM35 31 38 29.5 54 31 38 32.5ZM301 31 295 25 289 31 295 37ZM285 31 282 29.5 266 31 282 32.5Z"/>
+		<path fill="#114553" d="M22 31 25 28 28 31 25 34ZM298 31 295 28 292 31 295 34Z"/>
+	</g>
+</svg>

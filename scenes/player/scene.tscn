@@ -1,9 +1,8 @@
-[gd_scene load_steps=173 format=4 uid="uid://baia4k0qqww23"]
+[gd_scene load_steps=172 format=4 uid="uid://baia4k0qqww23"]
 
 [ext_resource type="Script" uid="uid://dgbvrsxxd666k" path="res://scenes/player/script.gd" id="2_e4tch"]
 [ext_resource type="Material" uid="uid://dv7jqwtmnjk2v" path="res://materials/pre_depth.tres" id="2_l3ro8"]
 [ext_resource type="Script" uid="uid://d2ywbpctb1mck" path="res://scenes/player/stun.gd" id="3_6ohwh"]
-[ext_resource type="FontFile" uid="uid://dutfmpe7fdhsu" path="res://assets/fonts/MedievalSharp-Regular.ttf" id="3_itrdm"]
 [ext_resource type="Texture2D" uid="uid://cbb20lu5d0rcx" path="res://assets/static/stamina-full.png" id="4_e8u37"]
 [ext_resource type="Texture2D" uid="uid://bjwmgr8cov7lu" path="res://assets/models/Skeleton_Minion_skeleton_texture.png" id="6_0niji"]
 [ext_resource type="Texture2D" uid="uid://b8cscrtr60v5t" path="res://assets/static/stamina-background.png" id="7_0niji"]
@@ -31901,15 +31900,15 @@ scale_to = 0.3
 
 [node name="Label" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.56348, 0)
-offset = Vector2(0, 125)
+offset = Vector2(0, 48)
 billboard = 1
-outline_render_priority = 0
+render_priority = 2
+outline_render_priority = 1
 modulate = Color(0, 0, 0, 1)
 outline_modulate = Color(0.075, 0.055, 0.045, 1)
 text = "Sack of Bones"
-font = ExtResource("3_itrdm")
-font_size = 85
-outline_size = 8
+font_size = 68
+outline_size = 14
 
 [node name="Rig" type="Node3D" parent="."]
 
@@ -32430,8 +32429,9 @@ parameters/IW/Land_OS/internal_active = false
 parameters/IW/Land_OS/request = 0
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.573576, 0.819152, 0, -0.819152, 0.573576, 0, 11, 7)
-fov = 65.1241
+transform = Transform3D(1, 0, 0, 0, 0.669131, 0.743145, 0, -0.743145, 0.669131, 0, 12.75, 10.75)
+fov = 39.0
+far = 68.0
 
 [node name="2D" type="CanvasLayer" parent="."]
 

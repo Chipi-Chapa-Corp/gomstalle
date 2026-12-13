@@ -1,17 +1,12 @@
 extends Node
 
-signal outfit_changed(index: int)
-
 const SAVE_PATH := "user://settings.cfg"
 
 var player_name := "Wanderer"
 var master_volume := 0.75
 var fullscreen := false
 var preferred_role := 0
-var outfit_index: int = 0:
-	set(index):
-		outfit_index = index
-		outfit_changed.emit(index)
+var outfit_index := 0
 
 func _ready() -> void:
 	var config := ConfigFile.new()

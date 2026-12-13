@@ -35,11 +35,11 @@ func do_interact(_enable: bool, payload: Dictionary) -> void:
 		return
 	caller.inventory.apply_add_item(CharacterInventory.InventoryItem.WOOD, amount)
 	current_amount -= amount
-	if multiplayer.is_server():
-		Generator.record_pile_amount(_generated_index, current_amount)
-	label.text = str(current_amount)
-	if current_amount <= 0:
+	if current_amount == 0:
+		mesh.set_surface_override_material(0, null)
 		get_parent().queue_free()
+	else:
+		label.text = str(current_amount)
 
 func _ready():
 	super._ready()

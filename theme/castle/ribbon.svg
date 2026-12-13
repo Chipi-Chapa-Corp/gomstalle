@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="74" viewBox="0 0 300 74">
+	<defs>
+		<linearGradient id="slate" x1="0%" y1="0%" x2="0%" y2="100%">
+			<stop stop-color="#293144"/><stop offset=".18" stop-color="#1b2133"/><stop offset="1" stop-color="#090e1b"/>
+		</linearGradient>
+		<linearGradient id="brass">
+			<stop stop-color="#705438"/><stop offset=".18" stop-color="#e4bd7d"/><stop offset=".5" stop-color="#897251"/><stop offset=".89" stop-color="#ffdf9a"/><stop offset="1" stop-color="#987848"/>
+		</linearGradient>
+		<radialGradient id="jade">
+			<stop stop-color="#3dffee" stop-opacity=".25"/><stop offset="1" stop-color="#39ebd7" stop-opacity="0"/>
+		</radialGradient>
+	</defs>
+	<path fill="#030510" fill-opacity=".72" stroke="#05081a" stroke-opacity=".3" stroke-width="2" d="M0 1H276L299 37 276 73H0Z"/>
+	<path fill="url(#slate)" fill-opacity=".89" d="M0 3H274L296 36 274 69H0Z"/>
+	<path fill="none" stroke="url(#brass)" stroke-width="1.5" d="M0 3H274L296 36 274 69H0"/>
+	<path fill="none" stroke="#f1ca83" stroke-width=".8" opacity=".56" d="M0 7H272L291 36 272 65H0"/>
+	<ellipse cx="46" cy="36" rx="38" ry="33" fill="url(#jade)"/>
+	<path fill="#edc078" d="M270 14l14 22-14 22 9-22ZM266 34l2 2-2 2-2-2Z"/>
+</svg>

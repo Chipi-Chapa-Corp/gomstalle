@@ -1,0 +1,48 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Shader" path="res://scenes/player/footprint.gdshader" id="1_print"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_step"]
+shader = ExtResource("1_print")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_step"]
+material = SubResource("ShaderMaterial_step")
+size = Vector2(0.31, 0.58)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dust"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+
+[sub_resource type="SphereMesh" id="SphereMesh_dust"]
+material = SubResource("StandardMaterial3D_dust")
+radial_segments = 6
+rings = 2
+
+[sub_resource type="Gradient" id="Gradient_dust"]
+offsets = PackedFloat32Array(0, 0.22, 1)
+colors = PackedColorArray(0.78, 0.57, 0.39, 0.33, 0.72, 0.53, 0.38, 0.24, 0.64, 0.51, 0.43, 0)
+
+[node name="Footprint" type="MeshInstance3D"]
+top_level = true
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_step")
+
+[node name="Dust" type="CPUParticles3D" parent="."]
+cast_shadow = 0
+emitting = false
+amount = 10
+lifetime = 0.38
+one_shot = true
+explosiveness = 0.9
+randomness = 0.35
+local_coords = true
+mesh = SubResource("SphereMesh_dust")
+direction = Vector3(0, 0.7, -0.85)
+spread = 57.0
+gravity = Vector3(0, -1.5, 0)
+initial_velocity_min = 0.66
+initial_velocity_max = 1.9
+scale_amount_min = 0.072
+scale_amount_max = 0.32
+color_ramp = SubResource("Gradient_dust")

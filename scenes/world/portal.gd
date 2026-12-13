@@ -40,7 +40,7 @@ func spawn_portal(cell: Vector3i, item_id: int) -> void:
 	tile_instance.mesh = tile_mesh
 	container.add_child(tile_instance)
 	tile_instance.global_transform = cell_transform
-	world.get_node("CastleDressing").open_baked_floor(cell)
+	tile_instance.material_override = world.get_node("CastleDressing").open_baked_floor(cell)
 	world.grid_map.set_cell_item(cell, -1)
 	var portal_instance = world.portal_scene.instantiate()
 	container.add_child(portal_instance)
@@ -49,11 +49,11 @@ func spawn_portal(cell: Vector3i, item_id: int) -> void:
 		portal_node.visible = false
 		portal_node.global_position = cell_transform.origin + Vector3(0, -world.portal_depth_offset, 0)
 		_scale_portal_surface(portal_node, tile_instance)
-		await _run_portal_sequence(tile_instance, portal_node, cell_transform.origin, cell)
+		await _run_portal_sequence(tile_instance, portal_node, cell_transform.origin)
 
-func _run_portal_sequence(tile_instance: MeshInstance3D, portal_instance: Node3D, portal_position: Vector3, portal_cell: Vector3i) -> void:
+func _run_portal_sequence(tile_instance: MeshInstance3D, portal_instance: Node3D, portal_position: Vector3) -> void:
 	var local_player = _get_local_player()
-	_start_portal_camera_cinematic(local_player, portal_position, portal_cell)
+	_start_portal_camera_cinematic(local_player, portal_position)
 	await world.get_tree().create_timer(world.portal_camera_focus_duration).timeout
 	portal_instance.visible = true
 	GameState.portal_position = portal_position
@@ -159,10 +159,10 @@ func _get_portal_slide_offset(tile_instance: MeshInstance3D) -> Vector3:
 		down = Vector3.DOWN
 	return (direction.normalized() * tile_size + down.normalized() * tile_height * 0.25) * world.portal_tile_slide_distance_multiplier
 
-func _start_portal_camera_cinematic(local_player: Node, portal_position: Vector3, portal_cell: Vector3i) -> void:
+func _start_portal_camera_cinematic(local_player: Node, portal_position: Vector3) -> void:
 	assert(local_player != null)
 	GameState.portal_cinematic_active = true
-	var corner_direction = _get_portal_corner_direction(portal_cell)
+	var corner_direction := _interior_direction(portal_position)
 	var approach_damping_time_constant = SmoothDamp.damping_time_constant_for_progress_fraction(world.portal_camera_focus_duration)
 	local_player.camera_utils.set_camera_override(portal_position, corner_direction, world.portal_camera_zoom_fov, approach_damping_time_constant)
 
@@ -191,60 +191,10 @@ func _scale_portal_surface(portal_node: Node3D, tile_instance: MeshInstance3D) -
 	var scale_factor = (portal_size / base_size) * 1.05
 	portal_node.set_diameter(scale_factor)
 
-func _get_portal_corner_direction(portal_cell: Vector3i) -> Vector3:
-	if world.grid_map == null:
-		return Vector3.ONE.normalized()
-	var bounds = _get_grid_bounds()
-	var x_sign = _get_nearest_wall_sign(portal_cell, Vector3i(1, 0, 0), Vector3i(-1, 0, 0), bounds)
-	var z_sign = _get_nearest_wall_sign(portal_cell, Vector3i(0, 0, 1), Vector3i(0, 0, -1), bounds)
-	if x_sign == 0:
-		x_sign = 1
-	if z_sign == 0:
-		z_sign = 1
-	var local_direction = Vector3(float(x_sign), 0.0, float(z_sign))
-	if local_direction.length() == 0.0:
-		local_direction = Vector3(1.0, 0.0, 1.0)
-	var world_direction = world.grid_map.global_transform.basis * local_direction
-	if world_direction.length() == 0.0:
-		return local_direction.normalized()
-	return world_direction.normalized()
-
-func _get_grid_bounds() -> Dictionary:
-	var used_cells: Array[Vector3i] = world.grid_map.get_used_cells()
-	if used_cells.is_empty():
-		return {"min_x": 0, "max_x": 0, "min_z": 0, "max_z": 0}
-	var min_x = used_cells[0].x
-	var max_x = used_cells[0].x
-	var min_z = used_cells[0].z
-	var max_z = used_cells[0].z
-	for cell in used_cells:
-		min_x = min(min_x, cell.x)
-		max_x = max(max_x, cell.x)
-		min_z = min(min_z, cell.z)
-		max_z = max(max_z, cell.z)
-	return {"min_x": min_x, "max_x": max_x, "min_z": min_z, "max_z": max_z}
-
-func _get_nearest_wall_sign(portal_cell: Vector3i, positive_dir: Vector3i, negative_dir: Vector3i, bounds: Dictionary) -> int:
-	var positive_distance = _distance_to_wall(portal_cell, positive_dir, bounds)
-	var negative_distance = _distance_to_wall(portal_cell, negative_dir, bounds)
-	if positive_distance == INF and negative_distance == INF:
-		return 0
-	if positive_distance <= negative_distance:
-		return positive_dir.x + positive_dir.z
-	return negative_dir.x + negative_dir.z
-
-func _distance_to_wall(portal_cell: Vector3i, direction: Vector3i, bounds: Dictionary) -> float:
-	var min_x: int = bounds["min_x"]
-	var max_x: int = bounds["max_x"]
-	var min_z: int = bounds["min_z"]
-	var max_z: int = bounds["max_z"]
-	var step := 1
-	while true:
-		var cell = portal_cell + direction * step
-		if cell.x < min_x or cell.x > max_x or cell.z < min_z or cell.z > max_z:
-			return INF
-		var item_id = world.grid_map.get_cell_item(cell)
-		if item_id >= 0 and Utils.is_wall_item(world.grid_map, item_id):
-			return float(step)
-		step += 1
-	return INF
+static func _interior_direction(portal_position: Vector3) -> Vector3:
+	var tile := Vector2(portal_position.x, portal_position.z)
+	for bounds in CastleDressing.ROOM_BOUNDS:
+		if bounds.has_point(tile):
+			var center := bounds.get_center()
+			return Vector3(1 if tile.x <= center.x else -1, 0, 1 if tile.y <= center.y else -1).normalized()
+	return Vector3(1, 0, 1).normalized()

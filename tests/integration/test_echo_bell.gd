@@ -23,6 +23,9 @@ class BotActor extends CharacterBody3D:
 	var peer_id: int = -1
 	var is_hunter: bool = true
 
+	func can_see_hider(target: CharacterBody3D) -> bool:
+		return not target.is_hunter
+
 class StrikeActor extends CharacterBody3D:
 	var peer_id: int = 1
 	var is_hunter: bool = true

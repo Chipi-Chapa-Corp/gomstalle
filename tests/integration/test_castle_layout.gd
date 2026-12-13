@@ -10,9 +10,10 @@ func after_all() -> void:
 	dressing.free()
 
 func test_shrine_interaction_spaces_remain_clear() -> void:
-	var shrines: Array[Vector3] = [Vector3(-34, 0, 18), Vector3(5, 0, 23), Vector3(-18, 0, 70), Vector3(11, 4, 91), Vector3(42, 0, 47), Vector3(46, 0, 14)]
-	for shrine in shrines:
-		_assert_clear(shrine, "Shrine at %s" % shrine)
+	var world: Node3D = load("res://scenes/world/scene.tscn").instantiate()
+	for shrine: Node3D in world.get_node("Shrines").get_children():
+		_assert_clear(shrine.position, "Shrine at %s" % shrine.position)
+	world.free()
 
 func test_portal_and_arrival_spawn_remain_clear() -> void:
 	var portal_space := AABB(Vector3(-2, 0.1, -2), Vector3(4, 2, 4))

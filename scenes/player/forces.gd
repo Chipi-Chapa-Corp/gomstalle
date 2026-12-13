@@ -1,7 +1,10 @@
 extends Node
 class_name CharacterForces
 
+const GHOST := preload("res://scenes/player/ghost.tres")
+
 var character: CharacterBody3D
+var _living_material: Material
 
 func _init(node: CharacterBody3D) -> void:
 	character = node
@@ -24,9 +27,15 @@ func handle(delta: float) -> void:
 		character.velocity.z = 0.0
 
 func set_dead(state: bool) -> void:
+	if character.is_dead == state:
+		return
 	character.is_dead = state
 	character.actions.cancel_attack()
-	if character.is_dead:
-		character.playback.travel("Death_A", true)
-	else:
-		character.playback.travel("Ressurrect_A", true)
+	character.label.visible = not state and not character.is_local_player()
+	var outfit := character.hider_parts.get_node("Outfit") as MeshInstance3D
+	if state:
+		_living_material = outfit.get_surface_override_material(0)
+		character.is_concealed = false
+		character.task_focus = null
+		character.anim_tree.set("parameters/IW/Stun_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	outfit.set_surface_override_material(0, GHOST if state else _living_material)

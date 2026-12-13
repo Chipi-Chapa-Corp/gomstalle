@@ -56,8 +56,7 @@ func _ready() -> void:
 	light.position.y = 0.18
 	light.light_color = Color("72e4c6")
 	light.light_energy = 2.8
-	light.omni_range = 1.75
-	light.omni_attenuation = 1.0
+	light.omni_attenuation = 0.85
 	light.light_volumetric_fog_energy = 0.6
 	add_child(light)
 	_particles(luminous)
@@ -65,6 +64,7 @@ func _ready() -> void:
 
 func set_diameter(diameter: float) -> void:
 	scale = Vector3.ONE * diameter
+	light.omni_range = diameter * 1.22
 
 func _frame(metal: Material) -> void:
 	var stone := StandardMaterial3D.new()
@@ -178,4 +178,4 @@ func _process(delta: float) -> void:
 	outer_ring.rotation.y = age * 0.08
 	outer_ring.scale = Vector3.ONE * lerpf(0.8, 1.0, opening)
 	inner_ring.rotation = Vector3(sin(age * 0.8) * 0.08, -age * 0.14, cos(age * 0.6) * 0.08)
-	light.light_energy = (2.6 + sin(age * 2.2) * 0.15) * opening
+	light.light_energy = (5.0 + sin(age * 2.2) * 0.35 + 6.0 * exp(-abs(age - 1.16) * 4.0)) * opening

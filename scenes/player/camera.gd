@@ -19,8 +19,14 @@ var camera_override_fov: float = 0.0
 var camera_override_damping_time_constant: float = 0.0
 var camera_temporary_damping_time_constant: float = 0.0
 var camera_temporary_damping_duration_remaining: float = 0.0
+var watching: CharacterBody3D
+var _survey := false
+var surveying: bool:
+	get:
+		return _survey and not camera_override_active and not GameState.is_paused and (GameState.game_state == GameState.State.STARTED or GameState.game_state == GameState.State.HIDING and not character.is_hunter)
 
 func initialize(rotation_angle: float) -> void:
+	set_process_input(character.is_local_player())
 	camera_yaw_offset = rotation_angle
 	camera_offset = character.camera.global_transform.origin - character.global_transform.origin
 	camera_offset = camera_offset.rotated(Vector3.UP, camera_yaw_offset)
@@ -30,7 +36,44 @@ func initialize(rotation_angle: float) -> void:
 	base_camera_fov = character.camera.fov
 	camera_override_fov = base_camera_fov
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_survey = false
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or event.echo:
+		return
+	if event.keycode == KEY_TAB:
+		_survey = event.pressed and not GameState.is_paused
+		if surveying:
+			get_viewport().set_input_as_handled()
+	if not event.pressed or GameState.is_paused or not _is_spectator():
+		return
+	if event.keycode == KEY_LEFT or event.keycode == KEY_RIGHT:
+		_cycle_spectator(1 if event.keycode == KEY_RIGHT else -1)
+
+func _is_spectator() -> bool:
+	return GameState.game_state == GameState.State.STARTED and (character.is_dead or GameState.escaped_peer_ids.has(character.peer_id))
+
+func _cycle_spectator(direction: int) -> void:
+	var survivors: Array[Node] = []
+	for actor in get_tree().get_nodes_in_group("players"):
+		if actor != character and not actor.is_hunter and not actor.is_dead and GameState.can_player_act(actor.peer_id):
+			survivors.append(actor)
+	if survivors.is_empty():
+		watching = null
+		return
+	var index := survivors.find(watching) if is_instance_valid(watching) else -1
+	watching = survivors[posmod(index + direction, survivors.size()) if index >= 0 else 0]
+	camera_velocity = Vector3.ZERO
+	if not camera_override_active:
+		character.camera.global_position = _get_camera_target_position()
+
 func update(delta: float) -> void:
+	if not _is_spectator():
+		watching = null
+	elif not GameState.portal_cinematic_active and (not is_instance_valid(watching) or not GameState.can_player_act(watching.peer_id)):
+		_cycle_spectator(1)
 	_advance_temporary_camera_damping_time_constant(delta)
 	var target_camera_position = _get_camera_target_position()
 	var damping_time_constant = _get_active_camera_damping_time_constant()
@@ -40,6 +83,7 @@ func update(delta: float) -> void:
 	_update_camera_orientation(camera_step.blend_factor)
 	_update_camera_fov(camera_step.blend_factor)
 	character.audio_listener.global_basis = character.camera.global_basis
+	character.audio_listener.global_position = focus_position() + Vector3.UP * 1.1
 	character.portal_indicator_utils.update_portal_indicator(delta)
 
 func snap_to_character() -> void:
@@ -75,12 +119,12 @@ func set_temporary_camera_damping_time_constant(damping_time_constant: float, du
 # HELPERS
 
 func _get_camera_target_position() -> Vector3:
-	var focus_position = character.global_transform.origin
-	var offset = camera_offset
 	if camera_override_active:
-		focus_position = camera_override_target
-		offset = _get_camera_override_offset()
-	return focus_position + offset
+		return camera_override_target + _get_camera_override_offset()
+	return focus_position() + camera_offset * (1.85 if surveying else 1.0)
+
+func focus_position() -> Vector3:
+	return watching.global_position if is_instance_valid(watching) else character.global_position
 
 func _get_camera_override_offset() -> Vector3:
 	var base_horizontal = Vector2(base_camera_offset.x, base_camera_offset.z)

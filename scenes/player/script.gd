@@ -5,6 +5,8 @@ extends CharacterBody3D
 @onready var interactions := CharacterInteractions.new(self)
 @onready var actions := CharacterActions.new(self)
 @onready var looks := CharacterLooks.new(self)
+@onready var sight := HunterSight.new(self)
+@onready var pose := CharacterPose.new(self)
 @onready var camera_utils := CharacterCameraUtils.new(self)
 @onready var portal_indicator_utils := CharacterPortalIndicatorUtils.new(self)
 
@@ -78,6 +80,9 @@ var current_move_speed = base_move_speed
 var stamina: float = max_stamina
 var is_stunned := false
 var is_dead := false
+var is_crouching := false
+var is_concealed := false
+var task_focus: Node3D
 var _attack_started_msec := -10000
 
 var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -143,9 +148,10 @@ func _on_before_spawn(data: Dictionary) -> void:
 	position = data["position"]
 
 func _ready() -> void:
-	for helper in [forces, movement, interactions, actions, looks, camera_utils, portal_indicator_utils, inventory]:
+	for helper in [forces, movement, interactions, actions, looks, camera_utils, portal_indicator_utils, inventory, sight]:
 		helper.name = helper.get_script().get_global_name()
 		add_child(helper)
+	model.get_node("Skeleton3D").add_child(pose)
 	assert(camera != null)
 	assert(portal_indicator != null)
 	assert(portal_indicator_through_walls != null)
@@ -196,6 +202,7 @@ func _ready() -> void:
 		looks.enable_wall_highlights(hider_parts)
 	if GameState.game_state in [GameState.State.HIDING, GameState.State.STARTED]:
 		_on_game_started(GameState.hunter_peer_id)
+	add_child(ChaseEffects.new())
 
 func _on_peer_names_changed(_peers: Array[Dictionary]) -> void:
 	label.text = NetworkManager.get_player_name(peer_id)
@@ -219,6 +226,7 @@ func _physics_process(delta: float) -> void:
 			actions.handle(delta)
 			movement.handle(delta)
 			interactions.handle(delta)
+		pose.face_focus(delta)
 	else:
 		actions.cancel_attack()
 		movement.handle_input_locked(delta)
@@ -233,6 +241,8 @@ func is_local_player() -> bool:
 
 func _on_round_changed() -> void:
 	model.visible = not GameState.escaped_peer_ids.has(peer_id)
+	if GameState.captured_peer_ids.has(peer_id) and not is_dead:
+		set_dead(true)
 
 func set_dead(state: bool) -> void:
 	forces.set_dead(state)
@@ -251,9 +261,16 @@ func play_action_animation(action: StringName) -> void:
 func play_footstep() -> void:
 	CastleAudio.play_step(movement_audio_player, is_hunter)
 
+func can_see_hider(target: CharacterBody3D) -> bool:
+	return is_hunter and not is_stunned and not is_dead and not target.is_hunter and not target.is_dead \
+		and GameState.game_state == GameState.State.STARTED and GameState.can_player_act(target.peer_id) \
+		and sight.exposed(target)
+
 func can_reach_attack(target: Node3D) -> bool:
 	var offset := target.global_position - global_position
 	if offset.length() > 2.8 or model.global_basis.z.dot(offset) < -0.2:
+		return false
+	if target is CharacterBody3D and not can_see_hider(target):
 		return false
 	var ray := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP, target.global_position + Vector3.UP, 1)
 	ray.exclude = [get_rid()]
@@ -353,8 +370,12 @@ func _on_game_state_changed(state: GameState.State) -> void:
 
 func _on_game_started(hunter_peer_id: int) -> void:
 	is_hunter = peer_id == hunter_peer_id
-	is_dead = false
+	if is_dead:
+		set_dead(false)
 	is_stunned = false
+	is_concealed = false
+	task_focus = null
+	visible = true
 	model.visible = true
 	stamina = max_stamina
 	velocity = Vector3.ZERO

@@ -17,9 +17,11 @@ func test_generation_preserves_connected_floors_and_all_shrine_approaches() -> v
 	world.add_child(shrines)
 	source.free()
 	var dressing := CastleDressing.new()
+	dressing.name = "CastleDressing"
 	dressing.baked_scene = load("res://assets/lighting/castle.scn")
 	world.add_child(dressing)
 	add_child_autofree(world)
+	preload("res://scenes/world/castle_cover.gd").install(world)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var navigation := CastleNavigation.new(world)
@@ -43,6 +45,12 @@ func test_generation_preserves_connected_floors_and_all_shrine_approaches() -> v
 	var entries: Array[Dictionary] = generator._build_spawn_list(world.grid_map, cells, 94721)
 	assert_eq(entries.size(), 40, "The safe placement constraints must still provide the full round's fuel")
 	assert_eq(navigation._reachable_points().size(), navigation.graph.get_point_count(), "Accepted piles must leave every remaining floor connected")
+	for shrine: Node3D in shrines.get_children():
+		var receiver: RitualStation = shrine.get_node("Receiver")
+		var path := navigation.find_path(GameState.player_spawn_center, receiver.global_position)
+		var offset := path[-1] - receiver.global_position
+		assert_lte(Vector2(offset.x, offset.z).length(), CastleBotController.INTERACTION_DISTANCE, "Approach %s after placing the fuel" % shrine.name)
+		assert_lt(absf(offset.y), 2.0, "Approach %s from the correct floor" % shrine.name)
 	for entry in entries:
 		var position: Vector3 = generator._cell_position(world.grid_map, entry["cell"])
 		var approach := navigation.graph.get_point_position(navigation.graph.get_closest_point(position))

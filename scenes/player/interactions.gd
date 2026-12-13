@@ -2,13 +2,31 @@ extends Node
 class_name CharacterInteractions
 
 var character: CharacterBody3D
+var _focus_until := 0
 
 func _init(node: CharacterBody3D) -> void:
 	character = node
 
+func _ready() -> void:
+	set_physics_process(false)
+
+func focus_task(station: Node3D) -> void:
+	character.task_focus = station
+	_focus_until = GameState.simulation_msec + 480
+	set_physics_process(true)
+
+func _physics_process(_delta: float) -> void:
+	if GameState.simulation_msec >= _focus_until or character.is_dead or character.is_stunned:
+		character.task_focus = null
+		set_physics_process(false)
+
 func handle(_delta: float) -> void:
 	_update_target()
-	if not Input.is_action_just_pressed("interact") or character.cooldown_timer.time_left > 0.0:
+	if character.cooldown_timer.time_left > 0.0:
+		return
+	var ritual: bool = character.item == null and character.closest_item is RitualStation \
+		and character.is_on_floor() and character.closest_item.skill_requested()
+	if not ritual and not Input.is_action_just_pressed("interact"):
 		return
 	if character.is_hunter and Input.is_action_just_pressed("attack"):
 		return
@@ -19,7 +37,7 @@ func handle(_delta: float) -> void:
 	elif character.closest_item != null:
 		character.cooldown_timer.start()
 		character.rpc("play_action_animation", &"Interact")
-		character.closest_item.interact(true, {})
+		character.closest_item.interact(true, {"ritual": true} if ritual else {})
 
 func _update_target() -> void:
 	if character.item != null:

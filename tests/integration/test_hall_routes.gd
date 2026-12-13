@@ -13,8 +13,10 @@ func before_all() -> void:
 	hall_world = Node3D.new()
 	hall_world.add_child(grid)
 	dressing = CastleDressing.new()
+	dressing.name = "CastleDressing"
 	hall_world.add_child(dressing)
 	add_child(hall_world)
+	preload("res://scenes/world/castle_cover.gd").install(hall_world)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 

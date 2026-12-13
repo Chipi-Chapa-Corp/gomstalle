@@ -8,6 +8,8 @@ const GROUND_ACCELERATION := 42.0
 const AIR_ACCELERATION := 18.0
 const STEP_INTERVAL_WALK := 0.42
 const STEP_INTERVAL_RUN := 0.31
+const CREEP_SPEED := 1.65
+const CROUCH_HEIGHT := 1.36
 
 var character: CharacterBody3D
 var is_air_sliding := false
@@ -21,9 +23,24 @@ var _step_time := 0.0
 var _grounded_before_move := false
 var _stamina_recovery_delay := 0.0
 var _sprint_exhausted := false
+var _crouch_collider := CollisionShape3D.new()
 
 func _init(node: CharacterBody3D) -> void:
 	character = node
+
+func _ready() -> void:
+	var capsule := character.regular_collider.shape.duplicate() as CapsuleShape3D
+	capsule.height = CROUCH_HEIGHT
+	_crouch_collider.name = "Crouch Collider"
+	_crouch_collider.shape = capsule
+	_crouch_collider.position.y = CROUCH_HEIGHT * 0.5
+	_crouch_collider.disabled = true
+	character.add_child(_crouch_collider)
+	character.get_node("MultiplayerSynchronizer").synchronized.connect(_receive_stance)
+
+func _receive_stance() -> void:
+	is_compact = character.regular_collider.disabled
+	_set_crouching(is_compact and character.dash_collider.disabled)
 
 func reset() -> void:
 	is_air_sliding = false
@@ -31,6 +48,8 @@ func reset() -> void:
 	_slide_time = 0.0
 	_coyote_time = 0.0
 	_jump_buffer_time = 0.0
+	_step_time = 0.0
+	_stamina_recovery_delay = 0.0
 	character.dash = 0.0
 	_sprint_exhausted = false
 	_set_compact(false)
@@ -59,7 +78,8 @@ func start_air_slide() -> bool:
 	return true
 
 func handle(delta: float) -> void:
-	_apply_movement(delta, Input.get_vector("move_left", "move_right", "move_forward", "move_backward"), Input.is_action_pressed("run"))
+	var direction := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+	_apply_movement(delta, direction, Input.is_action_pressed("run"), Input.is_action_pressed("crouch"))
 
 func handle_input_locked(delta: float) -> void:
 	_jump_buffer_time = 0.0
@@ -70,9 +90,14 @@ func handle_input_locked(delta: float) -> void:
 	character.velocity.z = 0.0
 	_apply_movement(delta, Vector2.ZERO, false)
 
-func _apply_movement(delta: float, movement_input: Vector2, run_requested: bool) -> void:
+func _apply_movement(delta: float, movement_input: Vector2, run_requested: bool, crouch_requested := false) -> void:
 	_ensure_animation_state()
 	_grounded_before_move = character.is_on_floor()
+	var wants_crouch: bool = crouch_requested and not character.is_hunter and _grounded_before_move and _jump_buffer_time <= 0.0
+	if character.is_crouching and not wants_crouch and _can_stand():
+		_set_compact(false)
+	elif wants_crouch and not is_compact:
+		_set_compact(true, true)
 	_coyote_time = COYOTE_TIME if _grounded_before_move else maxf(_coyote_time - delta, 0.0)
 	if _jump_buffer_time > 0.0 and _coyote_time > 0.0 and not is_compact:
 		character.velocity.y = character.jump_height
@@ -86,6 +111,8 @@ func _apply_movement(delta: float, movement_input: Vector2, run_requested: bool)
 		_sprint_exhausted = false
 	var is_running: bool = run_requested and is_moving and character.stamina > 0.0 and not is_compact and not _sprint_exhausted
 	character.current_move_speed = character.run_move_speed if is_running else character.base_move_speed
+	if character.is_crouching:
+		character.current_move_speed = CREEP_SPEED
 	var target_velocity: Vector3 = movement_direction * character.current_move_speed
 	var horizontal_velocity := Vector3(character.velocity.x, 0.0, character.velocity.z)
 	var acceleration := GROUND_ACCELERATION if _grounded_before_move else AIR_ACCELERATION
@@ -97,9 +124,10 @@ func _apply_movement(delta: float, movement_input: Vector2, run_requested: bool)
 		if _slide_time == 0.0 or character.is_on_wall():
 			is_air_sliding = false
 			character.dash = 0.0
-	if is_compact and not is_air_sliding and _can_stand():
-		_set_compact(false)
-	character.anim_tree.set("parameters/IW/Compact_B/blend_amount", 1.0 if is_compact and not is_air_sliding else 0.0)
+	if is_compact and not is_air_sliding and not character.is_crouching and _can_stand():
+		_set_compact(wants_crouch, wants_crouch)
+	var prone: bool = is_compact and not is_air_sliding and not character.is_crouching
+	character.anim_tree.set("parameters/IW/Compact_B/blend_amount", 1.0 if prone else 0.0)
 	character.velocity.x = horizontal_velocity.x
 	character.velocity.z = horizontal_velocity.z
 	_stamina_recovery_delay = maxf(_stamina_recovery_delay - delta, 0.0)
@@ -124,7 +152,7 @@ func finish_physics(delta: float) -> void:
 		_step_time = 0.0
 	character.anim_tree.set("parameters/IW/Falling_B/blend_amount", 0.0 if grounded else 1.0)
 	var horizontal_speed := Vector2(character.velocity.x, character.velocity.z).length()
-	if grounded and horizontal_speed > 0.5:
+	if grounded and not character.is_crouching and horizontal_speed > 0.5:
 		_step_time += delta
 		var interval := STEP_INTERVAL_RUN if horizontal_speed > character.base_move_speed + 0.5 else STEP_INTERVAL_WALK
 		if _step_time >= interval:
@@ -157,7 +185,13 @@ func _can_stand() -> bool:
 	query.exclude = [character.get_rid()]
 	return character.space.intersect_shape(query, 1).is_empty()
 
-func _set_compact(enabled: bool) -> void:
+func _set_compact(enabled: bool, crouching := false) -> void:
 	is_compact = enabled
 	character.regular_collider.set_deferred("disabled", enabled)
-	character.dash_collider.set_deferred("disabled", not enabled)
+	character.dash_collider.set_deferred("disabled", not enabled or crouching)
+	_set_crouching(crouching)
+
+func _set_crouching(enabled: bool) -> void:
+	if character.is_crouching != enabled:
+		character.is_crouching = enabled
+		_crouch_collider.set_deferred("disabled", not enabled)

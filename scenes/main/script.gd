@@ -1,24 +1,35 @@
 extends Control
 
+const UI := preload("res://theme/castle/castle_theme.gd")
+const Guide := preload("res://theme/castle/guide.gd")
 const PARTY_SIZES: Array[int] = [4, 5, 6]
 const DEFAULT_PARTY_SIZE := 6
+const HUNTER := 1
 
+var _backdrop: CastleMenuBackdrop
+var _title_screen: Control
 var _main: VBoxContainer
-var _modal: PanelContainer
+var _modal: CenterContainer
+var _modal_panel: PanelContainer
 var _modal_content: VBoxContainer
 var _status: Label
 var _role_buttons: Array[Button] = []
 var _party_size_buttons: Array[Button] = []
-var _busy := false
+var _outfits: HBoxContainer
+var _outfit_name: Label
+var _role_tip: Label
 var _room_list: VBoxContainer
 var _loading: Control
+var _busy := false
 var _world_requested := false
+var _previous_focus: Control
 
 const LOBBY_FETCH_INTERVAL := 3.0
 
 func _ready() -> void:
-	theme = CastleTheme.create()
-	add_child(CastleMenuBackdrop.new())
+	theme = UI.create()
+	_backdrop = CastleMenuBackdrop.new()
+	add_child(_backdrop)
 	_build_menu()
 	_status.text = NetworkManager.last_error
 	_status.visible = not _status.text.is_empty()
@@ -26,209 +37,300 @@ func _ready() -> void:
 	_handle_autostart.call_deferred()
 
 func _build_menu() -> void:
-	var gradient := Gradient.new()
-	gradient.set_color(0, Color("1b1715e0"))
-	gradient.set_color(1, Color("1b171500"))
-	gradient.add_point(0.4, Color("1b171580"))
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill_from = Vector2.ZERO
-	texture.fill_to = Vector2.RIGHT
-	var shade := TextureRect.new()
-	shade.texture = texture
-	CastleTheme.full_rect(shade)
+	var shade := ColorRect.new()
+	var shade_material := ShaderMaterial.new()
+	shade_material.shader = preload("res://theme/castle/shade.gdshader")
+	shade.material = shade_material
+	UI.full_rect(shade)
 	add_child(shade)
-	var margin := MarginContainer.new()
-	CastleTheme.full_rect(margin)
-	margin.add_theme_constant_override("margin_left", 90)
-	margin.add_theme_constant_override("margin_top", 50)
-	margin.add_theme_constant_override("margin_bottom", 50)
-	add_child(margin)
+	_title_screen = Control.new()
+	UI.full_rect(_title_screen)
+	add_child(_title_screen)
 	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	margin.add_child(center)
-	_main = VBoxContainer.new()
-	_main.custom_minimum_size.x = 440
-	_main.add_theme_constant_override("separation", 18)
-	center.add_child(_main)
-	var title := CastleTheme.label("Gömställe", 90, CastleTheme.GOLD, true)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_shadow_color", CastleTheme.INK)
-	title.add_theme_constant_override("shadow_offset_y", 5)
-	_main.add_child(title)
-	var roles := HBoxContainer.new()
-	_main.add_child(roles)
-	for role_index in 2:
-		var button := CastleTheme.button(tr("Skeleton") if role_index == 0 else tr("Knight"), _select_role.bind(role_index))
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.anchor_right = 0.49
+	center.anchor_bottom = 0.9
+	_title_screen.add_child(center)
+	_main = UI.column(center, 26)
+	_main.add_child(UI.image(UI.CREST, Vector2(565, 220)))
+	var entries := UI.column(_main, 6)
+	var solo := UI.button(tr("Play solo"), _host.bind(true, false), &"Play")
+	solo.custom_minimum_size = Vector2(480, 94)
+	solo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	entries.add_child(solo)
+	for entry in [[tr("Multiplayer"), _show_multiplayer], [tr("Midnight Library"), _open_midnight]]:
+		var button := UI.button(entry[0], entry[1], &"Entry")
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.custom_minimum_size.x = 350
+		entries.add_child(button)
+	if not PARTY_SIZES.has(GameState.target_player_count):
+		GameState.target_player_count = DEFAULT_PARTY_SIZE
+	_status = UI.paragraph("", 18, UI.DANGER)
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_main.add_child(_status)
+	var links := UI.row(_title_screen, 38)
+	links.anchor_right = 0.49
+	links.anchor_top = 1
+	links.anchor_bottom = 1
+	links.offset_top = -105
+	links.offset_bottom = -60
+	links.alignment = BoxContainer.ALIGNMENT_CENTER
+	for entry in [[tr("How to play"), _show_help, UI.Icon.BOOK], [tr("Settings"), _show_settings, UI.Icon.GEAR], [tr("Quit"), CastleAudio.quit_game, UI.Icon.QUIT]]:
+		var button := UI.button(entry[0], entry[1], &"Quiet", entry[2])
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		links.add_child(button)
+	_build_wardrobe()
+	_modal = CenterContainer.new()
+	UI.full_rect(_modal)
+	_modal.hide()
+	add_child(_modal)
+	_modal_panel = PanelContainer.new()
+	_modal.add_child(_modal_panel)
+	_modal_content = UI.column(_modal_panel, 16)
+	solo.grab_focus()
+
+func _build_wardrobe() -> void:
+	var wardrobe := UI.column(_title_screen, 3)
+	wardrobe.anchor_left = 0.7
+	wardrobe.anchor_right = 0.7
+	wardrobe.offset_left = -282
+	wardrobe.offset_right = 282
+	wardrobe.anchor_top = 1
+	wardrobe.anchor_bottom = 1
+	wardrobe.offset_top = -195
+	wardrobe.offset_bottom = -3
+	var cycle := UI.row(wardrobe, 24)
+	cycle.alignment = BoxContainer.ALIGNMENT_CENTER
+	var previous := UI.button("", _cycle_outfit.bind(-1), &"Quiet", UI.Icon.BACK)
+	var next := UI.button("", _cycle_outfit.bind(1), &"Quiet", UI.Icon.NEXT)
+	for arrow in [previous, next]:
+		arrow.custom_minimum_size = Vector2(54, 54)
+		arrow.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		arrow.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		arrow.add_theme_constant_override("icon_max_width", 32)
+	cycle.add_child(previous)
+	_outfit_name = UI.label("", 43, UI.PAPER, true)
+	_outfit_name.custom_minimum_size.x = 300
+	_outfit_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cycle.add_child(_outfit_name)
+	cycle.add_child(next)
+	_outfits = UI.row(wardrobe, 8)
+	_outfits.alignment = BoxContainer.ALIGNMENT_CENTER
+	for index in CharacterLooks.outfit_names(false).size():
+		var portrait := UI.button("", _select_outfit.bind(index), &"Quiet")
+		portrait.custom_minimum_size = Vector2(48, 48)
+		portrait.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		portrait.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		portrait.toggle_mode = true
+		portrait.add_theme_color_override("icon_normal_color", Color("aba7a0"))
+		portrait.add_theme_color_override("icon_pressed_color", Color.WHITE)
+		portrait.add_theme_color_override("icon_hover_pressed_color", Color.WHITE)
+		_outfits.add_child(portrait)
+	var roles := UI.row(wardrobe, 28)
+	roles.alignment = BoxContainer.ALIGNMENT_CENTER
+	for role in [tr("Hider"), tr("Hunter")]:
+		var index := _role_buttons.size()
+		var button := UI.button(role, _select_role.bind(index), &"Quiet", UI.Icon.HUNTER if index == HUNTER else UI.Icon.HIDER)
+		button.toggle_mode = true
+		button.add_theme_font_size_override("font_size", 29)
+		button.add_theme_constant_override("icon_max_width", 27)
+		button.custom_minimum_size.y = 48
+		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		button.mouse_entered.connect(_describe_role.bind(index))
+		button.mouse_exited.connect(_describe_role.bind(-1))
+		button.focus_entered.connect(_describe_role.bind(index))
+		button.focus_exited.connect(_describe_role.bind(-1))
 		roles.add_child(button)
 		_role_buttons.append(button)
+	_role_tip = UI.label("", 17, UI.PAPER)
+	_role_tip.custom_minimum_size.y = 30
+	_role_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	wardrobe.add_child(_role_tip)
 	_select_role(Settings.preferred_role)
-	var party_size := VBoxContainer.new()
-	party_size.add_theme_constant_override("separation", 6)
-	var party_label := CastleTheme.label(tr("Party size"), 22, CastleTheme.MUTED)
-	party_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	party_size.add_child(party_label)
-	var party_choices := HBoxContainer.new()
-	party_choices.add_theme_constant_override("separation", 8)
-	party_size.add_child(party_choices)
-	for player_count in PARTY_SIZES:
-		var button := CastleTheme.button(str(player_count), _select_party_size.bind(player_count))
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		party_choices.add_child(button)
-		_party_size_buttons.append(button)
-	var selected_party_size := GameState.target_player_count if PARTY_SIZES.has(GameState.target_player_count) else DEFAULT_PARTY_SIZE
-	_select_party_size(selected_party_size)
-	_main.add_child(party_size)
-	_main.add_child(CastleTheme.button(tr("Play solo"), _host.bind(true, false), true))
-	_main.add_child(CastleTheme.button(tr("Midnight Library"), _open_midnight))
-	var friends := HBoxContainer.new()
-	_main.add_child(friends)
-	var host := CastleTheme.button(tr("Host"), _host.bind(false, false))
-	host.tooltip_text = tr("Host a LAN game")
-	host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	friends.add_child(host)
-	var join := CastleTheme.button(tr("Join"), _show_join)
-	join.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	friends.add_child(join)
-	var options := HBoxContainer.new()
-	_main.add_child(options)
-	for entry in [[tr("Settings"), _show_settings], [tr("Controls"), _show_help]]:
-		var button := CastleTheme.button(entry[0], entry[1])
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		options.add_child(button)
-	_main.add_child(CastleTheme.button(tr("Quit"), CastleAudio.quit_game))
-	_status = CastleTheme.paragraph("", 22, CastleTheme.PAPER)
-	_status.add_theme_color_override("font_outline_color", CastleTheme.INK)
-	_status.add_theme_constant_override("outline_size", 4)
-	_status.visible = false
-	_main.add_child(_status)
-	var modal_center := CenterContainer.new()
-	CastleTheme.full_rect(modal_center)
-	add_child(modal_center)
-	_modal = PanelContainer.new()
-	_modal.custom_minimum_size.x = 620
-	_modal.visible = false
-	modal_center.add_child(_modal)
-	_modal_content = VBoxContainer.new()
-	_modal.add_child(_modal_content)
+
+func _describe_role(role: int) -> void:
+	if role < 0:
+		_role_tip.text = ""
+	else:
+		_role_tip.text = tr("Catch the hiders before anyone escapes.") if role == HUNTER else tr("Complete three rituals and escape the castle.")
+
+func _cycle_outfit(direction: int) -> void:
+	_select_outfit(posmod(Settings.outfit_index + direction, _outfits.get_child_count()))
 
 func _select_role(role: int) -> void:
 	Settings.preferred_role = role
-	for role_index in _role_buttons.size():
-		var selected_color := CastleTheme.MINT if role_index == 0 else CastleTheme.DANGER
-		var fill := selected_color if role_index == role else Color("c4ae8a")
-		_role_buttons[role_index].add_theme_stylebox_override("normal", CastleTheme.button_style(fill))
-		_role_buttons[role_index].add_theme_stylebox_override("hover", CastleTheme.button_style(fill.lightened(0.15)))
+	for index in _role_buttons.size():
+		_role_buttons[index].set_pressed_no_signal(index == role)
+	var hunter := role == HUNTER
+	var names := CharacterLooks.outfit_names(hunter)
+	for slot in names.size():
+		var portrait := _outfits.get_child(slot) as Button
+		portrait.icon = UI.portrait(hunter, slot)
+		portrait.accessibility_name = tr(names[slot])
+	_select_outfit(clampi(Settings.outfit_index, 0, names.size() - 1))
+
+func _select_outfit(index: int) -> void:
+	if Settings.outfit_index != index:
+		Settings.outfit_index = index
+		Settings.save()
+	for slot in _outfits.get_child_count():
+		var portrait := _outfits.get_child(slot) as Button
+		portrait.set_pressed_no_signal(slot == index)
+		portrait.add_theme_constant_override("icon_max_width", 47 if slot == index else 36)
+	var hunter := Settings.preferred_role == HUNTER
+	_outfit_name.text = tr(CharacterLooks.outfit_names(hunter)[index])
+	_backdrop.preview_outfit(hunter, index)
+
+func _build_party_size() -> void:
+	var row := UI.row(_modal_content, 8)
+	row.add_child(UI.image(UI.icon(UI.Icon.PARTY), Vector2(22, 22), UI.GOLD))
+	var title := UI.label(tr("Players including bots"), 18, UI.MUTED)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	for count in PARTY_SIZES:
+		var button := UI.button(str(count), _select_party_size.bind(count))
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(54, 42)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		row.add_child(button)
+		_party_size_buttons.append(button)
+	_select_party_size(GameState.target_player_count)
 
 func _select_party_size(player_count: int) -> void:
 	if not PARTY_SIZES.has(player_count):
 		return
 	GameState.target_player_count = player_count
 	for index in _party_size_buttons.size():
-		var fill := CastleTheme.GOLD if PARTY_SIZES[index] == player_count else Color("c4ae8a")
-		_party_size_buttons[index].add_theme_stylebox_override("normal", CastleTheme.button_style(fill))
-		_party_size_buttons[index].add_theme_stylebox_override("hover", CastleTheme.button_style(fill.lightened(0.15)))
+		_party_size_buttons[index].set_pressed_no_signal(PARTY_SIZES[index] == player_count)
 
 func _open_midnight() -> void:
-	if _busy:
-		return
 	get_tree().change_scene_to_file("res://scenes/midnight/scene.tscn")
 
-func _open_modal(title: String) -> void:
-	for child in _modal_content.get_children():
-		_modal_content.remove_child(child)
-		child.queue_free()
-	_main.visible = false
-	_modal.visible = true
-	_modal_content.add_child(CastleTheme.label(title, 40))
+func _unhandled_input(event: InputEvent) -> void:
+	if _modal.visible and event.is_action_pressed("menu"):
+		_close_modal()
+		get_viewport().set_input_as_handled()
+
+func _input(event: InputEvent) -> void:
+	if _title_screen.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_LEFT, KEY_RIGHT]:
+		_cycle_outfit(1 if event.keycode == KEY_RIGHT else -1)
+		get_viewport().set_input_as_handled()
+
+func _open_modal(title: String, width: int = 550) -> void:
+	_previous_focus = get_viewport().gui_get_focus_owner()
+	_party_size_buttons.clear()
+	UI.clear(_modal_content)
+	_title_screen.hide()
+	_modal_panel.custom_minimum_size.x = width
+	_modal.show()
+	var heading := UI.row(_modal_content)
+	var heading_text := UI.label(title, 40, UI.GOLD, true)
+	heading_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(heading_text)
+	var back := UI.button(tr("Back"), _close_modal, &"Quiet", UI.Icon.BACK)
+	back.size_flags_horizontal = Control.SIZE_SHRINK_END
+	heading.add_child(back)
+	back.grab_focus()
 
 func _close_modal() -> void:
-	_modal.visible = false
-	_main.visible = true
+	_modal.hide()
+	_title_screen.show()
+	if is_instance_valid(_previous_focus):
+		_previous_focus.grab_focus()
 
 func _show_help() -> void:
-	_open_modal(tr("Controls"))
-	var controls := GridContainer.new()
-	controls.columns = 2
-	controls.add_theme_constant_override("h_separation", 32)
-	controls.add_theme_constant_override("v_separation", 8)
-	_modal_content.add_child(controls)
-	for entry in [
-		["WASD", tr("Move")],
-		["Shift", tr("Sprint")],
-		["Space", tr("Jump")],
-		["F", tr("Air slide while airborne (skeleton)")],
-		["E", tr("Interact / pick up / throw / offer wood")],
-		[tr("Left mouse"), tr("Strike / throw")],
-		[tr("Right mouse"), tr("Aim")],
-		["Esc", tr("Menu")],
-	]:
-		controls.add_child(CastleTheme.label(entry[0], 22))
-		controls.add_child(CastleTheme.label(entry[1], 22, CastleTheme.MUTED))
-	_modal_content.add_child(CastleTheme.paragraph(tr("Skeleton: Fill three shrines with wood, then escape through the portal."), 22))
-	_modal_content.add_child(CastleTheme.paragraph(tr("Knight: Catch every skeleton before time runs out."), 22))
-	_modal_content.add_child(CastleTheme.button(tr("Back"), _close_modal))
+	_open_modal(tr("How to play"), 845)
+	_modal_content.add_child(Guide.new())
 
 func _show_settings() -> void:
 	_open_modal(tr("Settings"))
-	_modal_content.add_child(CastleTheme.label(tr("Name"), 22, CastleTheme.MUTED))
+	_modal_content.add_child(UI.label(tr("Player name"), 18, UI.MUTED))
 	var name_input := LineEdit.new()
 	name_input.text = Settings.player_name
-	name_input.max_length = 24
-	name_input.text_changed.connect(func(value: String): Settings.player_name = value.strip_edges() if not value.strip_edges().is_empty() else "Wanderer")
+	name_input.max_length = NetworkManager.NAME_LENGTH
 	_modal_content.add_child(name_input)
-	_modal_content.add_child(CastleTheme.label(tr("Volume"), 22, CastleTheme.MUTED))
+	_build_party_size()
+	var row := UI.row(_modal_content)
+	row.add_child(UI.label(tr("Master volume"), 18, UI.MUTED))
+	var percent := UI.label("", 18, UI.MINT)
+	row.add_child(percent)
 	var volume := HSlider.new()
-	volume.max_value = 1.0
-	volume.step = 0.01
-	volume.value = Settings.master_volume
-	volume.custom_minimum_size.y = 36
-	volume.value_changed.connect(func(value: float): Settings.master_volume = value; Settings.apply())
+	volume.max_value = 100
+	volume.custom_minimum_size.y = 32
+	volume.value_changed.connect(func(value: float): percent.text = "%d%%" % value)
+	volume.value = roundf(Settings.master_volume * 100.0)
+	percent.text = "%d%%" % volume.value
 	_modal_content.add_child(volume)
 	var fullscreen := CheckButton.new()
 	fullscreen.text = tr("Fullscreen")
 	fullscreen.button_pressed = Settings.fullscreen
-	fullscreen.toggled.connect(func(value: bool): Settings.fullscreen = value; Settings.apply())
 	_modal_content.add_child(fullscreen)
-	_modal_content.add_child(CastleTheme.button(tr("Save"), func(): Settings.save(); _close_modal(), true))
+	var save := func():
+		var new_name := name_input.text.strip_edges()
+		Settings.player_name = new_name if not new_name.is_empty() else tr("Wanderer")
+		Settings.master_volume = volume.value / 100.0
+		Settings.fullscreen = fullscreen.button_pressed
+		Settings.apply()
+		Settings.save()
+		_close_modal()
+	_modal_content.add_child(UI.button(tr("Save settings"), save, &"Primary"))
 
-func _show_join() -> void:
-	_open_modal(tr("Join game"))
-	_modal_content.add_child(CastleTheme.paragraph(tr("Enter the host’s IP address to join a LAN game."), 22))
+func _show_multiplayer() -> void:
+	_open_modal(tr("Multiplayer"), 650)
+	_modal_content.add_child(UI.label(tr("Host a game"), 29, UI.PAPER, true))
+	_modal_content.add_child(UI.paragraph(tr("Friends replace bots as they join your lobby.")))
+	_build_party_size()
+	var hosts := UI.row(_modal_content)
+	hosts.add_child(UI.button(tr("Host on LAN"), _host.bind(false, false)))
+	hosts.add_child(UI.button(tr("Host on Steam"), _host.bind(false, true)))
+	_modal_content.add_child(UI.label(tr("Join a game"), 29, UI.PAPER, true))
+	_modal_content.add_child(UI.paragraph(tr("Your role is assigned when the round starts.")))
+	var lan := UI.row(_modal_content)
 	var address := LineEdit.new()
 	address.placeholder_text = tr("Host IP address")
-	_modal_content.add_child(address)
-	_modal_content.add_child(CastleTheme.button(tr("Join LAN"), func(): _join_address(address.text.strip_edges()), true))
-	_modal_content.add_child(CastleTheme.button(tr("Host a Steam lobby"), _host.bind(false, true)))
-	_modal_content.add_child(CastleTheme.button(tr("Find Steam lobbies"), _find_steam_rooms))
-	_room_list = VBoxContainer.new()
-	_modal_content.add_child(_room_list)
-	_modal_content.add_child(CastleTheme.button(tr("Back"), _close_modal))
+	address.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	address.text_submitted.connect(_join_address)
+	lan.add_child(address)
+	var join := UI.button(tr("Join LAN"), func(): _join_address(address.text))
+	join.size_flags_horizontal = Control.SIZE_SHRINK_END
+	join.disabled = true
+	address.text_changed.connect(func(value: String): join.disabled = value.strip_edges().is_empty())
+	lan.add_child(join)
+	_modal_content.add_child(UI.button(tr("Find Steam lobbies"), _find_steam_rooms))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y = 180
+	scroll.hide()
+	_modal_content.add_child(scroll)
+	_room_list = UI.column(scroll)
+	_room_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 func _find_steam_rooms() -> void:
 	if not NetworkManager.use_steam_backend():
-		_show_error(tr("Steam is unavailable. Open Steam and sign in, or play solo / LAN."))
+		_show_steam_error()
 		return
+	UI.clear(_room_list)
+	_room_list.get_parent().show()
+	_room_list.add_child(UI.label(tr("Searching…"), 18, UI.MUTED))
 	NetworkManager.refresh_lobby_list()
 
 func _set_rooms(rooms: Array) -> void:
-	if not is_instance_valid(_room_list):
+	if not is_instance_valid(_room_list) or not _room_list.is_visible_in_tree():
 		return
-	for child in _room_list.get_children():
-		_room_list.remove_child(child)
-		child.queue_free()
+	UI.clear(_room_list)
 	if rooms.is_empty():
-		_room_list.add_child(CastleTheme.label(tr("No open Steam lobbies."), 22, CastleTheme.MUTED))
+		_room_list.add_child(UI.label(tr("No open Steam lobbies."), 18, UI.MUTED))
 	for room: Dictionary in rooms:
-		_room_list.add_child(CastleTheme.button("%s  ·  %d/10" % [room.name, room.num_members], _join_room.bind(int(room.id))))
+		var button := UI.button("%s  ·  %d/%d" % [room.name, room.num_members, room.max_members], _join_room.bind(int(room.id)))
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.clip_text = true
+		_room_list.add_child(button)
 
 func _host(solo: bool, steam: bool) -> void:
 	if _busy:
 		return
 	if steam:
 		if not NetworkManager.use_steam_backend():
-			_show_error(tr("Steam is unavailable. Open Steam and sign in, or play solo / LAN."))
+			_show_steam_error()
 			return
 	else:
 		NetworkManager.use_local_backend()
@@ -237,10 +339,11 @@ func _host(solo: bool, steam: bool) -> void:
 	GameState.create_and_join_lobby(_connection_result)
 
 func _join_address(address: String) -> void:
-	if address.is_empty() or _busy:
+	var host := address.strip_edges()
+	if host.is_empty() or _busy:
 		return
-	NetworkManager.use_local_backend(address)
-	_join_room(1)
+	NetworkManager.use_local_backend(host)
+	_join_room(LocalBackend.DEVELOPMENT_LOBBY_ID)
 
 func _join_room(lobby_id: int) -> void:
 	GameState.solo_session = false
@@ -249,42 +352,55 @@ func _join_room(lobby_id: int) -> void:
 
 func _set_busy() -> void:
 	_busy = true
-	_close_modal()
-	_main.visible = false
+	_modal.hide()
+	_title_screen.hide()
 	_loading = CenterContainer.new()
-	CastleTheme.full_rect(_loading)
-	_loading.add_child(CastleTheme.label(tr("Loading…"), 42, CastleTheme.GOLD, true))
+	UI.full_rect(_loading)
 	add_child(_loading)
+	var panel := PanelContainer.new()
+	_loading.add_child(panel)
+	var row := UI.row(panel, 16)
+	row.add_child(UI.image(UI.icon(UI.Icon.LANTERN), Vector2(32, 32), UI.MINT))
+	row.add_child(UI.label(tr("Entering the castle…"), 30, UI.PAPER, true))
 
 func _connection_result(success: bool) -> void:
-	if success:
+	if not success:
+		_loading.queue_free()
+		_show_error(NetworkManager.last_error if not NetworkManager.last_error.is_empty() else tr("Could not start the game. Please try again."))
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_world_requested = true
+	ResourceLoader.load_threaded_request(GameState.world_scene)
+	while ResourceLoader.load_threaded_get_status(GameState.world_scene) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		await get_tree().process_frame
-		await get_tree().process_frame
-		_world_requested = true
-		ResourceLoader.load_threaded_request(GameState.world_scene)
-		while ResourceLoader.load_threaded_get_status(GameState.world_scene) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			await get_tree().process_frame
-		if ResourceLoader.load_threaded_get_status(GameState.world_scene) == ResourceLoader.THREAD_LOAD_LOADED:
-			var loaded_world := ResourceLoader.load_threaded_get(GameState.world_scene) as PackedScene
-			GameState.enter_lobby(loaded_world)
-		else:
-			_loading.queue_free()
-			NetworkManager.leave_lobby()
-			_show_error(tr("The castle could not load. Restart the game and try again."))
+	if ResourceLoader.load_threaded_get_status(GameState.world_scene) == ResourceLoader.THREAD_LOAD_LOADED:
+		var loaded_world := ResourceLoader.load_threaded_get(GameState.world_scene) as PackedScene
+		GameState.enter_lobby(loaded_world)
 	else:
 		_loading.queue_free()
-		_show_error(tr("Could not connect. Check the host address and try again."))
+		NetworkManager.leave_lobby()
+		_show_error(tr("The castle could not load. Restart the game and try again."))
+
+func _show_steam_error() -> void:
+	_show_error(tr("Steam is unavailable. Sign in to Steam or choose solo play or LAN."))
 
 func _show_error(message: String) -> void:
 	_busy = false
 	_close_modal()
 	_status.text = message
-	_status.visible = true
+	_status.show()
 
 func _handle_autostart() -> void:
-	var arguments := OS.get_cmdline_args()
+	var arguments := GameState.launch_arguments
+	GameState.launch_arguments = PackedStringArray()
 	var connect_index := arguments.find("+connect_lobby")
 	if connect_index != -1 and connect_index + 1 < arguments.size():
+		if arguments.has("--dev"):
+			NetworkManager.use_local_backend()
+		elif not NetworkManager.use_steam_backend():
+			_show_steam_error()
+			return
 		_join_room(int(arguments[connect_index + 1]))
 	elif arguments.has("--solo"):
 		_host(true, false)

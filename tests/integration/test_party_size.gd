@@ -50,6 +50,8 @@ func test_party_selector_offers_four_five_six_and_survives_reset() -> void:
 	add_child_autofree(menu)
 	await get_tree().process_frame
 
+	assert_true(menu._party_size_buttons.is_empty(), "Party controls stay off the title screen")
+	menu._show_multiplayer()
 	assert_eq(menu._party_size_buttons.size(), 3, "Lobby menu offers three party sizes")
 	assert_eq(menu._party_size_buttons[0].text, "4")
 	assert_eq(menu._party_size_buttons[1].text, "5")
@@ -59,8 +61,12 @@ func test_party_selector_offers_four_five_six_and_survives_reset() -> void:
 		if button.text == "Midnight Library":
 			midnight_entry_count += 1
 	assert_eq(midnight_entry_count, 1, "Main menu exposes the Midnight Library entry")
-	menu._select_party_size(4)
+	menu._party_size_buttons[0].pressed.emit()
 	assert_eq(GameState.target_player_count, 4, "Selecting four players updates the lobby target")
+	menu._close_modal()
+	menu._show_settings()
+	assert_eq(menu._party_size_buttons.size(), 3)
+	assert_true(menu._party_size_buttons[0].button_pressed)
 	menu._select_party_size(5)
 	assert_eq(GameState.target_player_count, 5, "Selecting five players updates the lobby target")
 	menu._select_party_size(6)

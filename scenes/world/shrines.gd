@@ -19,11 +19,10 @@ func register_shrines() -> void:
 			shrine.connect("filled", _on_shrine_filled)
 
 func choose_active_shrines() -> void:
-	var candidates := shrine_nodes.duplicate()
-	candidates.shuffle()
 	var selected: Array[NodePath] = []
-	for index in mini(3, candidates.size()):
-		selected.append(candidates[index].get_path())
+	for kind in RitualArtwork.Kind.values():
+		var candidates := shrine_nodes.filter(func(station: RitualStation) -> bool: return station.kind == kind)
+		selected.append(candidates.pick_random().get_path())
 	configure_active_shrines(selected)
 
 func configure_active_shrines(paths: Array[NodePath]) -> void:

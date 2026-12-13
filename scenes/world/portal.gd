@@ -101,9 +101,14 @@ func _collect_floor_candidates() -> Array[PortalCandidate]:
 	if world.grid_map == null or world.grid_map.mesh_library == null:
 		return candidates
 	var floor_cells = Utils.get_floor_cells(world.grid_map)
-	var clearance := CapsuleShape3D.new()
-	clearance.radius = 0.55
-	clearance.height = 2.0
+	var clearance := ConvexPolygonShape3D.new()
+	var envelope := PackedVector3Array()
+	for index in 12:
+		var rim := Vector3.FORWARD.rotated(Vector3.UP, TAU * index / 12.0) * 1.77
+		envelope.append(rim + Vector3.UP * 0.09)
+		envelope.append(rim + Vector3.UP * 3.8)
+	envelope.append_array(CharacterCameraUtils.portal_camera_path())
+	clearance.points = envelope
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = clearance
 	query.collision_mask = 1
@@ -116,7 +121,7 @@ func _collect_floor_candidates() -> Array[PortalCandidate]:
 	for cell in floor_cells:
 		var item_id = world.grid_map.get_cell_item(cell)
 		var candidate_position = world.grid_map.to_global(world.grid_map.map_to_local(cell))
-		query.transform = Transform3D(Basis.IDENTITY, candidate_position + Vector3.UP * 1.1)
+		query.transform = Transform3D(Basis.looking_at(_interior_direction(candidate_position), Vector3.UP, true), candidate_position)
 		if not world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
 			continue
 		if not navigation.can_reach_floor(candidate_position):
@@ -191,7 +196,7 @@ func _start_portal_camera_cinematic(local_player: Node, portal_position: Vector3
 	GameState.portal_cinematic_active = true
 	var corner_direction := _interior_direction(portal_position)
 	var approach_damping_time_constant = SmoothDamp.damping_time_constant_for_progress_fraction(world.portal_camera_focus_duration)
-	local_player.camera_utils.set_camera_override(portal_position + Vector3.UP * 1.48, corner_direction, world.portal_camera_zoom_fov, approach_damping_time_constant)
+	local_player.camera_utils.set_camera_override(portal_position + CharacterCameraUtils.PORTAL_FOCUS, corner_direction, world.portal_camera_zoom_fov, approach_damping_time_constant)
 
 func _finish_portal_camera_cinematic(local_player: Node) -> void:
 	var camera_utils = local_player.camera_utils

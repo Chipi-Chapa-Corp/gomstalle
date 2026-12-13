@@ -64,3 +64,23 @@ func test_portal_skips_a_clear_but_disconnected_floor() -> void:
 	world.round_utils.navigation.graph.disconnect_points(2, 3)
 	world.round_utils.navigation._retain_reachable_floor()
 	assert_eq(portal._select_portal_candidate_farthest_from_players().position, Vector3(8, 0, 0), "A clear floor outside the reachable castle component cannot become the exit")
+
+func test_a_walkable_tile_must_clear_the_rising_gate_and_the_camera_approach() -> void:
+	var shelf := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var beam := BoxShape3D.new()
+	beam.size = Vector3(1.0, 0.4, 1.0)
+	collider.shape = beam
+	shelf.add_child(collider)
+	world.add_child(shelf)
+	var tile := Vector3(12, 0, 0)
+	var direction := WorldPortalUtils._interior_direction(tile)
+	for offset in [Vector3(1.1, 2.8, 0), direction * 3.5 + Vector3.UP * 2.6]:
+		shelf.position = tile + offset
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		assert_ne(portal._select_portal_candidate_farthest_from_players().position, tile)
+	shelf.position = tile - direction * 3.5 + Vector3.UP * 2.6
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert_eq(portal._select_portal_candidate_farthest_from_players().position, tile)

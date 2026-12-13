@@ -87,6 +87,8 @@ func test_portal_never_opens_under_cover() -> void:
 	var library := world.grid_map.mesh_library
 	var candidates := portal._collect_floor_candidates()
 	assert_false(candidates.is_empty())
+	assert_false(candidates.any(func(candidate: WorldPortalUtils.PortalCandidate) -> bool:
+		return candidate.position == Vector3(-34, 0, -6)), "The library gallery crosses the rising arch")
 	for candidate in candidates:
 		var placement := portal._get_cell_global_transform(candidate.cell) * library.get_item_mesh_transform(candidate.item_id)
 		var tile := (placement * library.get_item_mesh(candidate.item_id).get_aabb()).grow(0.06)

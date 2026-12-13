@@ -1,6 +1,8 @@
 extends Node
 class_name CharacterCameraUtils
 
+const PORTAL_FOCUS := Vector3.UP * 1.48
+
 var character: CharacterBody3D
 
 func _init(node: CharacterBody3D) -> void:
@@ -94,14 +96,22 @@ func snap_to_character() -> void:
 	character.camera.fov = base_camera_fov
 	camera_velocity = Vector3.ZERO
 
-func compose_portal(progress: float) -> void:
-	_composing_portal = true
+static func _portal_shot(direction: Vector3, progress: float) -> Transform3D:
 	var reveal := smoothstep(0.0, 1.0, progress)
 	var pitch := lerpf(0.83, 0.405, reveal)
-	var direction := camera_override_direction.rotated(Vector3.UP, lerpf(-0.26, 0.12, progress))
-	var arm := (direction * cos(pitch) + Vector3.UP * sin(pitch)) * lerpf(12.1, 10.2, progress)
-	var target := camera_override_target - Vector3.UP * (1.0 - reveal) * 0.92
-	character.camera.look_at_from_position(target + arm, target, Vector3.UP)
+	var heading := direction.rotated(Vector3.UP, lerpf(-0.26, 0.12, progress))
+	var arm := (heading * cos(pitch) + Vector3.UP * sin(pitch)) * lerpf(12.1, 10.2, progress)
+	return Transform3D(Basis.looking_at(-arm), arm - Vector3.UP * (1.0 - reveal) * 0.92)
+
+static func portal_camera_path() -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for step in 9:
+		points.append(PORTAL_FOCUS + _portal_shot(Vector3.BACK, float(step) / 8.0).origin)
+	return points
+
+func compose_portal(progress: float) -> void:
+	_composing_portal = true
+	character.camera.global_transform = _portal_shot(camera_override_direction, progress).translated(camera_override_target)
 	character.camera.fov = camera_override_fov
 
 func set_camera_override(target: Vector3, direction: Vector3, fov: float, damping_time_constant: float) -> void:

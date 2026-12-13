@@ -135,6 +135,7 @@ func _run_host() -> void:
 	if not await _wait(func(): return _client_stages.has("movement"), "remote input movement"):
 		return
 	var client_end: Vector3 = _client_stages.movement.end
+	await _wait(func(): return _player(_client_peer_id).global_position.distance_to(client_end) < 0.1, "remote endpoint convergence", 2.0, false)
 	if not _require(client_end.distance_to(_movement_origin) > 1.5 and _player(_client_peer_id).global_position.distance_to(client_end) < 0.1, "The host sees the client's actual movement and endpoint."):
 		return
 	if not _require(not GameState.can_player_act(multiplayer.get_unique_id()), "Knight cannot move during hiding grace."):

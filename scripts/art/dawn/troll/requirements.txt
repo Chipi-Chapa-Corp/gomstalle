@@ -1,0 +1,2 @@
+embreex==4.4.0.post1
+numpy==2.5.5

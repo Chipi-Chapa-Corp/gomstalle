@@ -1,0 +1,199 @@
+extends RefCounted
+
+const Map := preload("clearing.gd")
+const LIMIT := Map.LIMIT
+const GNOME := 0.19
+const TROLL := 0.76
+const STEP := 0.4
+const MARGIN := 0.04
+const CONTACT := 0.00001
+const LOG_HALF := Vector2(2.0, 1.05)
+const OPENING := 0.73
+
+class Solid:
+	var center: Vector2
+	var half: Vector2
+	var angle: float
+	var radius: float
+	var bounds: Rect2
+
+	func _init(origin: Vector2, extent: Vector2, rotation := 0.0, size := 0.0) -> void:
+		center = origin
+		half = extent
+		angle = rotation
+		radius = size
+		var span := Vector2(half.x, 0).rotated(-angle).abs() + Vector2(0, half.y).rotated(-angle).abs()
+		bounds = Rect2(center - span, 2 * span).grow(radius)
+
+	func push(at: Vector2, body: float) -> Vector2:
+		if not bounds.grow(body).has_point(at):
+			return at
+		var local := (at - center).rotated(angle)
+		var offset := local - local.clamp(-half, half)
+		var reach := radius + body
+		if offset.length_squared() >= reach * reach:
+			return at
+		if offset == Vector2.ZERO:
+			var depth := half - local.abs()
+			if depth.x < depth.y:
+				local.x = (half.x + reach) * (-1 if local.x < 0 else 1)
+			else:
+				local.y = (half.y + reach) * (-1 if local.y < 0 else 1)
+		else:
+			local += offset.normalized() * reach - offset
+		return center + local.rotated(-angle)
+
+	func blocks(start: Vector2, end: Vector2, body: float) -> bool:
+		if radius > 0:
+			var closest := Geometry2D.get_closest_point_to_segment(center, start, end)
+			return center.distance_squared_to(closest) <= (radius + body) * (radius + body)
+		var local := (start - center).rotated(angle)
+		var delta := (end - start).rotated(angle) * 0.5
+		var middle := local + delta
+		var extent := half + Vector2.ONE * body
+		var gap := middle.abs() - delta.abs()
+		if gap.x > extent.x or gap.y > extent.y:
+			return false
+		if absf(middle.cross(delta)) > half.dot(delta.orthogonal().abs()) + body * delta.length():
+			return false
+		if body == 0:
+			return true
+		var offset := local - local.clamp(-half, half)
+		if offset.dot(delta) >= 0:
+			return offset.length_squared() <= body * body
+		var finish := middle + delta
+		offset = finish - finish.clamp(-half, half)
+		return offset.dot(delta) > 0 or offset.length_squared() <= body * body
+
+class Field:
+	var body: float
+	var limit: Vector2
+	var solids: Array[Solid] = []
+	var grid: AStarGrid2D
+
+	func _init(radius: float) -> void:
+		body = radius
+		limit = LIMIT - Vector2.ONE * radius
+
+var _gnome := Field.new(GNOME)
+var _troll := Field.new(TROLL)
+
+func _init() -> void:
+	var common := _gnome.solids
+	for cap: Vector2 in Map.CAPS:
+		common.append(Solid.new(cap, Vector2.ZERO, 0.0, 0.55))
+	for root: Vector2 in Map.ROOTS:
+		common.append(Solid.new(root, Vector2.ZERO, 0.0, 1.18))
+	for stone: Vector2 in Map.STONES:
+		common.append(Solid.new(stone, Vector2.ZERO, 0.0, 0.72))
+	common.append(Solid.new(Vector2(4.5, -LIMIT.y), Vector2(6.5, LIMIT.y - 10.8)))
+	common.append(Solid.new(Map.MILL, Vector2(2.04, 1.56)))
+	common.append(Solid.new(Map.MILL + Vector2(2.89, 0), Vector2(0.79, 1.55)))
+	common.append(Solid.new(Map.MILL + Vector2(2.9, -2.975), Vector2(1.4, 1.425)))
+	_troll.solids.assign(common)
+	var wall := Vector2(LOG_HALF.x, (LOG_HALF.y - OPENING) * 0.5)
+	for index in Map.LOGS.size():
+		var center: Vector2 = Map.LOGS[index]
+		var angle: float = Map.ANGLES[index]
+		_troll.solids.append(Solid.new(center, LOG_HALF, angle))
+		var offset := Vector2(0, OPENING + wall.y).rotated(-angle)
+		_gnome.solids.append(Solid.new(center + offset, wall, angle))
+		_gnome.solids.append(Solid.new(center - offset, wall, angle))
+
+func tunnel(at: Vector2) -> bool:
+	for index in Map.LOGS.size():
+		var center: Vector2 = Map.LOGS[index]
+		var local := (at - center).rotated(Map.ANGLES[index]).abs()
+		if local.x <= LOG_HALF.x and local.y <= OPENING:
+			return true
+	return false
+
+func slide(at: Vector2, motion: Vector2, troll: bool) -> Vector2:
+	var field := _troll if troll else _gnome
+	var steps := maxi(1, ceili(motion.length() / field.body))
+	var step := motion / steps
+	at = at.clamp(-field.limit, field.limit)
+	for index in steps:
+		var desired := (at + step).clamp(-field.limit, field.limit)
+		var next := desired
+		for solid in field.solids:
+			next = solid.push(next, field.body)
+		next = next.clamp(-field.limit, field.limit)
+		if next != desired and not _visible(next, next, field.solids, field.body - CONTACT):
+			if _visible(at, at, field.solids, field.body - CONTACT):
+				return at
+			var grid := _grid(field)
+			return grid.get_point_position(_nearest(grid, at))
+		at = next
+	return at
+
+func clear(at: Vector2, target: Vector2) -> bool:
+	return _visible(at, target, _troll.solids, 0.0)
+
+func _visible(at: Vector2, target: Vector2, solids: Array[Solid], body: float) -> bool:
+	var span := Rect2(at, target - at).abs().grow(body)
+	for solid in solids:
+		if span.intersects(solid.bounds, true) and solid.blocks(at, target, body):
+			return false
+	return true
+
+func path(at: Vector2, destination: Vector2, troll: bool) -> Vector2:
+	var field := _troll if troll else _gnome
+	var goal := destination.clamp(-field.limit, field.limit)
+	if at == goal or _visible(at, goal, field.solids, field.body - CONTACT):
+		return at.direction_to(goal)
+	var grid := _grid(field)
+	var start := _nearest(grid, at)
+	var finish := _nearest(grid, goal)
+	var route := grid.get_point_path(start, finish)
+	for index in range(route.size() - 1, 0, -1):
+		if _visible(at, route[index], field.solids, field.body - CONTACT):
+			return at.direction_to(route[index])
+	return at.direction_to(grid.get_point_position(start))
+
+func _grid(field: Field) -> AStarGrid2D:
+	if field.grid:
+		return field.grid
+	var grid := AStarGrid2D.new()
+	var edge := Vector2i(field.limit / STEP)
+	grid.region = Rect2i(-edge, edge * 2 + Vector2i.ONE)
+	grid.cell_size = Vector2.ONE * STEP
+	grid.jumping_enabled = true
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	grid.update()
+	var padding := field.body + MARGIN
+	for solid in field.solids:
+		var area := solid.bounds.grow(padding)
+		var first := Vector2i((area.position / STEP).ceil()).max(-edge)
+		var last := Vector2i((area.end / STEP).floor()).min(edge)
+		for column in range(first.x, last.x + 1):
+			for row in range(first.y, last.y + 1):
+				var cell := Vector2i(column, row)
+				var point := grid.get_point_position(cell)
+				if solid.blocks(point, point, padding):
+					grid.set_point_solid(cell)
+	field.grid = grid
+	return grid
+
+func _nearest(grid: AStarGrid2D, point: Vector2) -> Vector2i:
+	var cell := Vector2i((point / STEP).round()).clamp(grid.region.position, grid.region.end - Vector2i.ONE)
+	if not grid.is_point_solid(cell):
+		return cell
+	var nearest := cell
+	var best := INF
+	var ring := 1
+	while best == INF:
+		for offset in range(-ring, ring):
+			var side := Vector2i(offset, -ring)
+			for turn in 4:
+				var candidate := cell + side
+				if grid.is_in_boundsv(candidate) and not grid.is_point_solid(candidate):
+					var distance := point.distance_squared_to(grid.get_point_position(candidate))
+					if distance < best:
+						nearest = candidate
+						best = distance
+				side = Vector2i(-side.y, side.x)
+		ring += 1
+	return nearest

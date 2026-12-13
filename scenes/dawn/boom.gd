@@ -8,11 +8,13 @@ const RADIUS := 0.24
 const HEAD_RADIUS := 0.1
 const NEAR := 0.09
 const ROOM := 1.6
+const SHOWN := 0.9
+const LOOKAHEAD := 0.3
 const SWINGS: Array[Vector2] = [Vector2.ZERO, Vector2(0.38, 0), Vector2(-0.38, 0), Vector2(0.75, 0), Vector2(-0.75, 0), Vector2(0, 0.35), Vector2(0, 0.65), Vector2(0, 1.0)]
 const STEEPEST := 1.35
-const SWING_COST := 1.1
-const SWING_HOLD := 0.35
-const SWING_SPEED := 1.8
+const SWING_COST := 0.35
+const SWING_HOLD := 0.2
+const SWING_SPEED := 3.2
 const WHISKERS: Array[Vector2] = [Vector2(0.15, 0.6), Vector2(-0.15, 0.6), Vector2(0.32, 0.3), Vector2(-0.32, 0.3)]
 const PULL_RATE := 13.0
 const EASE_RATE := 2.6
@@ -27,6 +29,8 @@ var _sphere := SphereShape3D.new()
 var _query := PhysicsShapeQueryParameters3D.new()
 var _choice := Vector2.ZERO
 var _short := 0.0
+var _pivot := Vector3.ZERO
+var _offset := Vector3.ZERO
 
 func setup(root: Node3D, sites: Array[Node3D]) -> void:
 	var shapes: Dictionary[Mesh, ConcavePolygonShape3D] = {}
@@ -40,8 +44,8 @@ func setup(root: Node3D, sites: Array[Node3D]) -> void:
 			var placements: Array[Transform3D] = []
 			if surface is MultiMeshInstance3D:
 				mesh = surface.multimesh.mesh
-				for index in surface.multimesh.instance_count:
-					placements.append(surface.global_transform * surface.multimesh.get_instance_transform(index))
+				for placement: Transform3D in surface.get_meta(&"placements"):
+					placements.append(surface.global_transform * placement)
 			elif surface is MeshInstance3D:
 				mesh = surface.mesh
 				placements.append(surface.global_transform)
@@ -108,15 +112,16 @@ func _faces_away(from: Vector3, to: Vector3) -> bool:
 	var front := _world.direct_space_state.intersect_ray(ray)
 	return front.is_empty() or from.distance_to(front.position) > from.distance_to(nearest.position) + 0.001
 
-func follow(head: Vector3, pivot: Vector3, desired: Vector3, delta: float) -> Vector3:
+func follow(head: Vector3, pivot: Vector3, desired: Vector3, delta: float, room := ROOM) -> Vector3:
 	pivot = head.lerp(pivot, clear(head, pivot, HEAD_RADIUS))
 	var offset := desired - pivot
 	var reach := offset.length()
 	var choice := Vector2.ZERO
-	if _free(pivot, offset, Vector2.ZERO) < minf(reach, ROOM):
+	if _free(pivot, offset, Vector2.ZERO) < minf(reach, room):
 		var best := -INF
 		for candidate in SWINGS:
-			var score := minf(_free(pivot, offset, candidate), ROOM) - candidate.length() * SWING_COST + (SWING_HOLD if candidate == _choice else 0.0)
+			var score := minf(_free(pivot, offset, candidate), room) - candidate.length() * SWING_COST
+			score += SWING_HOLD if candidate == _choice and candidate != Vector2.ZERO else 0.0
 			if score > best:
 				best = score
 				choice = candidate
@@ -126,12 +131,18 @@ func follow(head: Vector3, pivot: Vector3, desired: Vector3, delta: float) -> Ve
 	var soft := hard
 	for whisker in WHISKERS:
 		soft = minf(soft, maxf(ROOM, lerpf(reach, _free(pivot, offset, swing + Vector2(whisker.x, 0)), whisker.y)))
+	if delta:
+		var ahead := pivot + (pivot - _pivot) * (LOOKAHEAD / delta)
+		var spin := Vector2(offset.x, offset.z).angle_to(Vector2(_offset.x, _offset.z)) * LOOKAHEAD / delta
+		soft = minf(soft, maxf(SHOWN, _free(ahead, offset.rotated(Vector3.UP, spin), swing)))
+	_pivot = pivot
+	_offset = offset
 	var wanted := reach - soft
 	var rate := PULL_RATE if wanted > _short else EASE_RATE
 	_short = wanted if delta == 0 else clampf(lerpf(_short, wanted, 1.0 - exp(-delta * rate)), 0.0, reach)
 	var direction := turned(offset, swing).normalized()
-	var limit := hard if delta == 0 else maxf(hard, length - PULL_SPEED * delta)
-	length = minf(reach - _short, limit)
+	var target := minf(reach - _short, hard)
+	length = target if delta == 0 else minf(reach, maxf(target, length - PULL_SPEED * delta))
 	while length > hard and _blocked(pivot + direction * length, pivot):
 		length = maxf(hard, length - NEAR)
 	while length > 0.0 and touches(pivot + direction * length, NEAR):

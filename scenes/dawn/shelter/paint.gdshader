@@ -118,7 +118,7 @@ void fold(inout vec3 point, inout vec3 normal) {
 	float run = max(0.0, hinge - reach);
 	float radius = min(nominal, max(hinge - limit - 0.1, 0.08));
 	float loose = radius / max(flex.w, 0.001);
-	float angle = min(run / loose, 1.75);
+	float angle = min(run / loose, 2.4);
 	float c = cos(angle);
 	float s = sin(angle);
 	float layer = local.y - 1.52;

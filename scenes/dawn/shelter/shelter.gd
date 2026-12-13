@@ -10,6 +10,7 @@ const SECTION := AABB(Vector3(-1.85, 1.26, -1.85), Vector3(3.7, 1.15, 3.7))
 const MAX_ANGLE := 14.8 * PI / 180.0
 const LEAN := 0.34
 const FOOTPRINT := 1.5
+const CROWN_REACH := 1.75
 const SAMPLES := 16
 const WIDTH := 0.25
 const PITCH := 0.09
@@ -173,28 +174,35 @@ func _trace(axis: Vector2, delta: float) -> float:
 			if not hit.is_empty():
 				var point: Vector3 = hit.position
 				depth = maxf(depth, reach - basis_x.dot(point))
-	var lingering := depth <= 0.0 and flex.w > 0.0
-	if depth > 0.0 or lingering:
-		var occupied := false
-		for part in _parts:
-			var pose := inverse * part.global_transform
-			if not SECTION.grow(0.44).intersects(pose * part.get_aabb()):
+	if depth <= 0.0 and flex.w == 0.0 and Array(samples).max() <= -CROWN_REACH:
+		return 0.0
+	var grazing := depth <= 0.0
+	var occupied := false
+	for part in _parts:
+		var pose := inverse * part.global_transform
+		if not SECTION.grow(0.44).intersects(pose * part.get_aabb()):
+			continue
+		for point in pose * supports[part.mesh]:
+			if point.y < 1.35 or point.y > 2.45 or point.x < -1.9 or absf(point.z) >= 2.0:
 				continue
-			for point in pose * supports[part.mesh]:
-				if point.y < 1.35 or point.y > 2.45 or point.x < -1.9 or absf(point.z) >= 2.0:
-					continue
-				var column := floori(point.z / WIDTH + 8.0)
-				samples[column] = maxf(samples[column], point.x)
-				occupied = occupied or point.x * point.x + point.z * point.z < FOOTPRINT * FOOTPRINT
-		if lingering:
-			if not occupied:
-				return 0.0
-			depth = maxf(flex.z / LEAN, 0.001)
-		for i in SAMPLES:
-			var neighbor := maxf(samples[maxi(i - 1, 0)], samples[mini(i + 1, SAMPLES - 1)])
-			var side := maxf(samples[maxi(i - 2, 0)], samples[mini(i + 2, SAMPLES - 1)])
-			var target := maxf(samples[i], maxf(neighbor - 0.045, side - 0.215)) + 0.105
-			profile[i] = maxf(target, profile[i] - delta * 4.5) if flex.w > 0.15 else target
+			var column := floori(point.z / WIDTH + 8.0)
+			samples[column] = maxf(samples[column], point.x)
+			var from_stem := Vector2(point.x, point.z).length()
+			occupied = occupied or from_stem < FOOTPRINT
+			if grazing and from_stem < CROWN_REACH:
+				var hit := _crown.intersect_segment(cross_section * Vector3(-2, point.y, point.z), cross_section * point)
+				if not hit.is_empty():
+					var entry: Vector3 = hit.position
+					depth = maxf(depth, point.x - basis_x.dot(entry))
+	if depth <= 0.0:
+		if flex.w == 0.0 or not occupied:
+			return 0.0
+		depth = maxf(flex.z / LEAN, 0.001)
+	for i in SAMPLES:
+		var neighbor := maxf(samples[maxi(i - 1, 0)], samples[mini(i + 1, SAMPLES - 1)])
+		var side := maxf(samples[maxi(i - 2, 0)], samples[mini(i + 2, SAMPLES - 1)])
+		var target := maxf(samples[i], maxf(neighbor - 0.045, side - 0.215)) + 0.105
+		profile[i] = maxf(target, profile[i] - delta * 4.5) if flex.w > 0.15 else target
 	return depth
 
 func bend(elder: Elder, delta: float) -> void:

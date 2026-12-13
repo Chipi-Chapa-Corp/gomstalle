@@ -456,7 +456,7 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 		_fade_player(0.0)
 		yaw = elder.rotation.y + 0.34
 		_anchor = elder.position + Vector3.UP * 2.1
-		compose(boom.follow(_anchor, _anchor, _anchor + Vector3(0, 0.35, 6.55).rotated(Vector3.UP, yaw), delta), _anchor, 53.0)
+		compose(boom.follow(_anchor, _anchor, _anchor + Vector3(0, 0.35, 6.55).rotated(Vector3.UP, yaw), delta, 5.0), _anchor, 53.0)
 		cutaway.apply(lens.position, _anchor)
 		return
 	var blend := 1.0 if delta == 0 else 1.0 - exp(-delta * 16)

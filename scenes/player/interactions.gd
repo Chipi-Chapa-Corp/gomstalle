@@ -19,15 +19,10 @@ func handle(_delta: float) -> void:
 
 		if character.item != null:
 			character.item.interact(false, metadata)
-			character.item = null
-			character.anim_tree.set("parameters/IW/Hold_B/blend_amount", 0.0)
 		elif character.closest_item != null:
 			character.cooldown_timer.start()
-			character.anim_tree.set("parameters/IW/Interact_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+			character.trigger_one_shot(character.OneShotAction.INTERACT)
 			character.closest_item.interact(true, metadata)
-			if not character.closest_item.get_is_static():
-				character.item = character.closest_item
-				character.anim_tree.set("parameters/IW/Hold_B/blend_amount", 1.0)
 
 	if character.item != null:
 		return

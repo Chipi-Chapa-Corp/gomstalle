@@ -91,7 +91,7 @@ func _apply_movement(delta: float, movement_input: Vector2, run_requested: bool)
 			elif surface_distance <= landing_height and falling_speed < -0.2 and not _is_landing:
 				_is_landing = true
 				character.jump_landing_timer.start()
-				character.anim_tree.set("parameters/IW/Land_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+				character.trigger_one_shot(character.OneShotAction.LAND)
 	else:
 		_is_landing = false
 		character.anim_tree.set("parameters/IW/Falling_B/blend_amount", 0.0)
@@ -99,6 +99,7 @@ func _apply_movement(delta: float, movement_input: Vector2, run_requested: bool)
 
 	var walk_blend_position = local_plane_velocity / character.base_move_speed if character.base_move_speed != 0.0 else Vector2.ZERO
 	walk_blend_position = walk_blend_position.limit_length(1.0)
+	character.walk_blend_position = walk_blend_position
 	character.anim_tree.set("parameters/IW/Walk/blend_position", walk_blend_position)
 
 	var run_blend_position = local_plane_velocity / character.run_move_speed if character.run_move_speed != 0.0 else Vector2.ZERO

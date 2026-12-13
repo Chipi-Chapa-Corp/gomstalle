@@ -17,15 +17,17 @@ func get_outline_target() -> MeshInstance3D:
 func get_is_static() -> bool:
 	return true
 
+func get_hunter_can_interact() -> bool:
+	return true
+
 func do_interact(_enable: bool, _payload: Dictionary) -> void:
 	assert(false, "Interactable requires do_interact override")
 
-# === INTERACTION (client requests, host decides, all execute) ===
 func notice(enable: bool):
 	set_show_outline(enable)
 
 func interact(enable: bool, metadata: Dictionary):
-	rpc_id(1, "_interact_request", enable, metadata)
+	rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, "_interact_request", enable, metadata)
 
 @rpc("any_peer", "call_local", "reliable")
 func _interact_request(enable: bool, metadata: Dictionary) -> void:
@@ -37,22 +39,32 @@ func _interact_request(enable: bool, metadata: Dictionary) -> void:
 	var payload := _build_authoritative_payload(enable, metadata, sender_id)
 	if not _can_interact(enable, payload):
 		return
-	rpc("_execute_interaction", enable, payload)
+	if _should_broadcast_interaction():
+		rpc("_execute_interaction", enable, payload)
+	else:
+		_execute_interaction(enable, payload)
 
 @rpc("authority", "call_local", "reliable")
 func _execute_interaction(enable: bool, payload: Dictionary) -> void:
 	if not get_is_static():
 		set_show_outline(false)
-	var local_payload := payload.duplicate(true)
+	var local_payload := payload.duplicate(false)
 	local_payload["caller"] = resolve_player(int(payload["peer_id"]))
 	do_interact(enable, local_payload)
 
-# === INTERACTION HOOKS ===
-func _can_interact(_enable: bool, _payload: Dictionary) -> bool:
+func _should_broadcast_interaction() -> bool:
+	return true
+
+func _can_interact(_enable: bool, payload: Dictionary) -> bool:
+	var caller := resolve_player(int(payload["peer_id"]))
+	if caller == null or caller.is_dead:
+		return false
+	if caller.is_hunter and not get_hunter_can_interact():
+		return false
 	return true
 
 func _build_authoritative_payload(_enable: bool, metadata: Dictionary, sender_id: int) -> Dictionary:
-	var payload := metadata.duplicate(true)
+	var payload := metadata.duplicate(false)
 	payload["peer_id"] = sender_id
 	payload.erase("hand")
 	payload.erase("target")

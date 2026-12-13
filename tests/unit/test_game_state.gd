@@ -89,3 +89,8 @@ func test_reset_clears_state() -> void:
 	assert_eq(GameState.room_id, 0, "Reset should clear room id")
 	assert_eq(GameState.start_positions.size(), 0, "Reset should clear positions")
 	assert_eq(GameState.game_state, GameState.State.LOBBY, "Reset should set state")
+
+func test_start_game_rejects_non_host() -> void:
+	_set_peers([1, 2])
+	var result := GameState.start_game()
+	assert_eq(result, ERR_UNAUTHORIZED, "Non-host should not be allowed to start game")

@@ -31792,44 +31792,26 @@ stencil_compare = 2
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_e4tch"]
 properties/0/path = NodePath(".:position")
-properties/0/spawn = false
-properties/0/replication_mode = 1
+properties/0/spawn = true
+properties/0/replication_mode = 0
 properties/1/path = NodePath("Rig:rotation")
-properties/1/spawn = false
-properties/1/replication_mode = 2
-properties/2/path = NodePath("AnimationTree:parameters/IW/Cheer_OS/active")
+properties/1/spawn = true
+properties/1/replication_mode = 0
+properties/2/path = NodePath("AnimationTree:parameters/IW/Hold_B/blend_amount")
 properties/2/spawn = true
-properties/2/replication_mode = 1
-properties/3/path = NodePath("AnimationTree:parameters/IW/Jump_OS/active")
+properties/2/replication_mode = 2
+properties/3/path = NodePath("AnimationTree:parameters/IW/Falling_B/blend_amount")
 properties/3/spawn = true
-properties/3/replication_mode = 1
-properties/4/path = NodePath("AnimationTree:parameters/IW/Walk/blend_position")
-properties/4/spawn = false
-properties/4/replication_mode = 1
-properties/5/path = NodePath("StunEffect:scale")
+properties/3/replication_mode = 2
+properties/4/path = NodePath("Label:text")
+properties/4/spawn = true
+properties/4/replication_mode = 2
+properties/5/path = NodePath("Regular Collider:disabled")
 properties/5/spawn = true
 properties/5/replication_mode = 2
-properties/6/path = NodePath("StunEffect:modulate")
+properties/6/path = NodePath("Dash Collider:disabled")
 properties/6/spawn = true
 properties/6/replication_mode = 2
-properties/7/path = NodePath("StunEffect:position")
-properties/7/spawn = true
-properties/7/replication_mode = 1
-properties/8/path = NodePath("AnimationTree:parameters/IW/Attack_OS/active")
-properties/8/spawn = true
-properties/8/replication_mode = 1
-properties/9/path = NodePath("AnimationTree:parameters/IW/Interact_OS/active")
-properties/9/spawn = true
-properties/9/replication_mode = 1
-properties/10/path = NodePath("AnimationTree:parameters/IW/Stun_OS/active")
-properties/10/spawn = true
-properties/10/replication_mode = 1
-properties/11/path = NodePath("AnimationTree:parameters/IW/Hold_B/blend_amount")
-properties/11/spawn = true
-properties/11/replication_mode = 1
-properties/12/path = NodePath("Label:text")
-properties/12/spawn = true
-properties/12/replication_mode = 2
 
 [node name="Player" type="CharacterBody3D" node_paths=PackedStringArray("hud", "inventory_wood_label", "hider_parts", "hunter_parts", "hand", "camera", "anim_tree", "model", "label", "stamina_bar", "cooldown_timer", "attack_cooldown_timer", "ability_cooldown_timer", "jump_landing_timer", "attack_hitbox", "stun_effect", "regular_collider", "dash_collider", "movement_audio_player", "attack_audio_player", "surface_ray", "portal_indicator", "portal_indicator_through_walls") groups=["players"]]
 collision_layer = 2
@@ -32493,7 +32475,7 @@ one_shot = true
 one_shot = true
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
-process_mode = 4
+delta_interval = 0.05
 replication_config = SubResource("SceneReplicationConfig_e4tch")
 
 [connection signal="body_entered" from="Rig/AttackHitbox" to="." method="_on_attacked"]

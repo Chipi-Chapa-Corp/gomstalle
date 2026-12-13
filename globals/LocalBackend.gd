@@ -19,6 +19,8 @@ var _peer: ENetMultiplayerPeer
 var _known_lobbies: Dictionary = {}
 var _pending_join_lobby_id: int = 0
 
+var _lobby_state: String = "waiting"
+
 func _server_port() -> int:
 	var override := OS.get_environment("GOMSTALLE_LOCAL_PORT")
 	if override.is_valid_int() and int(override) > 0:
@@ -34,12 +36,16 @@ func create_lobby() -> void:
 	_peer = ENetMultiplayerPeer.new()
 	var error := _peer.create_server(_server_port(), MAX_MEMBERS)
 	if error != OK:
+		_peer.close()
+		_peer = null
 		lobby_created.emit("Failed to create lobby: " + error_string(error))
 		return
 
+	_peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	get_tree().get_multiplayer().multiplayer_peer = _peer
 	current_lobby_id = DEVELOPMENT_LOBBY_ID
-	_known_lobbies[DEVELOPMENT_LOBBY_ID] = _describe_lobby("waiting", 1)
+	_lobby_state = "waiting"
+	_known_lobbies[DEVELOPMENT_LOBBY_ID] = _describe_lobby(_lobby_state, 1)
 	lobby_created.emit(null)
 
 func join_lobby(_lobby_id: int) -> void:
@@ -48,26 +54,40 @@ func join_lobby(_lobby_id: int) -> void:
 	_peer = ENetMultiplayerPeer.new()
 	var error := _peer.create_client(DEFAULT_HOST, _server_port())
 	if error != OK:
+		_peer.close()
+		_peer = null
 		lobby_joined.emit("Could not reach the host.")
 		return
 
+	_peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	_pending_join_lobby_id = DEVELOPMENT_LOBBY_ID
 	get_tree().get_multiplayer().multiplayer_peer = _peer
 
 func leave_lobby() -> void:
-	if _peer:
+	_pending_join_lobby_id = 0
+	_lobby_state = "waiting"
+	if _peer != null:
 		_peer.close()
 		_peer = null
-	get_tree().get_multiplayer().multiplayer_peer = null
+	get_tree().get_multiplayer().multiplayer_peer = OfflineMultiplayerPeer.new()
 	current_lobby_id = 0
+
+func set_lobby_joinable(joinable: bool) -> void:
+	if _peer != null:
+		_peer.refuse_new_connections = not joinable
+
+func set_lobby_state(state: String) -> void:
+	_lobby_state = state
+
+func get_peer_name(peer_id: int) -> String:
+	return str(peer_id)
 
 func refresh_lobby_list() -> void:
 	var multiplayer_api := get_tree().get_multiplayer()
-	var state := "waiting"
 	var member_count := 1
 	if multiplayer_api.multiplayer_peer and multiplayer_api.is_server():
 		member_count = 1 + multiplayer_api.get_peers().size()
-	_known_lobbies[DEVELOPMENT_LOBBY_ID] = _describe_lobby(state, member_count)
+	_known_lobbies[DEVELOPMENT_LOBBY_ID] = _describe_lobby(_lobby_state, member_count)
 	lobby_match_list_updated.emit([_known_lobbies[DEVELOPMENT_LOBBY_ID]])
 
 func _ready() -> void:

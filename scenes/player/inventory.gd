@@ -23,16 +23,22 @@ func add_item(item: InventoryItem, amount: int) -> void:
 func remove_item(item: InventoryItem, amount: int) -> void:
 	rpc("sync_remove_item", item, amount)
 
-@rpc("any_peer", "call_local", "reliable")
-func sync_add_item(item: InventoryItem, amount: int) -> void:
+func apply_add_item(item: InventoryItem, amount: int) -> void:
 	items[item] = items.get(item, 0) + amount
 	update_ui()
 
-@rpc("any_peer", "call_local", "reliable")
-func sync_remove_item(item: InventoryItem, amount: int) -> void:
+func apply_remove_item(item: InventoryItem, amount: int) -> void:
 	if has_item(item, amount):
 		items[item] -= amount
 	update_ui()
+
+@rpc("authority", "call_local", "reliable")
+func sync_add_item(item: InventoryItem, amount: int) -> void:
+	apply_add_item(item, amount)
+
+@rpc("authority", "call_local", "reliable")
+func sync_remove_item(item: InventoryItem, amount: int) -> void:
+	apply_remove_item(item, amount)
 
 func update_ui() -> void:
 	if character.is_multiplayer_authority():

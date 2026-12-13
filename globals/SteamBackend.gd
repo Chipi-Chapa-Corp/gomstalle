@@ -16,23 +16,65 @@ func is_ready() -> bool:
 	return _ready_ok
 
 func create_lobby() -> void:
+	if not _ready_ok:
+		lobby_created.emit("Steam is not initialized.")
+		return
+	leave_lobby()
 	Steam.createLobby(Steam.LOBBY_TYPE_PUBLIC, MAX_MEMBERS)
 
 func join_lobby(lobby_id: int) -> void:
+	if not _ready_ok:
+		lobby_joined.emit("Steam is not initialized.")
+		return
+	leave_lobby()
 	Steam.joinLobby(lobby_id)
 
 func leave_lobby() -> void:
-	if current_lobby_id != 0:
+	var multiplayer_api := get_tree().get_multiplayer()
+	if multiplayer_api.multiplayer_peer != null and not multiplayer_api.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer_api.multiplayer_peer.close()
+	multiplayer_api.multiplayer_peer = OfflineMultiplayerPeer.new()
+	if _ready_ok and current_lobby_id != 0:
 		Steam.leaveLobby(current_lobby_id)
-	get_tree().get_multiplayer().multiplayer_peer = null
 	current_lobby_id = 0
 
 func refresh_lobby_list() -> void:
+	if not _ready_ok:
+		return
 	Steam.addRequestLobbyListDistanceFilter(Steam.LOBBY_DISTANCE_FILTER_WORLDWIDE)
 	Steam.addRequestLobbyListStringFilter("_app_id", APP_LOBBY_TAG, Steam.LOBBY_COMPARISON_EQUAL)
 	Steam.requestLobbyList()
 
+func set_lobby_joinable(joinable: bool) -> void:
+	if _ready_ok and current_lobby_id != 0:
+		Steam.setLobbyJoinable(current_lobby_id, joinable)
+	var peer := get_tree().get_multiplayer().multiplayer_peer
+	if peer != null:
+		peer.refuse_new_connections = not joinable
+
+func set_lobby_state(state: String) -> void:
+	if _ready_ok and current_lobby_id != 0:
+		Steam.setLobbyData(current_lobby_id, "state", state)
+
+func get_peer_name(peer_id: int) -> String:
+	if not _ready_ok:
+		return str(peer_id)
+	var multiplayer_api := get_tree().get_multiplayer()
+	if peer_id == multiplayer_api.get_unique_id():
+		var local_name := Steam.getPersonaName()
+		return local_name if not local_name.is_empty() else str(peer_id)
+	var peer := multiplayer_api.multiplayer_peer
+	if peer is SteamMultiplayerPeer:
+		var steam_peer := peer as SteamMultiplayerPeer
+		var steam_id: int = steam_peer.get_steam_id_for_peer_id(peer_id)
+		if steam_id > 0:
+			var remote_name := Steam.getFriendPersonaName(steam_id)
+			if not remote_name.is_empty():
+				return remote_name
+	return str(peer_id)
+
 func _ready() -> void:
+	set_process(false)
 	if not Steam:
 		push_error("Steam singleton not found. You need `SteamGodot SteamMultiplayerPeer` version of editor.")
 		return
@@ -51,7 +93,6 @@ func _listen() -> void:
 	Steam.lobby_created.connect(_on_lobby_created)
 	Steam.lobby_joined.connect(_on_lobby_joined)
 	Steam.lobby_match_list.connect(_on_lobby_match_list)
-	Steam.p2p_session_request.connect(_on_p2p_session_request)
 
 func _on_lobby_created(lobby_connect: int, lobby_id: int) -> void:
 	if lobby_connect != 1:
@@ -63,11 +104,12 @@ func _on_lobby_created(lobby_connect: int, lobby_id: int) -> void:
 	Steam.setLobbyData(lobby_id, "_app_id", APP_LOBBY_TAG)
 	Steam.setLobbyData(lobby_id, "name", Steam.getPersonaName())
 	Steam.setLobbyData(lobby_id, "state", "waiting")
-	Steam.allowP2PPacketRelay(true)
 
 	var peer := SteamMultiplayerPeer.new()
+	peer.no_nagle = true
 	var error := peer.host_with_lobby(lobby_id)
 	if error != OK:
+		peer.close()
 		lobby_created.emit("Failed to host lobby: " + error_string(error))
 		return
 	get_tree().get_multiplayer().multiplayer_peer = peer
@@ -92,10 +134,11 @@ func _on_lobby_joined(lobby_id: int, _permissions: int, _locked: bool, response:
 		return
 
 	current_lobby_id = lobby_id
-	_make_p2p_handshake()
 	var peer := SteamMultiplayerPeer.new()
+	peer.no_nagle = true
 	var error := peer.connect_to_lobby(lobby_id)
 	if error != OK:
+		peer.close()
 		lobby_joined.emit("Failed to connect to lobby: " + error_string(error))
 		return
 	get_tree().get_multiplayer().multiplayer_peer = peer
@@ -113,10 +156,3 @@ func _describe_join_failure(response: int) -> String:
 		Steam.CHAT_ROOM_ENTER_RESPONSE_MEMBER_BLOCKED_YOU: return "A user in the lobby has blocked you from joining."
 		Steam.CHAT_ROOM_ENTER_RESPONSE_YOU_BLOCKED_MEMBER: return "A user you have blocked is in the lobby."
 	return "Uh... something unexpected happened!"
-
-func _make_p2p_handshake() -> void:
-	var host_id := Steam.getLobbyOwner(current_lobby_id)
-	Steam.sendP2PPacket(host_id, PackedByteArray([1]), Steam.P2P_SEND_RELIABLE, 0)
-
-func _on_p2p_session_request(peer_id: int, _session_request_flags: int) -> void:
-	Steam.acceptP2PSessionWithUser(peer_id)

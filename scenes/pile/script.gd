@@ -5,6 +5,15 @@ extends Interactable
 
 @export var current_amount: int = 10
 
+var _generated_index: int = -1
+
+func configure_generated(entry_index: int, override_amount: int) -> void:
+	_generated_index = entry_index
+	if override_amount >= 0:
+		current_amount = override_amount
+		if is_node_ready():
+			label.text = str(current_amount)
+
 func get_outline_target() -> MeshInstance3D:
 	return mesh
 
@@ -14,8 +23,8 @@ func get_is_static() -> bool:
 func get_hunter_can_interact() -> bool:
 	return false
 
-func _can_interact(_enable: bool, _payload: Dictionary) -> bool:
-	return current_amount > 0
+func _can_interact(enable: bool, payload: Dictionary) -> bool:
+	return current_amount > 0 and super._can_interact(enable, payload)
 
 func do_interact(_enable: bool, payload: Dictionary) -> void:
 	var caller: CharacterBody3D = payload.get("caller")
@@ -24,9 +33,10 @@ func do_interact(_enable: bool, payload: Dictionary) -> void:
 	var amount: int = min(payload.get("amount", 1), current_amount)
 	if amount <= 0:
 		return
-	if multiplayer.is_server():
-		caller.inventory.add_item(CharacterInventory.InventoryItem.WOOD, amount)
+	caller.inventory.apply_add_item(CharacterInventory.InventoryItem.WOOD, amount)
 	current_amount -= amount
+	if multiplayer.is_server():
+		Generator.record_pile_amount(_generated_index, current_amount)
 	label.text = str(current_amount)
 	if current_amount <= 0:
 		get_parent().queue_free()

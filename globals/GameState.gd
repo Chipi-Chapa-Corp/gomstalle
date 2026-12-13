@@ -24,23 +24,37 @@ var portal_active: bool = false
 var portal_position: Vector3 = Vector3.ZERO
 var portal_cinematic_active: bool = false
 
-# --------- PUBLIC API ---------
+var _pending_lobby_request := false
+
+func _ready() -> void:
+	NetworkManager.server_disconnected.connect(_on_server_disconnected)
+
 func create_and_join_lobby(callback: Callable) -> void:
+	if _pending_lobby_request:
+		return
+	_pending_lobby_request = true
 	NetworkManager.lobby_created.connect(func(error):
+		_pending_lobby_request = false
 		if error:
 			push_error("Failed to create lobby: %s" % error)
 			callback.call(false)
 			return
+		room_id = NetworkManager.current_lobby_id()
 		callback.call(true), Object.CONNECT_ONE_SHOT)
 	NetworkManager.create_lobby()
 
 func join_lobby(lobby_id: int, callback: Callable) -> void:
+	if _pending_lobby_request:
+		return
+	_pending_lobby_request = true
 	GameState.room_id = lobby_id
 	NetworkManager.lobby_joined.connect(func(error):
+		_pending_lobby_request = false
 		if error:
 			push_error("Failed to join lobby: %s" % error)
 			callback.call(false)
 			return
+		room_id = NetworkManager.current_lobby_id()
 		callback.call(true), Object.CONNECT_ONE_SHOT)
 	NetworkManager.join_lobby(lobby_id)
 
@@ -49,18 +63,22 @@ func enter_lobby() -> void:
 	_set_state(State.LOBBY)
 
 func start_game() -> Error:
+	if not NetworkManager.is_host():
+		return ERR_UNAUTHORIZED
 	var peer_ids := NetworkManager.get_connected_peer_ids()
 	if peer_ids.is_empty():
 		return FAILED
 	var index = randi() % peer_ids.size()
 	hunter_peer_id = peer_ids[index]
 	_calculate_positions()
+	NetworkManager.set_match_started(true)
 	rpc("_notify_game_start", hunter_peer_id, start_positions)
 	_apply_game_start(hunter_peer_id, start_positions)
 	return OK
 
 func reset(state: State) -> void:
 	is_paused = false
+	_pending_lobby_request = false
 	start_positions.clear()
 	hunter_peer_id = 0
 	room_id = 0
@@ -71,12 +89,21 @@ func reset(state: State) -> void:
 
 func quit(_multiplayer_api: MultiplayerAPI) -> void:
 	NetworkManager.reset()
+	Generator.reset()
+	Spawner.reset_path()
 	reset(State.IDLE)
 	get_tree().change_scene_to_file(main_scene)
-	_set_state(State.IDLE)
 
 func set_local_paused(new_is_paused: bool) -> void:
 	is_paused = new_is_paused
+
+func _on_server_disconnected() -> void:
+	if game_state == State.IDLE:
+		return
+	Generator.reset()
+	Spawner.reset_path()
+	reset(State.IDLE)
+	get_tree().change_scene_to_file(main_scene)
 
 # --------- UTILS ---------
 func _set_state(state: State) -> void:

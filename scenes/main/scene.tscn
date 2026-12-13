@@ -119,7 +119,7 @@ layout_mode = 2
 text = "Back"
 
 [node name="LobbyFetchTimer" type="Timer" parent="."]
-autostart = true
+wait_time = 3.0
 
 [connection signal="pressed" from="Panel/Main/Host" to="Panel" method="_on_host_pressed"]
 [connection signal="pressed" from="Panel/Main/Join" to="Panel" method="_on_join_pressed"]

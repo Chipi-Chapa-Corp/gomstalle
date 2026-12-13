@@ -24,7 +24,8 @@ extends Node3D
 func _ready():
 	player_list_utils.initialize()
 	Spawner.set_path(player_container.get_path())
-	NetworkManager.player_joined.connect(player_list_utils.handle_player_joined)
+	NetworkManager.client_world_ready.connect(player_list_utils.handle_client_world_ready)
+	NetworkManager.player_left.connect(player_list_utils.handle_player_left)
 	NetworkManager.peer_list_changed.connect(player_list_utils.handle_peer_list_changed)
 	GameState.state_changed.connect(_on_game_state_changed)
 	Generator.generate_for_world(self)
@@ -33,6 +34,8 @@ func _ready():
 	if multiplayer.is_server():
 		start_button.visible = true
 		player_list_utils.spawn_existing_players()
+	else:
+		NetworkManager.notify_world_loaded()
 
 func _on_start_pressed():
 	if not NetworkManager.is_host():
@@ -41,7 +44,6 @@ func _on_start_pressed():
 	var result := GameState.start_game()
 	if result != OK:
 		push_error("Error: Failed to start game")
-		# TODO: Show error
 
 func _on_game_state_changed(state: GameState.State) -> void:
 	if state == GameState.State.STARTED:
@@ -57,11 +59,24 @@ func _on_quit_pressed() -> void:
 	GameState.quit(multiplayer)
 
 func _exit_tree() -> void:
-	NetworkManager.player_joined.disconnect(player_list_utils.handle_player_joined)
-	NetworkManager.peer_list_changed.disconnect(player_list_utils.handle_peer_list_changed)
-	GameState.state_changed.disconnect(_on_game_state_changed)
+	if NetworkManager.client_world_ready.is_connected(player_list_utils.handle_client_world_ready):
+		NetworkManager.client_world_ready.disconnect(player_list_utils.handle_client_world_ready)
+	if NetworkManager.player_left.is_connected(player_list_utils.handle_player_left):
+		NetworkManager.player_left.disconnect(player_list_utils.handle_player_left)
+	if NetworkManager.peer_list_changed.is_connected(player_list_utils.handle_peer_list_changed):
+		NetworkManager.peer_list_changed.disconnect(player_list_utils.handle_peer_list_changed)
+	if GameState.state_changed.is_connected(_on_game_state_changed):
+		GameState.state_changed.disconnect(_on_game_state_changed)
+	player_list_utils.cleanup()
 	shrine_utils.cleanup()
+	player_list_utils.queue_free()
+	portal_utils.queue_free()
+	shrine_utils.queue_free()
 
-@rpc("any_peer", "call_local", "reliable")
+@rpc("authority", "call_local", "reliable")
 func spawn_portal(cell: Vector3i, item_id: int) -> void:
 	portal_utils.spawn_portal(cell, item_id)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_shrine_amounts(amounts: PackedInt32Array) -> void:
+	shrine_utils.apply_shrine_amounts(amounts)

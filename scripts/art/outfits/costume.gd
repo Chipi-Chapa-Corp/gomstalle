@@ -149,6 +149,14 @@ func _collar(point: Vector3, angle: float) -> Vector3:
 	point.y += point.x * 0.13 - 3.0 * cos(angle * 1.9) + 1.5 * sin(angle * 3.0)
 	return point
 
+func spirit_eye(color: String, center: Vector3, radii: Vector3, tilt := 0.0) -> void:
+	var origin := frame * center
+	var vertical := frame.basis * Vector3(-sin(tilt), cos(tilt), 0)
+	lid_motion = func(point: Vector3) -> Vector3:
+		return vertical * vertical.dot(origin - point) * 0.94
+	oval(color, center, radii, 14, 8, tilt)
+	lid_motion = Callable()
+
 func _visor(point: Vector3, angle: float) -> Vector3:
 	point.y += absf(sin(angle)) * 5.2 - pow(maxf(0.0, cos(angle)), 7) * 5.7
 	return point

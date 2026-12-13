@@ -9,7 +9,7 @@ const VENOM := "adff5500"
 func _init() -> void:
 	grip_radius = -4.15
 
-func skull(light: String, fire: String, armored := false) -> void:
+func skull(armored: bool) -> void:
 	bind("head")
 	head_scale = Vector3(0.91, 0.88, 0.92)
 	softness = 0.56
@@ -23,26 +23,34 @@ func skull(light: String, fire: String, armored := false) -> void:
 		flow(BONE, [[side * 8, 119, 22, 4], [side * 15, 123, 17, 5], [side * 21, 135, 9, 5], [side * 24, 144, 5, 4]], 8)
 		sweep("d0a47d", [[side * 12, 133, 28, 3], [side * 18, 139, 25, 5], [side * 26, 142, 18, 6], [side * 28, 151, 11, 4]], 9)
 		flow(IVORY, [[side * 12, 136, 30, 1], [side * 19, 140, 28, 2.7], [side * 25, 143, 23, 4.3], [side * 30, 151, 13, 2]], 8)
-		for tooth in range(3):
+		for tooth in 3:
+			if not armored and side == -1 and tooth == 0:
+				continue
 			var gap := 5.2 * tooth + 2.65
 			var root := 33.4 - tooth * tooth * 0.97
-			var end := 126.6 if tooth == 0 else (127.5 if tooth == 1 else 124.3)
-			sweep(IVORY, [[side * gap, 134.4, root - 1.6, 2.8], [side * gap, 130, root, 2.85], [side * (gap - 0.3), end, root + 0.5, 1.0 if tooth == 2 else 2.08]], 7, 0.82)
-			sweep("d6af87", [[side * (gap - 0.6), 121, root - 4.7, 2.6], [side * (gap - 0.45), 124, root - 3.1, 2.58], [side * (gap - 0.55), 126.4 + tooth * 0.5, root - 2.5, 1.76]], 7)
-		for tooth in range(2):
-			var inset := 25.2 - tooth * 5.0
-			sweep(BONE, [[side * 14, 135, inset, 2.9], [side * 16.3, 132, inset, 2.65], [side * 16.6, 128.4 + tooth, inset, 1.9]], 7)
-			sweep("d6af87", [[side * 13.7, 121, inset - 2, 2.8], [side * 15, 125, inset - 1.4, 2.65], [side * 15.5, 128 + tooth, inset - 1.1, 1.77]], 7)
+			var enamel := GOLD if side == 1 and tooth == 1 and not armored else IVORY
+			var end: float = 122.8 if tooth == 2 else 127.0 - 0.6 * side
+			sweep(enamel, [[side * gap, 134.4, root - 1.6, 2.8], [side * gap, 130, root, 2.85], [side * (gap - 0.3), end, root + 0.5, 0.4 if tooth == 2 else 2.08]], 6, 0.82)
+			if not armored:
+				sweep("d6af87", [[side * gap, 121, root - 4.7, 2.55], [side * gap, 124, root - 3.1, 2.55], [side * gap, 125 + tooth * 0.5, root - 2.5, 1.66]], 6)
 		frame = Transform3D(Basis(Vector3.UP, side * 0.45), Vector3(side * 14.4, 151.8, 28.5))
-		plate("8c5646", [[-side * 13, 4], [side * 8, 14], [side * 14, 10], [side * 13, -2], [side * 8, -8], [-side * 1, -11], [-side * 9, -8], [-side * 13, -2]], 3.4, 7, 0.18)
-		plate("211524", [[-side * 12, 2], [side * 10, 12], [side * 13, 7], [side * 11, -2], [side * 6, -7], [-side * 2, -9], [-side * 8, -7], [-side * 11, -3]], 4, 5, 0.15)
-		plate(light, [[-side * 8.6, 0.1], [side * 6.8, 6.6], [side * 7.3, 1.8], [side * 5, -3.2], [-side * 0.7, -5.3], [-side * 6.5, -3.7]], 4.8, 3, 0.2)
-		oval(fire, Vector3(-side * 0.4, -0.5, 4.8), Vector3(4.4, 3.3, 1.3), 10, 6, side * 0.42)
 		if armored:
+			plate("211524", [[-side * 12, 2], [side * 10, 12], [side * 13, 7], [side * 11, -2], [side * 6, -7], [-side * 2, -9], [-side * 8, -7], [-side * 11, -3]], 4, 6, 0.15)
 			sweep(BONE, [[-side * 13, 5.1, 3.6, 2.5], [-side * 9, 5.8, 4.1, 2.6], [side * 6, 12.9, 3.8, 2.9], [side * 13, 13.6, 0, 1.3]], 9)
+			if side < 0:
+				plate(EMBER, [[8.6, 0.1], [-6.8, 6.6], [-7.3, 1.8], [-5, -3.2], [0.7, -5.3], [6.5, -3.7]], 4.8, 3, 0.2)
+				oval(FIRE, Vector3(0, -0.5, 5.3), Vector3(4, 3.2, 1.5))
+			else:
+				plate(IRON, [[-11, 3], [10, 12], [12, 4], [8, -6], [-2, -10], [-9, -6]], 6.8, 6, 0.28)
+				sweep(BRASS, [[-6, -7, 7, 0.6], [0, -2, 7, 1.5], [6, 10, 7, 0.6]], 6)
+				for stud in [[-6, 1], [7, 3]]:
+					oval(GOLD, Vector3(stud[0], stud[1], 6.8), Vector3.ONE * 1.4, 7, 4)
 		else:
-			sweep(BONE, [[-side * 14.4, 8.5, -0.5, 5], [-side * 10, 6.7, 3.1, 4], [-side * 4, 8.4, 4.1, 4.75], [side * 7, 14.7, 2, 5.6], [side * 15, 15, -3, 2.6]], 10)
-			sweep(IVORY, [[-side * 12, 4, 4.8, 1.1], [-side * 8, 5, 7, 1.65], [side * 5, 11, 6.1, 2], [side * 11, 15, 3, 0.5]], 7)
+			var socket := Vector3(12.4, 11.7 + 1.4 * side, 4.7)
+			oval("885343", Vector3(0, 2, 0), socket + Vector3(1.7, 1.7, 0), 16, 8)
+			oval("1b1022", Vector3(0, 2, 1.7), socket, 16, 8)
+			spirit_eye(EMBER, Vector3(-1, 1.4 + side, 6.1), Vector3(3.9 + side, 5 + side, 1.25))
+			spirit_eye(FIRE, Vector3(-1, 1.4 + side, 7.2), Vector3(1.4, 2.6, 0.5))
 	frame = Transform3D.IDENTITY
 	softness = 0.74
 
@@ -67,7 +75,10 @@ func horned_warden() -> void:
 		plate(BRASS, [[side * 3, 99], [side * 24, 106], [side * 18, 101], [side * 4, 96]], 30.8, 4)
 		bind("lowerarm.l" if side == 1 else "lowerarm.r")
 		sweep(STEEL, [[side * 54, 117, 0, 6.1], [side * 59, 118, 0, 6.4], [side * 70, 116, 0, 3.7]], 7)
-	skull(EMBER, FIRE, true)
+	skull(true)
+	plate(IRON, [[-19, 127], [0, 122], [19, 127], [15, 116], [0, 111], [-15, 116]], 34, 15, 0.24)
+	plate(STEEL, [[-17, 124], [0, 120], [17, 124], [13, 118], [0, 113], [-13, 118]], 35, 7, 0.28)
+	gem(BRASS, Vector3(0, 119, 36), 3.5, 5.8)
 	turn("39334780", [[118, 31, 26, 0, -6], [125, 35, 34, 0, -4], [142, 38, 37, 0, -3], [164, 40, 37], [176, 35, 34]], 18, 0.92)
 	turn("443d5080", [[163, 38, 36], [176, 39, 36], [187, 36, 34], [194, 30, 29], [201, 21, 20], [205, 8, 8]], 22)
 	turn(IRON, [[160, 39, 38], [164, 41, 39], [174, 41, 39], [178, 39, 37]], 24, 0.0, _visor)
@@ -84,8 +95,13 @@ func horned_warden() -> void:
 		plate(IRON, [[-side * 3, 12], [side * 7, 12], [side * 7, -16], [-side * 5, -24], [side * 1, -8]], 5, 6, 0.16)
 		gem(BRASS, Vector3(side * 3, 4, 5), 3.7, 7)
 		frame = Transform3D.IDENTITY
-		flow(BONE, [[34 * side, 180, -1, 12], [48 * side, 183, -1, 12.5], [59 * side, 192, 1, 10.2], [62 * side, 204, 6, 7], [58 * side, 216, 11, 3.8], [49 * side, 226, 18, 0.32]], 12)
-		flow(IVORY, [[51 * side, 183, 11, 0.8], [59 * side, 192, 11, 1.5], [62 * side, 204, 13, 1.3], [58 * side, 216, 15, 0.8], [52 * side, 223, 17, 0.16]], 7)
+		if side < 0:
+			flow(BONE, [[-34, 180, -1, 12], [-48, 183, -1, 12.5], [-59, 192, 1, 10.2], [-62, 204, 6, 7], [-58, 216, 11, 3.8], [-49, 226, 18, 0.32]], 12)
+			flow(IVORY, [[-51, 183, 11, 0.8], [-59, 192, 11, 1.5], [-62, 204, 13, 1.3], [-58, 216, 15, 0.8], [-52, 223, 17, 0.16]], 7)
+		else:
+			flow(BONE, [[34, 180, -1, 12], [48, 183, -1, 12.5], [59, 192, 1, 10.2], [61, 199, 4, 8]], 12)
+			sweep(IVORY, [[57, 196, 8, 5.1], [58, 206, 12, 0.25]], 6)
+			sweep(BRASS, [[60, 195, 3, 10.5], [61.5, 199, 4, 10]], 12)
 		sweep(IRON, [[32 * side, 179, -1, 16], [40 * side, 180, -1, 16.4], [47 * side, 183, -1, 14.5]], 12)
 		sweep(BRASS, [[43 * side, 181, -1, 15.9], [47 * side, 183, -1, 15.6], [49 * side, 184, -1, 13.8]], 12)
 		sweep("a06743", [[54 * side, 186.5, -0.4, 12.6], [55.6 * side, 188.3, -0.1, 12.4]], 12)
@@ -104,7 +120,9 @@ func horned_warden() -> void:
 
 func bone_lord() -> void:
 	suit("7b2544", "581b3b", BRASS, BONE, IVORY, Cut.MANTLE, 34, 3)
-	skull("ff350600", "ffbd4900")
+	skull(false)
+	sweep("704039", [[-10, 180, 28.9, 1.3], [-6, 171, 32, 1.1], [-11, 168, 31.7, 0.77], [-7, 161, 32.8, 0.38]], 6)
+	sweep("704039", [[-6, 171, 32, 0.8], [-1, 169, 33.5, 0.12]], 5)
 	hood("962441", "e46949")
 	plate("57233680", [[-18, 188], [-22, 206], [-10, 200], [0, 220], [10, 200], [22, 206], [18, 188], [0, 177]], 43, 21, 0.18)
 	plate(BRASS, [[-18, 188], [-21, 205], [-8, 196], [0, 219], [8, 196], [21, 205], [18, 188], [0, 177]], 45, 12, 0.22)
@@ -147,7 +165,20 @@ func bone_lord() -> void:
 
 func frost_regent() -> void:
 	suit("234365", "326397", FROST, IRON, STEEL, Cut.PLATE, 38, 4)
-	skull("208cff00", AQUA, true)
+	bind("head")
+	head_scale = Vector3(0.91, 0.88, 0.92)
+	turn("142039", [[112, 7, 9, 0, 18], [123, 24, 23, 0, 9], [146, 33, 33, 0, 1], [169, 34, 33], [179, 31, 31]], 18)
+	for side in SIDES:
+		frame = Transform3D(Basis(Vector3.UP, side * 0.45), Vector3(side * 14, 150, 30))
+		plate("2778d400", [[-side * 11, -1], [side * 13, 9], [side * 6, 0], [-side * 4, -4]], 4, 6)
+		spirit_eye(AQUA, Vector3(0, 0.9, 4.1), Vector3(8, 1.42, 0.75), side * 0.39)
+		plate(FROST, [[-side * 11, -12], [side * 15, -3], [side * 11, -20], [-side * 2, -40], [0, -22]], 4, 12, 0.35)
+		plate(SILVER, [[-side * 8, -15], [side * 12, -9], [side * 6, -23], [-side * 7, -44]], 6, 9, 0.34)
+		gem(AQUA, Vector3(side * 6, -12, 6.2), 1.4, 5)
+	frame = Transform3D.IDENTITY
+	plate("42789a80", [[-14, 134], [0, 149], [14, 134], [0, 97]], 41, 18, 0.65)
+	gem(FROST, Vector3(0, 126, 40), 6.9, 28)
+	gem(AQUA, Vector3(0, 131, 43), 2.7, 10)
 	turn("28497380", [[122, 29, 24], [134, 37, 36], [175, 39, 36]], 14, 0.92)
 	turn(STEEL_BLUE, [[166, 38, 35], [182, 38, 36], [198, 29, 27], [205, 5, 5]], 12)
 	turn(SILVER, [[161, 40, 37], [172, 41, 38], [181, 41, 38]], 24, 0, _visor)
@@ -182,9 +213,16 @@ func harvest_fiend() -> void:
 	flow("8e8536", [[-4, 197, 8, 2.8], [-16, 200, 15, 2.6], [-33, 190, 23, 1.8], [-41, 186, 24, 1.2], [-46, 191, 26, 1], [-42, 195, 25, 0.32]], 7)
 	for side in SIDES:
 		frame = Transform3D(Basis(Vector3.UP, side * 0.48), Vector3(side * 18, 165, 37))
-		plate("531a25", [[-side * 17, -1], [side * 4, 8], [side * 16, 20], [side * 16, 7], [side * 11, -6], [side, -13], [-side * 8, -11]], 6, 11, 0.14)
-		plate(EMBER, [[-side * 12, -2], [side * 11, 13], [side * 9, -4], [side, -10], [-side * 7, -8]], 6.6, 4)
-		plate(FIRE, [[-side * 9, -2], [side * 8, 8], [side * 6, -3], [side, -8], [-side * 5, -6]], 7.4, 2)
+		if side < 0:
+			plate("531a25", [[17, -1], [-4, 8], [-16, 20], [-16, 7], [-11, -6], [-1, -13], [8, -11]], 6, 11, 0.14)
+			plate(EMBER, [[12, -2], [-11, 13], [-9, -4], [-1, -10], [7, -8]], 6.6, 4)
+			plate(FIRE, [[9, -2], [-8, 8], [-6, -3], [-1, -8], [5, -6]], 7.4, 2)
+		else:
+			plate("531a25", [[-14, -3], [-12, 9], [-4, 16], [9, 14], [15, 5], [12, -7], [3, -12], [-9, -10]], 6, 12, 0.18)
+			plate(EMBER, [[-11, -2], [-9, 7], [-3, 13], [7, 11], [12, 4], [9, -5], [2, -9], [-7, -7]], 6.7, 5)
+			for crossing in SIDES:
+				sweep(BOOT, [[-10, 2 + crossing * 11, 7, 2.8], [0, 2, 9 + crossing, 2.7], [10, 2 - crossing * 11, 7, 2.8]], 7)
+				oval(CARAMEL, Vector3(10, 2 - crossing * 11, 7.5), Vector3.ONE * 2.8, 7, 4)
 	frame = Transform3D.IDENTITY
 	plate("531a25", [[-5, 151], [0, 160], [5, 151]], 45, 8)
 	_grin("531a25", 0.0, 0.0)
@@ -207,7 +245,7 @@ func harvest_fiend() -> void:
 
 func _grin(pigment: String, inset: float, lift: float) -> void:
 	var grin: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
-	for knot in [[-35, 155, 154.5], [-30, 152, 144], [-22, 149, 138], [-17, 150, 135], [-13, 143, 132], [-9, 148, 131], [-4, 146, 132], [1, 146, 136], [5, 146, 131], [10, 149, 132], [15, 144, 134], [19, 149, 136], [26, 151, 141], [31, 153, 146], [35, 156, 155.5]]:
+	for knot in [[-35, 155, 154.5], [-30, 152, 144], [-22, 149, 138], [-19, 149, 136], [-17, 141, 134], [-11, 140, 132], [-9, 147, 131], [-4, 146, 131], [1, 146, 132], [5, 146, 139], [10, 148, 139], [12, 148, 133], [19, 150, 135], [26, 153, 140], [31, 156, 146], [35, 159, 158.5]]:
 		var lateral: float = knot[0] * (1.0 - inset * 0.02)
 		var margin := minf(inset, (knot[1] - knot[2]) * 0.44)
 		for level in 3:
@@ -232,15 +270,22 @@ func plague_crow() -> void:
 	frame = Transform3D.IDENTITY
 	flow(BONE, [[0, 145, 22, 16], [0, 145, 42, 13], [0, 138, 57, 8], [0, 122, 67, 1]], 12)
 	for side in SIDES:
-		oval(BOOT, Vector3(side * 17, 155, 30), Vector3(17, 17, 11))
-		oval(GOLD, Vector3(side * 17, 155, 35), Vector3(15, 15, 10))
-		oval(INK, Vector3(side * 17, 155, 39), Vector3(12, 12, 9))
-		oval(VENOM, Vector3(side * 17, 155, 43), Vector3(9, 9, 7))
-		oval(INK, Vector3(side * 17, 155, 50), Vector3(2, 6, 1.5), 7, 4)
+		var lens := Vector3(side * 17, 155, 30)
+		var rim: float = 15 + side * 2.7
+		oval(BOOT, lens, Vector3(rim + 2, rim + 2, 12), 16, 8)
+		oval(GOLD, lens + Vector3.BACK * 5, Vector3(rim, rim, 10), 16, 8)
+		oval(INK, lens + Vector3.BACK * 9, Vector3(rim - 3, rim - 3, 9), 16, 8)
+		oval(VENOM, lens + Vector3.BACK * 13, Vector3(rim - 5, rim - 5, 7), 16, 8)
+		oval(INK, lens + Vector3(-1.6, 0, 19.8), Vector3(4 + 2.4 * side, 6 + 2 * side, 1.5), 12, 8, side * -0.18)
+		oval("f8ffd000", lens + Vector3(-3.2, 3.5, 21), Vector3(1.7, 2.1, 1.1), 8, 4)
 		oval(BRASS, Vector3(side * 10, 144, 48), Vector3.ONE * 2.5, 7, 4)
 		flow(BRASS, [[side * 11, 138, 41, 1.4], [side * 9, 136, 51, 1.2], [side * 4, 128, 62, 0.3]], 7)
 		for feather in range(3):
 			flow("272237", [[side * 28, 153, 12, 8], [side * (36 + 4 * feather), 146 + feather * 3, -feather * 4, 6.7], [side * (38 + 6 * feather), 136 + feather * 7, -12, 0.2]], 8)
+	for link in 5:
+		var angle := link * 0.44
+		oval(BRASS, Vector3(33 + 4 * sin(angle), 151 - link * 4, 34 - link * 2), Vector3(1.45, 2.8, 1.5), 8, 4)
+	gem(GOLD, Vector3(36, 128, 26), 3.7, 6.2)
 	bind("chest")
 	for side in SIDES:
 		for quill in 5:
@@ -255,7 +300,23 @@ func plague_crow() -> void:
 
 func veil_witch() -> void:
 	suit("482951", "82276c", GOLD, VIOLET, BONE, Cut.ROBE, 32)
-	skull(SPIRIT, "ffd6ff00")
+	bind("head")
+	head_scale = Vector3(0.91, 0.88, 0.92)
+	turn("1d102c", [[115, 8, 10, 0, 14], [125, 22, 24, 0, 10], [144, 32, 32, 0, 3], [162, 34, 32, 0, 3], [182, 29, 30]], 24)
+	turn("502052", [[109, 6, 6, 0, 24], [116, 22, 20, 0, 14], [131, 29, 27, 0, 10], [140, 32, 33, 0, 5]], 24, 0, _veil)
+	turn(GOLD, [[138, 32, 33, 0, 5.3], [140, 32.6, 33, 0, 5.4]], 24, 0, _veil, false)
+	for side in SIDES:
+		frame = Transform3D(Basis(Vector3.UP, side * 0.43), Vector3(side * 14.5, 151, 31.7))
+		flow(SPIRIT, [[-side * 9, -1, 3.8, 0.29], [-side * 4, -2, 4, 1.15], [side * 2, 0, 4, 1.72], [side * 9, 5, 4, 1.12], [side * 13, 11, 3, 0.17]], 8)
+		flow(SPIRIT, [[side * 3, 1, 4, 1.18], [side * 8, 1, 4, 0.95], [side * 12, 3, 4, 0.14]], 6)
+		gem(GOLD, Vector3(side, -6.9, 4), 1.7, 3)
+		gem(SPIRIT, Vector3(side, -7, 4.5), 1.1, 1.8)
+	frame = Transform3D.IDENTITY
+	plate(GOLD, [[-9, 161], [0, 169], [9, 161], [0, 154]], 36.2, 6, 0.19)
+	plate(INK, [[-8, 161], [0, 167], [8, 161], [0, 155]], 36.5, 2)
+	spirit_eye(SPIRIT, Vector3(0, 161, 36.7), Vector3(2.4, 4.6, 1.2))
+	gem(GOLD, Vector3(0, 136, 39), 3.4, 6.5)
+	gem(SPIRIT, Vector3(0, 136, 41), 1.4, 3.6)
 	turn("39264e", [[108, 34, 30], [132, 38, 37], [172, 41, 37], [181, 36, 34]], 16, 0.94)
 	for side in SIDES:
 		sweep("b18ada", [[side * 45, 79, -19, 0.6], [side * 45, 93, -23, 8], [side * 34, 107, -23, 6], [side * 38, 126, -11, 12], [side * 34, 144, 3, 10], [side * 32, 173, 9, 11]])
@@ -276,3 +337,8 @@ func veil_witch() -> void:
 	for side in SIDES:
 		sweep(GOLD, [[0, 59, 0, 8], [side * 17, 73, 0, 5], [side * 21, 92, 0, 4], [side * 14, 109, 0, 0.6]], 6)
 	gem(SPIRIT, Vector3(0, 89, 0), 11, 21)
+
+func _veil(point: Vector3, angle: float) -> Vector3:
+	point.y += 8.0 * absf(sin(angle))
+	point.z += 2.2 * sin(angle * 7) * smoothstep(140.0, 113.0, point.y)
+	return point

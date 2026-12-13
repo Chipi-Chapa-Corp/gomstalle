@@ -24,9 +24,9 @@ var frame := Transform3D.IDENTITY
 var cloth := false
 var softness := 0.74
 var head_scale := Vector3(0.86, 0.84, 0.87)
-var complexion := 0.0
+var complexion := false
 var lid_motion: Callable
-var eye_light := 0.0
+var pupil := Rect2()
 var _bones := PackedInt32Array([0, 0, 0, 0])
 var _weights := PackedFloat32Array([1, 0, 0, 0])
 var _torso := false
@@ -52,7 +52,7 @@ func finish() -> ArrayMesh:
 		directions.append(Vector3(cos(phase) * radius, sin(phase) * radius, sqrt(1.0 - radius * radius)))
 	for index in positions.size():
 		var pigment := colors[index]
-		if pigment.a < 0.1:
+		if pigment.a < 0.4:
 			continue
 		var start := positions[index] + normals[index] * 0.003
 		var axis := Basis(Quaternion(Vector3.BACK, normals[index]))
@@ -86,18 +86,24 @@ func bind(bone: String, local := false) -> void:
 
 func _vertex(point: Vector3, normal: Vector3, shade: float, dye: Color) -> void:
 	var position := frame * point
-	if complexion > 0.0 and position.z > 0.0:
+	if complexion and position.z > 0.0:
 		var offset := Vector2(absf(position.x) - 17.4, (position.y - 141) * 1.36)
-		var warmth := complexion * exp(-offset.length_squared() / 58.0)
-		var nose := complexion * exp(-Vector2(position.x, (position.y - 139.7) * 1.4).length_squared() / 22.0)
+		var warmth := exp(-offset.length_squared() / 58.0)
+		var nose := exp(-Vector2(position.x, (position.y - 139.7) * 1.4).length_squared() / 22.0)
 		var shadow := exp(-Vector2(absf(position.x) - 12, (position.y - 153) * 1.38).length_squared() / 97.0)
 		dye *= Color(1.0 + 0.08 * warmth - 0.17 * shadow, 1.0 - 0.23 * warmth - 0.13 * nose - 0.27 * shadow, 1.0 - 0.14 * warmth - 0.09 * nose - 0.21 * shadow)
 	var facing := (frame.basis * normal).normalized()
 	var across := facing.cross(Vector3.UP if absf(facing.y) < 0.975 else Vector3.RIGHT).normalized()
-	var motion := Vector3.ZERO
+	var motion := Vector2.ZERO
+	var gaze := Vector2.ZERO
 	if lid_motion.is_valid():
 		var shift: Vector3 = lid_motion.call(position) * head_scale * 0.01
-		motion = Vector3(shift.dot(across), shift.dot(facing.cross(across)), shift.dot(facing))
+		var tangent := shift.slide(facing)
+		if not tangent.is_zero_approx():
+			across = tangent.normalized()
+		motion = Vector2(tangent.length(), shift.dot(facing))
+		if pupil.has_area():
+			gaze = (Vector2(position.x, position.y) - pupil.get_center()) / (pupil.size * 0.5)
 	if _head:
 		position = Vector3(0, 126, 3) + (position - Vector3(0, 124, 0)) * head_scale
 	if _torso:
@@ -107,7 +113,7 @@ func _vertex(point: Vector3, normal: Vector3, shade: float, dye: Color) -> void:
 	surface.set_weights(_weights)
 	surface.set_normal(facing)
 	surface.set_tangent(Plane(across, 1.0))
-	surface.set_custom(0, Color(motion.x, motion.y, motion.z, eye_light))
+	surface.set_custom(0, Color(motion.x, motion.y, gaze.x, gaze.y))
 	surface.set_color(Color(dye.r * shade, dye.g * shade, dye.b * shade, dye.a))
 	var drape := 0.0
 	if cloth:

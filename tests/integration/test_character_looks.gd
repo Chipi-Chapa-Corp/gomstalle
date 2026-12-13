@@ -84,25 +84,56 @@ func test_every_baked_costume_fits_the_preview_and_keeps_its_paint_and_cloth_coo
 			var points: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
 			var drape: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
 			var rest: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV2]
-			var features: PackedByteArray = surface[Mesh.ARRAY_CUSTOM0]
 			var error := 0.0
 			var cape := 0.0
 			var skirt := 0.0
-			var animated_lids := false
 			for point in points.size():
 				var sample := Vector3(rest[point].x, drape[point].y, rest[point].y)
 				error = maxf(error, points[point].distance_squared_to(sample))
 				cape = maxf(cape, drape[point].x)
 				skirt = minf(skirt, drape[point].x)
-				if not hunter and not animated_lids:
-					var offset := 8 * point
-					var blink := Vector3(features.decode_half(offset), features.decode_half(offset + 2), features.decode_half(offset + 4))
-					animated_lids = blink.length() > 0.02
 			assert_almost_eq(error, 0.0, 0.000001, "%s paint must stay attached while animated" % mesh.resource_name)
 			assert_gt(cape, 0.0, "%s needs cape wind weights" % mesh.resource_name)
 			assert_lt(skirt, 0.0, "%s needs separate skirt weights while crouching" % mesh.resource_name)
-			if not hunter:
-				assert_true(animated_lids, "%s needs eyelid movement" % mesh.resource_name)
+
+func test_adventurer_blinks_close_the_eyes_and_leave_the_body_still() -> void:
+	var skin := preload("res://assets/outfits/wardrobe.res") as Skin
+	for index in NetworkManager.OUTFIT_COUNT:
+		var mesh := load(CharacterLooks.outfit_path(false, index)) as ArrayMesh
+		var surface := mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = surface[Mesh.ARRAY_NORMAL]
+		var tangents: PackedFloat32Array = surface[Mesh.ARRAY_TANGENT]
+		var joints: PackedInt32Array = surface[Mesh.ARRAY_BONES]
+		var features: PackedByteArray = surface[Mesh.ARRAY_CUSTOM0]
+		var indices: PackedInt32Array = surface[Mesh.ARRAY_INDEX]
+		var closed := points.duplicate()
+		var gaze := Rect2()
+		var moving_bones: Dictionary[StringName, bool] = {}
+		for point in points.size():
+			var offset := 8 * point
+			var blink := Vector2(features.decode_half(offset), features.decode_half(offset + 2))
+			gaze = gaze.expand(Vector2(features.decode_half(offset + 4), features.decode_half(offset + 6)))
+			if blink.is_zero_approx():
+				continue
+			var start := point * 4
+			moving_bones[skin.get_bind_name(joints[start])] = true
+			var tangent := Vector3(tangents[start], tangents[start + 1], tangents[start + 2])
+			closed[point] += tangent * blink.x + normals[point] * blink.y
+		assert_eq(moving_bones.keys(), [&"head"], mesh.resource_name)
+		if mesh.resource_name != CharacterRig.DAWN_KNIGHT:
+			assert_true(gaze.encloses(Rect2(-0.5, -0.5, 1, 1)), "%s must show the iris" % mesh.resource_name)
+		var open_area := 0.0
+		var closed_area := 0.0
+		for offset in range(0, indices.size(), 3):
+			var first := indices[offset]
+			var second := indices[offset + 1]
+			var third := indices[offset + 2]
+			if points[first] == closed[first] and points[second] == closed[second] and points[third] == closed[third]:
+				continue
+			open_area += absf((points[second] - points[first]).cross(points[third] - points[first]).z)
+			closed_area += absf((closed[second] - closed[first]).cross(closed[third] - closed[first]).z)
+		assert_lt(closed_area, open_area * 0.4, "%s must visibly blink" % mesh.resource_name)
 
 func test_local_outline_survives_role_and_appearance_changes() -> void:
 	var player := _spawn(multiplayer.get_unique_id())

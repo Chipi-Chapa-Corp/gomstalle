@@ -8,8 +8,8 @@ const FUR := "805043"
 const SUN := "ec8b30"
 const SCARLET := "ce4150"
 
-func face(skin: String, hair: String, fringe := true, iris := "408a82", severity := 0.0, hooded := false) -> void:
-	portrait(skin, hair, fringe, iris, severity)
+func face(skin: String, hair: String, jaw: float, cheeks: float, nose: float, fringe := true, hooded := false) -> void:
+	portrait(skin, jaw, cheeks, nose)
 	oval(hair, Vector3(0, 159, -4), Vector3(30, 34, 27), 20, 12)
 	if hooded:
 		flow(hair, [[21, 166, 17, 7], [10, 170, 27, 8], [-7, 167, 29, 6], [-22, 161, 21, 3.5], [-25, 155, 18, 0.23]], 10)
@@ -22,7 +22,17 @@ func face(skin: String, hair: String, fringe := true, iris := "408a82", severity
 func star_mage() -> void:
 	grip_radius = 3.5
 	suit("504390", BERRY, GOLD, IRIS, BOOT, Cut.ROBE, 36)
-	face(PEACH, "472535", true, "3d98a9")
+	face(PEACH, "472535", 0.0, 0.7, 2.8)
+	for side in SIDES:
+		eye(side, "32afb8", 7.4, 5.2 + side * 0.28, 0.9, Vector2(0.94, 0.38), 2.25)
+	stroke("442337", [[-20, 157, 0.12], [-14, 159.5, 0.95], [-9, 159.8, 1.03], [-6, 159.3, 0.42]])
+	stroke("442337", [[6, 158.3, 0.42], [11, 160.7, 1.1], [16, 161, 0.92], [19, 160, 0.12]])
+	stroke("ba6953bf", [[-2.6, 138.9, 0.12], [-0.5, 138, 0.65], [1.1, 138.4, 0.12]])
+	stroke("803345bf", [[-4.1, 131.5, 0.14], [-1, 131.7, 1.02], [1, 131.7, 0.93], [4.5, 132.4, 0.12]])
+	plate("ffc867", [[12.4, 138.8], [15.1, 139.8], [16, 143.1], [16.9, 139.8], [19.6, 138.8], [16.9, 137.9], [16, 134.5], [15.1, 137.9]], 30.7, 2.2)
+	spot("fca041bf", 11.6, 136.5, 0.76, 0.81)
+	spot("aa553abf", -14, 139, 0.57, 0.54)
+	spot("aa553abf", -17, 137.5, 0.73, 0.65)
 	softness = 0.96
 	sweep("6f3543", [[9, 183, 30, 5], [0, 176, 38, 3.2], [-11, 172, 36, 2.2], [-21, 167, 31, 0.2]], 9, 0.55)
 	sweep("532639", [[2, 179, 36, 5], [-2, 170, 35, 3.5], [-6, 162, 34, 1.8], [-11, 161, 33, 0.13]], 10, 0.72)
@@ -58,11 +68,21 @@ func star_mage() -> void:
 func moss_rogue() -> void:
 	grip_radius = 3.0
 	suit("265355", "144c47", CARAMEL, "358675", BOOT)
-	face(SKIN, "6d352b", true, "a1612c", 2.9, true)
+	face(SKIN, "6d352b", -1.0, -0.5, 2.0, true, true)
+	eye(-1, "d88b27", 7.8, 3.8, 2.1, Vector2(-1.6, 0.2), 1.8)
+	eye(1, "efb333", 8.0, 4.65, 1.1, Vector2(-1.6, 0.2), 2.1)
+	stroke("54202a", [[-21, 158.9, 0.24], [-15.5, 158.5, 1.55], [-6, 155.2, 1.18]])
+	stroke("54202a", [[5, 156.5, 1.06], [10, 158.8, 1.68], [14, 159.6, 1.35]])
+	stroke("54202a", [[16, 159.9, 1.06], [21, 158, 0.18]])
+	stroke("ffda9ebf", [[19, 164, 0.13], [14.5, 159, 0.91], [11.2, 154.4, 0.2]])
+	stroke("ffda9ebf", [[9, 144, 0.9], [6.8, 139, 0.16]])
 	hood(EMERALD, "84cf88")
 	turn("1c343e", [[114, 22, 25, 0, 4], [119, 26, 32, 0, 5], [127, 28, 33, 0, 5], [136, 30, 33, 0, 5], [139, 29, 32, 0, 5]], 24, 0, _mask)
 	turn("336059", [[136.6, 30.1, 33.6, 0, 5], [139.5, 29.5, 32.6, 0, 5]], 24, 0, _mask, false)
 	flow("31524c", [[-21, 132, 29, 1.1], [-9, 130, 38, 1.3], [0, 128, 41.4, 1.1], [7, 127, 39.5, 1], [19, 127, 30, 0.6]], 7)
+	for stitch in 3:
+		var offset := 4 * stitch
+		sweep(CARAMEL, [[8 + offset, 126 + offset, 38.6 - offset * 0.4, 0.76], [13 + offset, 125 + offset, 35.8 - offset * 0.6, 0.7]], 6)
 	flow(EMERALD, [[-1, 189, -8, 8], [-9, 201, -20, 11], [-19, 202, -34, 8], [-21, 193, -47, 5], [-18, 184, -56, 1.1]])
 	flow("a6df65", [[19, 171, 37, 1], [33, 185, 32, 6.3], [39, 200, 21, 7.8], [40, 211, 13, 3.5], [37, 218, 7, 0.2]], 9, 0.42)
 	flow("4d9d59", [[19, 171, 37, 1], [33, 185, 35, 1.4], [39, 200, 25, 1.1], [39, 212, 13, 0.16]], 7)
@@ -100,7 +120,18 @@ func _mask(point: Vector3, angle: float) -> Vector3:
 func dawn_knight() -> void:
 	grip_radius = 3.5
 	suit(STEEL_BLUE, ROYAL, GOLD, IRON, STEEL, Cut.PLATE, 44, 1)
-	face(SKIN, "603128", false, "2368a6", 1.7)
+	bind("head")
+	turn("171326", [[118, 16, 23], [133, 31, 31], [150, 33, 35], [163, 34, 36], [180, 33, 35]], 24)
+	turn(STEEL, [[114, 13, 16, 0, 15], [121, 24, 21, 0, 12], [139, 32, 31, 0, 5], [142, 31, 30, 0, 5]], 24, 0, _bevor)
+	turn(GOLD, [[140.2, 32, 31, 0, 5], [142, 31.5, 30.5, 0, 5]], 24, 0, _bevor, false)
+	for side in SIDES:
+		spirit_eye("ffb74700", Vector3(12 * side - 0.95, 150.4 + side * 0.6, 35.1), Vector3(3.1, 4.7 - 0.54 * side, 1.67), -0.12 * side)
+		for slot in 3:
+			var offset: float = side * (0.18 + 0.237 * slot)
+			frame = Transform3D(Basis(Vector3.UP, offset), Vector3(0, 2.45 * slot, 4.6 - 1.13 * slot))
+			plate("2e354e", [[-1.6, 124], [0, 122], [1.6, 124], [1.8, 135], [0, 137], [-1.8, 135]], 34, 6)
+		frame = Transform3D.IDENTITY
+	plate(BRASS, [[0, 116], [-4, 138], [0, 142], [4, 138]], 40.3, 9.5, 0.48)
 	turn(IRON, [[118, 26, 23], [126, 34, 30], [141, 37, 34], [162, 38, 36], [180, 34, 32]], 22, 0.79)
 	turn(STEEL, [[162, 38, 35], [178, 39, 36], [187, 36, 34], [195, 30, 29], [201, 21, 20], [205, 8, 8]], 24)
 	turn(IRON, [[160, 38.5, 36.5], [164, 40, 38], [181, 39, 37]], 24, 0, _visor)
@@ -140,10 +171,19 @@ func dawn_knight() -> void:
 			oval(BRASS, Vector3(side * 22, height, 16), Vector3.ONE * 2, 8, 5)
 		plate(SILVER, [[side * 17, -3], [side * 14, -12], [side * 3, -21], [side * 10, -11]], 17.8, 2)
 
+func _bevor(point: Vector3, angle: float) -> Vector3:
+	point.y += 8.0 * absf(sin(angle))
+	point.z += 4.0 * pow(maxf(0, cos(angle)), 7)
+	return point
+
 func bear_barbarian() -> void:
 	grip_radius = 3.85
 	suit(TAN, FUR, BONE, TAN, TAN, Cut.PELT, 51, 3)
-	face(TAN, "622f2a", false, "955224", 4.5)
+	face(TAN, "622f2a", 7.8, 1.5, 3.6, false)
+	for side in SIDES:
+		eye(side, "ce702e", 6.4, 3.4, -0.7, Vector2(0.44, -0.45))
+		stroke("58232b", [[4 * side, 156, 1.1], [9 * side, 158 - side, 2.45], [16 * side, 158 - side, 2.1], [22 * side, 154, 0.15]])
+	oval("c16547bf", Vector3(0, 141, 35), Vector3(6.7, 4.3, 4.8), 13, 7)
 	oval(FUR, Vector3(0, 178, -4), Vector3(42, 34, 41), 18, 10)
 	oval("653637", Vector3(0, 175, 30), Vector3(25, 11, 15), 14)
 	oval("bc7852", Vector3(0, 179, 36), Vector3(22, 11, 16), 16, 8)
@@ -165,6 +205,10 @@ func bear_barbarian() -> void:
 	turn("8c432d", [[94, 1, 2, 0, 31], [101, 9, 8, 0, 30], [109, 12, 10, 0, 27], [117, 18, 12, 0, 24], [127, 24, 14, 0, 20], [134, 22, 13, 0, 19]], 14)
 	turn(BRASS, [[103, 10, 10, 0, 30], [108, 13, 11, 0, 28]], 12)
 	flow("b86139", [[-6, 128, 33, 2], [-3, 117, 35, 3], [-5, 110, 36, 1.3]], 8)
+	for petal in 6:
+		var angle := TAU * petal / 6.0
+		oval(IVORY, Vector3(19 - 4.4 * sin(angle), 122 + 4.4 * cos(angle), 30), Vector3(2.15, 3.6, 1.7), 8, 4, angle)
+	oval("ffad30", Vector3(19, 122, 32), Vector3(3.2, 3.1, 2.1))
 	bind("spine")
 	flow(BOOT, [[-26, 70, 13, 7], [0, 92, 23, 8], [26, 115, 13, 9]], 10, 0.54)
 	for tuft in 5:
@@ -186,7 +230,18 @@ func bear_barbarian() -> void:
 func sun_alchemist() -> void:
 	grip_radius = 3.5
 	suit(SUN, "246477", BRASS, "ffc451", LEATHER, Cut.TUNIC, 44)
-	face("e79a6fbf", "b64c29", true, "47894a")
+	face("e79a6fbf", "b64c29", 1.7, 2.2, 2.9)
+	eye(-1, "70bb48", 6.4, 5.6, 0.6, Vector2(1.05, 0.0))
+	eye(1, "a1cf35", 7.1, 4.65, 0.05, Vector2(1.05, 0.0))
+	stroke("862f22", [[-19, 157.2, 0.22], [-13, 160, 1.55], [-7, 158.8, 1.5]])
+	stroke("862f22", [[6, 160, 1.1], [10, 161, 1.55], [13, 161.3, 0.6]])
+	for freckle in [[-17, 140, 0.85], [-13, 138, 0.9], [-10, 140, 0.63], [-5, 141, 0.83], [0, 140.5, 0.64], [6, 140, 0.85], [11, 138.8, 0.8], [14, 140.3, 0.74]]:
+		spot("a34c32bf", freckle[0], freckle[1], freckle[2], freckle[2])
+	stroke("693233bf", [[-5, 131.4, 0.16], [-2, 130.7, 1.58], [2, 131, 2.13], [5.1, 132.3, 0.3]])
+	stroke("fff1c8", [[-1.6, 131.7, 0.56], [1, 131.9, 0.82]], 0.64)
+	stroke("473237", [[14.8, 135, 0.56], [18, 138.7, 1.93], [22, 141.1, 1.16]])
+	spot("52363abf", 20, 134.6, 1.13, 1.08)
+	spot("52363abf", 13.1, 136.4, 0.76, 0.74)
 	turn(LEATHER, [[169, 36, 34], [178, 37, 34], [190, 33, 32], [198, 27, 24], [203, 18, 16], [205, 5, 6]], 22)
 	turn(BOOT, [[171, 37, 35], [180, 38, 35]], 22)
 	flow(CARAMEL, [[0, 186, 30, 2.4], [0, 202, 19, 2.8], [0, 205, 0, 3.2], [0, 199, -20, 2.5], [0, 176, -35, 2.7]], 7)
@@ -236,7 +291,14 @@ func sun_alchemist() -> void:
 func storm_bard() -> void:
 	grip_radius = 3.5
 	suit(SCARLET, ROYAL, GOLD, "89294f", BOOT)
-	face("b86b49bf", "eac5a5", true, "5786c7", -1.0)
+	face("b86b49bf", "eac5a5", -1.4, -0.9, 3.5)
+	eye(-1, "579edb", 7.1, 4.7, 1.1, Vector2(-0.92, 0.32), 1.7)
+	stroke("2e172a", [[5.3, 148, 0.22], [10, 149.7, 1.42], [15.5, 149.7, 1.31], [20.7, 148, 0.2]])
+	stroke("ffdcba", [[-20.2, 156.4, 0.18], [-14.3, 160.6, 1.19], [-9.3, 161.8, 1.57], [-6.4, 161.4, 0.63]])
+	stroke("ffdcba", [[6.5, 155.1, 1.1], [13, 156.6, 1.19], [19, 154.7, 0.21]])
+	spot("482039bf", -2.6, 131.6, 2.6, 2.13)
+	spot("6a2431bf", 8.2, 133.6, 0.98, 1.06)
+	plate(GOLD, [[15, 144], [17.6, 140], [15, 136], [12.4, 140]], 31.7, 3)
 	for side in SIDES:
 		for lock in 3:
 			var height := 176 - 9 * lock

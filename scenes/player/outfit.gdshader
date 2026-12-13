@@ -10,19 +10,23 @@ instance uniform float blink_phase = 0.0;
 
 varying float skin;
 varying float metal;
-varying float eye_light;
+varying vec2 gaze;
 
 float close_lids(float time) {
 	return smoothstep(0.0, 0.094, time) * (1.0 - smoothstep(0.114, 0.262, time));
 }
 
 void vertex() {
-	eye_light = CUSTOM0.w;
-	if (any(notEqual(CUSTOM0.xyz, vec3(0.0)))) {
+	gaze = CUSTOM0.zw;
+	if (any(notEqual(CUSTOM0, vec4(0.0)))) {
 		float time = mod(TIME + blink_phase, 13.74);
 		float blink = close_lids(time - 2.32) + close_lids(time - 6.11)
 			+ close_lids(time - 10.68) + close_lids(time - 11.05);
-		VERTEX += mat3(TANGENT, BINORMAL, NORMAL) * CUSTOM0.xyz * blink;
+		VERTEX += (TANGENT * CUSTOM0.x + NORMAL * CUSTOM0.y) * blink;
+		float left = smoothstep(1.52, 1.63, time) - smoothstep(2.42, 2.55, time);
+		float right = smoothstep(5.9, 6.03, time) - smoothstep(7.7, 7.84, time);
+		gaze += vec2(0.21 * left - 0.18 * right, -0.09 * left + 0.04 * right);
+		gaze.y = mix(gaze.y, -0.45, blink);
 	}
 	float cape = max(0.0, UV.x);
 	float wind = sin(4.0 * TIME + VERTEX.x * 5.0 + VERTEX.y * 4.0);
@@ -61,7 +65,15 @@ void fragment() {
 	vec3 bounce = pigment * (0.055 + 0.12 * metal * horizon) + COLOR.rgb * 0.025;
 	bounce += value * mix(vec3(0.013, 0.012, 0.019), vec3(0.052, 0.063, 0.077), sky);
 	EMISSION = mix(bounce, dye * vec3(0.29, 0.21, 0.2), skin);
-	EMISSION += eye_light * dye * 1.16;
+	if (abs(COLOR.a - 0.25) < 0.1) {
+		float radius = length(gaze);
+		float edge = clamp(fwidth(radius) * 0.57, 0.01, 0.3);
+		vec3 iris = vec3(0.011, 0.006, 0.024) + 0.74 * dye * smoothstep(0.35, 0.84, -gaze.y);
+		vec3 eye = mix(iris, vec3(0.95, 0.83, 0.68), smoothstep(1.0 - edge, 1.0 + edge, radius));
+		float glint = length(gaze - vec2(-0.3, 0.18));
+		ALBEDO = eye;
+		EMISSION = eye * 0.32 + vec3(1.45, 1.28, 1.02) * (1.0 - smoothstep(0.12, 0.25, glint));
+	}
 	float facet = clamp(0.7 * dot(NORMAL, VIEW) + 0.44 * tilt, 0.0, 1.0);
 	float pulse = 1.0 + 0.09 * sin(TIME * 3.5) + flare * 1.25;
 	EMISSION += dye * glow * (0.26 + 2.75 * facet * facet) * pulse;

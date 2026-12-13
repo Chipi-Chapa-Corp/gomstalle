@@ -3,7 +3,7 @@ render_mode unshaded, cull_disabled;
 
 uniform float clock = 0.0;
 uniform float opening : hint_range(0.0, 1.0) = 1.0;
-uniform vec4 deep_color : source_color = vec4(0.007, 0.021, 0.05, 1.0);
+uniform vec4 deep_color : source_color = vec4(0.045, 0.13, 0.19, 1.0);
 uniform vec4 soul_color : source_color = vec4(0.12, 0.87, 0.7, 1.0);
 uniform vec4 rim_color : source_color = vec4(0.84, 0.72, 0.35, 1.0);
 
@@ -29,7 +29,7 @@ void fragment() {
 		discard;
 	}
 	float aperture = smoothstep(0.0, 1.0, opening);
-	float boundary = 0.91 * aperture;
+	float boundary = mix(0.24, 0.91, aperture);
 	float angle = atan(centered.y, centered.x);
 	float depth = -log(max(radius, 0.035));
 	float swirl = angle + depth * 0.7 - clock * 0.24;
@@ -38,12 +38,13 @@ void fragment() {
 	float ribbon = pow(0.5 + 0.5 * sin(angle * 5.0 + depth * 12.0 - clock * 1.4 + cloud * 4.0), 5.0);
 	float distance_fade = smoothstep(0.08, 0.5, radius);
 	float inside = 1.0 - smoothstep(boundary - 0.025, boundary, radius);
-	float rim = exp(-abs(radius - boundary) * 95.0) * aperture;
+	float rim = exp(-abs(radius - boundary) * 95.0);
 	float inner_ring = exp(-abs(radius - boundary * 0.83) * 140.0) * 0.4;
 	vec3 color = deep_color.rgb + soul_color.rgb * (ribbon * 0.5 + cloud * cloud * 0.12) * distance_fade * inside;
 	vec2 star_cell = floor(tunnel * 24.0);
 	float star = step(0.987, hash(star_cell)) * pow(max(0.0, 1.0 - length(fract(tunnel * 24.0) - 0.5) * 3.0), 3.0);
 	color += vec3(0.55, 0.9, 0.85) * star * inside * distance_fade;
-	ALBEDO = color * aperture;
+	vec3 undertow = soul_color.rgb * (0.03 + 0.23 * cloud * cloud + 0.07 * ribbon) * (1.0 - aperture);
+	ALBEDO = color + undertow;
 	EMISSION = color * 1.5 * aperture + rim_color.rgb * rim * 2.5 + soul_color.rgb * inner_ring * inside;
 }

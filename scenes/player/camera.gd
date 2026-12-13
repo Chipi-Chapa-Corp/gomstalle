@@ -20,6 +20,7 @@ var camera_override_damping_time_constant: float = 0.0
 var camera_temporary_damping_time_constant: float = 0.0
 var camera_temporary_damping_duration_remaining: float = 0.0
 var watching: CharacterBody3D
+var _composing_portal := false
 var _survey := false
 var surveying: bool:
 	get:
@@ -75,22 +76,33 @@ func update(delta: float) -> void:
 	elif not GameState.portal_cinematic_active and (not is_instance_valid(watching) or not GameState.can_player_act(watching.peer_id)):
 		_cycle_spectator(1)
 	_advance_temporary_camera_damping_time_constant(delta)
-	var target_camera_position = _get_camera_target_position()
-	var damping_time_constant = _get_active_camera_damping_time_constant()
-	var camera_step = SmoothDamp.smooth_damp_vector3_step(character.camera.global_transform.origin, target_camera_position, camera_velocity, damping_time_constant, delta)
-	character.camera.global_transform.origin = camera_step.value
-	camera_velocity = camera_step.velocity
-	_update_camera_orientation(camera_step.blend_factor)
-	_update_camera_fov(camera_step.blend_factor)
+	if not _composing_portal:
+		var target_camera_position = _get_camera_target_position()
+		var damping_time_constant = _get_active_camera_damping_time_constant()
+		var camera_step = SmoothDamp.smooth_damp_vector3_step(character.camera.global_transform.origin, target_camera_position, camera_velocity, damping_time_constant, delta)
+		character.camera.global_transform.origin = camera_step.value
+		camera_velocity = camera_step.velocity
+		_update_camera_orientation(camera_step.blend_factor)
+		_update_camera_fov(camera_step.blend_factor)
 	character.audio_listener.global_basis = character.camera.global_basis
 	character.audio_listener.global_position = focus_position() + Vector3.UP * 1.1
 	character.portal_indicator_utils.update_portal_indicator(delta)
 
 func snap_to_character() -> void:
-	character.camera.global_position = character.global_position + camera_offset
+	character.camera.global_position = _get_camera_target_position()
 	character.camera.global_basis = base_camera_basis
 	character.camera.fov = base_camera_fov
 	camera_velocity = Vector3.ZERO
+
+func compose_portal(progress: float) -> void:
+	_composing_portal = true
+	var reveal := smoothstep(0.0, 1.0, progress)
+	var pitch := lerpf(0.83, 0.405, reveal)
+	var direction := camera_override_direction.rotated(Vector3.UP, lerpf(-0.26, 0.12, progress))
+	var arm := (direction * cos(pitch) + Vector3.UP * sin(pitch)) * lerpf(12.1, 10.2, progress)
+	var target := camera_override_target - Vector3.UP * (1.0 - reveal) * 0.92
+	character.camera.look_at_from_position(target + arm, target, Vector3.UP)
+	character.camera.fov = camera_override_fov
 
 func set_camera_override(target: Vector3, direction: Vector3, fov: float, damping_time_constant: float) -> void:
 	camera_override_active = true
@@ -105,6 +117,7 @@ func set_camera_override(target: Vector3, direction: Vector3, fov: float, dampin
 	camera_velocity = Vector3.ZERO
 
 func clear_camera_override() -> void:
+	_composing_portal = false
 	camera_override_active = false
 	camera_override_target = Vector3.ZERO
 	camera_override_direction = Vector3.ZERO

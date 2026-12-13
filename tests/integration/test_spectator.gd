@@ -76,3 +76,22 @@ func test_captured_viewer_retargets_on_disconnect_and_recovers_on_revival() -> v
 	local.set_dead(false)
 	camera.update(0.1)
 	assert_null(camera.watching)
+
+func test_portal_cut_stays_on_the_gate_and_returns_directly_to_the_watched_ally() -> void:
+	var ally := _spawn(3)
+	local.set_dead(true)
+	camera.update(0.1)
+	var gate := Vector3(46, 1.48, 42)
+	camera.set_camera_override(gate, Vector3(-1, 0, -1), 30.0, 0.12)
+	for step in 61:
+		camera.compose_portal(float(step) / 60.0)
+		camera.update(1.0 / 60.0)
+		var offset: Vector3 = local.camera.global_position - gate
+		assert_between(offset.length(), 9.9, 12.2)
+		assert_gt(local.camera.global_basis.z.dot(offset.normalized()), 0.99)
+		assert_eq(local.camera.fov, 30.0)
+	camera.clear_camera_override()
+	camera.snap_to_character()
+	assert_eq(camera.watching, ally)
+	assert_almost_eq(local.camera.global_position, ally.global_position + camera.camera_offset, Vector3.ONE * 0.001)
+	assert_eq(local.camera.fov, camera.base_camera_fov)

@@ -2,6 +2,7 @@ class_name PortalVisual
 extends Node3D
 
 const ColumnShader := preload("res://scenes/portal/column.gdshader")
+const Meridian := preload("res://scenes/portal/meridian.scn")
 
 var age := 0.0
 var outer_ring := Node3D.new()
@@ -9,6 +10,8 @@ var inner_ring: MeshInstance3D
 var column_material := ShaderMaterial.new()
 var light := OmniLight3D.new()
 var surface_material: ShaderMaterial
+var sky := ShaderMaterial.new()
+var gate := Node3D.new()
 
 func _ready() -> void:
 	var surface: MeshInstance3D = get_node("PortalSurface")
@@ -24,19 +27,8 @@ func _ready() -> void:
 	luminous.emission = Color("6dd9bd")
 	luminous.emission_energy_multiplier = 2.0
 	_frame(metal)
+	_gateway()
 	add_child(outer_ring)
-	_ring(outer_ring, 0.453, 0.466, metal)
-	_ring(outer_ring, 0.405, 0.408, luminous)
-	for index in 24:
-		var glyph := MeshInstance3D.new()
-		var stroke := BoxMesh.new()
-		stroke.size = Vector3(0.009, 0.008, 0.027 if index % 3 == 0 else 0.015)
-		stroke.material = luminous if index % 3 == 0 else metal
-		glyph.mesh = stroke
-		var angle := float(index) * TAU / 24.0
-		glyph.position = Vector3(sin(angle) * 0.434, 0.035, cos(angle) * 0.434)
-		glyph.rotation.y = angle
-		outer_ring.add_child(glyph)
 	inner_ring = _ring(self, 0.34, 0.343, luminous)
 	inner_ring.position.y = 0.07
 	var column := MeshInstance3D.new()
@@ -54,13 +46,37 @@ func _ready() -> void:
 	column.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(column)
 	light.position.y = 0.18
-	light.light_color = Color("72e4c6")
+	light.light_color = Color("66dacd")
 	light.light_energy = 2.8
 	light.omni_attenuation = 0.85
 	light.light_volumetric_fog_energy = 0.6
 	add_child(light)
 	_particles(luminous)
 	visibility_changed.connect(_visibility_changed)
+
+func _gateway() -> void:
+	var sculpture := Meridian.instantiate()
+	var dial: MeshInstance3D = sculpture.get_node("Ecliptic")
+	dial.owner = null
+	dial.reparent(outer_ring, false)
+	dial.position = Vector3.UP * 0.035
+	dial.scale = Vector3.ONE / 4.2
+	sculpture.scale = Vector3.ONE / 4.2
+	gate.position.y = 0.02
+	gate.add_child(sculpture)
+	add_child(gate)
+	var vista := MeshInstance3D.new()
+	var canvas := QuadMesh.new()
+	canvas.size = Vector2(2.2, 3.24)
+	sky.shader = preload("res://scenes/portal/beyond.gdshader")
+	canvas.material = sky
+	vista.mesh = canvas
+	vista.position.y = canvas.size.y * 0.5
+	vista.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sculpture.add_child(vista)
+
+func face_viewer(direction: Vector3) -> void:
+	gate.rotation.y = atan2(direction.x, direction.z)
 
 func set_diameter(diameter: float) -> void:
 	scale = Vector3.ONE * diameter
@@ -165,17 +181,25 @@ func _particles(material: Material) -> void:
 func _visibility_changed() -> void:
 	if visible:
 		age = 0.0
+		_animate()
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	age += delta
+	_animate()
+
+func _animate() -> void:
 	var opening := smoothstep(0.0, 1.15, age)
+	var rise := smoothstep(0.15, 1.44, age)
+	gate.position.y = lerpf(-0.93, 0.02, rise)
+	sky.set_shader_parameter(&"clock", age)
+	sky.set_shader_parameter(&"opening", smoothstep(0.86, 1.72, age))
 	surface_material.set_shader_parameter("clock", age)
 	surface_material.set_shader_parameter("opening", opening)
 	column_material.set_shader_parameter("clock", age)
 	column_material.set_shader_parameter("opening", opening)
 	outer_ring.rotation.y = age * 0.08
 	outer_ring.scale = Vector3.ONE * lerpf(0.8, 1.0, opening)
-	inner_ring.rotation = Vector3(sin(age * 0.8) * 0.08, -age * 0.14, cos(age * 0.6) * 0.08)
-	light.light_energy = (5.0 + sin(age * 2.2) * 0.35 + 6.0 * exp(-abs(age - 1.16) * 4.0)) * opening
+	inner_ring.rotation = Vector3(sin(age * 0.8) * 0.06, -age * 0.14, cos(age * 0.6) * 0.06)
+	light.light_energy = (1.35 + sin(age * 2.2) * 0.15 + 3.0 * exp(-abs(age - 1.56) * 5.0)) * opening

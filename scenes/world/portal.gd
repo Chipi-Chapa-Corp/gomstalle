@@ -51,11 +51,28 @@ func spawn_portal(cell: Vector3i, item_id: int) -> void:
 		_scale_portal_surface(portal_node, tile_instance)
 		await _run_portal_sequence(tile_instance, portal_node, cell_transform.origin)
 
-func _run_portal_sequence(tile_instance: MeshInstance3D, portal_instance: Node3D, portal_position: Vector3) -> void:
-	var local_player = _get_local_player()
+func _run_portal_sequence(tile_instance: MeshInstance3D, portal_instance: PortalVisual, portal_position: Vector3) -> void:
+	var local_player := _get_local_player()
+	var curtain := CanvasLayer.new()
+	curtain.layer = 32
+	var iris := ColorRect.new()
+	iris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	iris.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var transition := ShaderMaterial.new()
+	transition.shader = preload("res://scenes/portal/iris.gdshader")
+	iris.material = transition
+	add_child(curtain)
+	curtain.add_child(iris)
+	GameState.portal_cinematic_active = true
+	await _shutter(transition, 1.0, world.portal_camera_focus_duration * 0.46)
 	_start_portal_camera_cinematic(local_player, portal_position)
-	await world.get_tree().create_timer(world.portal_camera_focus_duration).timeout
-	portal_instance.visible = true
+	var camera: CharacterCameraUtils = local_player.camera_utils
+	portal_instance.face_viewer(camera.camera_override_direction)
+	var reveal := world.create_tween()
+	reveal.tween_method(camera.compose_portal, 0.0, 1.0, world.portal_tile_slide_duration + world.portal_open_hold_duration + world.portal_camera_focus_duration)
+	camera.compose_portal(0.0)
+	await _shutter(transition, 0.0, world.portal_camera_focus_duration * 0.54)
+	portal_instance.show()
 	GameState.portal_position = portal_position
 	GameState.portal_active = true
 	CastleAudio.play_ui(&"portal")
@@ -64,10 +81,20 @@ func _run_portal_sequence(tile_instance: MeshInstance3D, portal_instance: Node3D
 	tween.tween_property(tile_instance, "global_position", tile_instance.global_position + slide_offset, world.portal_tile_slide_duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tween.finished
 	await world.get_tree().create_timer(world.portal_open_hold_duration).timeout
-	if local_player != null:
-		_finish_portal_camera_cinematic(local_player)
-		await world.get_tree().create_timer(world.portal_camera_return_duration).timeout
-		GameState.portal_cinematic_active = false
+	await _shutter(transition, 1.0, world.portal_camera_return_duration * 0.45)
+	reveal.kill()
+	_finish_portal_camera_cinematic(local_player)
+	camera.snap_to_character()
+	portal_instance.face_viewer(camera.base_camera_offset)
+	await _shutter(transition, 0.0, world.portal_camera_return_duration * 0.55)
+	curtain.queue_free()
+	GameState.portal_cinematic_active = false
+
+func _shutter(material: ShaderMaterial, closure: float, duration: float) -> void:
+	var tween := world.create_tween()
+	var mask := func(weight: float) -> void: material.set_shader_parameter(&"closure", weight)
+	tween.tween_method(mask, 1.0 - closure, closure, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tween.finished
 
 func _collect_floor_candidates() -> Array[PortalCandidate]:
 	var candidates: Array[PortalCandidate] = []
@@ -164,7 +191,7 @@ func _start_portal_camera_cinematic(local_player: Node, portal_position: Vector3
 	GameState.portal_cinematic_active = true
 	var corner_direction := _interior_direction(portal_position)
 	var approach_damping_time_constant = SmoothDamp.damping_time_constant_for_progress_fraction(world.portal_camera_focus_duration)
-	local_player.camera_utils.set_camera_override(portal_position, corner_direction, world.portal_camera_zoom_fov, approach_damping_time_constant)
+	local_player.camera_utils.set_camera_override(portal_position + Vector3.UP * 1.48, corner_direction, world.portal_camera_zoom_fov, approach_damping_time_constant)
 
 func _finish_portal_camera_cinematic(local_player: Node) -> void:
 	var camera_utils = local_player.camera_utils

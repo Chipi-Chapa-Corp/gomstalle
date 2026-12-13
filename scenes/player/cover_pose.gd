@@ -20,6 +20,8 @@ var _entry := Transform3D.IDENTITY
 var _distance := 0.0
 
 func advance(character: CharacterBody3D, available: bool, motion: float, delta: float) -> void:
+	if not character.is_inside_tree():
+		return
 	if _phase == 0.0:
 		if not available or motion > 0.08:
 			return
@@ -109,6 +111,8 @@ func _tilt(rig: CharacterRig, bone: int, rotation: Vector3) -> void:
 
 func plant(rig: CharacterRig) -> void:
 	var skeleton := rig.skeleton
+	if not skeleton.is_inside_tree():
+		return
 	var tangent := normal.cross(Vector3.UP)
 	var arm := rig.right
 	if _entering:

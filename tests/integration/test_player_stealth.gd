@@ -91,6 +91,7 @@ func test_free_hand_plants_on_the_barrel_and_rotated_crate_even_in_plain_sight()
 		hunter.global_position = hider.global_position + normal * 4.0
 		hunter.model.rotation.y = atan2(-normal.x, -normal.z)
 		await _step(3)
+		await skeleton.skeleton_updated
 		await _step(26, true)
 		await skeleton.skeleton_updated
 		var contact := skeleton.global_transform * skeleton.get_bone_global_pose(hand)
@@ -132,6 +133,27 @@ func test_free_hand_plants_on_the_barrel_and_rotated_crate_even_in_plain_sight()
 		await skeleton.skeleton_updated
 		assert_lt(skeleton.to_global(skeleton.get_bone_global_pose(wrist).origin).distance_to(reaching), 0.15)
 		await _step(24)
+
+func test_removing_a_player_mid_grip_stops_contact_and_focus_updates() -> void:
+	var stores := Node3D.new()
+	stores.name = "CastleCover"
+	add_child_autofree(stores)
+	_box(Vector3(0, 0.5, 4), Vector3.ONE).reparent(stores)
+	var cover := preload("res://scenes/player/cover_pose.gd").new()
+	var rig := CharacterRig.new(hider.model.get_node("Skeleton3D"))
+	cover.advance(hider, true, 0.0, 0.5)
+	assert_eq(cover.weight, 1.0)
+	hider.task_focus = hunter
+	var yaw: float = hider.model.rotation.y
+	var wrist := rig.skeleton.get_bone_pose_rotation(rig.right.wrist)
+	arena.remove_child(hider)
+	hider.pose.face_focus(STEP)
+	cover.advance(hider, false, 0.0, 0.5)
+	cover.plant(rig)
+	assert_eq(hider.model.rotation.y, yaw)
+	assert_eq(cover.weight, 1.0)
+	assert_eq(rig.skeleton.get_bone_pose_rotation(rig.right.wrist), wrist)
+	hider.free()
 
 func test_arm_reach_respects_bone_lengths_even_when_the_elbow_pole_is_aligned() -> void:
 	var skeleton := hider.model.get_node("Skeleton3D") as Skeleton3D
@@ -264,14 +286,25 @@ func test_wardrobe_pose_plants_both_feet_and_presents_role_specific_gear() -> vo
 		await skeleton.skeleton_updated
 		var left := skeleton.get_bone_global_pose(skeleton.find_bone("handslot.l"))
 		var right := skeleton.get_bone_global_pose(skeleton.find_bone("handslot.r"))
-		var raised := right if pose.hunter else left
-		var resting := left if pose.hunter else right
-		assert_gt(raised.origin.y, resting.origin.y + 0.12)
 		var outfit := CharacterLooks.outfit_names(pose.hunter)[pose.outfit_index]
-		if outfit == "Star Mage":
-			assert_gt(raised.basis.y.z, 0.0)
 		var shield := outfit == CharacterRig.DAWN_KNIGHT
-		assert_gt(raised.basis.x.y if shield else raised.basis.y.y, 0.8)
+		var grip := right if pose.hunter else left
+		match outfit:
+			"Horned Warden":
+				var support := right.affine_inverse() * left.origin
+				assert_between(support.y, 0.25, 0.45)
+				assert_lt(Vector2(support.x, support.z).length(), 0.04)
+			"Moss Rogue":
+				assert_lt(left.basis.y.x, -0.75)
+				assert_gt(left.origin.z, 0.4)
+			_:
+				assert_gt(grip.basis.x.y if shield else grip.basis.y.y, 0.8)
+		if not pose.hunter and outfit != "Moss Rogue":
+			assert_gt(left.origin.y, right.origin.y + 0.12)
+		if outfit == "Star Mage":
+			assert_gt(left.basis.y.z, 0.0)
+		if shield:
+			assert_gt(left.basis.z.z, 0.6)
 		_assert_grip(skeleton, pose.hunter, shield)
 		for foot in ["toes.l", "toes.r"]:
 			assert_between(skeleton.get_bone_global_pose(skeleton.find_bone(foot)).origin.y, 0.0, 0.07)

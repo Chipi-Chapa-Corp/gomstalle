@@ -2,6 +2,7 @@ extends SkeletonModifier3D
 class_name CharacterPose
 
 const STRIDE := 0.82
+const HunterMotion := preload("res://scenes/player/hunter_motion.gd")
 
 var character: CharacterBody3D
 var cover_normal := Vector3.ZERO
@@ -107,6 +108,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	var thumb := Vector3(0.12, 1.0, -0.18) if shield else Vector3(carrying.sign * (1.05 + step * 0.12), 1.0, -0.38 - brace * 0.16)
 	_rig.place_hand(carrying, thumb, maxf(crouch, reach), shield, -0.38 if shield else 0.0)
 	_rig.place_hand(_rig.left if character.is_hunter else _rig.right)
+	if character.is_hunter:
+		HunterMotion.apply(character, _rig, time, motion, crouch, reach, drift)
 	if _cover.weight > 0.0:
 		_cover.plant(_rig)
 	_ritual.apply(character, _rig.skeleton, delta)

@@ -38,8 +38,8 @@ func spawn_portal(cell: Vector3i, item_id: int) -> void:
 	var cell_transform = _get_cell_global_transform(cell)
 	var tile_instance := MeshInstance3D.new()
 	tile_instance.mesh = tile_mesh
-	tile_instance.global_transform = cell_transform
 	container.add_child(tile_instance)
+	tile_instance.global_transform = cell_transform
 	world.get_node("CastleDressing").open_baked_floor(cell)
 	world.grid_map.set_cell_item(cell, -1)
 	var portal_instance = world.portal_scene.instantiate()
@@ -131,7 +131,7 @@ func _get_player_positions() -> Array[Vector3]:
 
 func _get_local_player() -> Node:
 	for player in world.player_container.get_children():
-		if player.has_method("is_multiplayer_authority") and player.is_multiplayer_authority():
+		if player.peer_id == world.multiplayer.get_unique_id():
 			return player
 	return null
 

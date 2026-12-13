@@ -93,7 +93,10 @@ func _frame(metal: Material) -> void:
 	add_child(plate)
 	var support := StaticBody3D.new()
 	var collision := CollisionShape3D.new()
-	collision.shape = plate_mesh.create_trimesh_shape()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(1.0, 0.1, 1.0)
+	collision.shape = floor_shape
+	collision.position.y = 0.014 - floor_shape.size.y * 0.5
 	support.add_child(collision)
 	add_child(support)
 	for index in 4:

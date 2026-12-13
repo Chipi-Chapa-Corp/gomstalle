@@ -2,7 +2,7 @@ extends GutTest
 
 const PortalScene := preload("res://scenes/portal/scene.tscn")
 
-func test_portal_surround_supports_tile_corners_and_keeps_center_open() -> void:
+func test_hunter_can_cross_the_entire_portal_without_falling() -> void:
 	var portal: PortalVisual = PortalScene.instantiate()
 	add_child_autofree(portal)
 	portal.set_diameter(4.2)
@@ -11,7 +11,22 @@ func test_portal_surround_supports_tile_corners_and_keeps_center_open() -> void:
 	var corner := PhysicsRayQueryParameters3D.create(Vector3(1.95, 2, 1.95), Vector3(1.95, -2, 1.95), 1)
 	var center := PhysicsRayQueryParameters3D.create(Vector3(0, 2, 0), Vector3(0, -2, 0), 1)
 	assert_false(space.intersect_ray(corner).is_empty(), "The stone surround must replace the removed tile corners")
-	assert_true(space.intersect_ray(center).is_empty(), "The escape aperture must remain open")
+	assert_false(space.intersect_ray(center).is_empty(), "The hunter must be able to stand inside the escape radius")
+	var hunter := CharacterBody3D.new()
+	var collider := CollisionShape3D.new()
+	collider.shape = CapsuleShape3D.new()
+	collider.position.y = 1.0
+	hunter.add_child(collider)
+	hunter.position = Vector3(-1.6, 0.1, 0)
+	add_child_autofree(hunter)
+	for step in 60:
+		await get_tree().physics_frame
+		hunter.velocity.x = 3.2
+		hunter.velocity.y -= 12.0 / 60.0
+		hunter.move_and_slide()
+	assert_gt(hunter.position.x, 1.0)
+	assert_true(hunter.is_on_floor())
+	assert_gt(hunter.position.y, -0.05)
 
 func test_portal_diameter_scales_surface_frame_and_light_together() -> void:
 	var portal: PortalVisual = PortalScene.instantiate()

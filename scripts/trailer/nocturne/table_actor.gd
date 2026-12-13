@@ -12,6 +12,7 @@ var costume: MeshInstance3D
 var role: int
 var time: float
 var breath: float
+var spoken := OS.get_cmdline_user_args().has("--dialogue")
 
 static func finish() -> ShaderMaterial:
 	var material := CharacterLooks.FINISH.duplicate() as ShaderMaterial
@@ -93,6 +94,13 @@ func _mage() -> void:
 	costume.set_instance_shader_parameter(&"eyeline", Vector4(0.36 * look - 0.23 * glance, -0.41 * glance - 0.13 * smug, blink + wink, blink))
 	costume.set_instance_shader_parameter(&"brows", Vector4(arch + 0.34 * smug, arch - 0.85 * smug, squint, squint - 0.11 * smug))
 	costume.set_instance_shader_parameter(&"smile", 0.9 * smug + 0.19 * offer)
+	if spoken:
+		var jaw := 0.76 * _beat(0.91, 1.046, 1.28) + 0.42 * _beat(2.07, 2.163, 2.264)
+		jaw += 0.66 * _beat(2.232, 2.363, 2.472) + 0.88 * _beat(2.505, 2.602, 2.925)
+		jaw += 0.31 * _beat(6.225, 6.37, 6.47) + 0.78 * _beat(6.392, 6.55, 6.828)
+		var roundness := _beat(0.893, 0.95, 1.034) + _beat(2.244, 2.32, 2.438)
+		roundness += _beat(6.196, 6.28, 6.38) + 0.44 * _beat(6.354, 6.413, 6.527)
+		costume.set_instance_shader_parameter(&"articulation", Vector2(jaw, roundness))
 
 func _knight() -> void:
 	var doubt := _hold(3.19, 3.92, 4.23, 4.82)

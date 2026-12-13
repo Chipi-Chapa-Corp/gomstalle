@@ -6,7 +6,7 @@ import pyloudnorm
 from scipy import ndimage, signal
 import soundfile
 
-from ensemble import RATE, SECONDS
+from ensemble import RATE, SECONDS, hall
 
 
 FOLEY = Path(__file__).resolve().parents[3] / "assets/sounds/castle"
@@ -80,14 +80,46 @@ def envelope(track: np.ndarray, hold_ms: int, blur_ms: int) -> np.ndarray:
 	return np.interp(np.arange(SAMPLES) / (RATE / 1000), np.arange(len(curve)), curve)[:, None]
 
 
-def master(directory: Path) -> None:
+def performances(music: np.ndarray, effects: np.ndarray) -> np.ndarray:
+	room = np.zeros_like(music)
+	chat = np.zeros_like(music)
+	cues = (
+		(room, "plan", 0.94, -.13, -19),
+		(room, "when", 3.78, .12, -19),
+		(room, "run", 6.24, -.09, -19),
+		(chat, "still-there", 30.77, -.24, -22),
+		(chat, "stay", 33.10, -.24, -22),
+		(chat, "move", 34.68, .32, -19),
+		(chat, "hide", 37.77, -.42, -20),
+		(room, "quiet", 39.16, 0, -23),
+		(room, "we", 56.23, .12, -19),
+	)
+	meter = pyloudnorm.Meter(RATE, block_size=.2)
+	for track, name, start, pan, level in cues:
+		line, rate = soundfile.read(Path(__file__).parent / "takes" / f"{name}.flac")
+		if rate != RATE or line.ndim != 1:
+			raise ValueError(f"{name} must be {RATE} Hz mono")
+		band = (225, 6400) if track is chat else (70, 14500)
+		line = signal.sosfilt(signal.butter(2, band, "bandpass", fs=RATE, output="sos"), line)
+		stereo = line[:, None] * np.sqrt([1 - pan, 1 + pan])
+		insert(track, start, stereo, level - meter.integrated_loudness(line), .004)
+	voices = room + 0.42 * hall(room) + chat
+	duck = np.clip(envelope(room + chat, 370, 88) / .084, 0, 1)
+	return voices + music * gain(-5.4 * duck) + effects * gain(-2.2 * duck)
+
+
+def master(directory: Path, dialogue: bool = False) -> Path:
 	music, rate = soundfile.read(directory / "score.wav", always_2d=True)
 	if rate != RATE or music.shape != (SAMPLES, 2):
 		raise ValueError(f"Bad score: {music.shape} at {rate} Hz")
-	mix = music * gain(-3.1) + bed(directory)
+	music *= gain(-3.1)
+	effects = bed(directory)
+	mix = performances(music, effects) if dialogue else music + effects
 	mix *= gain(-15 - METER.integrated_loudness(mix))
 	mix /= np.maximum(1, envelope(mix, 22, 3) / gain(-1.7))
 	peak = np.max(np.abs(signal.resample_poly(mix, 4, 1, axis=0)))
 	mix *= min(1, gain(-1.4) / peak)
-	soundfile.write(directory / "mix.wav", mix, RATE, subtype="PCM_24")
+	output = directory / ("mix-spoken.wav" if dialogue else "mix.wav")
+	soundfile.write(output, mix, RATE, subtype="PCM_24")
 	print(f"Master {METER.integrated_loudness(mix):.1f} LUFS")
+	return output

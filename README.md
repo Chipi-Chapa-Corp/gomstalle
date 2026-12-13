@@ -34,4 +34,6 @@ With the editor above, a GPU display, FFmpeg and uv, run
 uv run --python 3.12 --with-requirements scripts/trailer/nocturne/requirements.txt scripts/trailer/nocturne/film.py
 ```
 
-The film tells the story through the current game assets, character animation, sound effects and an orchestral score. The first score render downloads the pinned instrument recordings. Use `--render clutch` to reshoot the escape and remix an existing cut. The earlier voice auditions are available separately through `scripts/trailer/nocturne/voice.py`.
+The default cut is wordless. The first score render downloads the pinned instrument recordings. Use `--render clutch` to reshoot the escape and remix an existing cut.
+
+Use `--dialogue` for the English performance, or `--dialogue --render table` to reuse an existing score, chase and escape. The two cuts have separate table shots, mixes and outputs. The selected takes in `scripts/trailer/nocturne/takes` use original voices designed with [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign/tree/5ecdb67327fd37bb2e042aab12ff7391903235d3) and [Qwen3-TTS Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base/tree/fd4b254389122332181a7c3db7f27e918eec64e3). Rebuilding the film needs no speech model or API key.

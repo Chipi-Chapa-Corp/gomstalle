@@ -36,8 +36,7 @@ func _ready():
 		add_child(helper)
 	player_list_utils.initialize()
 	Spawner.set_path(player_container.get_path())
-	NetworkManager.client_world_ready.connect(player_list_utils.handle_client_world_ready)
-	NetworkManager.player_left.connect(player_list_utils.handle_player_left)
+	NetworkManager.player_joined.connect(player_list_utils.handle_player_joined)
 	NetworkManager.peer_list_changed.connect(player_list_utils.handle_peer_list_changed)
 	GameState.state_changed.connect(_on_game_state_changed)
 	shrine_utils.register_shrines()
@@ -63,6 +62,7 @@ func _on_start_pressed():
 	var result := round_utils.start_selected_round()
 	if result != OK:
 		push_error("Error: Failed to start game")
+		# TODO: Show error
 
 func _on_game_state_changed(state: GameState.State) -> void:
 	if state == GameState.State.STARTED:
@@ -80,14 +80,7 @@ func _exit_tree() -> void:
 	NetworkManager.peer_list_changed.disconnect(player_list_utils.handle_peer_list_changed)
 	GameState.state_changed.disconnect(_on_game_state_changed)
 	shrine_utils.cleanup()
-	player_list_utils.queue_free()
-	portal_utils.queue_free()
-	shrine_utils.queue_free()
 
 @rpc("authority", "call_local", "reliable")
 func spawn_portal(cell: Vector3i, item_id: int) -> void:
 	portal_utils.spawn_portal(cell, item_id)
-
-@rpc("authority", "call_remote", "reliable")
-func _sync_shrine_amounts(amounts: PackedInt32Array) -> void:
-	shrine_utils.apply_shrine_amounts(amounts)

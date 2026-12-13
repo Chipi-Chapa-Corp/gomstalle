@@ -127,8 +127,7 @@ func do_interact(_enable: bool, payload: Dictionary) -> void:
 	if multiplayer.is_server():
 		_next_interaction_time[payload.peer_id] = _last_input + (300 if kind == RitualArtwork.Kind.ORRERY else 85)
 	if payload.offer:
-		if multiplayer.is_server():
-			caller.inventory.remove_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
+		caller.inventory.apply_remove_item(CharacterInventory.InventoryItem.WOOD, required_amount_per_use)
 		current_amount = required_amount_per_use
 		_epoch = _last_input
 		if kind == RitualArtwork.Kind.GRIMOIRE:

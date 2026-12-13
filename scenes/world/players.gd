@@ -19,10 +19,10 @@ func spawn_existing_players() -> void:
 	if not world.multiplayer.is_server():
 		return
 	_spawn_player(world.multiplayer.get_unique_id())
-	for peer_id in NetworkManager.get_ready_world_peers():
-		handle_client_world_ready(peer_id)
+	for peer_id in world.multiplayer.get_peers():
+		_spawn_player(peer_id)
 
-func handle_client_world_ready(peer_id: int) -> void:
+func handle_player_joined(peer_id: int) -> void:
 	if not world.multiplayer.is_server():
 		return
 	ensure_bot_count(GameState.target_player_count)
@@ -61,26 +61,6 @@ func _remove_player(peer_id: int) -> void:
 		world.player_container.remove_child(player)
 		player.queue_free()
 
-func handle_player_left(peer_id: int) -> void:
-	if not world.multiplayer.is_server():
-		return
-	_spawned_peer_ids.erase(peer_id)
-	for interactable in world.get_tree().get_nodes_in_group("interactible"):
-		if interactable.has_method("release_if_held_by"):
-			interactable.release_if_held_by(peer_id)
-	var player_node: Node = world.player_container.get_node_or_null(str(peer_id))
-	if player_node != null:
-		player_node.queue_free()
-
-func _set_world_synchronizer_visibility(peer_id: int, visible: bool) -> void:
-	for interactable in world.get_tree().get_nodes_in_group("interactible"):
-		var parent_node := interactable.get_parent()
-		if parent_node == null:
-			continue
-		var synchronizer := parent_node.get_node_or_null("MultiplayerSynchronizer")
-		if synchronizer is MultiplayerSynchronizer and synchronizer.is_multiplayer_authority():
-			synchronizer.set_visibility_for(peer_id, visible)
-
 func handle_peer_list_changed(peers: Array[Dictionary]) -> void:
 	for child in world.player_list.get_children():
 		world.player_list.remove_child(child)
@@ -90,10 +70,6 @@ func handle_peer_list_changed(peers: Array[Dictionary]) -> void:
 		item.visible = true
 		item.get_node("Container/Label").text = peer["name"]
 		world.player_list.add_child(item)
-
-func cleanup() -> void:
-	if is_instance_valid(player_list_item_sample_persistent):
-		player_list_item_sample_persistent.queue_free()
 
 func _spawn_player(peer_id: int) -> void:
 	if _slots.has(peer_id):

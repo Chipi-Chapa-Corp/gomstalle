@@ -1,7 +1,7 @@
 extends Node
 
 const BOT_NAMES := ["Rattle", "Bones", "Moss", "Pip", "Rook", "Ash", "Patch", "Twitch", "Flint"]
-const PROTOCOL_VERSION := 1
+const PROTOCOL_VERSION := 2
 const NAME_LENGTH := 24
 const OUTFIT_COUNT := 6
 const LOAD_TIMEOUT := 30.0
@@ -87,8 +87,7 @@ func is_ready() -> bool:
 
 func is_host() -> bool:
 	var multiplayer_api := get_tree().get_multiplayer()
-	var peer := multiplayer_api.multiplayer_peer
-	return peer != null and not peer is OfflineMultiplayerPeer and multiplayer_api.is_server()
+	return multiplayer_api.multiplayer_peer != null and multiplayer_api.is_server()
 
 func current_lobby_id() -> int:
 	return 0 if not _join_timeout.is_stopped() else _backend.current_lobby_id
@@ -110,14 +109,6 @@ func leave_lobby() -> void:
 	_pending_players.clear()
 	_backend.leave_lobby()
 	connected_players_metadata.clear()
-	_ready_world_peers.clear()
-
-func set_match_started(started: bool) -> void:
-	_backend.set_lobby_joinable(not started)
-	_backend.set_lobby_state("started" if started else "waiting")
-
-func get_peer_name(peer_id: int) -> String:
-	return _backend.get_peer_name(peer_id)
 
 func refresh_lobby_list() -> void:
 	_backend.refresh_lobby_list()
@@ -141,29 +132,6 @@ func get_connected_peer_ids() -> Array[int]:
 		peer_ids.append(player_metadata.peer_id)
 	return peer_ids
 
-func notify_world_loaded() -> void:
-	var multiplayer_api := get_tree().get_multiplayer()
-	if multiplayer_api.multiplayer_peer == null or multiplayer_api.is_server():
-		return
-	_report_world_ready.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER)
-
-func get_ready_world_peers() -> Array[int]:
-	return _ready_world_peers.duplicate()
-
-func is_peer_world_ready(peer_id: int) -> bool:
-	return _ready_world_peers.has(peer_id)
-
-@rpc("any_peer", "call_remote", "reliable")
-func _report_world_ready() -> void:
-	if not is_host():
-		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	if sender_id == 0:
-		return
-	if not _ready_world_peers.has(sender_id):
-		_ready_world_peers.append(sender_id)
-	client_world_ready.emit(sender_id)
-
 func _on_backend_lobby_created(error) -> void:
 	if error == null:
 		connected_players_metadata.append(_build_player_metadata(multiplayer.get_unique_id()))
@@ -174,9 +142,7 @@ func _on_backend_lobby_created(error) -> void:
 
 func set_lobby_open(open: bool) -> void:
 	_admission = Admission.OPEN if open and not GameState.solo_session else Admission.CLOSED
-	if _backend is SteamBackend:
-		multiplayer.multiplayer_peer.refuse_new_connections = _admission == Admission.CLOSED
-		_backend.set_lobby_open(open)
+	_backend.set_lobby_joinable(_admission != Admission.CLOSED)
 	if open:
 		for peer_id in multiplayer.get_authenticating_peers():
 			_peer_authenticating(peer_id)
@@ -224,13 +190,6 @@ func _connection_failed(error: String = "") -> void:
 func _receive_roster(peers: Array[Dictionary]) -> void:
 	connected_players_metadata = peers
 	peer_list_changed.emit(connected_players_metadata)
-
-func _on_server_disconnected() -> void:
-	_backend.leave_lobby()
-	connected_players_metadata.clear()
-	_ready_world_peers.clear()
-	peer_list_changed.emit(connected_players_metadata)
-	server_disconnected.emit()
 
 func _on_peer_connected(peer_id: int) -> void:
 	if not multiplayer.is_server():

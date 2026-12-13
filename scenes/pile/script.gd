@@ -91,5 +91,4 @@ func do_interact(enable: bool, payload: Dictionary) -> void:
 		current_amount = 0
 		collision_layer = 0
 		get_parent().extinguish()
-		if multiplayer.is_server():
-			payload.caller.inventory.add_item(CharacterInventory.InventoryItem.WOOD, payload.amount)
+		payload.caller.inventory.apply_add_item(CharacterInventory.InventoryItem.WOOD, payload.amount)

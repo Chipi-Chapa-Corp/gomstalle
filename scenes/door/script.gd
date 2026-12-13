@@ -46,8 +46,7 @@ func _should_broadcast_interaction() -> bool:
 func do_interact(_enable: bool, payload: Dictionary) -> void:
 	if not is_multiplayer_authority():
 		return
-	var caller: CharacterBody3D = payload.get("caller")
-	var player_position: Vector3 = caller.global_position if caller != null else payload.get("position", Vector3.ZERO)
+	var player_position: Vector3 = payload.get("position", Vector3.ZERO)
 	var door_position: Vector3 = body.global_transform.origin
 	var axis_value: float = (player_position.z - door_position.z) if ORIENTATION == "horizontal" else (player_position.x - door_position.x)
 	var open_sign := 1.0 if axis_value >= 0.0 else -1.0

@@ -55,9 +55,6 @@ func _physics_process(delta: float) -> void:
 
 # --------- PUBLIC API ---------
 func create_and_join_lobby(callback: Callable) -> void:
-	if _pending_lobby_request:
-		return
-	_pending_lobby_request = true
 	NetworkManager.lobby_created.connect(func(error):
 		room_id = NetworkManager.current_lobby_id()
 		callback.call(error == null), Object.CONNECT_ONE_SHOT)
@@ -254,7 +251,6 @@ func _receive_round(state: State, seconds: float, escaped: Array[int], captured:
 
 func reset(state: State) -> void:
 	is_paused = false
-	_pending_lobby_request = false
 	start_positions.clear()
 	hunter_peer_id = 0
 	room_id = 0
@@ -290,14 +286,6 @@ func _despawn_players() -> void:
 
 func set_local_paused(new_is_paused: bool) -> void:
 	is_paused = new_is_paused
-
-func _on_server_disconnected() -> void:
-	if game_state == State.IDLE:
-		return
-	Generator.reset()
-	Spawner.reset_path()
-	reset(State.IDLE)
-	get_tree().change_scene_to_file(main_scene)
 
 # --------- UTILS ---------
 func _set_state(state: State) -> void:

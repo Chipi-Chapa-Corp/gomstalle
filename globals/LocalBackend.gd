@@ -14,8 +14,6 @@ var current_lobby_id: int = 0
 var host_address: String = DEFAULT_HOST
 var _peer: MultiplayerPeer
 
-var _lobby_state: String = "waiting"
-
 func _server_port() -> int:
 	var override := OS.get_environment("GOMSTALLE_LOCAL_PORT")
 	if override.is_valid_int() and int(override) > 0 and int(override) <= 65535:
@@ -34,7 +32,7 @@ func create_lobby() -> void:
 		if error != OK:
 			lobby_created.emit("Failed to create lobby: " + error_string(error))
 			return
-		server.host.compress(ENetConnection.COMPRESS_FASTLZ)
+		server.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 		_peer = server
 	multiplayer.multiplayer_peer = _peer
 	current_lobby_id = DEVELOPMENT_LOBBY_ID
@@ -46,7 +44,7 @@ func join_lobby(_lobby_id: int) -> void:
 	if error != OK:
 		join_failed.emit(tr("Could not reach the host."))
 		return
-	client.host.compress(ENetConnection.COMPRESS_FASTLZ)
+	client.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	_peer = client
 	multiplayer.multiplayer_peer = _peer
 	current_lobby_id = DEVELOPMENT_LOBBY_ID
@@ -59,14 +57,7 @@ func leave_lobby() -> void:
 	current_lobby_id = 0
 
 func set_lobby_joinable(joinable: bool) -> void:
-	if _peer != null:
-		_peer.refuse_new_connections = not joinable
-
-func set_lobby_state(state: String) -> void:
-	_lobby_state = state
-
-func get_peer_name(peer_id: int) -> String:
-	return str(peer_id)
+	multiplayer.multiplayer_peer.refuse_new_connections = not joinable
 
 func refresh_lobby_list() -> void:
 	lobby_match_list_updated.emit([{

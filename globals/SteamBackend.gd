@@ -33,9 +33,10 @@ func leave_lobby() -> void:
 		Steam.leaveLobby(current_lobby_id)
 	current_lobby_id = 0
 
-func set_lobby_open(open: bool) -> void:
-	Steam.setLobbyJoinable(current_lobby_id, open)
-	Steam.setLobbyData(current_lobby_id, "state", "waiting" if open else "playing")
+func set_lobby_joinable(joinable: bool) -> void:
+	multiplayer.multiplayer_peer.refuse_new_connections = not joinable
+	Steam.setLobbyJoinable(current_lobby_id, joinable)
+	Steam.setLobbyData(current_lobby_id, "state", "waiting" if joinable else "playing")
 
 func is_lobby_member(peer_id: int) -> bool:
 	var steam_id := _peer.get_steam_id_for_peer_id(peer_id)
@@ -45,42 +46,12 @@ func is_lobby_member(peer_id: int) -> bool:
 	return false
 
 func refresh_lobby_list() -> void:
-	if not _ready_ok:
-		return
 	Steam.addRequestLobbyListDistanceFilter(Steam.LOBBY_DISTANCE_FILTER_WORLDWIDE)
 	Steam.addRequestLobbyListStringFilter("_app_id", APP_LOBBY_TAG, Steam.LOBBY_COMPARISON_EQUAL)
 	Steam.addRequestLobbyListStringFilter("protocol", str(NetworkManager.protocol_version), Steam.LOBBY_COMPARISON_EQUAL)
 	Steam.addRequestLobbyListStringFilter("state", "waiting", Steam.LOBBY_COMPARISON_EQUAL)
 	Steam.addRequestLobbyListFilterSlotsAvailable(1)
 	Steam.requestLobbyList()
-
-func set_lobby_joinable(joinable: bool) -> void:
-	if _ready_ok and current_lobby_id != 0:
-		Steam.setLobbyJoinable(current_lobby_id, joinable)
-	var peer := get_tree().get_multiplayer().multiplayer_peer
-	if peer != null:
-		peer.refuse_new_connections = not joinable
-
-func set_lobby_state(state: String) -> void:
-	if _ready_ok and current_lobby_id != 0:
-		Steam.setLobbyData(current_lobby_id, "state", state)
-
-func get_peer_name(peer_id: int) -> String:
-	if not _ready_ok:
-		return str(peer_id)
-	var multiplayer_api := get_tree().get_multiplayer()
-	if peer_id == multiplayer_api.get_unique_id():
-		var local_name := Steam.getPersonaName()
-		return local_name if not local_name.is_empty() else str(peer_id)
-	var peer := multiplayer_api.multiplayer_peer
-	if peer is SteamMultiplayerPeer:
-		var steam_peer := peer as SteamMultiplayerPeer
-		var steam_id: int = steam_peer.get_steam_id_for_peer_id(peer_id)
-		if steam_id > 0:
-			var remote_name := Steam.getFriendPersonaName(steam_id)
-			if not remote_name.is_empty():
-				return remote_name
-	return str(peer_id)
 
 func _ready() -> void:
 	_ready_ok = Steam.steamInit()
@@ -107,6 +78,7 @@ func _on_lobby_created(lobby_connect: int, lobby_id: int) -> void:
 
 	_peer = SteamMultiplayerPeer.new()
 	_peer.server_relay = true
+	_peer.no_nagle = true
 	var error := _peer.create_host()
 	if error != OK:
 		leave_lobby()
@@ -143,6 +115,7 @@ func _on_lobby_joined(lobby_id: int, _permissions: int, _locked: bool, response:
 		return
 	_peer = SteamMultiplayerPeer.new()
 	_peer.server_relay = true
+	_peer.no_nagle = true
 	var error := _peer.create_client(Steam.getLobbyOwner(lobby_id))
 	if error != OK:
 		join_failed.emit("Failed to connect to lobby: " + error_string(error))

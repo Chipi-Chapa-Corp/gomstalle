@@ -18,9 +18,6 @@ func get_outline_target() -> MeshInstance3D:
 func get_is_static() -> bool:
 	return true
 
-func get_hunter_can_interact() -> bool:
-	return true
-
 func do_interact(_enable: bool, _payload: Dictionary) -> void:
 	assert(false, "Interactable requires do_interact override")
 
@@ -65,7 +62,10 @@ func _execute_player_request(player: CharacterBody3D, enable: bool, metadata: Di
 	if not _can_interact(enable, payload):
 		return
 	_next_interaction_time[peer_id] = now + 300
-	rpc("_execute_interaction", enable, payload)
+	if _should_broadcast_interaction():
+		rpc("_execute_interaction", enable, payload)
+	else:
+		_execute_interaction(enable, payload)
 
 func can_player_interact(player: CharacterBody3D, enable: bool) -> bool:
 	if player.is_dead or player.is_stunned or not GameState.can_player_act(player.peer_id):
@@ -96,12 +96,7 @@ func _execute_interaction(enable: bool, payload: Dictionary) -> void:
 func _should_broadcast_interaction() -> bool:
 	return true
 
-func _can_interact(_enable: bool, payload: Dictionary) -> bool:
-	var caller := resolve_player(int(payload["peer_id"]))
-	if caller == null or caller.is_dead:
-		return false
-	if caller.is_hunter and not get_hunter_can_interact():
-		return false
+func _can_interact(_enable: bool, _payload: Dictionary) -> bool:
 	return true
 
 func get_hunter_can_interact() -> bool:

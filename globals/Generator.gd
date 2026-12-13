@@ -9,6 +9,11 @@ var _furniture_bounds: Array[AABB] = []
 var _protected_positions: Array[Vector3] = []
 var _navigation: CastleNavigation
 
+func reset() -> void:
+	_generated_world_instance_id = 0
+	_spawn_list.clear()
+	_navigation = null
+
 func generate_for_world(world: Node3D) -> void:
 	if not multiplayer.is_server() or _generated_world_instance_id == world.get_instance_id():
 		return

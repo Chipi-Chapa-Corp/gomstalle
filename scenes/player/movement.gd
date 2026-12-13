@@ -48,10 +48,10 @@ func _ready() -> void:
 	_crouch_collider.position.y = CROUCH_HEIGHT * 0.5
 	_crouch_collider.disabled = true
 	character.add_child(_crouch_collider)
-	character.get_node("MultiplayerSynchronizer").synchronized.connect(_receive_stance)
+	character.get_node("MultiplayerSynchronizer").delta_synchronized.connect(_receive_stance)
 
 func _receive_stance() -> void:
-	_update_stride()
+	update_stride()
 	is_compact = character.regular_collider.disabled
 	_set_crouching(is_compact and character.dash_collider.disabled)
 
@@ -254,7 +254,7 @@ func planted_step() -> bool:
 	_support = next
 	return took_step
 
-func _update_stride() -> void:
+func update_stride() -> void:
 	var running: float = character.anim_tree.get("parameters/IW/MovementState/blend_amount")
 	character.anim_tree.set("parameters/IW/Stride/scale", lerpf(1.24, 1.67, running))
 
@@ -267,7 +267,7 @@ func _update_animation(delta: float, horizontal_velocity: Vector3, is_running: b
 	character.anim_tree.set("parameters/IW/Run/blend_position", (local_plane_velocity / character.run_move_speed).limit_length(1.0))
 	character.movement_state_blend = lerpf(character.movement_state_blend, 1.0 if is_running else 0.0, blend_weight)
 	character.anim_tree.set("parameters/IW/MovementState/blend_amount", character.movement_state_blend)
-	_update_stride()
+	update_stride()
 
 func _ensure_animation_state() -> void:
 	if character.playback.get_current_node().is_empty():

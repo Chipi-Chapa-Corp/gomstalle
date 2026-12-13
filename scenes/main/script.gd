@@ -24,8 +24,6 @@ var _busy := false
 var _world_requested := false
 var _previous_focus: Control
 
-const LOBBY_FETCH_INTERVAL := 3.0
-
 func _ready() -> void:
 	theme = UI.create()
 	_backdrop = CastleMenuBackdrop.new()

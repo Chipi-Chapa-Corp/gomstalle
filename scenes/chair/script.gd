@@ -25,6 +25,20 @@ func _notification(notification_type: int) -> void:
 	if notification_type == NOTIFICATION_PREDELETE and is_instance_valid(collision_shadow):
 		collision_shadow.free()
 
+var _holder_peer_id: int = 0
+var _holder_node: CharacterBody3D = null
+var _is_destroyed: bool = false
+var _throw_token: int = 0
+var _sync_accumulator: float = 0.0
+var _last_synced_position: Vector3 = Vector3.ZERO
+var _last_synced_quaternion: Quaternion = Quaternion.IDENTITY
+var _has_pending_settle: bool = false
+
+func _ready() -> void:
+	super._ready()
+	_last_synced_position = chair.position
+	_last_synced_quaternion = chair.quaternion
+
 func get_outline_target() -> MeshInstance3D:
 	return mesh
 
@@ -70,8 +84,8 @@ func _request_attack() -> void:
 	var sender_id := multiplayer.get_remote_sender_id()
 	if sender_id == 0:
 		sender_id = multiplayer.get_unique_id()
-	var attacker := resolve_player(sender_id)
-	if attacker == null or attacker.is_dead or not attacker.is_hunter:
+	var attacker := resolve_player(GameState.hunter_peer_id)
+	if attacker == null or attacker.is_dead or attacker.get_multiplayer_authority() != sender_id:
 		return
 	_is_destroyed = true
 	rpc("_apply_attacked")
@@ -87,22 +101,6 @@ func _apply_attacked() -> void:
 	if not is_inside_tree():
 		return
 	get_parent().queue_free()
-
-func release_if_held_by(peer_id: int) -> void:
-	if not multiplayer.is_server() or _holder_peer_id != peer_id or _is_destroyed:
-		return
-	rpc("_apply_release", chair.global_transform)
-
-@rpc("authority", "call_local", "reliable")
-func _apply_release(release_transform: Transform3D) -> void:
-	_detach_holder()
-	chair.global_transform = release_transform
-	chair.freeze = false
-	chair.collision_layer = collision_layer_enabled
-	chair.linear_velocity = Vector3.ZERO
-	chair.angular_velocity = Vector3.ZERO
-	can_stun = false
-	_has_pending_settle = true
 
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server() or _is_destroyed:
@@ -125,14 +123,12 @@ func _physics_process(delta: float) -> void:
 		_last_synced_position = current_position
 		_last_synced_quaternion = current_quaternion
 		_has_pending_settle = true
-		for peer_id in NetworkManager.get_ready_world_peers():
-			_receive_chair_state.rpc_id(peer_id, current_position, current_quaternion, chair.linear_velocity, chair.angular_velocity)
+		_receive_chair_state.rpc(current_position, current_quaternion, chair.linear_velocity, chair.angular_velocity)
 	elif _has_pending_settle:
 		_last_synced_position = current_position
 		_last_synced_quaternion = current_quaternion
 		_has_pending_settle = false
-		for peer_id in NetworkManager.get_ready_world_peers():
-			_receive_chair_settled.rpc_id(peer_id, current_position, current_quaternion)
+		_receive_chair_settled.rpc(current_position, current_quaternion)
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _receive_chair_state(target_position: Vector3, target_quaternion: Quaternion, target_linear_velocity: Vector3, target_angular_velocity: Vector3) -> void:
@@ -178,6 +174,10 @@ func do_interact(enable: bool, payload: Dictionary) -> void:
 		return
 	chair.global_transform = payload.get("transform", chair.global_transform)
 	if enable:
+		_throw_token += 1
+		can_stun = false
+		_holder_peer_id = caller.peer_id
+		_holder_node = caller
 		caller.item = self
 		caller.anim_tree.set("parameters/IW/Hold_B/blend_amount", 1.0)
 		chair.freeze = true
@@ -187,10 +187,6 @@ func do_interact(enable: bool, payload: Dictionary) -> void:
 		return
 	_detach_holder()
 	chair.freeze = false
-	caller.item = null
-	caller.anim_tree.set("parameters/IW/Hold_B/blend_amount", 0.0)
-	hand.remote_path = ""
-	_set_collision_exclusion(caller, false)
 	chair.collision_layer = collision_layer_enabled
 	chair.linear_velocity = payload.get("linear_velocity", Vector3.ZERO)
 	chair.angular_velocity = payload.get("angular_velocity", Vector3.ZERO)
@@ -233,5 +229,3 @@ func _set_collision_exclusion(target: CharacterBody3D, enable: bool) -> void:
 
 func _exit_tree() -> void:
 	_detach_holder()
-	if is_instance_valid(collision_shadow) and collision_shadow.get_parent() == null:
-		collision_shadow.queue_free()

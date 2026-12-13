@@ -3,6 +3,7 @@ extends MeshInstance3D
 const Elder := preload("troll.gd")
 const GRIP := Vector3(0, -0.461, -0.267)
 const PIN := Vector3(0, -0.38, 0)
+const AIM := Vector3(0, 0, 5.5)
 const SIDES := 10
 const BRASS := Color(0.42, 0.185, 0.05, 0.38)
 const IRON := Color(0.15, 0.069, 0.039, 0.38)
@@ -10,6 +11,7 @@ const IRON := Color(0.15, 0.069, 0.039, 0.38)
 var _elder: Elder
 var _arm: Elder.LimbRig
 var _lamp: MeshInstance3D
+var _beam := SpotLight3D.new()
 var _surface := ShaderMaterial.new()
 var _swing := Vector2.ZERO
 var _speed := Vector2.ZERO
@@ -25,6 +27,7 @@ func setup(elder: Elder, hand: MeshInstance3D) -> void:
 	for part: MeshInstance3D in [self, _lamp]:
 		part.layers = hand.layers
 		part.material_override = _surface
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var forge := SurfaceTool.new()
 	forge.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var vertices := _hoop(forge, [
@@ -43,6 +46,15 @@ func setup(elder: Elder, hand: MeshInstance3D) -> void:
 	mesh = forge.commit()
 	_elder._flame.light_color = Color("ffae61")
 	_elder._flame.light_specular = 0.1
+	_elder._flame.omni_range = 2.4
+	_elder._flame.omni_attenuation = 2.2
+	_elder.add_child(_beam)
+	_beam.light_color = Color("ffb46e")
+	_beam.light_specular = 0.12
+	_beam.shadow_enabled = true
+	_beam.spot_range = 13.0
+	_beam.spot_angle = 30.0
+	_beam.spot_angle_attenuation = 0.6
 	pose(0.0)
 
 func _carry(lift: float, tuck: float) -> Transform3D:
@@ -89,6 +101,9 @@ func pose(delta: float, lift := 0.0, tuck := 0.0) -> void:
 	_lamp.rotation = Vector3(-_swing.y, 0.19, _swing.x * 0.4)
 	_lamp.position = PIN + _lamp.basis.y * 0.035
 	_surface.set_shader_parameter(&"heat", _elder._flame.light_energy / 1.65)
+	_beam.position = _elder.to_local(_elder._flame.global_position)
+	_beam.basis = Basis.looking_at(AIM - _beam.position)
+	_beam.light_energy = _elder._flame.light_energy * 11.0
 
 func _hoop(forge: SurfaceTool, profile: Array[Vector3], pigment: Color, start := 0) -> int:
 	var curve: Array[Vector3] = []

@@ -15,7 +15,8 @@ void vertex() {
 	vec2 aspect = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0);
 	float angle = length(offset / aspect);
 	float visible = 0.0;
-	if (source.w > 0.0 && angle < 1.15 && abs(offset.y) < 1.0) {
+	bool own_lens = distance(NODE_POSITION_VIEW, vec3(0.0, 0.0, -1.0)) < 0.01;
+	if (own_lens && source.w > 0.0 && angle < 1.15 && abs(offset.y) < 1.0) {
 		vec2 radius = vec2(PROJECTION_MATRIX[0][0], PROJECTION_MATRIX[1][1]) * 0.015 / source.w;
 		for (int index = 0; index < 37; index++) {
 			float turn = float(index) * 2.4;
@@ -30,7 +31,8 @@ void vertex() {
 	vec2 extent = aspect * INSTANCE_CUSTOM.y * 4.0;
 	POSITION = vec4(center + VERTEX.xy * extent * step(0.001, strength), 1.0, 1.0);
 	axis = offset / aspect / max(angle, 0.001);
-	glass = vec3(INSTANCE_CUSTOM.z, strength * INSTANCE_CUSTOM.w, smoothstep(0.06, 0.49, angle));
+	float spread = INSTANCE_CUSTOM.z == 1.0 ? 1.0 : smoothstep(0.03, 0.36, angle);
+	glass = vec3(INSTANCE_CUSTOM.z, strength * INSTANCE_CUSTOM.w, spread);
 }
 
 void fragment() {

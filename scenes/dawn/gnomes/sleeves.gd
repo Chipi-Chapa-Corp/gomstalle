@@ -92,10 +92,10 @@ func pose(hero: Gnome, action: StringName, phase: float, reach: float, delta: fl
 		var lift := maxf(_swing[index], gesture) * enter * (1.0 + 0.038 * pitch)
 		motion = maxf(motion, lift)
 		var arm := _shoulders[index]
-		arm.position = Vector3(side * (24.3 - 4.0 * lift), shoulder_height + 1.43 * lift + 1.22 * _swing[index] * enter, 7.32)
+		arm.position = Vector3(side * (22.4 - 5.6 * lift), shoulder_height + 3.3 * lift + 1.22 * _swing[index] * enter, 7.32)
 		arm.basis = Basis(Vector3.BACK, side * 0.13) * Basis(Vector3.RIGHT, -0.8 - 1.02 * lift)
 		var elbow := Basis(Vector3.UP, side * (0.16 - 0.44 * lift)) * Basis(Vector3.RIGHT, -0.77 - 0.85 * lift + 0.22 * delay)
 		_elbows[index].basis = arm.basis.transposed() * elbow * Basis(Vector3.DOWN, side * (0.73 - 0.51 * gesture + 0.31 * delay))
 		var curl := clampf(0.68 + 0.51 * sprint - 0.53 * gesture, 0.08, 1.22)
 		_knuckles[index].rotation = Vector3(hero.knuckles[index].rotation.x, 0.0, -side * curl)
-	visible = motion > 0.39
+	visible = motion > 0.3

@@ -38,7 +38,7 @@ func _run() -> void:
 	if player == "Host":
 		_session.host(false, 4)
 		_session.launch()
-		assert(_slot == 0 and _hats == [4, 1, 2, 3, 4])
+		assert(_slot == 0 and _hats.slice(0, 5) == [4, 1, 2, 3, 4] and _hats[5] in [0, 1, 2])
 	print("DAWN_NETWORK_OK ", player)
 	quit()
 
@@ -52,25 +52,25 @@ func _host() -> void:
 	assert(result == OK)
 	OS.set_environment("GOMSTALLE_LOCAL_PORT", str(probe.get_local_port()))
 	probe.close()
-	_session.host(true, 4)
-	assert(_session.is_hosting() and _names == ["Host"] and _hats == [4])
+	_session.host(true, 2)
+	assert(_session.is_hosting() and _names == ["Host"] and _hats == [2])
 	var guests: Array[int] = [_spawn("Guest")]
 	await _session.roster_changed
-	assert(_names == ["Host", "Guest"] and _hats == [4, 1])
+	assert(_names == ["Host", "Guest"] and _hats == [2, 1])
 	guests.append(_spawn("Teammate0"))
 	await _session.roster_changed
 	assert(_names == ["Host", "Guest", "Teammate0"])
 	await _session.roster_changed
 	assert(_names == ["Host", "Teammate0"])
 	await _session.roster_changed
-	assert(_names == ["Host", "Teammate0", "Guest"] and _hats == [4, 1, 3])
+	assert(_names == ["Host", "Teammate0", "Guest"] and _hats == [2, 1, 3])
 	for index in range(1, 4):
 		guests.append(_spawn("Teammate%d" % index))
 	while _names.size() < 6:
 		await _session.roster_changed
 	await process_frame
 	_session.launch()
-	assert(_slot == 5 and _hats == [1, 3, 1, 1, 1])
+	assert(_slot == 5 and _hats == [1, 3, 1, 1, 1, 2])
 	var input: Array = await _session.controls
 	assert(input == [1, Vector2.RIGHT, Vector2.UP, 17])
 	_session.broadcast(PackedFloat32Array([1.25, -2.0, 7.0]))
@@ -87,7 +87,7 @@ func _host() -> void:
 	await _session.roster_changed
 	await process_frame
 	_session.launch()
-	assert(_slot == 0 and _hats == [2, 3, 2, 3, 4])
+	assert(_slot == 0 and _hats.slice(0, 5) == [2, 3, 2, 3, 4] and _hats[5] in [0, 1, 2])
 	input = await _session.controls
 	assert(input == [1, Vector2.DOWN, Vector2.ZERO, 9])
 	await process_frame
@@ -95,7 +95,7 @@ func _host() -> void:
 	await create_timer(0.2).timeout
 	_session.join("127.0.0.1", 2)
 	await _session.started
-	assert(_slot == 0 and _hats == [2, 1, 2, 3, 4])
+	assert(_slot == 0 and _hats == [2, 1, 2, 3, 4, 1])
 	_session.send_input(Vector2.ZERO, Vector2.RIGHT, 5)
 	await _session.closed
 	assert(_errors.size() == 1 and not _errors[0].is_empty())
@@ -126,14 +126,14 @@ func _guest() -> void:
 	await process_frame
 	_session.join("127.0.0.1", 1)
 	await _session.roster_changed
-	assert(_names == ["Host", "Guest"] and _hats == [4, 1])
+	assert(_names == ["Host", "Guest"] and _hats == [2, 1])
 	await _session.roster_changed
 	await process_frame
 	_session.leave()
 	await create_timer(0.1).timeout
 	_session.join("127.0.0.1", 3)
 	await _session.started
-	assert(_slot == 1 and _hats == [1, 3, 1, 1, 1])
+	assert(_slot == 1 and _hats == [1, 3, 1, 1, 1, 2])
 	_session.send_input(Vector2(2, 0), Vector2(0, -3), 17)
 	var state: PackedFloat32Array = await _session.snapshot
 	assert(state == PackedFloat32Array([1.25, -2.0, 7.0]))
@@ -142,7 +142,7 @@ func _guest() -> void:
 	await create_timer(0.2).timeout
 	_session.join("127.0.0.1", 3)
 	await _session.started
-	assert(_slot == 1 and _hats == [2, 3, 2, 3, 4])
+	assert(_slot == 1 and _hats.slice(0, 5) == [2, 3, 2, 3, 4] and _hats[5] in [0, 1, 2])
 	_session.send_input(Vector2.DOWN, Vector2.ZERO, 9)
 	await _session.closed
 	assert(_errors.size() == 1 and not _session.online())

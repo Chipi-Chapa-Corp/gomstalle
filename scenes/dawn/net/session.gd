@@ -2,7 +2,7 @@ extends Node
 
 const Night := preload("../night.gd")
 const PRESSES := Night.POWER | Night.JUMP | Night.GRAB | Night.PLANT
-const PROTOCOL_VERSION := 6
+const PROTOCOL_VERSION := 7
 const GNOMES := 5
 const SERVER := MultiplayerPeer.TARGET_PEER_SERVER
 
@@ -23,6 +23,7 @@ class InputFrame:
 
 var _role := Role.OFFLINE
 var _hunter := false
+var _kind := 0
 var _playing := false
 var _slots: Dictionary[int, int] = {}
 var _latest: Dictionary[int, InputFrame] = {}
@@ -35,6 +36,7 @@ func host(hunter: bool, hat: int) -> void:
 	if not _begin(Role.HOST, hat, OS.get_cmdline_args().has("--steam")):
 		return
 	_hunter = hunter
+	_kind = hat if hunter else randi() % Night.Abilities.COOLDOWN.size()
 	GameState.target_player_count = GNOMES + int(hunter)
 	NetworkManager.create_lobby()
 
@@ -52,7 +54,7 @@ func launch() -> void:
 		multiplayer.server_relay = false
 	for peer_id in multiplayer.get_authenticating_peers():
 		multiplayer.disconnect_peer(peer_id)
-	var hats: Array[int] = [0, 1, 2, 3, 4]
+	var hats: Array[int] = [0, 1, 2, 3, 4, _kind]
 	var peers := NetworkManager.connected_players_metadata
 	for index in peers.size():
 		var peer_id: int = peers[index].peer_id

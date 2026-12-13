@@ -48,6 +48,13 @@ func _exercise() -> void:
 	troll.animate(1.0, 0.0, &"stone", 1.0)
 	for mesh in frozen:
 		_expect(mesh.global_transform.is_equal_approx(frozen[mesh]), "Petrified troll moved")
+	var stem: Vector2 = Night.Map.CAPS[0]
+	for turn in 96:
+		troll.position = Night.Map.point(stem + Vector2.RIGHT.rotated(turn * 0.41) * (0.1 + 0.03 * turn))
+		troll.rotation.y = turn * 0.83
+		troll.animate(STEP, 0.0, &"idle", 0.0)
+		for mesh in frozen:
+			_expect(mesh.global_transform.is_finite(), "Troll pose broke beside a mushroom stem")
 	for failure in failures:
 		push_error(failure)
 	print("Troll motion failures ", failures.size())

@@ -4,17 +4,13 @@ from random import uniform
 import numpy as np
 
 from palette import (
-    BARK,
     BEARD,
     BONE,
     BRONZE,
     EYE,
     FANG,
     FUR,
-    LEAF,
     METAL,
-    MOSS,
-    OLD_OAK,
     SHADE,
     SKIN,
     SKIN_TONE,
@@ -379,34 +375,4 @@ def sculpt_head(body):
     jaw = beard(head)
     for side, tag in ((-1, "West"), (1, "East")):
         side_features(head, jaw, side, tag)
-    head.form(
-        "393f30",
-        [(0.41, 0.551, 0.599, -0.052), (0.541, 0.616, 0.584, -0.082), (0.685, 0.522, 0.477, -0.106), (0.755, 0.273, 0.356, -0.13), (0.81, 0, 0, -0.128)],
-        19,
-        1,
-        MOSS,
-        shape=0.773,
-    )
-    for strand in range(19):
-        offset = (strand - 9) / 15.0
-        top = 0.734 - 0.331 * offset * offset + uniform(-0.044, 0.073)
-        edge = 0.398 + 0.256 * abs(offset) + uniform(-0.062, 0.096)
-        depth = 0.589 - 0.43 * offset * offset
-        color = tint(LEAF, uniform(0.68, 1.257))
-        tuft(
-            head,
-            color,
-            [
-                (offset * 0.56, top - 0.051, -0.257),
-                (offset * 0.796, top + 0.011, 0.138),
-                (offset, top - 0.078, depth - 0.11),
-                (offset - 0.041, edge + 0.039, depth),
-                (offset - 0.103, edge - 0.072, depth + 0.051),
-            ],
-            [0.07, 0.154, 0.118, 0.078, 0.001],
-            normal=(0, 1, 0.75),
-            aspect=0.46,
-            mark=MOSS,
-        )
-    head.path(OLD_OAK, [(-0.288, 0.632, -0.218), (-0.353, 0.78, -0.183), (-0.373, 0.871, -0.16), (-0.062, 0.996, 0.016)], [0.108, 0.075, 0.051, 0.004], 7, 1, BARK)
-    head.path(OLD_OAK, [(-0.342, 0.794, -0.183), (-0.542, 0.876, -0.22), (-0.588, 0.914, -0.25)], [0.059, 0.028, 0.002], 7, 1, BARK)
+    return head

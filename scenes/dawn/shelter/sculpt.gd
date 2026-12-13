@@ -345,18 +345,20 @@ func _shelf(center: Vector3, size: float) -> void:
 	var axis := Basis(Vector3.RIGHT, random.randf_range(-0.18, 0.18)) * Basis(Vector3.BACK, random.randf_range(-0.22, 0.22))
 	var curl := random.randf() * TAU
 	var breadth := random.randf_range(0.87, 1.28)
+	var weathering := 0.24 * sin(curl * 3.0)
 	var colors := [Color("753d28"), Color("ac7343"), Color("edcf8e"), Color("a55428"), Color("c07037"), Color("733d24"), Color("703b23")]
 	for row in 7:
 		var radius: float = [0.0, 0.86, 1.0, 0.91, 0.7, 0.43, 0.0][row]
 		var height: float = [-0.49, -0.11, 0, 0.095, 0.168, 0.19, 0.23][row]
-		for column in 19:
-			var turn := column * TAU / 19
-			var ridge := 0.063 * sin(turn * 5 + curl) + 0.092 * cos(turn * 3 - curl)
+		var color: Color = colors[row].darkened(weathering) if weathering > 0 else colors[row].lightened(-weathering)
+		for column in 36:
+			var turn := column * TAU / 36
+			var ridge := 0.063 * sin(turn * 5 + curl) + 0.092 * cos(turn * 3 - curl) + 0.018 * sin(turn * 11 + 2 * curl)
 			var point := _radial(turn) * radius * (1.0 + ridge) + Vector3.UP * (height + ridge * radius * 0.47)
 			point.x *= breadth
-			_point(center + axis * point * size, colors[row], SHELF, Vector2(turn, radius))
+			_point(center + axis * point * size, color, SHELF, Vector2(turn, radius))
 		if row:
-			_band(19)
+			_band(36)
 
 func _drape(spine: Array[Transform3D]) -> void:
 	var radius := spine[0].basis.y.length()

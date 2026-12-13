@@ -1,12 +1,19 @@
 extends WorldEnvironment
 
+const Map := preload("clearing.gd")
+
 var sky_material := ShaderMaterial.new()
 var sun := DirectionalLight3D.new()
 var edge := DirectionalLight3D.new()
-var rim := DirectionalLight3D.new()
 var haze := ShaderMaterial.new()
 var canopy := MeshInstance3D.new()
+var vapor := FogVolume.new()
+var key := SpotLight3D.new()
+var accent := SpotLight3D.new()
+var back := SpotLight3D.new()
+var glades := Node3D.new()
 var _daylight := -1.0
+var _keen := false
 
 func _ready() -> void:
 	environment = Environment.new()
@@ -19,10 +26,9 @@ func _ready() -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	environment.glow_enabled = false
-	environment.adjustment_saturation = 0.9
+	environment.adjustment_saturation = 1.05
 	environment.volumetric_fog_albedo = Color("bfcfe1")
 	environment.volumetric_fog_anisotropy = 0.11
-	environment.volumetric_fog_density = 0.003
 	environment.volumetric_fog_gi_inject = 0.0
 	environment.volumetric_fog_length = 28.0
 	environment.volumetric_fog_detail_spread = 1.48
@@ -40,13 +46,34 @@ func _ready() -> void:
 	environment.ssao_light_affect = 0.16
 	add_child(sun)
 	add_child(edge)
-	add_child(rim)
-	var vapor := FogVolume.new()
+	add_child(key)
+	add_child(accent)
+	add_child(back)
+	back.light_volumetric_fog_energy = 1.5
+	key.shadow_enabled = true
+	key.light_specular = 0.2
+	accent.light_specular = 0.3
 	vapor.size = Vector3(69, 20, 60)
 	vapor.position.y = 8.0
 	haze.shader = preload("shafts.gdshader")
 	vapor.material = haze
 	add_child(vapor)
+	add_child(glades)
+	for glade in 6:
+		var pool := SpotLight3D.new()
+		var spread := Map.LIMIT * Vector2((glade % 3 - 1) * 0.66, glade / 3 - 0.5)
+		pool.position = Vector3(spread.x, 20.0, spread.y)
+		pool.rotation_degrees.x = -90.0
+		pool.light_color = Color("a6c0ff")
+		pool.spot_range = 36.0
+		pool.spot_angle = 60.0
+		pool.spot_attenuation = 0.4
+		pool.spot_angle_attenuation = 1.6
+		pool.shadow_enabled = true
+		pool.shadow_blur = 3.0
+		pool.light_specular = 0.1
+		pool.light_volumetric_fog_energy = 0.5
+		glades.add_child(pool)
 	var leaves := ShaderMaterial.new()
 	leaves.shader = preload("canopy.gdshader")
 	var crown := PlaneMesh.new()
@@ -55,12 +82,6 @@ func _ready() -> void:
 	canopy.mesh = crown
 	canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(canopy)
-	rim.light_cull_mask = 1 << 17
-	rim.rotation_degrees = Vector3(-32, 63, 0)
-	rim.light_color = Color("ffce91")
-	rim.light_energy = 0.86
-	rim.light_volumetric_fog_energy = 0.0
-	rim.light_specular = 0.0
 	sun.shadow_enabled = true
 	sun.light_specular = 0.16
 	edge.light_specular = 0.0
@@ -72,48 +93,95 @@ func _ready() -> void:
 	sun.shadow_normal_bias = 0.5
 	sun.shadow_bias = 0.032
 	sun.shadow_blur = 1.28
-	village()
 
-func village() -> void:
+func village(deck: Vector3) -> void:
 	_daylight = -1.0
-	rim.hide()
 	canopy.hide()
+	glades.hide()
+	vapor.hide()
+	_aim(key, deck + Vector3(-0.9, 1.3, 4.0), deck + Vector3(2.0, 0.45, 2.4), Color("ffb064"), 5.0, 7.0, 40.0)
+	_aim(accent, deck + Vector3(2.2, 1.9, 0.1), deck + Vector3(2.0, 0.5, 3.0), Color("ffc27a"), 6.0, 5.0, 55.0)
+	key.spot_angle_attenuation = 1.4
+	_aim(back, deck + Vector3(-1.6, 3.2, -0.6), deck + Vector3(2.0, 0.55, 2.6), Color("a8c8ff"), 20.0, 8.0, 24.0)
+	accent.shadow_enabled = false
+	accent.light_volumetric_fog_energy = 1.0
 	sun.light_angular_distance = 0.0
 	sky_material.set_shader_parameter(&"village", true)
 	environment.adjustment_enabled = false
-	environment.volumetric_fog_enabled = false
-	environment.tonemap_exposure = 0.56
-	environment.ambient_light_energy = 0.56
-	environment.ambient_light_color = Color("90adcf")
+	environment.volumetric_fog_density = 0.035
+	environment.volumetric_fog_enabled = true
+	environment.tonemap_exposure = 0.66
+	environment.ambient_light_energy = 0.14
+	environment.ambient_light_color = Color("6f86b0")
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_sky_affect = 0.07
-	environment.fog_light_energy = 0.48
-	environment.fog_light_color = Color("415066")
-	environment.fog_density = 0.018
+	environment.fog_light_energy = 0.42
+	environment.fog_light_color = Color("3c4a63")
+	environment.fog_density = 0.035
 	sun.rotation_degrees = Vector3(-36, -46, 0)
-	sun.light_color = Color("e2d4bf")
-	sun.light_energy = 0.46
+	sun.light_color = Color("b4c6e6")
+	sun.light_energy = 0.36
+	sun.light_volumetric_fog_energy = 0.6
 	edge.rotation_degrees = Vector3(-32, 155, 0)
-	edge.light_color = Color("9bc3e3")
-	edge.light_energy = 0.57
+	edge.light_color = Color("a3c6ec")
+	edge.light_energy = 0.6
 
-func night(daylight: float) -> void:
-	if daylight == _daylight:
+func larder(pantry: Vector3) -> void:
+	_daylight = -1.0
+	canopy.hide()
+	glades.hide()
+	vapor.hide()
+	_aim(key, pantry + Vector3(1.4, 1.2, 4.2), pantry + Vector3(-1.4, 2.6, 0.0), Color("ffb06a"), 3.0, 8.0, 38.0)
+	_aim(accent, pantry + Vector3(-3.6, 4.2, -3.6), pantry + Vector3(-1.2, 1.8, 0.2), Color("8fb8ff"), 18.0, 9.0, 28.0)
+	key.spot_angle_attenuation = 1.8
+	back.hide()
+	accent.shadow_enabled = true
+	accent.light_volumetric_fog_energy = 4.0
+	environment.volumetric_fog_density = 0.025
+	sun.light_angular_distance = 0.2
+	sky_material.set_shader_parameter(&"village", false)
+	sky_material.set_shader_parameter(&"daylight", 0.0)
+	environment.adjustment_enabled = false
+	environment.volumetric_fog_enabled = true
+	environment.tonemap_exposure = 0.78
+	environment.ambient_light_energy = 0.12
+	environment.ambient_light_color = Color("8a7a78")
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.fog_sky_affect = 0.0
+	environment.fog_light_energy = 0.3
+	environment.fog_light_color = Color("3a3038")
+	environment.fog_density = 0.012
+	sun.rotation_degrees = Vector3(-30, 158, 0)
+	sun.light_color = Color("a9c4ff")
+	sun.light_energy = 2.4
+	sun.light_volumetric_fog_energy = 1.4
+	edge.rotation_degrees = Vector3(-24, -28, 0)
+	edge.light_color = Color("ffc48c")
+	edge.light_energy = 0.2
+
+func night(daylight: float, keen: bool) -> void:
+	if daylight == _daylight and keen == _keen:
 		return
 	_daylight = daylight
-	rim.show()
+	_keen = keen
+	key.hide()
+	accent.hide()
+	back.hide()
+	environment.volumetric_fog_density = 0.003
 	canopy.show()
+	glades.show()
+	vapor.show()
 	sun.light_angular_distance = 0.39
 	sky_material.set_shader_parameter(&"village", false)
 	sky_material.set_shader_parameter(&"daylight", daylight)
 	environment.adjustment_enabled = true
-	environment.tonemap_exposure = lerpf(0.77, 0.71, daylight)
-	environment.ambient_light_energy = lerpf(0.55, 0.68, daylight)
-	environment.ambient_light_color = Color("92b3e8").lerp(Color("adc0e0"), daylight)
+	environment.tonemap_exposure = lerpf(1.1 if keen else 0.85, 0.71, daylight)
+	environment.ambient_light_energy = lerpf(0.42, 0.68, daylight)
+	environment.ambient_light_color = Color("4a6cbf").lerp(Color("adc0e0"), daylight)
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.22
-	environment.fog_light_energy = 0.41
-	environment.fog_light_color = Color("5271a1").lerp(Color("df948b"), daylight)
+	environment.fog_light_energy = lerpf(0.6, 0.41, daylight)
+	environment.fog_light_color = Color("6a8fcc").lerp(Color("df948b"), daylight)
 	environment.fog_density = lerpf(0.81, 0.63, daylight)
 	environment.volumetric_fog_enabled = true
 	sun.rotation_degrees = Vector3(lerpf(-62, -38, daylight), -133, 0)
@@ -122,8 +190,18 @@ func night(daylight: float) -> void:
 	haze.set_shader_parameter(&"slope", Vector2(axis.x, axis.z) / axis.y)
 	var dawn := Color("99baff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
 	sun.light_color = dawn.lerp(Color("ffbe83"), smoothstep(0.55, 1.0, daylight))
-	sun.light_energy = lerpf(6.6, 10.1, daylight)
-	sun.light_volumetric_fog_energy = lerpf(1.38, 1.65, daylight)
-	edge.rotation_degrees = Vector3(-17, 26, 0)
-	edge.light_color = Color("fbd0ac")
-	edge.light_energy = 0.39
+	sun.light_energy = lerpf(4.0, 10.1, daylight)
+	for pool: SpotLight3D in glades.get_children():
+		pool.light_energy = lerpf(6.0, 0.0, daylight)
+	sun.light_volumetric_fog_energy = lerpf(2.9, 1.65, daylight)
+	edge.rotation_degrees = Vector3(-50, 47, 0).lerp(Vector3(-17, 26, 0), daylight)
+	edge.light_color = Color("8aa6e6").lerp(Color("fbd0ac"), daylight)
+	edge.light_energy = lerpf(0.45, 0.39, daylight)
+
+func _aim(lamp: SpotLight3D, origin: Vector3, focus: Vector3, tint: Color, energy: float, reach: float, angle: float) -> void:
+	lamp.show()
+	lamp.look_at_from_position(origin, focus)
+	lamp.light_color = tint
+	lamp.light_energy = energy
+	lamp.spot_range = reach
+	lamp.spot_angle = angle

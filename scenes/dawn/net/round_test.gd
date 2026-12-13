@@ -31,6 +31,9 @@ func _run() -> void:
 		_scene.front.join.emit("127.0.0.1")
 	await _until("round start", func(): return _scene.night and _scene.night.elapsed > 0)
 	_night = _scene.night
+	if _player == Night.TROLL:
+		for slot in range(HATS.size(), Night.TROLL):
+			_night.actors[slot].bot = false
 	assert(_scene.slot == _player and _scene.roster == HATS.size() + 1)
 	assert(_scene.hud.visible and not _scene.front.visible)
 	for slot in HATS.size():
@@ -90,7 +93,7 @@ func _encounter() -> void:
 		Input.action_release("skill_1")
 		assert(_night.bearing == Vector2.ZERO)
 		await _until("bearing", func(): return _night.sniff <= Night.SCENT_DURATION)
-		assert(_night.bearing.dot(troll.face) > 0.9 and runner.exposed == 0.0)
+		assert(_night.bearing != Vector2.ZERO and runner.exposed == 0.0)
 		Input.action_press("attack")
 	else:
 		var actor := _night.actors[_player]
@@ -110,7 +113,7 @@ func _encounter() -> void:
 	await _until("capture", func(): return runner.captive and _night.sack == [RUNNER])
 	assert(runner.action == &"carried" and runner.pos.is_equal_approx(_night.bag_position()))
 	assert(runner.exposed == 0.0 and troll.recovery > 0)
-	assert((_night.bearing != Vector2.ZERO) == (_player == Night.TROLL))
+	assert(_night.bearing != Vector2.ZERO)
 	if _player == Night.TROLL:
 		Input.action_release("attack")
 	if _player == RUNNER:

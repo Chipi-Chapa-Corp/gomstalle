@@ -84,13 +84,13 @@ func _grab(center: Vector2, along: Vector2, dodge: bool) -> void:
 	night.actors[TROLL].pos = center + along * 3.2
 	for slot in range(1, TROLL):
 		night.actors[slot].pos = Vector2.ZERO
-	night.control(TROLL, Vector2.ZERO, -along, Night.POWER | Night.GRAB)
+	night.control(TROLL, Vector2.ZERO, -along, Night.POWER)
 	night.step(STEP)
 	night.control(TROLL, Vector2.ZERO, -along, 0)
 	for tick in roundi(Night.BREATH / STEP) - 2:
 		night.step(STEP)
 		if gnome.captive or not gnome.hidden or gnome.exposed > 0:
-			_expect(false, "Sniff or hand pierced the log")
+			_expect(false, "Sniff revealed a gnome inside the log")
 			return
 	var packet := night.snapshot()
 	guest.restore(packet)

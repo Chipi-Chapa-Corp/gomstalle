@@ -1,7 +1,8 @@
 extends Node3D
 
 const Night := preload("../night.gd")
-const MODEL := preload("res://scenes/dawn/troll/elder.glb")
+const Abilities := preload("abilities.gd")
+const KINS: Array[PackedScene] = [preload("res://scenes/dawn/troll/elder.glb"), preload("res://scenes/dawn/troll/crag.glb"), preload("res://scenes/dawn/troll/bog.glb")]
 const SURFACE := preload("res://scenes/dawn/troll/elder.gdshader")
 const CENTER := Vector3(0, 0.5, Night.REACH)
 const PALM_CLEARANCE := Vector2(1.9, 1.36)
@@ -54,7 +55,7 @@ class LimbRig:
 		var hip := body * thigh.position
 		var horizontal := Vector2(hip.x - ankle.x, hip.z - ankle.z)
 		var extension := shin.position.length() + foot.position.length()
-		var limit := body.origin.y - hip.y + ankle.y + sqrt(extension * extension - horizontal.length_squared())
+		var limit := body.origin.y - hip.y + ankle.y + sqrt(maxf(0.0, extension * extension - horizontal.length_squared()))
 		var bend := maxf(0.0, KNEE_EASE - absf(limit - body.origin.y))
 		return minf(limit, body.origin.y) - bend * bend / (4.0 * KNEE_EASE)
 
@@ -106,6 +107,8 @@ class LimbRig:
 		arm.basis = body.basis.transposed() * upper_pose
 		forearm.basis = upper_pose.transposed() * lower_pose
 
+var kind := 0
+var _model: Node3D
 var _body: Node3D
 var _head: Node3D
 var _jaw: Node3D
@@ -113,6 +116,7 @@ var _braid: Node3D
 var _sack: Node3D
 var _strap: Vector3
 var bow := 0.0
+var lift := 0.0
 var _lantern: Node3D
 var _sides: Array[LimbRig]
 var _flame := OmniLight3D.new()
@@ -128,9 +132,9 @@ var _load := 0.0
 var _captives := 0
 
 func setup() -> void:
-	var model := MODEL.instantiate()
-	add_child(model)
-	_body = model.get_node("Elder/Body")
+	_model = KINS[kind].instantiate()
+	add_child(_model)
+	_body = _model.get_node("Elder/Body")
 	_head = _body.get_node("Head")
 	_head.scale = Vector3.ONE * 0.865
 	_jaw = _head.get_node("Jaw")
@@ -140,7 +144,7 @@ func setup() -> void:
 	_lantern = _body.get_node("Lantern")
 	_sides = [LimbRig.new(_body, _head, -1), LimbRig.new(_body, _head, 1)]
 	_surface.shader = SURFACE
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D"):
+	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D"):
 		mesh.material_override = _surface
 	_lantern.add_child(_flame)
 	_flame.position = Vector3(0, -0.61, 0)
@@ -149,6 +153,13 @@ func setup() -> void:
 	_flame.omni_range = 3.8
 	_flame.omni_attenuation = 1.6
 	animate(0, 0, &"idle", 0)
+
+func dress(chosen: int) -> void:
+	kind = chosen
+	var source := KINS[kind].instantiate()
+	for part: MeshInstance3D in _model.find_children("*", "MeshInstance3D"):
+		part.mesh = source.get_node(_model.get_path_to(part)).mesh
+	source.free()
 
 func animate(delta: float, speed: float, action: StringName, phase: float) -> void:
 	var stone := phase if action == &"stone" else 0.0
@@ -161,12 +172,14 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_stems.clear()
 	var center := Vector2(global_position.x, global_position.z)
 	var guard := 0.0
+	var roof := 0.0
 	for site: Vector2 in Night.Map.CAPS:
 		if site.distance_squared_to(center) < 16.0:
 			var local := to_local(Night.Map.point(site))
 			var stem := Vector2(local.x, local.z)
 			_stems.append(stem)
 			guard = maxf(guard, 1.0 - smoothstep(0.48, 1.54, stem.distance_to(Vector2(0, 1.92))))
+			roof = maxf(roof, 1.0 - smoothstep(2.2, 3.6, stem.length()))
 	if action == &"grab":
 		if _grab < 0.6 and (phase < 0.55 or _target != Vector3.INF):
 			var goal := to_local(_target) if _target != Vector3.INF else _empty_reach()
@@ -220,6 +233,21 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_head.rotation += Vector3(0.19, 0.32, 0.1) * bow
 	_head.rotation.x -= 0.35 * recoil + 0.21 * guard
 	_jaw.rotation.x = -0.027 + 0.021 * breath + 0.08 * windup + 0.09 * reach + 0.15 * stun + 0.25 * shock + 0.28 * cheer
+	var roaring := action == &"roar"
+	var rear := smoothstep(0.0, Abilities.ROAR_BLAST, phase) * (1.0 - smoothstep(Abilities.ROAR_BLAST, Abilities.ROAR_BLAST + 0.07, phase)) if roaring else 0.0
+	var bellow := smoothstep(Abilities.ROAR_BLAST - 0.03, Abilities.ROAR_BLAST + 0.05, phase) * (1.0 - smoothstep(0.76, 1.0, phase)) if roaring else 0.0
+	var tremor := bellow * sin(_age * 61.0)
+	var leaping := action == &"leap"
+	var flight := Abilities.flight(phase) if leaping else 0.0
+	var coil := smoothstep(0.0, Abilities.LEAP_TAKEOFF, phase) * (1.0 - smoothstep(Abilities.LEAP_TAKEOFF - 0.02, Abilities.LEAP_TAKEOFF + 0.05, phase)) if leaping else 0.0
+	var soar := sin(PI * flight)
+	var slam := smoothstep(Abilities.LEAP_LANDING - 0.03, Abilities.LEAP_LANDING + 0.03, phase) * (1.0 - smoothstep(0.84, 1.0, phase)) if leaping else 0.0
+	lift = 1.3 * (1.0 - roof) * 4.0 * flight * (1.0 - flight)
+	_model.position.y = lift
+	_body.position += Vector3(0, 0.14, -0.3) * rear + Vector3(0.02 * tremor, -0.06, 0.32) * bellow + Vector3(0, -0.62, -0.12) * coil + Vector3(0, 0.12, 0.16) * soar + Vector3(0, -0.7, 0.24) * slam
+	_body.rotation += Vector3(-0.42, 0, 0) * rear + Vector3(0.34, 0.03 * tremor, 0) * bellow + Vector3(0.44, 0, 0) * coil + Vector3(-0.24, 0, 0) * soar + Vector3(0.52, 0, 0) * slam
+	_head.rotation += Vector3(-0.5, 0, 0) * rear + Vector3(-0.2, 0.05 * tremor, 0.04 * tremor) * bellow + Vector3(-0.3, 0, 0) * coil + Vector3(-0.22, 0, 0) * slam
+	_jaw.rotation.x += 0.16 * rear + 0.62 * bellow + 0.2 * soar
 	_braid.rotation = Vector3(-0.28 + 0.13 * lag - 0.32 * reach + 0.3 * guard, 0.0, 0.17 * sway + 0.035 * breath)
 	var blink := 1.0 - 0.95 * smoothstep(0.97, 1.0, cos(1.87 * _age + 2.0))
 	for side in _sides:
@@ -245,14 +273,16 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 			direction * (0.316 + clearance + 0.047 * breath + 0.402 * snatch + 0.108 * stride + 0.83 * cheer + 0.22 * stun)
 		)
 		side.arm.rotation += Vector3(-0.44, 0, direction * 0.22) * bow
+		side.arm.rotation += Vector3(0.52, 0, direction * 0.18) * rear + Vector3(-1.05, 0.1 * direction, direction * 0.72) * bellow
+		side.arm.rotation += Vector3(0.82, 0, direction * 0.12) * coil + Vector3(-1.45, 0, direction * 0.32) * soar + Vector3(-1.05, 0, direction * 0.24) * slam
 		side.forearm.rotation = Vector3(-0.76 - 0.064 * breath - 0.18 * stride - 0.51 * snatch - 1.01 * shield + 0.13 * stun, 0, -direction * 0.274)
 		side.hand.rotation = Vector3(0.12 - 0.16 * shield + 0.11 * bob, 0.62 * direction, -0.076 * direction)
 		var curl := 0.151 + 0.108 * breath + 0.76 * stride - 0.97 * snatch + 1.74 * cheer + 0.69 * shield + 0.31 * stun
 		if direction > 0 and hold > 0:
 			side.reach(_body.transform, hold, _grab, pull, _aim, sack_position(), retreat)
 			curl = lerpf(curl, -1.0 + 2.0 * close + 0.095 * squeeze, hold)
-		side.grip(curl)
-		side.brow.rotation.z = direction * (0.014 + 0.17 * windup - 0.115 * stun - 0.264 * shock + 0.037 * breath)
+		side.grip(curl - 1.3 * bellow - 0.9 * soar)
+		side.brow.rotation.z = direction * (0.014 + 0.17 * windup + 0.24 * bellow - 0.115 * stun - 0.264 * shock + 0.037 * breath)
 		side.brow.position.y = 0.26 + 0.011 * breath + 0.08 * shock + 0.04 * cheer + 0.043 * stun
 		side.eye.scale.y = lerpf(blink, 1.15, shock) * (1.0 - 0.94 * stun)
 		side.ear.rotation.z = direction * (0.07 * bob + 0.048 * breath - 0.24 * stun + 0.16 * snatch)
@@ -260,6 +290,7 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_flame.light_energy = (1.65 + 0.09 * sin(15.7 * _age)) * (1.0 - smoothstep(0.21, 0.37, stone))
 	_surface.set_shader_parameter(&"stone", stone)
 	_surface.set_shader_parameter(&"ground", global_position.y)
+	_surface.set_shader_parameter(&"charge", 0.35 * rear + bellow + 0.8 * soar + slam)
 
 func _empty_reach() -> Vector3:
 	var goal := CENTER

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, world_vertex_coords, specular_disabled;
+render_mode cull_disabled, world_vertex_coords;
 
 #include "res://scenes/dawn/meadow/pressure.gdshaderinc"
 
@@ -82,6 +82,11 @@ void litter(vec2 point, float scale, float footprint, float abundance, float gra
 	height += mask * (0.058 + 0.13 * stone) * span / scale * (1.3 - 0.73 * border);
 }
 
+float ground_height(vec2 point, float fineness) {
+	vec2 pressure = soil_pressure(trail_at(point));
+	return surface_height(point, pressure, grain) + 0.009 * fineness * clods(point * 15.0) * (1.0 - 0.92 * pressure.x);
+}
+
 void fragment() {
 	vec2 point = world.xz;
 	float footprint = sqrt(abs(determinant(mat2(dFdx(point), dFdy(point)))));
@@ -128,15 +133,21 @@ void fragment() {
 	vec2 pressure = soil_pressure(imprint);
 	float compact = pressure.x;
 	float displaced = pressure.y;
-	vec3 loam = mix(ground, clay * (0.81 + 0.18 * sand + 0.18 * fragments), 0.46 + 0.29 * moss);
-	ground = mix(ground, loam * vec3(0.66, 0.59, 0.58), compact);
-	ground += vec3(1.0, 0.78, 0.49) * displaced * (0.023 + 0.048 * crumbs);
-	height *= 1.0 - 0.84 * compact;
+	float span = clamp(footprint * 1.5, 0.014, 0.08);
+	float fineness = 1.0 - smoothstep(0.008, 0.024, footprint);
+	float level = ground_height(point, fineness);
+	vec2 tilt = vec2(ground_height(point + vec2(span, 0.0), fineness), ground_height(point + vec2(0.0, span), fineness)) - level;
+	tilt /= span;
+	vec3 loam = clay * (0.74 + 0.2 * sand + 0.14 * fragments + 0.2 * (patch - 0.5));
+	ground *= mix(0.76 + 0.36 * smoothstep(-0.03, 0.05, level), 1.0, compact);
+	ground = mix(ground, loam * vec3(0.94, 0.8, 0.72), 0.93 * compact);
+	ground = mix(ground, clay * vec3(1.28, 1.14, 0.96) * (0.86 + 0.3 * crumbs), 0.75 * min(1.0, displaced));
+	ground *= 1.0 - 0.3 * displaced * cracks;
+	height *= 1.0 - 0.9 * compact;
 	ground *= COLOR.g * (1.0 - 0.38 * COLOR.b);
 	vec3 across = dFdx(VERTEX);
 	vec3 along = dFdy(VERTEX);
-	vec3 facet = normalize(cross(across, along));
-	NORMAL = normalize(mix(NORMAL, facet * sign(dot(facet, NORMAL)), 0.52 + 0.43 * imprint.z));
+	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz);
 	vec3 slope = cross(dFdx(height) * along - dFdy(height) * across, NORMAL) / dot(cross(across, along), NORMAL);
 	NORMAL = normalize(NORMAL - slope * inversesqrt(1.0 + 3.0 * dot(slope, slope)));
 	vec2 margin = abs(point) - FIELD;
@@ -144,5 +155,6 @@ void fragment() {
 	shade = mix(shade, 1.0, 0.84 * imprint.z);
 	float outside = smoothstep(-0.05, 0.05, max(margin.x, margin.y));
 	ALBEDO = pow(clamp(ground, 0.0, 1.0), vec3(2.2)) * mix(shade, 1.0, outside);
-	ROUGHNESS = 1.0 - 0.2 * compact;
+	ROUGHNESS = 1.0 - 0.38 * compact;
+	SPECULAR = 0.35 * compact;
 }

@@ -86,6 +86,7 @@ func apply(delta: float) -> void:
 		var back := flank - forward * 0.65
 		var height := 0.0
 		var tuck := 0.0
+		var brim := 0.0
 		for obstacle in _obstacles:
 			if not obstacle.bounds.has_point(center):
 				continue
@@ -93,4 +94,6 @@ func apply(delta: float) -> void:
 			height = maxf(height, amount * obstacle.lift)
 			if obstacle.tall:
 				tuck = maxf(tuck, smoothstep(0.25, 0.94, amount))
-		arm.pose(_elder._body.basis, height, tuck, delta)
+			elif obstacle.solid.center in Map.CAPS:
+				brim = maxf(brim, smoothstep(0.0, 0.5, amount))
+		arm.pose(_elder._body.basis, height, tuck * (1.0 - brim), delta)

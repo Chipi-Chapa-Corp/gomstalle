@@ -11,7 +11,6 @@ const CELLS := 5
 const SEGMENTS := 12
 const TEXELS := 16
 const RADIUS := 0.47
-const DECK := Rect2(-2.2, -16.0, 13.45, 5.4)
 
 var _random := RandomNumberGenerator.new()
 var _material := ShaderMaterial.new()
@@ -69,7 +68,7 @@ func _plant(terrain: Forest) -> void:
 			var edge := terrain._path(field.x, field.y) + (patch - 0.5) * 0.41
 			if edge < 0.79 or _random.randf() > 0.28 + 0.8 * patch:
 				continue
-			if DECK.has_point(field) or river.has_point(field) or not terrain._open_ground(field, RADIUS):
+			if Clearing.rim(field) > -RADIUS or river.has_point(field) or not terrain._open_ground(field, RADIUS):
 				continue
 			var colony := patches.get_noise_2dv(field * 0.92 + Vector2(42, 91)) + _random.randf_range(-0.28, 0.28)
 			var kind := Species.RUSH if colony > 0.21 else Species.SEDGE if colony < -0.24 else Species.FESCUE

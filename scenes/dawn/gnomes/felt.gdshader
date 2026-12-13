@@ -176,5 +176,4 @@ void fragment() {
 	SPECULAR *= daylight;
 	RIM *= daylight;
 	ALBEDO = dye * daylight;
-	EMISSION = dye * (vec3(0.042, 0.051, 0.068) * step(0.38, COLOR.a) + 0.16 * (1.0 - daylight));
 }

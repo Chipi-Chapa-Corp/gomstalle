@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1152" height="128" viewBox="0 0 1152 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="1408" height="128" viewBox="0 0 1408 128">
 	<defs>
 		<radialGradient id="stone">
 			<stop stop-color="#ec7951"/><stop offset=".46" stop-color="#a35b56"/><stop offset="1" stop-color="#564058"/>
@@ -46,6 +46,16 @@
 		<g transform="translate(1024)">
 			<path d="M34 94A30 30 0 0 1 94 94Z" fill="url(#dawn)"/>
 			<path d="M64 37V51M23 52L33 62M105 52L95 62" fill="none" stroke="#ffbf5d" stroke-width="8"/>
+		</g>
+		<g transform="translate(1152)">
+			<path d="M6 64Q6 24 46 20L60 33L48 42Q24 44 24 64Q24 84 48 86L60 95L46 108Q6 104 6 64Z"/>
+			<path d="M33 45L40 60L47 44ZM33 83L40 68L47 84Z"/>
+			<path d="M72 46Q81 64 72 82M88 34Q103 64 88 94M104 22Q125 64 104 106" fill="none" stroke="white" stroke-width="9"/>
+		</g>
+		<g transform="translate(1280)">
+			<path d="M12 96Q34 14 90 56" fill="none" stroke="white" stroke-width="11"/>
+			<path d="M76 36L106 66L70 74Z"/>
+			<path d="M54 114H124M76 100L68 88M112 100L120 88M94 96V82" fill="none" stroke="white" stroke-width="7"/>
 		</g>
 	</g>
 </svg>

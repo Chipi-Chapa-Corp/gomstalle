@@ -7,17 +7,21 @@ const Elder := preload("troll/troll.gd")
 const Night := preload("night.gd")
 const Audio := preload("sound/sound.gd")
 const DEFAULT_PITCH := -37.0 * PI / 180.0
-const CAP_PROFILES := [0, 3, 1, 3, 2, 1, 2, 0, 3, 1, 2, 0]
+const CAP_PROFILES := [0, 3, 1, 3, 2, 1, 2, 0, 3, 1, 2, 0, 1, 2, 0, 3, 1, 2]
 const DISPLAY := [Vector3(1.25, 0, 1.16), Vector3(0.94, 0, 2.15), Vector3(3.68, 0, 2.65), Vector3(0.62, 0, 3.07), Vector3(2.8, 0, 2.88)]
+const GNOME_TURN_RATE := 13.0
 const TURN := [2.45, 1.15, -1.48, 0.9, -0.57]
 
 var lights := preload("light.gd").new()
 var lens := Camera3D.new()
 var flare := preload("glints/flare.gd").new()
 var moths := preload("glints/moths.gd").new()
+var petrify := preload("glints/petrify.gd").new()
 var elder := Elder.new()
 var villagers: Array[Gnome] = []
 var stones: Array[Shelter] = []
+var hollows: Array[Shelter] = []
+var pen := preload("den/den.gd").new()
 var mushrooms: Array[Shelter] = []
 var deck := Node3D.new()
 var market := preload("market/market.gd").new()
@@ -38,6 +42,7 @@ var sleeves := preload("gnomes/sleeves.gd").new()
 var lantern := preload("troll/lantern.gd").new()
 var drawcord := preload("troll/drawcord.gd").new()
 var clearance := preload("troll/clearance.gd").new()
+var effects := preload("troll/effects.gd").new()
 var pitch := DEFAULT_PITCH
 var _player_meshes: Array[MeshInstance3D] = []
 var _fading := false
@@ -65,6 +70,7 @@ func _ready() -> void:
 	add_child(lights)
 	add_child(lens)
 	lens.add_child(flare)
+	lens.add_child(petrify)
 	add_child(moths)
 	lens.near = 0.045
 	lens.far = 170
@@ -81,6 +87,7 @@ func _ready() -> void:
 	meadow.set_trail(pressure.texture)
 	add_child(thicket)
 	thicket.setup()
+	moths.setup(thicket)
 	_feet.resize(Night.TROLL + 1)
 	var village := preload("village/village.gd").new()
 	deck.add_child(village)
@@ -92,14 +99,15 @@ func _ready() -> void:
 	var house := preload("burrow/burrow.gd").new()
 	cave.rotation.y = PI / 2
 	house.rotation.y = -PI / 2
-	cave.position = Vector3(-24, 0, 6)
-	house.position = Vector3(23, 0, -4)
-	tree.position = Vector3(-10, 0, -18)
+	cave.position = Map.point(Map.LAIR)
+	house.position = Map.point(Map.BURROW)
+	tree.position = Map.point(Map.SPRUCE)
 	marsh.position = Vector3(14, 0, -1)
 	owl.position = Vector3(7.7, 0, 4)
 	mill.position = Map.point(Map.MILL)
 	pantry.position.y = 30
-	for site in [mill, marsh, owl, tree, house, cave, pantry]:
+	pen.position = Map.point(Map.DEN)
+	for site in [mill, marsh, owl, tree, house, cave, pantry, pen]:
 		add_child(site)
 		site.setup()
 	add_child(tracks)
@@ -123,6 +131,8 @@ func _ready() -> void:
 			spot.setup(kind, CAP_PROFILES[index] if kind == 0 else index)
 			if kind == 0:
 				mushrooms.append(spot)
+			elif kind == 1:
+				hollows.append(spot)
 			elif kind == 3:
 				stones.append(spot)
 	for index in 5:
@@ -135,6 +145,8 @@ func _ready() -> void:
 	elder.add_child(drawcord)
 	drawcord.setup(elder)
 	clearance.setup(elder)
+	add_child(effects)
+	effects.setup(elder, villagers, lens)
 	lens.add_child(hands)
 	hands.setup(elder)
 	lens.add_child(sleeves)
@@ -150,6 +162,7 @@ func compose(eye: Vector3, focus: Vector3, angle: float) -> void:
 
 func stall(hunter: bool, hat: int) -> void:
 	flare.hide()
+	petrify.hide()
 	moths.hide()
 	_fade_player(0.0)
 	scent.reveal(Vector2.ZERO)
@@ -162,7 +175,7 @@ func stall(hunter: bool, hat: int) -> void:
 	sleeves.hide()
 	drawcord.hide()
 	for stone in stones:
-		stone.activate(false)
+		stone.activate(0.0)
 	dress([0, 1, 2, 3, 4])
 	market.browsing = not hunter
 	elapsed = 0
@@ -180,14 +193,15 @@ func stall(hunter: bool, hat: int) -> void:
 	elder.set_captives(0)
 	lantern.pose(0.0)
 	if hunter:
-		lights.night(0)
+		elder.dress(hat)
+		lights.larder(pantry.position)
 		compose(pantry.position + Vector3(0, 2.1, 7), pantry.position + Vector3(-1.55, 2.3, 0), 44.0)
 	else:
-		lights.village()
+		lights.village(Map.DECK)
 		compose(Map.DECK + Vector3(3.35,1.35,9.3), Map.DECK + Vector3(1.15,1.15,1.7), 34.0)
 
 func dress(hats: Array[int]) -> void:
-	for index in hats.size():
+	for index in villagers.size():
 		if villagers[index].variant != hats[index]:
 			villagers[index].queue_free()
 			var actor := Gnome.new()
@@ -198,9 +212,10 @@ func dress(hats: Array[int]) -> void:
 func shop_idle(delta: float) -> void:
 	elapsed += delta
 	for index in villagers.size():
-		villagers[index].animate(delta, 0.0, &"idle", 0.0)
+		villagers[index].animate(delta, 0.0, &"lounge", 0.0)
 	elder.animate(delta, 0.0, &"idle", 0.0)
 	lantern.pose(delta)
+	effects.idle(delta)
 
 func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	_fade_player(0.0)
@@ -214,6 +229,7 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	pantry.hide()
 	elder.show()
 	dress(hats)
+	elder.dress(night.kind)
 	for index in villagers.size():
 		for part: MeshInstance3D in villagers[index].find_children("*", "MeshInstance3D", true, false):
 			part.layers = 1 << 17 if index == slot else 1
@@ -236,18 +252,18 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	_escape.fill(0.0)
 	_launch.resize(night.actors.size())
 	for stone in stones:
-		stone.activate(false)
+		stone.activate(0.0)
 	for index in night.actors.size():
 		var actor := night.actors[index]
 		var body: Node3D = elder if index == Night.TROLL else villagers[index]
 		body.position = Map.point(actor.pos)
 		body.basis = Basis(Vector3.UP, atan2(actor.face.x, actor.face.y))
 
-func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio: Audio) -> void:
+func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio: Audio, lead := 0.0) -> void:
 	var local := night.actors[slot]
 	var giant := night.actors[Night.TROLL]
 	var daylight := 1.0 - smoothstep(0.0, 20.0, night.seconds)
-	lights.night(daylight)
+	lights.night(daylight, slot != Night.TROLL)
 	elder.set_captives(night.sack.size())
 	if night.sack.size() > _caught:
 		_lifting = night.sack.back()
@@ -263,6 +279,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		var candidate := night.in_reach(true)
 		if candidate >= 0:
 			target = villagers[candidate].position + Vector3.UP * 0.5
+	elif giant.action == &"stash":
+		target = Map.point(Map.DEN, 0.75)
 	elder.set_target(target)
 	var pull := 0.0
 	for actor in night.actors:
@@ -285,15 +303,17 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 				var grip := elder.to_global(elder.grip_position() - Vector3.UP * 0.50)
 				var lifted := _lift_from.lerp(grip, smoothstep(0.55, 0.60, giant.phase))
 				destination = lifted.lerp(destination, smoothstep(0.905, 0.99, giant.phase))
+			if giant.action == &"stash":
+				destination = destination.lerp(elder.to_global(elder.grip_position() - Vector3.UP * 0.50), smoothstep(0.0, 0.16, giant.phase))
 			body.position = destination
 			body.rotation.y = lerp_angle(body.rotation.y, elder.rotation.y + PI, 1.0 - exp(-delta * 18))
 		else:
-			var destination := Map.point(actor.pos)
+			var destination := Map.point(actor.pos + actor.velocity * lead)
 			if actor.action == &"jump":
 				destination.y = sin(actor.phase * PI) * 0.83
 			var snap := actor.action == &"grab" or delta == 0
 			var blend := 1.0 if snap else 1.0 - exp(-delta * 23)
-			if _previous[index] == &"carried":
+			if _previous[index] != actor.action and _previous[index] in [&"carried", &"caged"]:
 				_escape[index] = Night.AIR_TIME
 				_launch[index] = body.position
 			if _escape[index] > 0.0:
@@ -304,11 +324,14 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 				body.position.y = lerpf(launch.y, destination.y, flight * flight) + 3.26 * flight * (1.0 - flight)
 			else:
 				body.position = body.position.lerp(destination, blend)
-			body.rotation.y = lerp_angle(body.rotation.y, atan2(actor.face.x, actor.face.y), blend)
+			var heading := lerp_angle(body.rotation.y, atan2(actor.face.x, actor.face.y), blend)
+			body.rotation.y = heading if massive or snap else rotate_toward(body.rotation.y, heading, GNOME_TURN_RATE * delta)
 		_feet[index] = body.position + Vector3.UP if actor.captive else body.position
 		var speed := actor.velocity.length()
 		if flight > 0.0:
 			body.animate(delta, speed, &"jump", flight)
+		elif actor.action == &"stash":
+			body.animate(delta, speed, &"grab", 1.0 - actor.phase)
 		else:
 			body.animate(delta, speed, actor.action, actor.phase)
 		if massive:
@@ -331,6 +354,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 			body.position = body.position.lerp(anchor, approach)
 			body.rotation.y = lerp_angle(body.rotation.y, elder.rotation.y, approach)
 			villagers[index].untie(drawcord.brace_position(), drawcord.pull_position(), actor.progress)
+		elif actor.action == &"rescue" and actor.target >= 0 and actor.target < stones.size():
+			villagers[index].ritual(stones[actor.target].global_position, actor.progress)
 		if _previous[index] != actor.action:
 			_previous[index] = actor.action
 			if actor.action == &"dash" and body.visible:
@@ -367,11 +392,15 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	meadow.bend(_feet)
 	thicket.flatten(night.flattened, delta)
 	audio.knot(pull if local.pos.distance_squared_to(giant.pos) < 36 else 0.0)
-	if _runes != night.lit.count(true):
-		_runes = night.lit.count(true)
-		for index in stones.size():
-			stones[index].activate(night.lit[index])
+	for index in stones.size():
+		stones[index].activate(night.wake[index])
+	if _runes != night.woken():
+		_runes = night.woken()
 		audio.play(&"rune")
+	for index in hollows.size():
+		var shake := night.jolt / Night.SLAP_JOLT if index == night.slapped else 0.0
+		hollows[index].position.y = 0.09 * shake * absf(sin(shake * 11.0))
+		hollows[index].rotation.z = 0.035 * shake * sin(shake * 17.0)
 	if night.sniff > _sniff and local.pos.distance_to(giant.pos) <= 13:
 		audio.play(&"sniff")
 	if slot == Night.TROLL and has_trail != (night.bearing != Vector2.ZERO):
@@ -394,13 +423,16 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	if hands.visible:
 		sleeves.hide()
 		lens.fov = 74.0
-		lens.position = Map.point(local.pos, (3.14 - elder.bow * 0.73) * elder.scale.y)
+		lens.position = elder.position + Vector3.UP * ((3.14 - elder.bow * 0.73) * elder.scale.y + elder.lift)
 		lens.rotation = Vector3(pitch, yaw, 0.0)
-		hands.pose(local.velocity.length(), local.action, local.phase, delta, target)
+		var stashing := local.action == &"stash"
+		hands.pose(local.velocity.length(), &"grab" if stashing else local.action, 1.0 - local.phase if stashing else local.phase, delta, target)
 	else:
-		_follow(slot, local, yaw, zoom, delta)
+		_follow(slot, local, yaw, zoom, delta, lead)
 	flare.aim(daylight)
+	petrify.creep(night.seconds if hands.visible else Night.DURATION, delta)
 	moths.brush(night, slot, delta, audio)
+	effects.play(night, delta, audio)
 
 func _fade_player(amount: float) -> void:
 	lens.set_cull_mask_value(18, amount < 1.0)
@@ -413,7 +445,7 @@ func _fade_player(amount: float) -> void:
 	for mesh in _player_meshes:
 		mesh.set_instance_shader_parameter(&"zoom_fade", fade)
 
-func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: float) -> void:
+func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: float, lead: float) -> void:
 	if _end:
 		sleeves.hide()
 		_fade_player(0.0)
@@ -426,7 +458,7 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 	_carry = lerpf(_carry, 1.0 if local.captive else smoothstep(0, Night.AIR_TIME, _escape[slot]), blend)
 	var hero := villagers[slot]
 	var height := 0.68 - hero.sneaking * 0.16 + 0.32 * hero.position.y
-	var focus := Map.point(local.pos, height) + Vector3.RIGHT.rotated(Vector3.UP, yaw) * 0.32
+	var focus := Map.point(local.pos + local.velocity * lead, height) + Vector3.RIGHT.rotated(Vector3.UP, yaw) * 0.32
 	var bag := elder.to_global(elder.sack_position()) + Vector3.UP * 0.32
 	if _lifting == slot or _escape[slot] > 0.0:
 		bag = hero.position + Vector3.UP * 0.52
@@ -454,16 +486,17 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 	run *= (1.0 - hero.jumping) * (1.0 - hero.dashing) * (1.0 - _carry)
 	var sway := cos(cycle - 0.08) * run
 	var rise := -cos(2.0 * cycle) * run
+	var sprint := smoothstep(3.0, 5.8, hero.pace)
 	eyes += Vector3.RIGHT.rotated(Vector3.UP, yaw) * sway * 0.017
-	eyes.y += rise * lerpf(0.008, 0.016, smoothstep(3.0, 5.8, hero.pace))
+	eyes.y += rise * lerpf(0.008, 0.016, sprint)
 	angle = lerpf(deg_to_rad(5) - tilt, angle, shoulder) + deg_to_rad(9) * survey
-	angle -= 0.0025 * rise * (1.0 - shoulder)
+	angle -= lerpf(0.009, 0.014, sprint) * rise * (1.0 - shoulder)
 	var back := Vector3.BACK.rotated(Vector3.RIGHT, -angle).rotated(Vector3.UP, yaw)
 	var eye := eyes.lerp(_anchor, shoulder) + back * reach
 	eye.y = maxf(eye.y, lerpf(0.36, 0.47, shoulder))
 	var focus_point := eye - back * maxf(0.28, reach)
 	compose(eye, focus_point, lerpf(74.0, 62.0, shoulder) + 3.0 * survey)
-	lens.rotate_object_local(Vector3.BACK, 0.006 * sway * (1.0 - shoulder))
+	lens.rotate_object_local(Vector3.BACK, lerpf(0.008, 0.011, sprint) * sway * (1.0 - shoulder))
 	_fade_player(1.0 - smoothstep(0.52, 1.12, reach))
 	sleeves.pose(hero, local.action, local.phase, maxf(requested, reach), delta)
 	cutaway.apply(eye, focus_point)

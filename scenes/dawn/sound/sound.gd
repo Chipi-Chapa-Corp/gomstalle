@@ -35,6 +35,8 @@ func _ready() -> void:
 	_effects[&"catch"] = _player(preload("res://scenes/dawn/sound/catch.wav"), -6.0)
 	_effects[&"rescue"] = _player(preload("res://scenes/dawn/sound/rescue.wav"), -6.0)
 	_effects[&"rune"] = _player(preload("res://scenes/dawn/sound/rune.wav"), -8.0)
+	_effects[&"roar"] = _player(preload("res://scenes/dawn/troll/roar.wav"), -3.0)
+	_effects[&"quake"] = _player(preload("res://scenes/dawn/troll/quake.wav"), -2.0)
 	_variations(&"step", 4, -5.0)
 	_variations(&"stomp", 4, -8.0)
 	_variations(&"rustle", 3, -5.0)

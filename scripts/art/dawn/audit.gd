@@ -2,7 +2,7 @@ extends SceneTree
 
 const Night := preload("res://scenes/dawn/night.gd")
 const MAP := preload("res://scenes/dawn/clearing.gd")
-const HATS: Array[int] = [0, 1, 2, 3, 4]
+const HATS: Array[int] = [0, 1, 2, 3, 4, 0]
 const CAMERAS := ["shoulder", "gnome", "troll"]
 
 func _initialize() -> void:

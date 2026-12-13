@@ -10,23 +10,34 @@ signal quit_game()
 signal resume()
 signal replay()
 
+const DawnTheme := preload("res://theme/dawn/dawn_theme.gd")
 const Choice := preload("choice.gd")
 const Kind := Choice.Kind
 const Icon := Choice.Icon
 const TITLE := preload("gomstalle.svg")
 const WIDTH := 416
+const CARD_WIDTH := 480
+const HEIGHTS := {Kind.PRIMARY: 80, Kind.SECONDARY: 56, Kind.LINK: 52, Kind.SEGMENT: 60, Kind.CHIP: 42}
 const HATS := ["Red cap", "Blue pompom", "Forest scout", "Ochre trapper", "Violet witch"]
+const TROLLS := ["Old Moss", "Crag Howler", "Bog Leaper"]
+const TROLL_HINTS := ["Stand still to sniff out\ngnomes who stopped moving.", "Roar to shake every hidden\ngnome out of the leaves.", "Leap far ahead and stun\ngnomes where you land."]
 
 var _hunter := false
 var _hat := 0
+var _kind := 0
 var _menu := Control.new()
 var _title := TextureRect.new()
 var _shade := GradientTexture2D.new()
 var _roles: Array[Choice] = []
 var _portraits: Array[Choice] = []
+var _kinds: Array[Choice] = []
 var _objective: Label
+var _name: Label
+var _thumb: Panel
+var _slide: Tween
 var _troll: Choice
 var _troll_hint: Label
+var _card: Rect2
 var _back: Callable
 var _address := ""
 
@@ -34,11 +45,7 @@ func setup() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var bold := FontVariation.new()
-	bold.base_font = ThemeDB.fallback_font
-	bold.variation_embolden = 1.0
-	theme = Theme.new()
-	theme.default_font = bold
+	theme = DawnTheme.shared
 	_shade.gradient = Gradient.new()
 	_shade.gradient.offsets = PackedFloat32Array([0.0, 0.46, 0.76, 1.0])
 	_shade.gradient.colors = PackedColorArray([Color("110f22e8"), Color("191326c2"), Color("20152c58"), Color("23152c00")])
@@ -68,13 +75,17 @@ func _draw() -> void:
 	if mouse_filter == MOUSE_FILTER_STOP:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("17132770"))
 	draw_texture_rect(_shade, Rect2(0, 0, _menu.position.x + 660, size.y), false)
+	if _card.has_area():
+		draw_style_box(get_theme_stylebox("panel", &"Card"), Rect2(_menu.position + _card.position, _card.size))
 
-func _page(back := Callable()) -> void:
+func _page(back := Callable(), card_top := 0, card_bottom := 0) -> void:
 	for child in _menu.get_children():
 		_menu.remove_child(child)
 		child.queue_free()
 	_roles.clear()
 	_portraits.clear()
+	_kinds.clear()
+	_card = Rect2((WIDTH - CARD_WIDTH) * 0.5, card_top, CARD_WIDTH, card_bottom - card_top)
 	_back = back
 	mouse_filter = MOUSE_FILTER_STOP if back.is_valid() else MOUSE_FILTER_IGNORE
 	visible = true
@@ -87,38 +98,60 @@ func _input(event: InputEvent) -> void:
 
 func show_home(message: String = "") -> void:
 	_page()
-	_roles.append(_button("Gnome", 263, func(): select(false, _hat), Kind.SECONDARY, Icon.GNOME, 0, 202))
-	_roles.append(_button("Troll", 263, func(): select(true, _hat), Kind.SECONDARY, Icon.TROLL, 214, 202))
+	var track := Panel.new()
+	track.theme_type_variation = &"Track"
+	track.position = Vector2(0, 248)
+	track.size = Vector2(WIDTH, 68)
+	track.mouse_filter = MOUSE_FILTER_IGNORE
+	_menu.add_child(track)
+	_thumb = Panel.new()
+	_thumb.position = Vector2(4, 252)
+	_thumb.size = Vector2(204, 60)
+	_thumb.mouse_filter = MOUSE_FILTER_IGNORE
+	_menu.add_child(_thumb)
+	_roles.append(_button("Gnome", 252, func(): select(false, _hat), Kind.SEGMENT, Icon.GNOME, 4, 204))
+	_roles.append(_button("Troll", 252, func(): select(true, _kind), Kind.SEGMENT, Icon.TROLL, 208, 204))
 	for index in HATS.size():
-		var portrait := _button(HATS[index], 356, select.bind(false, index), Kind.FACE, Icon.NONE, index * 86, 72)
+		var portrait := _button(HATS[index], 332, select.bind(false, index), Kind.FACE, Icon.NONE, index * 85, 76)
 		portrait.hat = index
 		_portraits.append(portrait)
-	_troll = _button("Troll", 342, Callable(), Kind.FACE, Icon.TROLL, 29, 94)
-	_troll_hint = _label("Catch all five in 100s.\nStop to sniff for gnomes\nstill for 5s or more.", 340, 21, Choice.CREAM, 96)
-	_troll_hint.position.x = 150
-	_troll_hint.size.x = WIDTH - 150
+	_name = _label("", 418, &"Name", 26)
+	_troll = _button("Troll", 328, Callable(), Kind.FACE, Icon.TROLL, 8, 90)
+	_troll_hint = _label("", 328, &"Strong", 90)
+	for index in TROLLS.size():
+		_kinds.append(_button(TROLLS[index], 426, select.bind(true, index), Kind.CHIP, Icon.NONE, index * 141, 134))
+	_troll_hint.position.x = 112
+	_troll_hint.size.x = WIDTH - 112
 	_troll_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_objective = _label("", 438, 20, Choice.CREAM, 62)
+	_objective = _label("", 442, &"", 60)
 	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_objective.max_lines_visible = 2
 	_objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_refresh()
+	_thumb.position.x = 208 if _hunter else 4
 	if message:
 		_objective.text = message
-		_objective.add_theme_color_override("font_color", Choice.GOLD)
-	_button("Solo with bots", 521, solo.emit, Kind.PRIMARY, Icon.PLAY)
-	_button("Host LAN", 614, host.emit, Kind.SECONDARY, Icon.HOST, 0, 202)
-	_button("Join LAN", 614, _show_join, Kind.SECONDARY, Icon.JOIN, 214, 202)
-	_button("Controls", 702, _controls.bind(false), Kind.LINK, Icon.KEYS, 20, 188)
-	_button("Quit", 702, quit_game.emit, Kind.LINK, Icon.QUIT, 219, 148)
+		_objective.theme_type_variation = &"Accent"
+	_button("Solo with bots", 528, solo.emit, Kind.PRIMARY, Icon.PLAY)
+	_button("Host LAN", 626, host.emit, Kind.SECONDARY, Icon.HOST, 0, 202)
+	_button("Join LAN", 626, _show_join, Kind.SECONDARY, Icon.JOIN, 214, 202)
+	_button("Controls", 700, _controls.bind(false), Kind.LINK, Icon.KEYS, 20, 188)
+	_button("Quit", 700, quit_game.emit, Kind.LINK, Icon.QUIT, 232, 164)
 
 func select(hunter: bool, hat: int) -> void:
-	if _hunter == hunter and _hat == hat:
+	if _hunter == hunter and hat == (_kind if hunter else _hat):
 		return
 	_hunter = hunter
-	_hat = hat
+	if hunter:
+		_kind = hat
+	else:
+		_hat = hat
 	if not _roles.is_empty():
 		_refresh()
+		if _slide:
+			_slide.kill()
+		_slide = _thumb.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_slide.tween_property(_thumb, "position:x", 208.0 if hunter else 4.0, 0.22)
 	chosen.emit(hunter, hat)
 
 func _refresh() -> void:
@@ -129,37 +162,34 @@ func _refresh() -> void:
 		portrait.visible = not _hunter
 	_troll.visible = _hunter
 	_troll_hint.visible = _hunter
-	_objective.add_theme_color_override("font_color", Choice.CREAM)
+	_troll_hint.text = tr(TROLL_HINTS[_kind])
+	for index in _kinds.size():
+		_kinds[index].visible = _hunter
+		_kinds[index].selected = index == _kind
+	_thumb.theme_type_variation = &"ThumbTroll" if _hunter else &"ThumbGnome"
+	_name.visible = not _hunter
+	_name.text = HATS[_hat]
+	_objective.theme_type_variation = &""
+	_objective.position.y = 468 if _hunter else 450
 	_objective.text = tr("At dawn, you turn to stone.") if _hunter else tr("Hide until dawn. Rescue your friends.")
 
 func _show_join(empty := false) -> void:
-	_page(show_home)
-	_label("Join LAN", 274, 34, Choice.GOLD)
-	_label("Guests play as gnomes.", 336, 21)
+	_page(show_home, 244, 680)
+	_label("Join LAN", 266, &"Heading", 52)
+	_label("Guests play as gnomes.", 326)
 	if empty:
-		_label("Enter the host’s address to join.", 382, 18, Choice.GOLD)
+		_label("Enter the host’s address to join.", 372, &"Accent")
 	var address := LineEdit.new()
-	address.position = Vector2(0, 435)
+	address.position = Vector2(0, 426)
 	address.size = Vector2(WIDTH, 64)
 	address.placeholder_text = tr("Host address")
 	address.text = _address
-	address.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	address.add_theme_font_size_override("font_size", 23)
-	address.add_theme_color_override("font_color", Choice.CREAM)
-	address.add_theme_color_override("font_placeholder_color", Color("efe1cdc9"))
-	var field := StyleBoxFlat.new()
-	field.bg_color = Color("211a29de")
-	field.set_border_width_all(2)
-	field.border_color = Choice.GOLD
-	field.set_corner_radius_all(18)
-	address.add_theme_stylebox_override("normal", field)
-	address.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_menu.add_child(address)
 	address.grab_focus()
 	address.select_all()
 	address.text_submitted.connect(_join)
-	_button("Join game", 521, func(): _join(address.text), Kind.PRIMARY, Icon.JOIN)
-	_button("Back", 614, show_home, Kind.LINK, Icon.BACK)
+	_button("Join game", 510, func(): _join(address.text), Kind.PRIMARY, Icon.JOIN)
+	_button("Back", 608, show_home, Kind.LINK, Icon.BACK, 88, 240)
 
 func _join(address: String) -> void:
 	_address = address.strip_edges()
@@ -167,22 +197,22 @@ func _join(address: String) -> void:
 		_show_join(true)
 		return
 	select(false, _hat)
-	_page(leave.emit)
-	_label("Joining game…", 390, 27, Choice.GOLD)
-	_button("Cancel", 521, leave.emit, Kind.SECONDARY, Icon.BACK)
+	_page(leave.emit, 314, 534)
+	_label("Joining game…", 350, &"Heading", 56)
+	_button("Cancel", 440, leave.emit, Kind.SECONDARY, Icon.BACK, 88, 240)
 	join.emit(_address)
 
 func show_party(names: Array[String], hats: Array[int], hosting: bool) -> void:
-	_page(leave.emit)
-	_label("LAN party", 231, 32, Choice.GOLD)
+	_page(leave.emit, 232, 774)
+	_label("LAN party", 248, &"Heading", 52)
 	for index in names.size():
-		var top := 294 + 53 * index
+		var top := 312 + 55 * index
 		var icon := Icon.NONE
 		if index == 0:
 			icon = Icon.HOST if not hosting else Icon.TROLL if _hunter else Icon.NONE
 		var portrait := _button("", top, Callable(), Kind.FACE, icon, 2, 46)
 		portrait.hat = hats[index]
-		var player := _label("", top, 21, Choice.CREAM, 44)
+		var player := _label("", top, &"Strong")
 		player.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 		player.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		player.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -191,29 +221,29 @@ func show_party(names: Array[String], hats: Array[int], hosting: bool) -> void:
 		player.size.x = WIDTH - 62 - (82 if index == 0 else 0)
 		player.text = names[index]
 		if index == 0:
-			var owner := _label("Host", top, 19, Choice.GOLD, 44)
+			var owner := _label("Host", top, &"Accent")
 			owner.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if hosting:
-		_button("Start game", 629, launch.emit, Kind.PRIMARY, Icon.PLAY)
+		_button("Start game", 612, launch.emit, Kind.PRIMARY, Icon.PLAY)
 	else:
-		_label("Waiting for the host…", 640, 22)
-	_button("Leave party", 715, leave.emit, Kind.LINK, Icon.BACK)
+		_label("Waiting for the host…", 628, &"Accent")
+	_button("Leave party", 708, leave.emit, Kind.LINK, Icon.BACK, 88, 240)
 
 func show_results(gnomes_won: bool, rescued: int, seconds: float, online: bool) -> void:
-	_page(leave.emit)
+	_page(leave.emit, 244, 612 if online else 698)
 	if gnomes_won:
 		for index in HATS.size():
-			_button(HATS[index], 262, Callable(), Kind.FACE, Icon.NONE, index * 78 + 20, 64).hat = index
+			_button(HATS[index], 272, Callable(), Kind.FACE, Icon.NONE, index * 78 + 20, 64).hat = index
 	else:
-		_button("Troll", 243, Callable(), Kind.FACE, Icon.TROLL, 164, 88)
-	_label("Gnomes win!" if gnomes_won else "Troll wins!", 340, 38, Choice.GOLD, 58)
-	_label("Dawn turned the troll to stone." if gnomes_won else "All five gnomes were caught.", 403, 21)
+		_button("Troll", 260, Callable(), Kind.FACE, Icon.TROLL, 164, 88)
+	_label("Gnomes win!" if gnomes_won else "Troll wins!", 352, &"Hero" if gnomes_won else &"HeroHunter", 66)
+	_label("Dawn turned the troll to stone." if gnomes_won else "All five gnomes were caught.", 420, &"", 36)
 	var saves := tr_n("%d rescue", "%d rescues", rescued) % rescued
 	var duration := tr_n("%d second", "%d seconds", roundi(seconds)) % roundi(seconds)
-	_label(saves + "   ·   " + duration, 449, 20, Choice.GOLD)
+	_label(saves + "   ·   " + duration, 456, &"Accent", 36)
 	if not online:
-		_button("Play again", 521, replay.emit, Kind.PRIMARY, Icon.PLAY)
-	_button("Back to menu", 614, leave.emit, Kind.SECONDARY, Icon.BACK)
+		_button("Play again", 510, replay.emit, Kind.PRIMARY, Icon.PLAY)
+	_button("Back to menu", 510 if online else 612, leave.emit, Kind.SECONDARY, Icon.BACK, 48, 320)
 
 func show_pause() -> void:
 	_controls(true)
@@ -226,18 +256,18 @@ func _controls(paused: bool) -> void:
 	guide.tree_exiting.connect(_title.show)
 	if paused:
 		_button("Resume", 666, resume.emit, Kind.PRIMARY, Icon.PLAY, 610, 285, guide)
-		_button("Back to menu", 676, leave.emit, Kind.LINK, Icon.BACK, 305, 285, guide)
+		_button("Back to menu", 680, leave.emit, Kind.LINK, Icon.BACK, 305, 285, guide)
 	else:
 		_button("Back", 676, show_home, Kind.SECONDARY, Icon.BACK, 610, 240, guide)
 
 func _button(caption: String, top: int, action: Callable, kind: Choice.Kind, icon := Icon.NONE, left := 0, width := WIDTH, parent: Control = _menu) -> Choice:
 	var button := Choice.new()
 	button.kind = kind
-	button.icon = icon
+	button.glyph = icon
 	button.caption = tr(caption)
 	button.accessibility_name = button.caption
 	button.position = Vector2(left, top)
-	button.size = Vector2(width, width if kind == Kind.FACE else 80 if kind == Kind.PRIMARY else 56)
+	button.size = Vector2(width, width if kind == Kind.FACE else HEIGHTS[kind])
 	if action.is_valid():
 		button.pressed.connect(action)
 	else:
@@ -246,17 +276,14 @@ func _button(caption: String, top: int, action: Callable, kind: Choice.Kind, ico
 	parent.add_child(button)
 	return button
 
-func _label(caption: String, top: int, font_size: int, color := Choice.CREAM, height := 44) -> Label:
+func _label(caption: String, top: int, style := &"", height := 44) -> Label:
 	var label := Label.new()
+	label.theme_type_variation = style
 	label.text = caption
 	label.position = Vector2(0, top)
 	label.size = Vector2(WIDTH, height)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color("160f1ee0"))
-	label.add_theme_constant_override("shadow_offset_y", 2)
 	_menu.add_child(label)
 	return label

@@ -174,8 +174,8 @@ func _rushes(root: Vector3) -> void:
 		base.y = -0.012
 		var axis := base.direction_to(top)
 		_mesh.rod(base, top, 0.011, Color("96a350"), 0.64, 5)
-		_mesh.rod(top - axis * 0.163, top - axis * 0.019, 0.032, Color("985732"), 0.87, 7)
-		_mesh.rod(top - axis * 0.019, top, 0.028, Color("c48858"), 0.31, 7)
+		_mesh.oval(top - axis * 0.09, Vector3(0.031, 0.076, 0.031), Color("985732"), Basis(Quaternion(Vector3.UP, axis)), 16)
+		_mesh.rod(top - axis * 0.02, top + axis * 0.075, 0.006, Color("c48858"), 0.25, 6)
 
 func _marigold(root: Vector3) -> void:
 	var base := root - Vector3.UP * 0.043

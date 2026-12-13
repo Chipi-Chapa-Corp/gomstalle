@@ -2,6 +2,7 @@ shader_type spatial;
 
 uniform float stone;
 uniform float ground;
+uniform float charge;
 varying vec3 local;
 varying vec3 world;
 
@@ -15,6 +16,7 @@ const int BONE = 46;
 const int FUR = 53;
 const int NAIL = 62;
 const int EYE = 78;
+const int CRYSTAL = 88;
 const int FIRE = 96;
 
 vec3 scatter(vec3 cell) {
@@ -161,6 +163,13 @@ void fragment() {
 			float flame = 1.0 - smoothstep(0.0, 0.23, abs(local.y + 0.64 + 0.038 * (hide.z - 0.5)));
 			glow = mix(vec3(1.25, 0.23, 0.019), vec3(3.34, 1.32, 0.13), flame) * weather;
 			surface *= 0.19;
+			cut = 0.0;
+		} else if (material == CRYSTAL) {
+			float facet = smoothstep(0.2, 0.9, hide.x + 0.35 * tooth.y);
+			float pulse = 0.55 + 0.45 * sin(TIME * 2.3 + 9.0 * stain.x);
+			glow = surface * vec3(0.55, 0.9, 1.15) * (0.3 + 0.22 * pulse + 2.3 * charge) * (0.6 + 0.6 * facet);
+			surface *= 0.42 + 0.3 * facet;
+			roughness = 0.12;
 			cut = 0.0;
 		} else if (material == EYE) {
 			glow = surface * vec3(0.79, 0.53, 0.34);

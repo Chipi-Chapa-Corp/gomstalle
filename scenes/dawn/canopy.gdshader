@@ -15,7 +15,7 @@ void fragment() {
 	float branch = bank(twig * vec2(1.38, 0.63) - gap);
 	float foliage = bank((column + 0.18 * branch) * 2.84);
 	float leaf = bank(twig * vec2(5.5, 8.9));
-	if (0.36 * gap + 0.22 * branch + 0.19 * foliage + 0.23 * leaf > 0.455) {
+	if (0.36 * gap + 0.22 * branch + 0.19 * foliage + 0.23 * leaf > 0.575) {
 		discard;
 	}
 }

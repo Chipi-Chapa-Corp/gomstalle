@@ -2,10 +2,13 @@ extends RefCounted
 
 const Night := preload("night.gd")
 const Map := preload("clearing.gd")
+const Paths := preload("paths.gd")
+const Abilities := preload("troll/abilities.gd")
 const TROLL := Night.TROLL
+const GUARD := 0.4
 const TRAIL := [Vector2(-13, 6), Vector2(-8, -5), Vector2(1, -3), Vector2(13, -6), Vector2(14, 9), Vector2(-2, 9)]
 
-enum Task { SEEK, HIDE, RUNE, FREE, CHASE, PATROL, SCENT }
+enum Task { SEEK, HIDE, RUNE, FREE, CHASE, PATROL, SCENT, CARRY, SLAP, UNPEN }
 
 class Plan:
 	var delay := 0.0
@@ -23,11 +26,13 @@ var _random := RandomNumberGenerator.new()
 var _plans: Array[Plan] = []
 var _waypoint: int
 var _turn: int
+var _wake: Array[float] = []
 
 func _init(seed_value: int) -> void:
 	_random.seed = seed_value
 	_waypoint = _random.randi_range(0, TRAIL.size() - 1)
 	_turn = 1 if _random.randf() > 0.5 else -1
+	_wake.resize(Map.STONES.size())
 	for slot in TROLL + 1:
 		var plan := Plan.new()
 		plan.delay = _random.randf_range(0.06, 0.37)
@@ -47,7 +52,7 @@ func think(night: Night, delta: float) -> void:
 			plan.aim = actor.face
 			if slot == TROLL:
 				_hunt(night, plan)
-			elif actor.captive:
+			elif actor.captive or actor.caged:
 				plan.task = Task.SEEK
 				if actor.cooldown <= 0.0 and _random.randf() < 0.12:
 					plan.flags = Night.POWER
@@ -58,12 +63,23 @@ func think(night: Night, delta: float) -> void:
 
 func _hunt(night: Night, plan: Plan) -> void:
 	var troll := night.actors[TROLL]
+	var chime := -1
+	for index in night.wake.size():
+		if night.wake[index] > _wake[index] and night.wake[index] < 1.0:
+			chime = index
+	_wake = night.wake.duplicate()
+	if not night.sack.is_empty():
+		plan.task = Task.CARRY
+		plan.focus = -1
+		plan.move = night.paths.path(troll.pos, Map.DEN, true)
+		plan.aim = plan.move
+		return
 	var target := -1
 	var best := INF
 	var footsteps := false
 	for slot in TROLL:
 		var gnome := night.actors[slot]
-		if gnome.captive or gnome.immune > 0.0 or gnome.hidden:
+		if gnome.captive or gnome.caged or gnome.immune > 0.0 or gnome.hidden:
 			continue
 		var offset := gnome.pos - troll.pos
 		var distance := offset.length()
@@ -87,6 +103,9 @@ func _hunt(night: Night, plan: Plan) -> void:
 		plan.until = night.elapsed + 2.45
 		plan.aim = troll.pos.direction_to(plan.goal)
 		var reach := troll.pos.distance_to(plan.goal)
+		if Abilities.lunge(night, troll, plan.goal):
+			plan.flags = Night.POWER
+			return
 		if reach < 0.93:
 			plan.move = -plan.aim if plan.aim else -troll.face
 			return
@@ -97,15 +116,34 @@ func _hunt(night: Night, plan: Plan) -> void:
 			plan.goal = plan.last_seen
 			if night.actors[plan.focus].captive:
 				plan.until = night.elapsed
+			elif _log_at(plan.last_seen, 0.9) >= 0:
+				_slap(night, plan, _log_at(plan.last_seen, 0.9))
 		if night.sniff > Night.SCENT_DURATION:
 			return
 		if turn:
 			plan.aim = -troll.face
 			return
-		if night.bearing and plan.task == Task.PATROL:
+		if night.bearing and plan.task not in [Task.SCENT, Task.SLAP]:
 			plan.task = Task.SCENT
-			plan.goal = troll.pos + night.bearing * 4.0
-			plan.until = night.elapsed + night.sniff
+			var guess := (1.0 - night.bearing.length()) * 12.0 + 1.5
+			plan.goal = troll.pos + night.bearing.normalized() * guess
+			plan.until = night.elapsed + night.sniff + 3.0
+			for step in range(2, ceili(guess) + 2):
+				var hollow := _log_at(troll.pos + night.bearing.normalized() * step, 0.3)
+				if hollow >= 0:
+					_slap(night, plan, hollow)
+					break
+		if chime >= 0 and plan.task == Task.PATROL and troll.pos.distance_to(Map.STONES[chime]) < 24.0:
+			plan.task = Task.SCENT
+			plan.goal = Map.STONES[chime]
+			plan.until = night.elapsed + 6.0
+		if plan.task == Task.SLAP and night.elapsed < plan.until:
+			if troll.action == &"grab":
+				plan.until = night.elapsed
+			elif troll.pos.distance_to(plan.goal) < 0.9:
+				plan.flags = Night.GRAB
+				plan.aim = troll.pos.direction_to(Map.LOGS[plan.focus])
+				return
 		if plan.task in [Task.CHASE, Task.SCENT] and night.elapsed < plan.until and troll.pos.distance_to(plan.goal) < 3.0:
 			plan.flags = Night.GRAB
 			plan.aim = troll.pos.direction_to(plan.goal)
@@ -116,12 +154,32 @@ func _hunt(night: Night, plan: Plan) -> void:
 			plan.goal = TRAIL[_waypoint]
 			_waypoint = posmod(_waypoint + _turn, TRAIL.size())
 			plan.until = night.elapsed + 5.8
-		if plan.task == Task.PATROL and troll.cooldown <= 0.0 and night.elapsed > Night.SCENT_AGE and troll.remaining <= 0:
+			if not night.den.is_empty() and _random.randf() < GUARD:
+				plan.goal = Map.DEN + Vector2.from_angle(_random.randf_range(-1.2, 1.2)) * _random.randf_range(4.0, 7.0)
+		var whiff := night.kind == Abilities.ELDER and plan.task != Task.SLAP and night.scented()
+		if (plan.task == Task.PATROL or whiff) and troll.cooldown <= 0.0 and night.elapsed > Night.SCENT_AGE and troll.remaining <= 0 and night.kind != Abilities.BOG:
 			plan.flags = Night.POWER
 			return
 	plan.move = night.paths.path(troll.pos, plan.goal, true)
 	if target < 0:
 		plan.aim = plan.move
+
+func _log_at(point: Vector2, margin: float) -> int:
+	for index in Map.LOGS.size():
+		var local: Vector2 = (point - Map.LOGS[index]).rotated(Map.ANGLES[index])
+		if absf(local.x) <= Paths.LOG_HALF.x + margin and absf(local.y) <= Paths.LOG_HALF.y + margin:
+			return index
+	return -1
+
+func _slap(night: Night, plan: Plan, hollow: int) -> void:
+	var center: Vector2 = Map.LOGS[hollow]
+	var side := Vector2.DOWN.rotated(-Map.ANGLES[hollow])
+	if side.dot(night.actors[TROLL].pos - center) < 0.0:
+		side = -side
+	plan.task = Task.SLAP
+	plan.focus = hollow
+	plan.goal = center + side * (Paths.LOG_HALF.y + Paths.TROLL + 0.35)
+	plan.until = night.elapsed + 7.0
 
 func _evade(night: Night, slot: int, plan: Plan) -> void:
 	var actor := night.actors[slot]
@@ -148,8 +206,21 @@ func _evade(night: Night, slot: int, plan: Plan) -> void:
 	var tangled := danger and troll.action == &"stoop"
 	if plan.task == Task.FREE and (night.sack.is_empty() or actor.immune > 0.0 or not (behind or tangled)):
 		plan.task = Task.SEEK
-	if plan.task == Task.RUNE and night.lit[plan.focus]:
+	if plan.task == Task.RUNE and night.wake[plan.focus] == 1.0:
 		plan.task = Task.SEEK
+	if plan.task == Task.UNPEN and (night.den.is_empty() or danger):
+		plan.task = Task.SEEK
+	var watched := troll.pos.distance_to(Map.DEN) < 12.0
+	if not night.den.is_empty() and not danger and not watched and actor.pos.distance_to(Map.DEN) < 22.0:
+		plan.task = Task.UNPEN
+		plan.goal = Map.DEN + Map.DEN.direction_to(actor.pos) * (Map.PEN_RADIUS + 0.35)
+		plan.aim = actor.pos.direction_to(Map.DEN)
+		if actor.pos.distance_to(Map.DEN) < Night.PEN_REACH - 0.1:
+			plan.flags = Night.USE
+		else:
+			plan.move = night.paths.path(actor.pos, plan.goal, false)
+			plan.flags = Night.RUN
+		return
 	if plan.task == Task.HIDE and plan.focus >= 0 and not night.thicket_intact(plan.focus):
 		plan.task = Task.SEEK
 	if (behind or tangled) and not night.sack.is_empty() and actor.immune <= 0.0 and distance < 6.0:
@@ -187,15 +258,15 @@ func _evade(night: Night, slot: int, plan: Plan) -> void:
 			plan.flags |= Night.POWER
 
 func _rune(night: Night, at: Vector2, plan: Plan) -> bool:
-	var best := 12.0
+	var best := 30.0
 	var focus := -1
 	for index in Map.STONES.size():
-		if night.lit[index]:
+		if night.wake[index] == 1.0:
 			continue
 		var cost := at.distance_to(Map.STONES[index])
 		for other in _plans:
 			if other.task == Task.RUNE and other.focus == index:
-				cost += 7.0
+				cost += 4.0
 		if cost < best:
 			best = cost
 			focus = index
@@ -204,7 +275,7 @@ func _rune(night: Night, at: Vector2, plan: Plan) -> bool:
 	plan.task = Task.RUNE
 	plan.focus = focus
 	plan.goal = Map.STONES[focus]
-	plan.until = night.elapsed + 7.0
+	plan.until = night.elapsed + 18.0
 	return true
 
 func _cover(night: Night, at: Vector2, plan: Plan, away: Vector2) -> void:

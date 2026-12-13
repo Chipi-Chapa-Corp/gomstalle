@@ -39,12 +39,9 @@ func _capture(night: Night, slot: int) -> void:
 	_advance(night, 27)
 	_expect(night.actors[slot].captive and night.sack.back() == slot, "Grab fixture failed")
 
-func _round(two := false) -> Night:
+func _round() -> Night:
 	var night := Night.new()
 	night.actors[TROLL].pos = Vector2.ZERO
-	if two:
-		_capture(night, 0)
-		_advance(night, 48)
 	_capture(night, CAPTIVE)
 	return night
 
@@ -53,7 +50,7 @@ func _untie(night: Night, slot: int) -> void:
 	night.control(slot, Vector2.ZERO, Vector2.ZERO, Night.USE)
 
 func _release(helper: int, flags: int) -> void:
-	var night := _round(true)
+	var night := _round()
 	var actor := night.actors[CAPTIVE]
 	_untie(night, helper)
 	_advance(night, 47)
@@ -61,7 +58,7 @@ func _release(helper: int, flags: int) -> void:
 	night.control(CAPTIVE, Vector2.RIGHT, Vector2.ZERO, flags)
 	night.step(STEP)
 	var label := "helper=%d flags=%d" % [helper, flags]
-	_expect(night.sack == [0] and night.rescued == 1 and not actor.captive, label + " wrong release")
+	_expect(night.sack.is_empty() and night.rescued == 1 and not actor.captive, label + " wrong release")
 	_expect(actor.action == &"idle" and actor.cooldown == 0 and actor.progress == 0 and actor.velocity == Vector2.ZERO,
 		"%s captive input became %s, cooldown=%.2f progress=%.3f velocity=%s" % [label, actor.action, actor.cooldown, actor.progress, actor.velocity])
 	_expect((night.struggle > 0) == (flags == Night.POWER), label + " wriggle mismatch")
@@ -86,11 +83,11 @@ func _overlap(first: int, delay: int) -> void:
 		_expect(actor.target == -1 and actor.progress == 0, "Empty sack on guest, slot %d still targeting %d at %.3f" % [slot, actor.target, actor.progress])
 
 func _double_rescue() -> void:
-	var night := _round(true)
+	var night := _round()
 	_untie(night, 1)
 	_untie(night, 3)
 	_advance(night, 48)
-	_expect(night.sack.is_empty() and night.rescued == 2, "Two completed holds did not free two captives")
+	_expect(night.sack.is_empty() and night.rescued == 1, "Two completed holds on one captive counted twice")
 
 func _interruption() -> void:
 	var night := _round()
@@ -103,19 +100,16 @@ func _interruption() -> void:
 	night.step(STEP)
 	night.control(TROLL, Vector2.ZERO, Vector2.UP, 0)
 	_advance(night, 27)
-	_expect(night.sack == [CAPTIVE, 1] and helper.target == -1 and helper.progress == 0 and night.rescued == 0, "Grab failed to interrupt the hold")
+	_expect(night.sack == [CAPTIVE] and not helper.captive and helper.progress == 0 and night.rescued == 0, "Turning around did not stop the hold, or a full sack grabbed the rescuer")
 
 func _chain() -> void:
-	var night := _round(true)
+	var night := _round()
 	_untie(night, 3)
 	_advance(night, 48)
 	var freed := night.actors[CAPTIVE]
 	var deadline := night.elapsed + freed.immune
 	night.control(3, Vector2.DOWN, Vector2.ZERO, 0)
-	night.control(CAPTIVE, Vector2.ZERO, Vector2.ZERO, Night.USE)
-	_advance(night, 48)
-	_expect(night.rescued == 2, "Chain fixture failed")
-	night.control(CAPTIVE, Vector2.ZERO, Vector2.ZERO, 0)
+	_expect(night.rescued == 1, "Chain fixture failed")
 	while night.actors[TROLL].remaining > 0:
 		night.step(STEP)
 	night.control(TROLL, Vector2.ZERO, Vector2.UP, Night.GRAB)

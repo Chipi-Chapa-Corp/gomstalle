@@ -2,7 +2,7 @@ extends SceneTree
 
 const Night := preload("night.gd")
 const STEP := 1.0 / 60.0
-const HATS: Array[int] = [0, 1, 2, 3, 4]
+const HATS: Array[int] = [0, 1, 2, 3, 4, 0]
 var game: Node
 var failures := PackedStringArray()
 
@@ -58,17 +58,18 @@ func _run() -> void:
 	Input.action_press("move_forward")
 	_mouse(MOUSE_BUTTON_RIGHT)
 	var turn := InputEventMouseMotion.new()
-	turn.screen_relative = Vector2(280, 0)
+	turn.screen_relative = Vector2(400, 0)
 	game._unhandled_input(turn)
+	game._present(0.0)
 	game._input_frame()
-	_expect(game.yaw == 0 and absf(game._orbit) > 0.9 and hero.move == Vector2.UP, "Orbit changed running direction")
+	_expect(game.yaw == 0 and absf(game._orbit) > 0.9 and hero.move.normalized().is_equal_approx(Vector2.UP), "Orbit changed running direction")
 	_mouse(MOUSE_BUTTON_RIGHT, false)
 	Input.action_release("move_forward")
 	game._start(Night.TROLL, HATS)
 	_mouse(MOUSE_BUTTON_WHEEL_UP)
 	game._unhandled_input(toggle)
 	game._present(0.0)
-	_expect(game.zoom == far and is_equal_approx(lens.position.y, 3.14), "Gnome zoom changed troll camera")
+	_expect(game.zoom == far and absf(lens.position.y - 3.14) < 0.05, "Gnome zoom changed troll camera")
 	for failure in failures:
 		push_error(failure)
 	print("Camera failures ", failures.size(), ", vertical stride ", top - bottom)

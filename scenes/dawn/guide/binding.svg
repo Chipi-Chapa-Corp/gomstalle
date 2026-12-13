@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1800" height="1152" viewBox="0 0 1200 768">
 	<defs>
 		<radialGradient id="velvet" cx=".49" cy=".2" r=".83">
-			<stop stop-color="#293c3d"/><stop offset=".46" stop-color="#16272b"/><stop offset="1" stop-color="#0e151d"/>
+			<stop stop-color="#3a2a48"/><stop offset=".46" stop-color="#241a30"/><stop offset="1" stop-color="#150f1d"/>
 		</radialGradient>
 		<linearGradient id="brass" x2=".28" y2="1">
 			<stop stop-color="#896543"/><stop offset=".18" stop-color="#f0ce8b"/><stop offset=".6" stop-color="#876143"/><stop offset=".85" stop-color="#d5aa64"/><stop offset="1" stop-color="#715039"/>

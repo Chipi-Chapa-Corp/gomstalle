@@ -94,9 +94,10 @@ func setup(kind: int, variant: int) -> void:
 		glow.visible = kind == 0
 		add_child(glow)
 
-func activate(lit := true) -> void:
-	model.set_instance_shader_parameter(&"lit", lit)
-	glow.visible = lit
+func activate(wake: float) -> void:
+	model.set_instance_shader_parameter(&"wake", wake)
+	glow.visible = wake > 0.0
+	glow.light_energy = 0.65 * wake
 
 func _bind(elder: Elder) -> void:
 	_parts.assign([elder._body, elder._head, elder._jaw, elder._braid, elder._sack, elder._lantern])
@@ -188,7 +189,7 @@ func _trace(axis: Vector2, delta: float) -> float:
 	return depth
 
 func bend(elder: Elder, delta: float) -> void:
-	if _parts.is_empty():
+	if _parts.is_empty() or _parts.any(func(part: MeshInstance3D) -> bool: return not supports.has(part.mesh)):
 		_bind(elder)
 	var near := delta > 0.0 and global_position.distance_squared_to(elder.global_position) < 36.0
 	if near or _near:

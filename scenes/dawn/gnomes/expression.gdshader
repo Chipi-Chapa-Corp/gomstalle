@@ -102,5 +102,5 @@ void fragment() {
 	ALBEDO = pow(dye, vec3(2.2));
 	ROUGHNESS = 0.81;
 	SPECULAR = 0.14;
-	EMISSION = ALBEDO * 0.038 + vec3(0.94, 0.93, 0.89) * shine;
+	EMISSION = vec3(0.94, 0.93, 0.89) * shine;
 }

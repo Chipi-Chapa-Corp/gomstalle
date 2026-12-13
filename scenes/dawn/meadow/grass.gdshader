@@ -58,7 +58,7 @@ void vertex() {
 		laid.xz = pressed * UV2.y * length_scale + side * (lateral * (0.12 + 0.85 * hinge) + 0.063 * along * along * curl);
 		laid.y = mix(-0.021, 0.016 + 0.024 * seed, hinge) + (0.057 + 0.053 * seed) * along * (1.0 - along);
 		vec2 tip = base.xz + laid.xz;
-		laid.y += surface_height(tip, soil_pressure(trail_at(tip)), fibres_map) - base.y;
+		laid.y += surface_height(tip, soil_pressure(trail_at(tip)), fibres_map) - base.y - imprint.a * (0.004 + 0.018 * seed);
 		offset = mix(offset, laid, imprint.z);
 		vec2 tilt = side * (0.36 * UV2.x + 0.14 * curl) + pressed * (0.29 * along - 0.16);
 		NORMAL = normalize(mix(NORMAL, vec3(tilt.x, 1.0, tilt.y), imprint.z));
@@ -87,6 +87,7 @@ void vertex() {
 	paint = mix(paint, vec3(0.68, 0.79, 0.36), 0.19 * thinness);
 	paint *= mix(vec3(1.0), vec3(0.83, 0.92, 0.74), smoothstep(0.48, 0.88, paint.g));
 	paint *= mix(vec3(1.0), vec3(1.14, 1.01, 0.78) * (0.89 + 0.24 * seed), imprint.z);
+	paint *= mix(vec3(1.0), vec3(0.86, 0.76, 0.6), imprint.a);
 	tint = pow(clamp(paint, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.44 * bend);
 }
 

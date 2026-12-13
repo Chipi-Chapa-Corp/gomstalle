@@ -6,9 +6,10 @@ import numpy as np
 
 from gear import belt, lantern, sack_on_belt
 from hands import sculpt_hand
+from kin import CRAG, NAMES, bog_crown, crag_back, crag_crown, elder_crown, recolor
 from mantle import lichen, mantle
 from palette import BRONZE, CORD, FUR, LEATHER, METAL, SKIN, SKIN_TONE, TARNISH
-from sculpt import Joint, export, oval, tint
+from sculpt import Joint, export, nodes, oval, tint
 from visage import sculpt_head, tuft
 
 
@@ -168,7 +169,7 @@ def legs(body, tag, side):
     foot.oval(TARNISH, (side * 0.374, 0.072, 0.414), (0.074, 0.064, 0.043), 8, 5, mark=METAL, shape=0.557)
 
 
-def torso(body):
+def torso(body, kind):
     breeches = Joint("Breeches", body)
     breeches.oval("323039", (0, 0.001, -0.094), (0.887, 0.29, 0.469), 20, 10, mark=FUR, shape=0.691)
     breeches.path("624435", oval((0, 0.124, -0.047), (0.789, 0.414), 20), 0.078, 8, 2, LEATHER, True, (0, 1, 0), shape=0.617)
@@ -211,14 +212,18 @@ def torso(body):
     lantern(body)
     sack_on_belt(body)
     mantle(body)
-    sculpt_head(body)
+    (elder_crown, crag_crown, bog_crown)[kind](sculpt_head(body))
+    if kind == CRAG:
+        crag_back(body)
     for side, tag in ((-1, "West"), (1, "East")):
         arms(body, tag, side)
         legs(body, tag, side)
 
 
 if __name__ == "__main__":
-    random.seed(31)
-    root = Joint("Elder")
-    torso(Joint("Body", root, (0, 1.58, 0)))
-    export(Path(__file__).resolve().parents[4] / "scenes/dawn/troll/elder.glb")
+    for kind, name in enumerate(NAMES):
+        random.seed(31)
+        nodes.clear()
+        torso(Joint("Body", Joint("Elder"), (0, 1.58, 0)), kind)
+        recolor(nodes, kind)
+        export(Path(__file__).resolve().parents[4] / f"scenes/dawn/troll/{name}.glb")

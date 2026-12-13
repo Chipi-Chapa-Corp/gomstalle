@@ -16,15 +16,17 @@ const GREENWOOD := Color("684335")
 const BEDROCK := Color("575760")
 const LICHEN := Color("66763a")
 const WIND := 0.13
-const FIELD := Vector2(21.0, 16.0)
+const FIELD := Clearing.LIMIT
+const PLATEAU := 4.8
+const SCARP := 2.2
 const BRIDGE_GROVE := [
-	Vector3(-20.3, 1.91, -38), Vector3(-24.6, 1.46, -46), Vector3(-16.8, 1.86, -38),
-	Vector3(-25.5, 1.37, -52), Vector3(-19.1, 1.59, -46), Vector3(-16.3, 1.32, -46),
+	Vector3(-20.3, 1.91, -55), Vector3(-24.6, 1.46, -63), Vector3(-16.8, 1.86, -55),
+	Vector3(-25.5, 1.37, -69), Vector3(-19.1, 1.59, -63), Vector3(-16.3, 1.32, -63),
 ]
 const ANCIENT_TREES := [
-	[Vector2(26.4, -13.3), Vector2(-25.4, 17.8), Vector2(8.7, 20.9), Vector2(-8.2, 20.5)],
-	[Vector2(-26.2, -13.1), Vector2(25.4, 8.7), Vector2(-17.7, 20.7), Vector2(17.2, -20.8)],
-	[Vector2(-19.9, -20.9), Vector2(26.0, 3.6), Vector2(0.8, 20.7), Vector2(18.6, 20.9)]
+	[Vector2(34.2, -13.3), Vector2(-31.6, 21.4), Vector2(8.7, 27.6), Vector2(-8.2, 27.2)],
+	[Vector2(-34.0, -13.1), Vector2(33.6, 8.7), Vector2(-19.7, 27.0), Vector2(23.2, -25.6)],
+	[Vector2(-24.9, -26.0), Vector2(34.0, -2.4), Vector2(0.8, 27.4), Vector2(22.6, 26.0)]
 ]
 
 var _random := RandomNumberGenerator.new()
@@ -165,6 +167,7 @@ func setup() -> void:
 	_topsoil(texture)
 	_trees()
 	_stones()
+	_scarp()
 	_understory()
 	_old_growth()
 	_sedges()
@@ -174,7 +177,7 @@ func set_trail(texture: Texture2D) -> void:
 	_duff.set_shader_parameter(&"trodden", texture)
 
 func _margin(east: float, south: float) -> float:
-	return maxf(absf(east) - FIELD.x, absf(south) - FIELD.y)
+	return Clearing.rim(Vector2(east, south))
 
 func _reserved(point: Vector2, width: float) -> bool:
 	for site: Rect2 in FOUNDATIONS:
@@ -197,15 +200,12 @@ func _height(east: float, south: float) -> float:
 	var margin := _margin(east, south)
 	if margin <= 0.0:
 		return 0.0
-	var field := Vector2(east, south)
-	var drop := 1.0
-	for site: Rect2 in FOUNDATIONS:
-		var delta := (field - site.get_center()).abs() - site.size * 0.5
-		drop *= smoothstep(0.0, 3.0, maxf(delta.x, delta.y))
 	var ridge := _noise.get_noise_2d(east * 0.38, south * 0.38)
-	var valley := _valley(east, south)
-	var banks := smoothstep(0.0, 13.0, margin) * (4.2 + 5.2 * ridge - 21.0 * valley * smoothstep(2.0, 12.0, margin))
-	return drop * (banks + smoothstep(10.0, 84.0, margin) * (22.0 + 28.0 * ridge))
+	var valley := _valley(east, south) * smoothstep(9.0, 16.0, margin)
+	var scarp := PLATEAU + 1.6 * ridge + smoothstep(3.0, 13.0, margin) * (2.2 + 5.2 * ridge - 14.0 * valley)
+	var village := 1.0 - smoothstep(12.0, 18.0, Vector2(east, south).distance_to(Vector2(Clearing.DECK.x, Clearing.DECK.z)))
+	var crest := lerpf(scarp, PLATEAU, village) * smoothstep(0.0, SCARP, margin)
+	return crest + smoothstep(10.0, 84.0, margin) * (22.0 + 28.0 * ridge) * (1.0 - village)
 
 func _path(east: float, south: float) -> float:
 	var crossroad := absf(south - sin(east * 0.36) * 2.4)
@@ -218,12 +218,12 @@ func _path(east: float, south: float) -> float:
 
 func _terrain() -> ArrayMesh:
 	var ground := Shape.new()
-	var columns := 185
+	var columns := 211
 	var cover := Image.create_empty(int(FIELD.x * 4) + 1, int(FIELD.y * 4) + 1, false, Image.FORMAT_RGB8)
 	for row in columns:
-		var south := _grid(92 - row)
+		var south := _grid(105 - row)
 		for column in columns:
-			var east := _grid(column - 92)
+			var east := _grid(column - 105)
 			var height := _height(east, south)
 			var normal := Vector3(height - _height(east + 0.3, south), 0.3, height - _height(east, south + 0.3)).normalized()
 			var path := 1.0 - smoothstep(0.05, 2.1, _path(east, south))
@@ -235,7 +235,7 @@ func _terrain() -> ArrayMesh:
 					shade = maxf(shade, 1.0 - smoothstep(0.55, 3.9, root.distance_to(Vector2(east, south))))
 			var color := Color(path, tint, shade)
 			ground.point(Vector3(east, height, south), normal, color)
-			if margin <= 0.0:
+			if absf(east) <= FIELD.x and absf(south) <= FIELD.y:
 				cover.set_pixel(roundi((FIELD.x + east) * 2), roundi((FIELD.y + south) * 2), color)
 			if row > 0 and column > 0 and _margin(east - 0.25, south + 0.25) > 0.0:
 				var start := ground.points.size() - columns - 2
@@ -244,7 +244,7 @@ func _terrain() -> ArrayMesh:
 	return ground.mesh()
 
 func _topsoil(grain: Texture2D) -> void:
-	const TILES := Vector2i(6, 4)
+	const TILES := Vector2i(9, 6)
 	const DENSITY := 24
 	var tile := PlaneMesh.new()
 	tile.size = FIELD * 2.0 / Vector2(TILES)
@@ -307,7 +307,7 @@ func _debris(size: Vector2, random: RandomNumberGenerator) -> ArrayMesh:
 
 func _grid(index: int) -> float:
 	var step := absi(index)
-	return signi(index) * (minf(step, 52.0) * 0.5 + maxf(0, step - 52) * 1.45 + maxf(0, step - 72) * 2.2)
+	return signi(index) * (minf(step, 66.0) * 0.5 + maxf(0, step - 66) * 1.45 + maxf(0, step - 86) * 2.2)
 
 func _batch(mesh: Mesh, transforms: Array[Transform3D], shadows: bool, material: ShaderMaterial = _material) -> void:
 	if not shadows and mesh.surface_get_array_len(0) * transforms.size() < 50000:
@@ -356,7 +356,7 @@ func _trees() -> void:
 				var east := side * radius
 				var south := front * radius
 				var valley := _valley(east, south)
-				if south < -15 and absf(east) < 14 and south > -32 or valley > 0.6 and radius < 34.0:
+				if south < -23 and absf(east) < 14 and south > -49 or valley > 0.6 and radius < 34.0:
 					continue
 				var size := _random.randf_range(0.55, 1.52) * (1.0 - 0.4 * valley)
 				var root := Vector3(east, _height(east, south) - 0.55, south)
@@ -433,8 +433,8 @@ func _stones() -> void:
 	for variant in 4:
 		var rocks: Array[Transform3D] = []
 		for index in 61:
-			var east := _random.randf_range(-32.0, 32.0)
-			var south := _random.randf_range(-27.0, 27.0)
+			var east := _random.randf_range(-FIELD.x - 11.0, FIELD.x + 11.0)
+			var south := _random.randf_range(-FIELD.y - 11.0, FIELD.y + 11.0)
 			var size := _random.randf_range(0.65, 3.7)
 			if _margin(east, south) < 1.15 * size or _reserved(Vector2(east, south), size):
 				continue
@@ -444,12 +444,42 @@ func _stones() -> void:
 				rocks.append(placement)
 		_batch(_boulder(), rocks, true)
 
+func _scarp() -> void:
+	_random.seed = 61257
+	var faces: Array[ArrayMesh] = [_boulder(), _boulder(), _boulder(), _boulder()]
+	var rocks: Array[Array] = [[], [], [], []]
+	var angle := 0.0
+	while angle < TAU:
+		var ray := Vector2.from_angle(angle)
+		var near := 0.0
+		var far := FIELD.length()
+		for halving in 24:
+			var middle := (near + far) * 0.5
+			if Clearing.rim(ray * middle) < 0.0:
+				near = middle
+			else:
+				far = middle
+		var foot := ray * near
+		var normal := Vector2(Clearing.rim(foot + Vector2.RIGHT * 0.05) - Clearing.rim(foot + Vector2.LEFT * 0.05), Clearing.rim(foot + Vector2.DOWN * 0.05) - Clearing.rim(foot + Vector2.UP * 0.05)).normalized()
+		var width := _random.randf_range(1.45, 2.6)
+		var height := width * _random.randf_range(0.95, 1.5)
+		var center := foot + normal * width * 0.95
+		var turn := atan2(-normal.y, normal.x) + _random.randf_range(-0.3, 0.3)
+		var basis := Basis(Vector3.UP, turn).scaled_local(Vector3(width, height, width * _random.randf_range(0.9, 1.25)))
+		var rocks_of_variant: Array = rocks[_random.randi() % rocks.size()]
+		rocks_of_variant.append(Transform3D(basis, Clearing.point(center, height * 0.45)))
+		angle += width * 1.1 / near
+	for variant in faces.size():
+		var placements: Array[Transform3D] = []
+		placements.assign(rocks[variant])
+		_batch(faces[variant], placements, true)
+
 func _old_growth() -> void:
 	_random.seed = 91861
 	for sites: Array in ANCIENT_TREES:
 		var trees: Array[Transform3D] = []
 		for site: Vector2 in sites:
-			var root := Vector3(site.x, minf(0.0, _height(site.x, site.y)), site.y)
+			var root := Vector3(site.x, _height(site.x, site.y), site.y)
 			trees.append(_placement(root, _random.randf_range(0.84, 1.09), _random.randf_range(0.85, 1.13)))
 		_batch(_ancient_tree(), trees, true)
 
@@ -587,8 +617,8 @@ func _understory() -> void:
 		var mounds: Array[Transform3D] = []
 		var bank := _bank()
 		var spread := _spread(bank)
-		for index in 72:
-			var field := Vector2(_random.randf_range(-24, 24), _random.randf_range(-19, 19))
+		for index in 144:
+			var field := Vector2(_random.randf_range(-FIELD.x - 3.0, FIELD.x + 3.0), _random.randf_range(-FIELD.y - 3.0, FIELD.y + 3.0))
 			var size := _random.randf_range(0.61, 1.16)
 			var radius := spread * size
 			if _path(field.x, field.y) < 0.87 + radius or not _open_ground(field, radius):
@@ -602,10 +632,10 @@ func _understory() -> void:
 	for variant in 3:
 		var pebbles: Array[Transform3D] = []
 		var leaves: Array[Transform3D] = []
-		for index in 580:
-			var field := Vector2(_random.randf_range(-20, 20), _random.randf_range(-15, 15))
+		for index in 1160:
+			var field := Vector2(_random.randf_range(-FIELD.x, FIELD.x), _random.randf_range(-FIELD.y, FIELD.y))
 			var size := _random.randf_range(0.68, 1.26)
-			if not _open_ground(field, 0.44 * size):
+			if _margin(field.x, field.y) > -0.3 or not _open_ground(field, 0.44 * size):
 				continue
 			var trail := _path(field.x, field.y)
 			if trail < 1.13 and _random.randf() < 0.56:
@@ -615,10 +645,10 @@ func _understory() -> void:
 		_batch(_gravel(), pebbles, false, _duff)
 		_batch(_litter(variant), leaves, false, _duff)
 		var tint: Color = [Color("86ab52"), Color("52955c"), Color("92a847")][variant]
-		_colonies(_rosette(tint), 140, 0.23, 9)
-		_colonies(_fern(tint), 90, 0.58, 4)
-		_colonies(_berries(variant), 75, 0.36, 5)
-		_colonies(_flowers(variant), 75, 0.26, 8)
+		_colonies(_rosette(tint), 280, 0.23, 9)
+		_colonies(_fern(tint), 180, 0.58, 4)
+		_colonies(_berries(variant), 150, 0.36, 5)
+		_colonies(_flowers(variant), 150, 0.26, 8)
 
 func _spread(shape: Shape, sway := true) -> float:
 	var radius := 0.0
@@ -652,7 +682,7 @@ func _colonies(plant: Shape, patches: int, spacing: float, count: int) -> void:
 	var plants: Array[Transform3D] = []
 	var spread := _spread(plant)
 	for patch in patches:
-		var center := Vector2(_random.randf_range(-21, 21), _random.randf_range(-16, 16))
+		var center := Vector2(_random.randf_range(-FIELD.x, FIELD.x), _random.randf_range(-FIELD.y, FIELD.y))
 		var cover := _noise.get_noise_2dv(center * 3.1)
 		if cover < -0.24 and _margin(center.x, center.y) < -1.5:
 			continue

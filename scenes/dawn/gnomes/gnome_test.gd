@@ -100,10 +100,16 @@ func _untie(actor: Gnome) -> void:
 	_expect(drift.x < 0.029, "first hand pins the hitch")
 	_expect(drift.y < 0.029, "second hand pulls the loose strand")
 	_expect(release < 0.07, "fingers release the rising strand without snapping")
+	var fresh := Gnome.new()
+	actor.add_sibling(fresh)
+	fresh.setup(actor.variant)
 	actor.untie(actor.to_global(Vector3(-0.07, 0.37, 0.25)), actor.to_global(Vector3(0.1, 0.31, 0.22)), 0.42)
+	fresh.age = actor.age
 	actor.animate(1.0, 0.0, &"idle", 0.0)
-	for elbow in actor.elbows:
-		_expect(elbow.basis.x.is_equal_approx(Vector3.RIGHT), "interrupted pull releases wrist twist")
+	fresh.animate(1.0, 0.0, &"idle", 0.0)
+	for index in 2:
+		_expect(actor.elbows[index].basis.x.distance_to(fresh.elbows[index].basis.x) < 0.01, "interrupted pull releases wrist twist")
+	fresh.free()
 
 
 func _plant(actor: Gnome, sleeves: Sleeves) -> void:

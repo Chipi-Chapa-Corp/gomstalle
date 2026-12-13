@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, cull_disabled;
 
-instance uniform bool lit = false;
+instance uniform float wake = 0.0;
 instance uniform vec4 flex = vec4(0.0);
 instance uniform vec3 pivots;
 instance uniform vec4 profile0;
@@ -193,10 +193,15 @@ void fragment() {
 	float relief = 0.0015 * strokes + 0.00031 * stipple;
 	float light = max(0.0, UV2.y);
 	int style = int(round(UV2.x));
+	float individual = grain(MODEL_MATRIX[3].xz * 3.7);
+	if (style == 11) {
+		vec3 hue = mix(vec3(1.0, 0.36, 0.07), vec3(0.74, 0.08, 0.035), individual) * max(tint.r, max(tint.g, tint.b));
+		tint = mix(tint, hue, 0.6);
+	}
 	if (style == 1) {
 		vec3 wood = tint;
 		float rib = 15.0 * UV.x;
-		vec2 timber = vec2(rib, UV.y);
+		vec2 timber = vec2(rib, 2.3 * UV.y);
 		float swell = brush(timber * vec2(1.41, 1.63) + 0.78) - 0.5;
 		float ripple = brush(timber * vec2(2.31, 4.32) + 0.65 * swell) - 0.5;
 		float sweep = 0.4 * swell + 0.165 * ripple + 0.063 * (broad - 0.5) + 0.021 * (strokes - 0.5);
@@ -207,7 +212,7 @@ void fragment() {
 		float bristle = mix(0.5, brush(timber * vec2(39.0, 13.9) + 0.84 * fiber), detail);
 		float split = timber.x * 2.38 + 0.86 * plate + 0.14 * fiber + 0.048 * bristle;
 		float taper = smoothstep(0.26, 0.78, plate - ripple * 0.47);
-		float crack = groove(split, 0.017 + 0.075 * taper) * (0.19 + 0.81 * taper);
+		float crack = groove(split, 0.03 + 0.1 * taper) * (0.42 + 0.58 * taper);
 		float lip = groove(split - 0.116, 0.054) * smoothstep(0.21, 0.7, fiber);
 		float splinter = groove(timber.x * 8.71 + 0.67 * plate + 0.46 * fiber, 0.074);
 		float fissure = max(max(crack, knot), 0.63 * splinter * smoothstep(0.31, 0.7, bristle));
@@ -217,12 +222,12 @@ void fragment() {
 		tint = mix(tint, vec3(0.186, 0.152, 0.142), 0.51 * dry);
 		tint = mix(tint, vec3(0.32, 0.182, 0.086), 0.31 * scrape + 0.23 * lip);
 		tint = mix(tint, vec3(0.72, 0.24, 0.048), min(0.76, light * 0.74));
-		value = (0.34 + 1.03 * ridge + 0.52 * lip + 0.24 * strokes + 0.19 * stipple) * (1.0 - 0.76 * fissure);
-		relief = 0.011 * plate + 0.0038 * fiber + 0.0011 * bristle - 0.003 * max(crack, knot) + 0.0012 * lip + 0.0004 * stipple;
-		ROUGHNESS = 0.85 - 0.24 * ridge + 0.14 * fissure;
-		SPECULAR = 0.33;
+		value = (0.34 + 1.03 * ridge + 0.52 * lip + 0.24 * strokes + 0.19 * stipple) * (1.0 - 0.87 * fissure);
+		relief = 0.016 * plate + 0.0038 * fiber + 0.0011 * bristle - 0.007 * max(crack, knot) + 0.0012 * lip + 0.0004 * stipple;
+		ROUGHNESS = 0.9 - 0.12 * ridge + 0.08 * fissure;
+		SPECULAR = 0.16;
 		if (COLOR.a > 0.0 && near_detail > 0.0) {
-			vec2 trunk = vec2(mix(rib, timber.x, 0.64) * 0.434, UV.y);
+			vec2 trunk = vec2(mix(rib, timber.x, 0.64) * 0.434, timber.y);
 			float pixel = max(length(dFdx(trunk)), length(dFdy(trunk)));
 			float micro = 1.0 - smoothstep(0.00052, 0.0026, pixel);
 			float close = 1.0 - smoothstep(0.002, 0.009, pixel);
@@ -280,7 +285,7 @@ void fragment() {
 		float row = clamp(floor((UV.y - 0.11) / 0.48), 0.0, 2.0);
 		float count = 9.0 + floor(4.0 * COLOR.a) - 3.0 * row;
 		float column = UV.x * count + row * (0.21 + 0.67 * COLOR.a);
-		vec2 cell = vec2(mod(floor(column), count), row) + COLOR.a;
+		vec2 cell = vec2(mod(floor(column), count), row) + COLOR.a + 9.1 * individual;
 		float shift = grain(cell + 0.74) - 0.5;
 		vec2 offset = vec2((fract(column) - 0.5 + shift * 0.31) * 0.76,
 			(UV.y - (0.36 + row * 0.48 + 0.108 * shift)) * (1.0 + 0.26 * row));
@@ -323,8 +328,9 @@ void fragment() {
 			float inlay = 1.0 - smoothstep(0.021, 0.033, stroke);
 			relief -= groove * 0.02;
 			tint *= 1.0 - groove * 0.72;
-			tint = mix(tint, lit ? vec3(1.0, 0.43, 0.082) : vec3(0.28, 0.43, 0.69), inlay);
-			light = lit ? inlay * 3.82 + 0.86 * exp(-11.0 * stroke) : inlay * 0.23;
+			float filled = smoothstep(-0.05, 0.0, mix(0.4, 1.7, wake) - point.y);
+			tint = mix(tint, mix(vec3(0.28, 0.43, 0.69), vec3(1.0, 0.43, 0.082), filled), inlay);
+			light = inlay * mix(0.23, 3.82, filled) + 0.86 * exp(-11.0 * stroke) * step(1.0, wake);
 		}
 	} else if (style == 8 || style == 9) {
 		vec2 grain_uv = vec2(137.0 * UV.x + 0.57 * broad + 0.31 * strokes, UV.y * 4.65);
@@ -356,9 +362,15 @@ void fragment() {
 	} else if (style == 12) {
 		light = 2.63 + 1.81 * sin(TIME * 1.93 + 13.0 * local.x);
 	} else if (style == 13) {
-		float bands = sin(UV.y * 32.7 + 2.5 * broad + 0.57 * stipple);
-		value *= 0.92 + 0.16 * bands;
-		relief += 0.002 * bands;
+		float zone = UV.y * 17.0 + 1.6 * broad + 0.7 * brush(vec2(UV.x * 31.0, UV.y * 7.0));
+		float ring = groove(zone, 0.16);
+		float velvet = brush(plane * vec2(173.0, 151.0) + 2.0 * strokes);
+		float pale = smoothstep(0.35, 0.65, abs(fract(zone * 0.5) - 0.5) * 2.0);
+		tint = mix(tint, tint * vec3(1.22, 1.12, 0.92), 0.45 * pale);
+		value *= 0.84 + 0.18 * velvet + 0.12 * stipple - 0.24 * ring;
+		relief += 0.0022 * ring + 0.0007 * velvet;
+		ROUGHNESS = 0.94;
+		SPECULAR = 0.1;
 	} else if (style == 14) {
 		float across = abs(UV.x);
 		float taper = smoothstep(0.02, 0.25, UV.y) * (1.0 - smoothstep(0.71, 1.0, UV.y));
@@ -378,8 +390,9 @@ void fragment() {
 		float velvet = pile(local * vec3(78.1, 51.4, 76.8) + 1.61 * pads + 1.13 * strokes);
 		velvet = mix(velvet, 0.5, smoothstep(0.007, 0.018, pixel));
 		float nap = 0.34 * pads + 0.38 * velvet + 0.28 * stipple;
-		float edge = damp + 0.21 * broad + 0.23 * nap + 0.14 * strokes;
-		float cover = style == 4 ? 1.0 : smoothstep(0.67, 0.8, edge) * COLOR.a * (1.0 - smoothstep(0.0, 0.26, abs(UV2.y)));
+		float clump = pile(local * 2.3 + 0.5 * broad);
+		float edge = 0.5 * clump + 0.42 * slope + 0.2 * damp + 0.05 * nap;
+		float cover = style == 4 ? 1.0 : smoothstep(0.62, 0.68, edge) * COLOR.a * (1.0 - smoothstep(0.0, 0.26, abs(UV2.y)));
 		vec3 moss = mix(vec3(0.181, 0.171, 0.049), vec3(0.059, 0.109, 0.037), smoothstep(0.12, 0.75, damp));
 		moss = mix(moss, tint, style == 4 ? 0.29 : 0.17);
 		float buds = smoothstep(0.59, 0.78, nap) * smoothstep(0.32, 0.68, strokes);

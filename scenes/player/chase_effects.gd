@@ -84,6 +84,7 @@ func _update_arc() -> void:
 		add_child(_arc)
 	_arc.show()
 	_arc.basis = player.model.basis.orthonormalized()
+	_arc.set_instance_shader_parameter(&"outfit", player.looks.outfit_index)
 	_arc.set_instance_shader_parameter("progress", progress)
 
 func _stamp(travel: Vector3) -> void:

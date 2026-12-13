@@ -93,10 +93,12 @@ func test_remote_sweep_matches_active_attack_and_is_cancelled_by_stun() -> void:
 	assert_false(effects.has_node("Sweep"))
 	for frame in 13:
 		await get_tree().physics_frame
-	assert_true(effects.get_node("Sweep").is_visible_in_tree())
+	var sweep := effects.get_node("Sweep") as MeshInstance3D
+	assert_true(sweep.is_visible_in_tree())
+	assert_eq(sweep.get_instance_shader_parameter(&"outfit"), hunter.looks.outfit_index)
 	hunter.is_stunned = true
 	await get_tree().physics_frame
-	assert_false(effects.get_node("Sweep").is_visible_in_tree())
+	assert_false(sweep.is_visible_in_tree())
 
 func test_local_ambience_changes_rooms_and_clock_only_ticks_in_final_seconds() -> void:
 	await _start(1)

@@ -71,20 +71,6 @@ def mix_at(target, source, start, gain=1, pan=0, wrap=False):
         target[offset:offset + count] += stereo[:count] * gain
 
 
-def music():
-    result = np.zeros((RATE * 96, 2))
-    chords = [(50, 57, 62, 65), (48, 55, 60, 64), (43, 50, 57, 62), (45, 52, 59, 64)]
-    for bar in range(16):
-        chord = chords[(bar // 2) % len(chords)]
-        for offset, voice, gain in [(0, 0, 0.28), (1.48, 2, 0.16), (3.03, 1, 0.2), (4.51, 3, 0.13)]:
-            note = chord[voice]
-            mix_at(result, room(pluck(440 * 2 ** ((note - 69) / 12)), 0.28), bar * 6 + offset, gain, (-1) ** voice * 0.28, True)
-    for phrase_start, notes in [(6, [74, 72, 69]), (30, [69, 67, 65]), (54, [74, 76, 72]), (78, [69, 67, 62])]:
-        for index, note in enumerate(notes):
-            mix_at(result, room(recorder(440 * 2 ** ((note - 69) / 12), 1.65 if index < 2 else 2.9), 0.33), phrase_start + index * 2.25, 0.19, 0.12, True)
-    return result
-
-
 def ambience():
     duration = 48
     result = np.zeros((RATE * duration, 2))
@@ -149,14 +135,6 @@ def cues():
     latch = impact(0.25, [98, 213, 1401], 27, 0.2) * 0.52
     door[round(RATE * 0.45):round(RATE * 0.45) + len(latch)] += latch
     result["door"] = room(door)
-    for name, notes, length in [("shrine", [62, 69, 74], 3.4), ("round_start", [50, 57, 62], 3.4), ("round_end", [62, 65, 69, 74], 4.2), ("portal", [38, 50, 57, 62, 69], 5.5)]:
-        chord = np.zeros((round(RATE * length), 2))
-        for index, note in enumerate(notes):
-            sound = room(pluck(440 * 2 ** ((note - 69) / 12)), 0.35)
-            mix_at(chord, sound, index * 0.17, 0.27, (index % 2 * 2 - 1) * 0.25)
-        if name in ["portal", "shrine"]:
-            mix_at(chord, swell(length - 0.1, 120, 1400), 0, 0.035)
-        result[name] = edges(chord)
     return result
 
 
@@ -179,13 +157,15 @@ def main():
     parser.add_argument("--demo", type=Path)
     args = parser.parse_args()
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    score = music()
     atmosphere = ambience()
     effects = cues()
-    report = {"castle_music": write("castle_music", score, True), "castle_air": write("castle_air", atmosphere, True)}
+    report = {"castle_air": write("castle_air", atmosphere, True)}
     report.update({name: write(name, samples) for name, samples in effects.items()})
     if args.demo:
-        demo = score[:RATE * 32].copy() * 10 ** (-15 / 20)
+        audio = subprocess.check_output(["ffmpeg", "-v", "error", "-i", OUTPUT / "nocturne.ogg", "-t", "32", "-f", "f32le", "-"])
+        demo = np.frombuffer(audio, dtype="<f4").reshape(-1, 2) * 10 ** (-15 / 20)
+        for cue in ("shrine", "portal"):
+            effects[cue] = wavfile.read(OUTPUT / (cue + ".wav"))[1] / 32768
         demo += atmosphere[:len(demo)] * 10 ** (-20 / 20)
         for index in range(12):
             mix_at(demo, effects[f"step_armor_{index % 3}"], 3 + index * 0.43, 0.3, -0.1)

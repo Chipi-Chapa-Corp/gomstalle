@@ -1,14 +1,14 @@
 import numpy as np
 from scipy import signal
 
-from generate import RATE, RNG, edges, impact, mix_at, noise, pluck, room, swell, timeline, write
+from generate import RATE, RNG, edges, impact, mix_at, noise, room, swell, timeline, write
 
 
 def stereo(duration):
     return np.zeros((round(RATE * duration), 2))
 
 
-def vault(samples, decay, loop=False):
+def vault(samples, decay):
     reflections = stereo(decay)
     for channel in range(2):
         reflections[:, channel] = noise(decay, 130, 3200) * np.exp(-timeline(decay) * 6 / decay)
@@ -16,9 +16,7 @@ def vault(samples, decay, loop=False):
         reflections[:, channel] /= np.linalg.norm(reflections[:, channel])
     wet = signal.fftconvolve(samples, reflections, axes=0)
     result = samples + 0.32 * wet[:len(samples)]
-    if loop:
-        result[:len(wet) - len(samples)] += 0.32 * wet[len(samples):]
-    return result if loop else edges(result, 0.08)
+    return edges(result, 0.08)
 
 
 def strings(note, duration):
@@ -31,31 +29,6 @@ def strings(note, duration):
         for harmonic in range(1, 10):
             result += np.sin(phase * harmonic + RNG.uniform(0, 6)) / harmonic ** 1.55
     return result * np.sin(np.pi * seconds / duration) ** 1.6
-
-
-def nocturne():
-    score = stereo(48)
-    for bar, chord in enumerate([(38, 45, 53), (34, 41, 52), (31, 41, 50), (33, 40, 49)]):
-        for voice, note in enumerate(chord):
-            mix_at(score, strings(note, 16), bar * 12 - 2 + voice * 0.6, 0.19 / (1 + voice), [0, -0.5, 0.45][voice], True)
-    for start, note in [(0, 74), (2, 69), (3, 65), (7.5, 64), (15, 72), (19, 69), (23, 65),
-                        (26, 62), (28, 57), (29, 65), (31, 64), (39, 61), (42, 69), (46, 76)]:
-        mix_at(score, pluck(440 * 2 ** ((note - 69) / 12)), start, 0.12, RNG.uniform(-0.65, 0.65), True)
-    for start, note in [(9, 69), (21, 64), (32, 65), (35, 64), (44, 61)]:
-        mix_at(score, strings(note, 5), start, 0.038, RNG.uniform(-0.45, 0.45), True)
-    return vault(score, 3.8, True)
-
-
-def pursuit():
-    score = stereo(8)
-    for measure, bass in enumerate([38, 38, 34, 33]):
-        for beat, note in enumerate([bass, 45, 50, 51, 50, 45, 53, 52]):
-            accent = [1.0, 0.24, 0.4, 0.72, 0.3, 0.52, 0.82, 0.28][beat]
-            start = measure * 2 + beat * 0.25
-            mix_at(score, strings(note, 0.34), start, accent * 0.25, (-1) ** beat * 0.28, True)
-            mix_at(score, swell(0.13, 420, 2900), start, 0.013 * accent, (-1) ** beat * 0.5, True)
-        mix_at(score, strings(62 + measure, 2.4), measure * 2, 0.028, 0.35, True)
-    return vault(score, 1.7, True)
 
 
 def heartbeat():
@@ -110,7 +83,7 @@ def chambers():
 
 
 def main():
-    sounds = {"nocturne": nocturne(), "pursuit": pursuit(), "heartbeat": heartbeat(), "breath": breath(),
+    sounds = {"heartbeat": heartbeat(), "breath": breath(),
               "sweep": sweep(), "tick": room(impact(0.13, [390, 963, 2187], 52, 0.61), 0.23)}
     sounds.update({name: vault(samples, 2.3) for name, samples in chambers().items()})
     for name, samples in sounds.items():

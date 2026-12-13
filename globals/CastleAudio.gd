@@ -32,14 +32,36 @@ const ACTION_SOUNDS: Dictionary[StringName, StringName] = {
 	&"Attack": &"swing", &"Jump": &"jump", &"Roll": &"roll", &"Throw": &"throw",
 }
 
+class ScorePart:
+	var stream: AudioStreamOggVorbis
+	var playing: bool:
+		get:
+			return mix.get_sync_stream_volume(index) > -INF
+	var mix: AudioStreamSynchronized
+	var index: int
+
+	func _init(score: AudioStreamSynchronized, source: AudioStreamOggVorbis) -> void:
+		stream = source
+		mix = score
+		index = mix.stream_count
+		mix.stream_count += 1
+		mix.set_sync_stream(index, stream)
+		mix.set_sync_stream_volume(index, -INF)
+
+	func fade(target: float, step: float) -> void:
+		var gain := db_to_linear(mix.get_sync_stream_volume(index))
+		mix.set_sync_stream_volume(index, linear_to_db(move_toward(gain, target, step)))
+
 var music := AudioStreamPlayer.new()
 var ambience := AudioStreamPlayer.new()
 var spatial_voices: Array[AudioStreamPlayer3D] = []
 var interface_voices: Array[AudioStreamPlayer] = []
 var listener: CharacterBody3D
 var pulse := 0.0
-var _nocturne: AudioStreamPlayer
-var _pursuit: AudioStreamPlayer
+var _score := AudioStreamSynchronized.new()
+var _round_music := AudioStreamPlayer.new()
+var _nocturne := ScorePart.new(_score, preload("res://assets/sounds/castle/nocturne.ogg"))
+var _pursuit := ScorePart.new(_score, preload("res://assets/sounds/castle/pursuit.ogg"))
 var _heart: AudioStreamPlayer
 var _breath: AudioStreamPlayer
 var _tick: AudioStreamPlayer
@@ -66,8 +88,8 @@ func _ready() -> void:
 	add_child(ambience)
 	music.play()
 	ambience.play()
-	_nocturne = _layer(preload("res://assets/sounds/castle/nocturne.ogg"))
-	_pursuit = _layer(preload("res://assets/sounds/castle/pursuit.ogg"))
+	_round_music.stream = _score
+	add_child(_round_music)
 	_heart = _layer(preload("res://assets/sounds/castle/heartbeat.ogg"))
 	_breath = _layer(preload("res://assets/sounds/castle/breath.ogg"))
 	_tick = _layer(preload("res://assets/sounds/castle/tick.ogg"))
@@ -92,13 +114,6 @@ func _layer(stream: AudioStream) -> AudioStreamPlayer:
 	add_child(voice)
 	return voice
 
-func _fade(voice: AudioStreamPlayer, gain: float, delta: float) -> void:
-	voice.volume_linear = move_toward(voice.volume_linear, gain, delta * 0.23)
-	if voice.volume_linear > 0.0 and not voice.playing:
-		voice.play()
-	elif voice.volume_linear == 0.0 and voice.playing:
-		voice.stop()
-
 func _physics_process(delta: float) -> void:
 	var in_castle := GameState.game_state != GameState.State.IDLE
 	var hunting := GameState.game_state == GameState.State.STARTED
@@ -106,13 +121,20 @@ func _physics_process(delta: float) -> void:
 	var playing: bool = in_round and is_instance_valid(listener) and not listener.is_dead \
 		and not GameState.portal_cinematic_active and GameState.can_player_act(listener.peer_id)
 	var danger := _exposure() if playing and hunting else 0.0
-	_danger = move_toward(_danger, danger, delta * (3.0 if danger > _danger else 0.75))
-	var target_music := -54.0 if in_round else (-16.0 if in_castle else -11.0)
-	music.volume_db = move_toward(music.volume_db, target_music, delta * 22.0)
+	var revealing := GameState.portal_cinematic_active
+	_danger = move_toward(_danger, danger, delta * (3.0 if danger > _danger or revealing else 0.75))
+	var menu_gain := 0.0 if in_round else (0.12 if in_castle else 0.2)
+	music.volume_linear = move_toward(music.volume_linear, menu_gain, delta * 0.23)
 	ambience.volume_db = move_toward(ambience.volume_db, -17.0 if in_castle else -24.0, delta * 6.0)
-	var bed := 0.076 if playing and listener.is_crouching else 0.13
-	_fade(_nocturne, lerpf(bed, 0.035, _danger) if in_round else 0.0, delta)
-	_fade(_pursuit, 0.21 * _danger, delta)
+	var bed := 0.076 if playing and listener.is_crouching else 0.14
+	if revealing:
+		bed = 0.026
+	var fade_step := delta * (0.4 if revealing else 0.23)
+	_nocturne.fade(lerpf(bed, 0.061, _danger) if in_round else 0.0, fade_step)
+	_pursuit.fade(0.20 * _danger, fade_step)
+	var audible := _nocturne.playing or _pursuit.playing
+	if _round_music.playing != audible:
+		_round_music.playing = audible
 	pulse = move_toward(pulse, 0.0, delta * 2.9)
 	if not playing:
 		return

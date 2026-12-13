@@ -49,7 +49,7 @@ func refresh_lobby_list() -> void:
 		return
 	Steam.addRequestLobbyListDistanceFilter(Steam.LOBBY_DISTANCE_FILTER_WORLDWIDE)
 	Steam.addRequestLobbyListStringFilter("_app_id", APP_LOBBY_TAG, Steam.LOBBY_COMPARISON_EQUAL)
-	Steam.addRequestLobbyListStringFilter("protocol", str(NetworkManager.PROTOCOL_VERSION), Steam.LOBBY_COMPARISON_EQUAL)
+	Steam.addRequestLobbyListStringFilter("protocol", str(NetworkManager.protocol_version), Steam.LOBBY_COMPARISON_EQUAL)
 	Steam.addRequestLobbyListStringFilter("state", "waiting", Steam.LOBBY_COMPARISON_EQUAL)
 	Steam.addRequestLobbyListFilterSlotsAvailable(1)
 	Steam.requestLobbyList()
@@ -102,7 +102,7 @@ func _on_lobby_created(lobby_connect: int, lobby_id: int) -> void:
 	current_lobby_id = lobby_id
 	Steam.setLobbyJoinable(lobby_id, false)
 	Steam.setLobbyData(lobby_id, "_app_id", APP_LOBBY_TAG)
-	Steam.setLobbyData(lobby_id, "protocol", str(NetworkManager.PROTOCOL_VERSION))
+	Steam.setLobbyData(lobby_id, "protocol", str(NetworkManager.protocol_version))
 	Steam.setLobbyData(lobby_id, "name", Steam.getPersonaName())
 
 	_peer = SteamMultiplayerPeer.new()
@@ -138,8 +138,8 @@ func _on_lobby_joined(lobby_id: int, _permissions: int, _locked: bool, response:
 		return
 
 	current_lobby_id = lobby_id
-	if Steam.getLobbyData(lobby_id, "_app_id") != APP_LOBBY_TAG or Steam.getLobbyData(lobby_id, "protocol") != str(NetworkManager.PROTOCOL_VERSION):
-		join_failed.emit(tr("This castle uses a different game version."))
+	if Steam.getLobbyData(lobby_id, "_app_id") != APP_LOBBY_TAG or Steam.getLobbyData(lobby_id, "protocol") != str(NetworkManager.protocol_version):
+		join_failed.emit(tr("This lobby uses a different game version."))
 		return
 	_peer = SteamMultiplayerPeer.new()
 	_peer.server_relay = true

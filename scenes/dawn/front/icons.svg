@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="96" viewBox="0 0 384 48">
+	<g fill="white" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M9 29Q20 21 41 25Q39 15 28 10L32 5Q20 2 9 29M4 35Q2 26 37 26Q47 27 43 34Q25 30 4 35M11 36Q18 35 23 37Q29 33 37 36Q35 41 24 45Q14 42 11 36"/>
+		<g transform="translate(48)">
+			<path fill-rule="evenodd" d="M12 17Q4 14 5 4Q-4 18 6 25L9 37L24 45L39 37L42 25Q52 18 43 4Q44 14 36 17Q24 8 12 17M11 22L21 25Q21 33 11 27ZM37 22L27 25Q27 33 37 27ZM16 36L20 32L29 32L32 36Z"/>
+		</g>
+		<path d="M108 8Q108 3 114 6L136 21Q141 24 136 27L114 42Q108 45 108 40Z"/>
+		<g transform="translate(144)">
+			<path fill-rule="evenodd" d="M4 22L24 4L44 22L41 25L39 24V42H9V24L7 25ZM22 21V27H16V31H22V37H26V31H32V27H26V21Z"/>
+		</g>
+		<g transform="translate(192)">
+			<path d="M18 5L41 6V42L18 43V37H35V11H18ZM3 21H18V14L31 24L18 35V27H3Z"/>
+		</g>
+		<g transform="translate(240)">
+			<rect x="4" y="10" width="40" height="28" rx="4" stroke="white" stroke-width="4" fill="none"/>
+			<path d="M11 18H12M19 18H20M27 18H28M35 18H36M11 25H12M19 25H20M27 25H28M35 25H36M17 31H31" stroke="white" stroke-width="3.5"/>
+		</g>
+		<g transform="translate(288)" fill="none" stroke="white" stroke-width="5.5">
+			<path d="M24 4V22M14 11A17 17 0 1 0 34 11"/>
+		</g>
+		<g transform="translate(336)" stroke="white" stroke-width="6" fill="none">
+			<path d="M22 9L6 24L22 39M6 24H42"/>
+		</g>
+	</g>
+</svg>

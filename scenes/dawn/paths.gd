@@ -76,6 +76,7 @@ class Field:
 		limit = LIMIT - Vector2.ONE * radius
 
 var _gnome := Field.new(GNOME)
+var _outdoors := Field.new(GNOME)
 var _troll := Field.new(TROLL)
 
 func _init() -> void:
@@ -99,17 +100,23 @@ func _init() -> void:
 		var offset := Vector2(0, OPENING + wall.y).rotated(-angle)
 		_gnome.solids.append(Solid.new(center + offset, wall, angle))
 		_gnome.solids.append(Solid.new(center - offset, wall, angle))
+	_outdoors.solids.assign(_gnome.solids)
+	for index in Map.LOGS.size():
+		_outdoors.solids.append(Solid.new(Map.LOGS[index], Vector2(LOG_HALF.x - GNOME + CONTACT, OPENING), Map.ANGLES[index]))
 
 func tunnel(at: Vector2) -> bool:
+	return tunnel_exit(at) != Vector2.ZERO
+
+func tunnel_exit(at: Vector2) -> Vector2:
 	for index in Map.LOGS.size():
 		var center: Vector2 = Map.LOGS[index]
-		var local := (at - center).rotated(Map.ANGLES[index]).abs()
-		if local.x <= LOG_HALF.x and local.y <= OPENING:
-			return true
-	return false
+		var local := (at - center).rotated(Map.ANGLES[index])
+		if absf(local.x) <= LOG_HALF.x and absf(local.y) <= OPENING:
+			return (Vector2.LEFT if local.x < 0 else Vector2.RIGHT).rotated(-Map.ANGLES[index])
+	return Vector2.ZERO
 
-func slide(at: Vector2, motion: Vector2, troll: bool) -> Vector2:
-	var field := _troll if troll else _gnome
+func slide(at: Vector2, motion: Vector2, troll: bool, outdoors := false) -> Vector2:
+	var field := _troll if troll else _outdoors if outdoors else _gnome
 	var steps := maxi(1, ceili(motion.length() / field.body))
 	var step := motion / steps
 	at = at.clamp(-field.limit, field.limit)

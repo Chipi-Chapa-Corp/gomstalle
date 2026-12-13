@@ -14,7 +14,9 @@ signal peer_list_changed(peers: Array[Dictionary])
 signal lobby_created(error)
 signal lobby_joined(error)
 signal lobby_match_list_updated(lobbies: Array)
+signal host_lost(reason: String)
 
+var protocol_version := PROTOCOL_VERSION
 var connected_players_metadata: Array[Dictionary] = []
 var last_error := ""
 
@@ -187,20 +189,20 @@ func _peer_authenticating(peer_id: int) -> void:
 		multiplayer.disconnect_peer(peer_id)
 		return
 	if _admission == Admission.OPEN:
-		multiplayer.send_auth(peer_id, PackedByteArray([PROTOCOL_VERSION, GameState.target_player_count]))
+		multiplayer.send_auth(peer_id, PackedByteArray([protocol_version, GameState.target_player_count]))
 
 func _receive_handshake(peer_id: int, packet: PackedByteArray) -> void:
 	if multiplayer.is_server():
 		if _admission != Admission.OPEN or packet.size() < 2 or packet.size() > 2 + NAME_LENGTH * 4 \
-			or packet[0] != PROTOCOL_VERSION or packet[1] >= OUTFIT_COUNT or _pending_players.has(peer_id):
+			or packet[0] != protocol_version or packet[1] >= OUTFIT_COUNT or _pending_players.has(peer_id):
 			multiplayer.disconnect_peer(peer_id)
 			_pending_players.erase(peer_id)
 			return
 		_pending_players[peer_id] = {"peer_id": peer_id, "name": _display_name(packet.slice(2).get_string_from_utf8(), peer_id), "outfit": packet[1]}
 		multiplayer.complete_auth(peer_id)
 	elif peer_id == MultiplayerPeer.TARGET_PEER_SERVER and not _join_timeout.is_stopped():
-		if packet.size() != 2 or packet[0] != PROTOCOL_VERSION or packet[1] < 4 or packet[1] > 6:
-			_connection_failed(tr("This castle uses a different game version."))
+		if packet.size() != 2 or packet[0] != protocol_version or packet[1] < 4 or packet[1] > 6:
+			_connection_failed(tr("This lobby uses a different game version."))
 			return
 		_join_timeout.stop()
 		GameState.target_player_count = packet[1]
@@ -208,7 +210,7 @@ func _receive_handshake(peer_id: int, packet: PackedByteArray) -> void:
 
 func client_world_ready() -> void:
 	var local_player := _build_player_metadata(multiplayer.get_unique_id())
-	var packet := PackedByteArray([PROTOCOL_VERSION, local_player.outfit])
+	var packet := PackedByteArray([protocol_version, local_player.outfit])
 	packet.append_array(local_player.name.to_utf8_buffer())
 	multiplayer.send_auth(MultiplayerPeer.TARGET_PEER_SERVER, packet)
 	multiplayer.complete_auth(MultiplayerPeer.TARGET_PEER_SERVER)
@@ -255,8 +257,11 @@ func _on_server_disconnected() -> void:
 	if not _join_timeout.is_stopped():
 		_connection_failed()
 		return
-	last_error = tr("The host closed the castle. You can start another game.")
-	GameState.quit(multiplayer)
+	last_error = tr("The host left. You can start another game.")
+	if host_lost.has_connections():
+		host_lost.emit(last_error)
+	else:
+		GameState.quit(multiplayer)
 
 func _build_player_metadata(peer_id: int) -> Dictionary:
 	var player_name := Settings.player_name if _is_dev_mode else Steam.getPersonaName()

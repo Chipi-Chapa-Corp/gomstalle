@@ -28,7 +28,7 @@ func reset() -> void:
 
 
 func _sync(view: Vector4) -> void:
-	if view == _view:
+	if view.is_equal_approx(_view):
 		return
 	_view = view
 	for surface in _surfaces:

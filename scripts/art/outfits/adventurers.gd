@@ -8,6 +8,8 @@ const FUR := "805043"
 const SUN := "ec8b30"
 const SCARLET := "ce4150"
 
+var _raised_hem := false
+
 func face(skin: String, hair: String, jaw: float, cheeks: float, nose: float, fringe := true, hooded := false) -> void:
 	portrait(skin, jaw, cheeks, nose)
 	oval(hair, Vector3(0, 159, -4), Vector3(30, 34, 27), 20, 12)
@@ -19,20 +21,23 @@ func face(skin: String, hair: String, jaw: float, cheeks: float, nose: float, fr
 		sweep(hair, [[6, 182, 22, 11], [14, 171, 30, 9], [24, 163, 25, 6.4], [27, 150, 20, 3.8], [24, 141, 23, 0.25]], 12, 0.76)
 	softness = 0.74
 
+func _mage_face() -> void:
+	angular = true
+	face("e9b288bf", "472535", 0.35, -1.4, 4.3)
+	for side in SIDES:
+		eye(side, "48c5c6", 6.5, 3.45 + side * 0.14, 0.63, Vector2(0.69, 0.04))
+		stroke("a75f50bf", [[side * 10, 144, 0.08], [side * 15, 143.8, 0.43], [side * 18, 145.1, 0.08]])
+	stroke("502837", [[-21, 156.4, 0.13], [-15.6, 158.9, 1.07], [-11, 158.5, 1.32], [-5.7, 157.1, 0.68]])
+	stroke("502837", [[5.6, 156.2, 0.76], [11, 157.5, 1.28], [16.7, 158.1, 0.98], [21, 156.5, 0.13]])
+	stroke("945047bf", [[-3.1, 138, 0.12], [-0.9, 136.9, 0.53], [1.1, 137.2, 0.13]])
+	stroke("5b2a34bf", [[-6.3, 129.5, 0.13], [-3, 130.3, 0.68], [1.6, 130.1, 0.75], [6.5, 129.7, 0.12]])
+	stroke("a96254bf", [[-2.5, 128, 0.12], [0, 127.6, 0.51], [2.4, 127.9, 0.12]])
+	stroke("ffd4a7bf", [[18.4, 145.5, 0.1], [14.1, 139.7, 0.76], [10.3, 132.9, 0.1]])
+
 func star_mage() -> void:
 	grip_radius = 3.5
 	suit("504390", BERRY, GOLD, IRIS, BOOT, Cut.ROBE, 36)
-	face(PEACH, "472535", 0.0, 0.7, 2.8)
-	for side in SIDES:
-		eye(side, "32afb8", 7.4, 5.2 + side * 0.28, 0.9, Vector2(0.94, 0.38), 2.25)
-	stroke("442337", [[-20, 157, 0.12], [-14, 159.5, 0.95], [-9, 159.8, 1.03], [-6, 159.3, 0.42]])
-	stroke("442337", [[6, 158.3, 0.42], [11, 160.7, 1.1], [16, 161, 0.92], [19, 160, 0.12]])
-	stroke("ba6953bf", [[-2.6, 138.9, 0.12], [-0.5, 138, 0.65], [1.1, 138.4, 0.12]])
-	stroke("803345bf", [[-4.1, 131.5, 0.14], [-1, 131.7, 1.02], [1, 131.7, 0.93], [4.5, 132.4, 0.12]])
-	plate("ffc867", [[12.4, 138.8], [15.1, 139.8], [16, 143.1], [16.9, 139.8], [19.6, 138.8], [16.9, 137.9], [16, 134.5], [15.1, 137.9]], 30.7, 2.2)
-	spot("fca041bf", 11.6, 136.5, 0.76, 0.81)
-	spot("aa553abf", -14, 139, 0.57, 0.54)
-	spot("aa553abf", -17, 137.5, 0.73, 0.65)
+	_mage_face()
 	softness = 0.96
 	sweep("6f3543", [[9, 183, 30, 5], [0, 176, 38, 3.2], [-11, 172, 36, 2.2], [-21, 167, 31, 0.2]], 9, 0.55)
 	sweep("532639", [[2, 179, 36, 5], [-2, 170, 35, 3.5], [-6, 162, 34, 1.8], [-11, 161, 33, 0.13]], 10, 0.72)
@@ -67,6 +72,7 @@ func star_mage() -> void:
 
 func moss_rogue() -> void:
 	grip_radius = 3.0
+	_raised_hem = true
 	suit("265355", "144c47", CARAMEL, "358675", BOOT)
 	face(SKIN, "6d352b", -1.0, -0.5, 2.0, true, true)
 	eye(-1, "d88b27", 7.8, 3.8, 2.1, Vector2(-1.6, 0.2), 1.8)
@@ -88,13 +94,7 @@ func moss_rogue() -> void:
 	flow("4d9d59", [[19, 171, 37, 1], [33, 185, 35, 1.4], [39, 200, 25, 1.1], [39, 212, 13, 0.16]], 7)
 	oval(BRASS, Vector3(24, 177, 38), Vector3(6, 6, 4), 11)
 	gem("97d87f", Vector3(24, 177, 42), 3.5, 5)
-	bind("spine")
-	flow(LEATHER, [[-24, 69, 14, 6], [-9, 82, 20, 6], [8, 99, 22, 6], [25, 115, 15, 6]], 9, 0.45)
-	for stud in range(4):
-		var offset := 6 * stud - 12
-		oval(GOLD, Vector3(offset, 91 + offset, 24.9 - offset * offset * 0.02), Vector3.ONE * 1.3, 7, 4)
-	oval(LEATHER, Vector3(-29, 62, 15), Vector3(13, 12, 9), 8)
-	oval(GOLD, Vector3(-29, 64, 24), Vector3(3.4, 3.4, 2), 7, 4)
+	_baldric()
 	bind("chest")
 	cloth = true
 	sweep(BOOT, [[-19, 56, -44, 7], [18, 110, -31, 11]], 10)
@@ -110,6 +110,52 @@ func moss_rogue() -> void:
 	turn(GOLD, [[11, 9, 4], [15, 9, 4]], 8)
 	plate(SILVER, [[-5, 15], [6, 15], [8, 38], [0, 53], [-5, 37]], 2.5, 5, 0.35)
 	plate(EMERALD, [[-1.6, 17], [2, 17], [3, 35], [0, 44]], 2.8, 1)
+
+func _hem(point: Vector3, angle: float) -> Vector3:
+	if _raised_hem:
+		point.y = lerpf(point.y, 70.0, 0.56 * exp(-pow((angle - 1.36) / 0.65, 2)))
+	return super._hem(point, angle)
+
+func _baldric() -> void:
+	bind("spine")
+	var leather: Array[PackedVector3Array] = []
+	var lining: Array[PackedVector3Array] = []
+	for span in [
+		[Vector3(-24, 69, 19.5), Vector3(-15, 63, 23)],
+		[Vector3(-20, 75, 14), Vector3(-11, 69, 20.4)],
+		[Vector3(-15, 82, 14.5), Vector3(-6, 75.5, 17.3)],
+		[Vector3(-9, 88, 19.5), Vector3(-1, 80.5, 18)],
+		[Vector3(-3, 94.5, 22.1), Vector3(5, 87, 19)],
+		[Vector3(2, 100, 22), Vector3(10, 93, 19.9)],
+		[Vector3(8, 107, 19.2), Vector3(16, 100, 17.5)],
+		[Vector3(12, 114, 16), Vector3(21, 108, 13)]
+	]:
+		var left: Vector3 = span[0]
+		var right: Vector3 = span[1]
+		lining.append(PackedVector3Array([left, right, right + Vector3.FORWARD * 1.8, left + Vector3.FORWARD * 1.8]))
+		leather.append(PackedVector3Array([
+			left, left.lerp(right, 0.09) + Vector3.BACK, left.lerp(right, 0.5) + Vector3.BACK * 1.8,
+			left.lerp(right, 0.91) + Vector3.BACK, right
+		]))
+	_loft(BOOT, lining, true, true)
+	_loft(LEATHER, leather, false, false)
+	frame = Transform3D(Basis(Vector3.BACK, -0.79) * Basis(Vector3.RIGHT, 0.24) * Basis(Vector3.UP, 0.23), Vector3(1, 91, 22.6))
+	for side in SIDES:
+		sweep(BRASS, [[side * 5.85, -4.7, 0, 1], [side * 5.85, 4.7, 0, 1]], 7)
+		sweep(GOLD, [[-5.8, side * 4.7, 0, 1.05], [5.8, side * 4.7, 0, 1.05]], 7)
+	sweep(GOLD, [[0, 0, 0.3, 0.85], [0, 4.8, 0.9, 0.79]], 7)
+	frame = Transform3D(Basis(Vector3.UP, -0.22) * Basis(Vector3.BACK, 0.13), Vector3(-22, 59, 20))
+	turn("763b32", [[-10, 7, 4], [-8, 10.3, 6.5], [-4, 11.6, 7.3], [3, 11, 7], [8, 10, 5]], 16, 0, _pouch)
+	turn(LEATHER, [[1.8, 12, 8], [2.5, 12.5, 8.5], [7.1, 11.6, 7.7], [9.4, 10, 6.2], [10, 8, 4.7]], 16, 0, _pouch)
+	turn(CARAMEL, [[2.9, 12.55, 8.57], [3.6, 12.46, 8.5]], 16, 0, _pouch, false)
+	plate(BOOT, [[-2.7, 4], [2.7, 4], [2.7, -5], [0, -7], [-2.7, -5]], 9.2, 4)
+	oval(GOLD, Vector3(0, -1.5, 9.2), Vector3(2.2, 2.2, 1.2), 9, 5)
+
+func _pouch(point: Vector3, angle: float) -> Vector3:
+	point.x *= 1.0 + 0.35 * cos(angle) ** 2
+	point.z *= 1.0 + 0.35 * sin(angle) ** 2
+	point.y -= 6.4 * maxf(0.0, cos(angle)) ** 2 * smoothstep(0.0, 1.8, point.y) * smoothstep(8.0, 3.6, point.y)
+	return point
 
 func _mask(point: Vector3, angle: float) -> Vector3:
 	var center := pow(maxf(0, cos(angle)), 10)
@@ -156,20 +202,58 @@ func dawn_knight() -> void:
 	turn(BRASS, [[201, 8], [205, 9], [210, 8], [213, 10]], 12)
 	flow(SCARLET, [[0, 209, 0, 6], [-3, 222, -4, 11], [-9, 228, -21, 13], [-15, 223, -40, 11], [-22, 201, -57, 6], [-29, 195, -65, 0.22]], 12)
 	flow("f16c55", [[-4, 215, 8, 0.25], [-11, 228, 0, 4], [-19, 233, -22, 4.6], [-25, 225, -44, 3.6], [-28, 208, -58, 0.22]], 9)
+	_dawn_shield()
+
+func _dawn_shield() -> void:
 	bind("handslot.l", true)
 	frame.basis *= Basis(Vector3.DOWN, Vector3.RIGHT, Vector3.BACK)
-	sweep(BOOT, [[0, -13, 0, 3.5], [0, 13, 0, 3.5]], 10)
+	turn(BOOT, [[-12, grip_radius], [12, grip_radius]], 12)
 	for side in SIDES:
-		sweep(BRASS, [[0, side * 11, 0, 4], [0, side * 14, 1, 4.5], [0, side * 14, 15, 5]], 9)
-	frame.origin += frame.basis.z * 7
-	plate(SILVER, [[-26, 29], [0, 36], [26, 29], [24, -10], [0, -33], [-24, -10]], 15, 9)
-	plate(ROYAL, [[-21, 25], [0, 31], [21, 25], [19, -8], [0, -27], [-19, -8]], 17, 5)
-	plate(GOLD, [[0, 24], [5, 10], [16, 6], [5, 2], [0, -18], [-5, 2], [-16, 6], [-5, 10]], 20, 4)
-	gem(SCARLET, Vector3(0, 6, 21), 4, 6)
+		sweep(BRASS, [[0, side * 10.4, 0, 3.7], [0, side * 13, 0, 4]], 10)
+		sweep(IRON, [[0, side * 12.6, 0, 3.8], [0, side * 15, 2, 3.5], [0, side * 15, 11, 3.4], [0, side * 15, 14, 5.6]], 10)
+		oval(BRASS, Vector3(0, side * 15, 13.4), Vector3(7, 6, 1.8), 12, 5)
+	var outline := PackedVector2Array([
+		Vector2(0, -38), Vector2(9, -32), Vector2(17, -24), Vector2(23, -15), Vector2(26.5, -5),
+		Vector2(28, 6), Vector2(28, 21), Vector2(25, 24), Vector2(15, 25), Vector2(7, 27), Vector2(0, 31)
+	])
+	for index in range(outline.size() - 2, 0, -1):
+		outline.append(outline[index] * Vector2(-1, 1))
+	var previous := PackedVector3Array()
+	for band in [
+		[0.32, 14.2, BOOT], [0.65, 14.2, BOOT], [0.87, 14.2, BOOT], [0.91, 13.1, IRON],
+		[0.97, 13.1, STEEL], [1.0, 14.4, STEEL], [1.0, 19.2, IRON], [0.956, 21.3, SILVER],
+		[0.875, 21.3, STEEL], [0.84, 19.1, IRON], [0.81, 19.6, GOLD], [0.785, 18.8, BRASS],
+		[0.68, 18.8, "213a72"], [0.5, 18.8, ROYAL], [0.27, 18.8, ROYAL]
+	]:
+		var ring := PackedVector3Array()
+		for corner in outline:
+			var point := corner * float(band[0])
+			ring.append(Vector3(point.x, point.y, band[1] - _bow(point.x, point.y)))
+		if previous.is_empty():
+			for index in ring.size():
+				_triangle(Vector3(0, 0, 14.2), ring[index - 1], ring[index], Color(BOOT))
+		else:
+			_loft(band[2], [previous, ring], true, false)
+		previous = ring
+	for index in previous.size():
+		_triangle(Vector3(0, 0, 18.8), previous[index], previous[index - 1], Color(ROYAL))
+	var shield := frame
 	for side in SIDES:
-		for height in [-6, 9, 24]:
-			oval(BRASS, Vector3(side * 22, height, 16), Vector3.ONE * 2, 8, 5)
-		plate(SILVER, [[side * 17, -3], [side * 14, -12], [side * 3, -21], [side * 10, -11]], 17.8, 2)
+		for corner in [2, 4, 7]:
+			var point := outline[corner] * 0.916
+			oval(GOLD, Vector3(side * point.x, point.y, 21.2 - _bow(point.x, point.y)), Vector3(1.43, 1.43, 1.12), 8, 4)
+		frame = shield * Transform3D(Basis(Vector3.UP, side * 0.24), Vector3(0, 0, 1.4))
+		plate(GOLD, [[side * 2, 5], [side * 15, 15], [side * 13, 8], [side * 6, 3], [side * 12.4, 5.8], [side * 10, 0], [side * 1, -8]], 21.4, 4, 0.26)
+		frame = shield
+	plate(GOLD, [[0, 21], [4.1, 9], [0, 4], [-4.1, 9]], 21.3, 4, 0.47)
+	plate(GOLD, [[0, -24], [5.4, -4], [-5.4, -4]], 21.3, 4, 0.46)
+	gem(SCARLET, Vector3(0, 2, 24.1), 4.6, 6.5)
+	frame *= Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, 2, 0))
+	turn(BRASS, [[18, 9.5], [21.8, 10.2], [22.6, 9.4]], 16)
+	turn(GOLD, [[22.6, 9.4], [23.9, 8.3], [24.35, 7], [23.9, 6.5]], 16)
+
+func _bow(across: float, height: float) -> float:
+	return 0.009 * across * across + 0.0016 * height * height
 
 func _bevor(point: Vector3, angle: float) -> Vector3:
 	point.y += 8.0 * absf(sin(angle))

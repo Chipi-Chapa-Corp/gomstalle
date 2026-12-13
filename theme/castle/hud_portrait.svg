@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="132" viewBox="0 0 60 66">
+	<defs>
+		<linearGradient id="brass" x2=".28" y2="1">
+			<stop stop-color="#ffebae"/><stop offset=".24" stop-color="#cc995e"/><stop offset=".64" stop-color="#806147"/><stop offset=".93" stop-color="#e7c283"/>
+		</linearGradient>
+		<linearGradient id="shade" x2="0" y2="1">
+			<stop stop-color="#ffdb92" stop-opacity=".1"/><stop offset=".38" stop-color="#15142b" stop-opacity="0"/><stop offset=".72" stop-color="#060713" stop-opacity="0"/><stop offset="1" stop-color="#080c16" stop-opacity=".92"/>
+		</linearGradient>
+		<path id="edge" d="M3 11 11 3h38l8 8v36l-7 7-13 3-7 5-7-5-13-3-7-7Z"/>
+	</defs>
+	<use href="#edge" fill="url(#shade)" stroke="#060912" stroke-width="5"/>
+	<use href="#edge" fill="none" stroke="url(#brass)" stroke-width="1.7"/>
+	<path fill="#ffe3a2" d="m9 8 4-3h10Zm42 0-4-3H37Z"/>
+	<path fill="#090d18" d="m19 48 11-2 11 2v8l-11 7-11-7Z"/>
+	<path fill="#39d398" stroke="#031e22" d="M30 50C26 44 14 51 30 60 46 51 34 44 30 50Z"/>
+	<path fill="#9affe0" d="M23 52q3-6 7-1 4-5 7 1-7 4-14 0Z"/>
+</svg>

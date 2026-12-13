@@ -35,7 +35,6 @@ class MeasuredBot extends CastleBotController:
 			stationary_seconds += 1
 			longest_stall = maxi(longest_stall, stationary_seconds)
 
-var _deadline: int
 var _start_msec: int
 var _next_sample := 0
 var _layout: int
@@ -60,7 +59,6 @@ func _run() -> void:
 	GameState.solo_session = false
 	GameState.target_player_count = int(OS.get_environment("GOMSTALLE_BOT_PLAYERS")) if OS.has_environment("GOMSTALLE_BOT_PLAYERS") else 4
 	GameState.create_and_join_lobby(_on_lobby_created)
-	_deadline = Time.get_ticks_msec() + 240000
 
 func _on_lobby_created(success: bool) -> void:
 	if not success:
@@ -139,7 +137,7 @@ func _process(_delta: float) -> void:
 		complete = complete and _lowest_height > GameState.player_spawn_center.y - 2.0
 		print("PASS bot round" if complete else "FAIL bot round")
 		_finish(0 if complete else 1)
-	elif Time.get_ticks_msec() > _deadline:
+	elif elapsed > 240000:
 		push_error("Bot round timed out.")
 		_finish(1)
 

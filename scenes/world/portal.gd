@@ -49,6 +49,9 @@ func spawn_portal(cell: Vector3i, item_id: int) -> void:
 		portal_node.visible = false
 		portal_node.global_position = cell_transform.origin + Vector3(0, -world.portal_depth_offset, 0)
 		_scale_portal_surface(portal_node, tile_instance)
+		var foundation := tile_instance.duplicate() as MeshInstance3D
+		portal_node.add_child(foundation)
+		foundation.global_transform = cell_transform.translated(Vector3.DOWN * world.portal_depth_offset)
 		await _run_portal_sequence(tile_instance, portal_node, cell_transform.origin)
 
 func _run_portal_sequence(tile_instance: MeshInstance3D, portal_instance: PortalVisual, portal_position: Vector3) -> void:

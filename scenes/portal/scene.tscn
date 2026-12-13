@@ -1,19 +1,44 @@
-[gd_scene load_steps=5 format=3 uid="uid://z28uh1grau7rh"]
+[gd_scene load_steps=10 format=3 uid="uid://z28uh1grau7rh"]
 
 [ext_resource type="Shader" uid="uid://42jrfi1et5ehr" path="res://scenes/portal/portal_shader.gdshader" id="1"]
 [ext_resource type="Script" path="res://scenes/portal/visual.gd" id="2"]
+[ext_resource type="Shader" path="res://scenes/portal/beyond.gdshader" id="3"]
+
+[sub_resource type="FastNoiseLite" id="Vapor"]
+frequency = 0.024
+fractal_octaves = 5
+
+[sub_resource type="NoiseTexture2D" id="Eddy"]
+width = 256
+height = 256
+seamless = true
+noise = SubResource("Vapor")
 
 [sub_resource type="ShaderMaterial" id="SurfaceMaterial"]
 shader = ExtResource("1")
+shader_parameter/vapor = SubResource("Eddy")
 
 [sub_resource type="QuadMesh" id="Surface"]
 size = Vector2(1, 1)
 material = SubResource("SurfaceMaterial")
 
+[sub_resource type="ShaderMaterial" id="RiftMaterial"]
+shader = ExtResource("3")
+shader_parameter/vapor = SubResource("Eddy")
+
+[sub_resource type="BoxMesh" id="Volume"]
+size = Vector3(4.2, 4.0, 4.2)
+material = SubResource("RiftMaterial")
+
 [node name="Portal" type="Node3D"]
 script = ExtResource("2")
 
 [node name="PortalSurface" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.02, 0)
+position = Vector3(0, 0.016, 0)
 rotation_degrees = Vector3(-90, 0, 0)
+cast_shadow = 0
 mesh = SubResource("Surface")
+
+[node name="Threshold" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("Volume")

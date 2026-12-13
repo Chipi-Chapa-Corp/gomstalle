@@ -13,5 +13,6 @@ void fragment() {
 	float thin = abs(edge - 0.021 - 0.006 * cos(angle * 8.0));
 	float rim = exp(-abs(edge) * 190.0) + exp(-thin * 500.0) + teeth * exp(-abs(edge) * 48.0);
 	vec3 ink = mix(vec3(0.011, 0.018, 0.047), vec3(0.05, 0.23, 0.24), motion * exp(-abs(edge) * 10.0));
-	COLOR = vec4(ink + vec3(1.0, 0.76, 0.36) * rim * motion, smoothstep(-0.027, 0.0, edge));
+	float falloff = smoothstep(0.28, 1.02, radius) * 0.63;
+	COLOR = vec4(ink + vec3(1.0, 0.76, 0.36) * rim * motion, max(falloff, smoothstep(-0.027, 0.0, edge)));
 }

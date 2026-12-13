@@ -34,7 +34,9 @@ func test_portal_diameter_scales_surface_frame_and_light_together() -> void:
 	portal.set_diameter(4.2)
 	var surface: MeshInstance3D = portal.get_node("PortalSurface")
 	assert_almost_eq(surface.global_basis.get_scale().x, 4.2, 0.001)
-	assert_almost_eq(portal.outer_ring.global_basis.get_scale().x, 4.2, 0.001)
+	var volume := portal.gate.global_transform * portal.gate.get_aabb()
+	assert_almost_eq(volume.size.x, 4.2, 0.001)
+	assert_almost_eq(volume.position.y, 0.0, 0.001)
 	assert_almost_eq(portal.light.global_position.y, 0.756, 0.001)
 
 func test_separate_portals_do_not_share_opening_animation() -> void:
@@ -55,7 +57,7 @@ func test_separate_portals_do_not_share_opening_animation() -> void:
 	second.show()
 	assert_eq(second.age, 0.0)
 
-func test_meridian_rises_facing_the_observer_and_resets_on_reveal() -> void:
+func test_rift_grows_from_the_floor_facing_the_observer_and_resets_on_reveal() -> void:
 	var portal: PortalVisual = PortalScene.instantiate()
 	add_child_autofree(portal)
 	portal.set_process(false)
@@ -64,15 +66,12 @@ func test_meridian_rises_facing_the_observer_and_resets_on_reveal() -> void:
 	portal.face_viewer(approach)
 	portal.hide()
 	portal.show()
-	var start := portal.gate.global_position.y
-	assert_lt(start, -3.2)
 	assert_eq(portal.sky.get_shader_parameter(&"opening"), 0.0)
 	portal._process(0.8)
-	assert_between(portal.gate.global_position.y, start, 0.0)
+	assert_between(portal.sky.get_shader_parameter(&"opening"), 0.1, 0.9)
 	portal._process(1.0)
-	assert_gt(portal.gate.global_position.y, 0.0)
 	assert_eq(portal.sky.get_shader_parameter(&"opening"), 1.0)
 	assert_almost_eq(portal.gate.global_basis.z.normalized(), approach, Vector3.ONE * 0.001)
 	portal.hide()
 	portal.show()
-	assert_eq(portal.gate.global_position.y, start)
+	assert_eq(portal.sky.get_shader_parameter(&"opening"), 0.0)

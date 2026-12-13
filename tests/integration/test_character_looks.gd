@@ -42,6 +42,10 @@ func test_every_menu_choice_matches_both_in_game_roles_after_peer_sync() -> void
 			var model := CharacterLooks.dress_preview(preview, hunter, index)
 			var costume := _costume(remote, hunter)
 			assert_eq(model.mesh, costume.mesh)
+			for outfit: MeshInstance3D in [model, costume]:
+				assert_eq(outfit.get_instance_shader_parameter(&"hunter"), index if hunter else -1)
+				assert_almost_eq(outfit.get_instance_shader_parameter(&"stature"), 1.19 if hunter else 1.0, 0.001)
+				assert_eq(outfit.scale, Vector3.ONE)
 			assert_eq(costume.mesh.resource_name, names[index])
 			assert_false(seen.has(costume.mesh))
 			seen[costume.mesh] = true
@@ -95,6 +99,49 @@ func test_every_baked_costume_fits_the_preview_and_keeps_its_paint_and_cloth_coo
 			assert_almost_eq(error, 0.0, 0.000001, "%s paint must stay attached while animated" % mesh.resource_name)
 			assert_gt(cape, 0.0, "%s needs cape wind weights" % mesh.resource_name)
 			assert_lt(skirt, 0.0, "%s needs separate skirt weights while crouching" % mesh.resource_name)
+
+func test_hunter_attack_builds_to_impact_and_fades_after_the_swing() -> void:
+	var player := _spawn(-2)
+	var hunter := _costume(player, true)
+	player.play_action_animation(&"Attack")
+	var start: int = player._attack_started_msec
+	var impact := CharacterActions.ATTACK_STARTUP
+	var recovery: float = impact + player.attack_time
+	var samples: Dictionary[float, float] = {
+		0.0: 0.0, impact * 0.5: 0.5, impact: 1.0, recovery: 1.0, recovery + 0.19: 0.5, recovery + 0.4: 0.0
+	}
+	for moment in samples:
+		player._attack_started_msec = start - roundi(moment * 1000)
+		player.looks._update_shader()
+		assert_almost_eq(hunter.get_instance_shader_parameter(&"flare"), samples[moment], 0.001)
+	player._attack_started_msec = start - roundi(impact * 1000)
+	player.is_stunned = true
+	player.looks._update_shader()
+	assert_eq(hunter.get_instance_shader_parameter(&"flare"), 0.0)
+
+func test_hunter_expressions_animate_masks_and_cloth_without_moving_hands_or_props() -> void:
+	var skin := preload("res://assets/outfits/wardrobe.res") as Skin
+	for index in NetworkManager.OUTFIT_COUNT:
+		var mesh := load(CharacterLooks.outfit_path(true, index)) as ArrayMesh
+		var surface := mesh.surface_get_arrays(0)
+		var joints: PackedInt32Array = surface[Mesh.ARRAY_BONES]
+		var controls: PackedByteArray = surface[Mesh.ARRAY_CUSTOM0]
+		var drape: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+		var affected: Dictionary[StringName, bool] = {}
+		var expression := 0.0
+		for point in drape.size():
+			var offset := 8 * point
+			var movement := Vector2(controls.decode_half(offset), controls.decode_half(offset + 2))
+			if movement.is_zero_approx() and drape[point].x == 0.0:
+				continue
+			var bone := skin.get_bind_name(joints[point * 4])
+			affected[bone] = true
+			if bone == &"head":
+				expression = maxf(expression, movement.length())
+		for bone in affected:
+			assert_has([&"head", &"spine", &"chest"], bone, mesh.resource_name)
+		if mesh.resource_name in ["Frost Regent", "Harvest Fiend", "Plague Crow", "Veil Witch"]:
+			assert_gt(expression, 0.01, mesh.resource_name)
 
 func test_adventurer_blinks_close_the_eyes_and_leave_the_body_still() -> void:
 	var skin := preload("res://assets/outfits/wardrobe.res") as Skin

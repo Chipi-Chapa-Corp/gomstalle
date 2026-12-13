@@ -87,7 +87,6 @@ func _ready() -> void:
 	add_child(_camera)
 	_camera.make_current()
 	get_viewport().size_changed.connect(_compose)
-	_compose()
 	_actor = load("res://assets/models/Skeleton_Minion.glb").instantiate()
 	_actor.position = HERO
 	add_child(_actor)
@@ -96,10 +95,11 @@ func _ready() -> void:
 	_animation.play(&"Idle")
 	_pose = WardrobePose.new()
 	_actor.get_node("Rig/Skeleton3D").add_child(_pose)
+	_compose()
 
 func _compose() -> void:
 	var size := get_viewport().get_visible_rect().size
-	var tangent := tan(deg_to_rad(17.0)) * maxf(1.0, 1.6 / size.aspect())
+	var tangent := tan(deg_to_rad(18.0 if _pose.hunter else 17.0)) * maxf(1.0, 1.6 / size.aspect())
 	_camera.fov = rad_to_deg(2.0 * atan(tangent))
 	var ray := _camera.project_local_ray_normal(size * PREVIEW)
 	var direction := CAMERA.direction_to(HERO)
@@ -113,6 +113,7 @@ func preview_outfit(hunter: bool, outfit_index: int) -> void:
 	CharacterLooks.dress_preview(_actor, hunter, outfit_index)
 	_pose.hunter = hunter
 	_pose.outfit_index = outfit_index
+	_compose()
 	_rim.light_color = Color("ff6139") if hunter else MOON
 	_actor.rotation.y = -0.75
 	_turn = 1.0

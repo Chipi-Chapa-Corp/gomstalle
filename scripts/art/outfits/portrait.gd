@@ -15,7 +15,7 @@ var _nose: float
 func portrait(skin: String, jaw: float, cheeks: float, nose: float) -> void:
 	bind("head")
 	softness = 1.0
-	complexion = not angular
+	complexion = true
 	_nose = nose
 	var rows: Array[PackedVector3Array] = []
 	for section: Vector4 in PROFILE:
@@ -39,8 +39,7 @@ func _front(section: Vector4, lateral: float) -> float:
 	var curve := sqrt(maxf(0, 1.0 - pow(lateral / section.y, 2)))
 	var nose := _nose * exp(-pow(lateral / 3.8, 2) - pow((section.x - 140) / 3.6, 2))
 	if angular:
-		nose += 2.6 * exp(-pow(lateral / 4.1, 2) - pow((section.x - 145) / 9.0, 2))
-		nose -= 1.3 * exp(-pow((absf(lateral) - 12) / 9.0, 2) - pow((section.x - 150) / 5.2, 2))
+		nose += 1.6 * exp(-pow(lateral / 4.1, 2) - pow((section.x - 145) / 9.0, 2))
 	return section.w + section.z * curve * (1.3 - 0.3 * curve) + nose
 
 func _depth(lateral: float, height: float) -> float:
@@ -71,9 +70,8 @@ func spot(dye: String, lateral: float, height: float, width: float, rise: float)
 	oval(dye, Vector3(lateral, height, _depth(lateral, height) + 0.4), Vector3(width, rise, 0.48), 10, 5)
 
 func _upper_lid(phase: float) -> float:
-	if angular:
-		return minf(1.0 + phase * 0.22, minf(1.32 * (1.0 + phase), 2.1 * (1.0 - phase)))
-	return pow(maxf(0.0, 1.0 - phase * phase), 0.69)
+	var arch := maxf(0.0, 1.0 - phase * phase)
+	return arch * (1.0 + 0.31 * phase) if angular else pow(arch, 0.69)
 
 func eye(side: int, iris: String, width: float, rise: float, pitch: float, look: Vector2, wing := 0.0) -> void:
 	var center := Vector2(12.1 * side, 148.8)
@@ -83,7 +81,7 @@ func eye(side: int, iris: String, width: float, rise: float, pitch: float, look:
 		var closed := center.y + offset * slope - 1.8 * (1.0 - pow(offset / width, 2))
 		return Vector3(0, closed - point.y, _depth(point.x, closed) - _depth(point.x, point.y))
 	var focus := center + look - Vector2(side * 0.55, 0)
-	var radius := Vector2(minf(width * 0.8, rise + 0.9), rise * 1.16)
+	var radius := Vector2.ONE * rise if angular else Vector2(minf(width * 0.8, rise + 0.9), rise * 1.16)
 	var lash: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
 	var opening: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 	for sample in 21:
@@ -97,8 +95,6 @@ func eye(side: int, iris: String, width: float, rise: float, pitch: float, look:
 			var level := lerpf(bottom, top, row * 0.5)
 			opening[row].append(Vector3(lateral, level, _depth(lateral, level) + 0.36))
 		var thickness := 0.42 + 0.69 * arch + 0.39 * phase * side
-		if angular:
-			thickness = 0.18 + 0.57 * arch
 		for row in 2:
 			var level := top + (2 * row - 1) * thickness
 			lash[row].append(Vector3(lateral, level, _depth(lateral, level) + 0.64))

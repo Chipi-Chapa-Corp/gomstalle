@@ -40,9 +40,9 @@ static func _dress(parent: Node3D, hunter: bool, index: int) -> MeshInstance3D:
 		parent.add_child(costume)
 	else:
 		costume.mesh = mesh
-	if DisplayServer.get_name() != "headless":
-		costume.set_instance_shader_parameter(&"stature", 1.14 if hunter else 1.0)
-		costume.set_instance_shader_parameter(&"blink_phase", fposmod(parent.get_instance_id() * 0.618, 13.74))
+	costume.set_instance_shader_parameter(&"hunter", index if hunter else -1)
+	costume.set_instance_shader_parameter(&"stature", 1.19 if hunter else 1.0)
+	costume.set_instance_shader_parameter(&"blink_phase", fposmod(parent.get_instance_id() * 0.618, 13.74))
 	return costume
 
 func _init(node: CharacterBody3D) -> void:
@@ -80,7 +80,13 @@ func _update_shader() -> void:
 		return
 	var walk: Vector2 = character.anim_tree.get("parameters/IW/Walk/blend_position")
 	var sprint: float = character.anim_tree.get("parameters/IW/MovementState/blend_amount")
-	var flare: bool = character.anim_tree.get("parameters/IW/Attack_OS/active" if character.is_hunter else "parameters/IW/Interact_OS/active")
+	var flare := 0.0
+	if character.is_hunter and not character.is_stunned:
+		var elapsed: float = (GameState.simulation_msec - character._attack_started_msec) * 0.001
+		var recovery: float = CharacterActions.ATTACK_STARTUP + character.attack_time
+		flare = smoothstep(0.0, CharacterActions.ATTACK_STARTUP, elapsed) * (1.0 - smoothstep(recovery, recovery + 0.38, elapsed))
+	elif not character.is_hunter and character.anim_tree.get("parameters/IW/Interact_OS/active"):
+		flare = 1.0
 	_active.set_instance_shader_parameter(&"stride", walk.length() * lerpf(0.44, 1.0, sprint))
-	_active.set_instance_shader_parameter(&"flare", 1.0 if flare else 0.0)
+	_active.set_instance_shader_parameter(&"flare", flare)
 	_active.set_instance_shader_parameter(&"crouch_weight", character.pose.crouch_weight)

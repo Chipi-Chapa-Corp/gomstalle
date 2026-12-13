@@ -111,20 +111,10 @@ func _lobby_position(slot: int) -> Vector3:
 	return GameState.player_spawn_center + offset.rotated(Vector3.UP, PI / 4.0)
 
 func _on_player_entered(player: CharacterBody3D) -> void:
-	player.ready.connect(_face_lobby_camera.bind(player), CONNECT_ONE_SHOT)
+	player.ready.connect(_prepare_player.bind(player), CONNECT_ONE_SHOT)
 
-func _face_lobby_camera(player: CharacterBody3D) -> void:
+func _prepare_player(player: CharacterBody3D) -> void:
 	player.model.rotation.y = player.camera_utils.camera_yaw_offset
-	if not player.is_local_player() or GameState.solo_session:
-		return
-	var camera: Camera3D = player.camera
-	var offset := GameState.player_spawn_center - player.global_position
-	camera.h_offset = offset.dot(camera.global_basis.x) + 2.8
-	camera.v_offset = offset.dot(camera.global_basis.y)
-	GameState.state_changed.connect(_restore_camera, CONNECT_ONE_SHOT)
-
-func _restore_camera(state: GameState.State) -> void:
-	if state == GameState.State.HIDING:
-		var camera := world.get_viewport().get_camera_3d()
-		camera.h_offset = 0.0
-		camera.v_offset = 0.0
+	if player.is_local_player() and not GameState.solo_session and GameState.game_state == GameState.State.LOBBY:
+		player.set_physics_process(false)
+		GameState.state_changed.connect(player.set_physics_process.bind(true).unbind(1), CONNECT_ONE_SHOT)

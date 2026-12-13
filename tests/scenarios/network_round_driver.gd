@@ -320,14 +320,15 @@ func _everyone_at(stage: String, humans: int) -> bool:
 func _run_full_host() -> void:
 	if not await _wait(func(): return _everyone_at("full", _party_size), "full human lobby"):
 		return
-	var visitor := multiplayer.get_peers()[0]
-	_depart.rpc_id(visitor, "rejoin")
-	if not await _wait(func(): return _roster_ready(_party_size - 1), "bot replacing a lobby departure"):
-		return
-	if not await _wait(func(): return _everyone_at("full", _party_size), "returning player replacing the bot"):
-		return
-	if not _require(not multiplayer.get_peers().has(visitor), "A new peer replaces the lobby bot without a ghost actor."):
-		return
+	for cycle in 2:
+		var visitor := multiplayer.get_peers()[0]
+		_depart.rpc_id(visitor, "rejoin")
+		if not await _wait(func(): return _roster_ready(_party_size - 1), "bot replacing a lobby departure"):
+			return
+		if not await _wait(func(): return _everyone_at("full", _party_size), "returning player replacing the bot"):
+			return
+		if not _require(not multiplayer.get_peers().has(visitor), "Lobby rejoin %d replaces the bot without a ghost actor." % (cycle + 1)):
+			return
 	_pause_bots()
 	Settings.preferred_role = 0
 	if not _require(_world().round_utils.start_selected_round() == OK and not _local_player().is_hunter, "The host's skeleton preference assigns another human as knight."):
@@ -395,10 +396,12 @@ func _run_full_client() -> void:
 	if _departure == "late":
 		GameState.quit(multiplayer)
 		await get_tree().scene_changed
-		NetworkManager.join_lobby(1)
-		var error = await NetworkManager.lobby_joined
-		if not _require(error != null and NetworkManager.current_lobby_id() == 0, "The running game refuses late admission."):
-			return
+		for attempt in 3:
+			NetworkManager.join_lobby(1)
+			var error = await NetworkManager.lobby_joined
+			if not _require(error != null and NetworkManager.current_lobby_id() == 0 and multiplayer.multiplayer_peer is OfflineMultiplayerPeer, "Late join %d leaves the client offline." % (attempt + 1)):
+				return
+			await get_tree().process_frame
 		FileAccess.open(_ready_path + ".denied", FileAccess.WRITE).close()
 	else:
 		if not _require(GameState.captured_peer_ids.size() == 1 and GameState.game_state == GameState.State.RESULTS, "Timeout follows a single hider departure."):

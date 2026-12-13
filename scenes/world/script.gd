@@ -9,23 +9,19 @@ extends Node3D
 @export var grid_map: GridMap
 @export var portal_container: Node3D
 @export var portal_scene: PackedScene
-@export var portal_camera_focus_duration: float = 3.0
+@export var portal_camera_focus_duration: float = 0.65
 @export var portal_tile_slide_duration: float = 1.5
 @export var portal_tile_slide_distance_multiplier: float = 1.0
 @export var portal_depth_offset: float = 0.05
-@export var portal_camera_zoom_fov: float = 31.0
-@export var portal_camera_return_duration: float = 1.5
-@export var portal_open_hold_duration: float = 1.0
+@export var portal_camera_zoom_fov: float = 30.0
+@export var portal_camera_return_duration: float = 0.66
+@export var portal_open_hold_duration: float = 1.66
 
 @onready var player_list_utils := WorldPlayerListUtils.new(self)
 @onready var portal_utils := WorldPortalUtils.new(self)
 @onready var shrine_utils := WorldShrineUtils.new(self)
 @onready var round_utils := WorldRoundUtils.new(self)
 @onready var castle_hud := CastleHud.new(self)
-
-func _enter_tree() -> void:
-	if DisplayServer.get_name() == "headless":
-		$Background/ProtonScatter.force_rebuild_on_load = false
 
 func _ready():
 	if $CastleDressing.uses_baked_lighting:
@@ -44,7 +40,6 @@ func _ready():
 	NetworkManager.player_left.connect(player_list_utils.handle_player_left)
 	NetworkManager.peer_list_changed.connect(player_list_utils.handle_peer_list_changed)
 	GameState.state_changed.connect(_on_game_state_changed)
-	NetworkManager.session_lost.connect(_on_session_lost)
 	shrine_utils.register_shrines()
 	player_list_utils.handle_peer_list_changed(NetworkManager.connected_players_metadata)
 	if multiplayer.is_server():
@@ -80,14 +75,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_quit_pressed() -> void:
 	GameState.quit(multiplayer)
 
-func _on_session_lost() -> void:
-	_on_quit_pressed.call_deferred()
-
 func _exit_tree() -> void:
 	NetworkManager.player_joined.disconnect(player_list_utils.handle_player_joined)
 	NetworkManager.peer_list_changed.disconnect(player_list_utils.handle_peer_list_changed)
 	GameState.state_changed.disconnect(_on_game_state_changed)
-	NetworkManager.session_lost.disconnect(_on_session_lost)
 	shrine_utils.cleanup()
 	player_list_utils.queue_free()
 	portal_utils.queue_free()

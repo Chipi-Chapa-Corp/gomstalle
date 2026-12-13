@@ -6,20 +6,21 @@ const NAME_LENGTH := 24
 const OUTFIT_COUNT := 6
 const LOAD_TIMEOUT := 30.0
 
+enum Admission { LOADING, OPEN, CLOSED }
+
 signal player_joined(peer_id: int)
 signal player_left(peer_id: int)
 signal peer_list_changed(peers: Array[Dictionary])
 signal lobby_created(error)
 signal lobby_joined(error)
 signal lobby_match_list_updated(lobbies: Array)
-signal session_lost
 
 var connected_players_metadata: Array[Dictionary] = []
 var last_error := ""
 
 var _backend: Node
 var _is_dev_mode := false
-var _host_ready := false
+var _admission := Admission.LOADING
 var _join_timeout := Timer.new()
 var _pending_players: Dictionary[int, Dictionary] = {}
 
@@ -103,7 +104,7 @@ func join_lobby(lobby_id: int) -> void:
 
 func leave_lobby() -> void:
 	_join_timeout.stop()
-	_host_ready = false
+	_admission = Admission.LOADING
 	_pending_players.clear()
 	_backend.leave_lobby()
 	connected_players_metadata.clear()
@@ -120,7 +121,17 @@ func refresh_lobby_list() -> void:
 	_backend.refresh_lobby_list()
 
 func reset() -> void:
+	if not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		_release_autoload_rpc_paths()
 	leave_lobby()
+
+func _release_autoload_rpc_paths() -> void:
+	var root := get_tree().root
+	for endpoint: Node in [Spawner, GameState, self, Generator]:
+		var index := endpoint.get_index()
+		root.remove_child(endpoint)
+		root.add_child(endpoint)
+		root.move_child(endpoint, index)
 
 func get_connected_peer_ids() -> Array[int]:
 	var peer_ids: Array[int] = []
@@ -160,9 +171,9 @@ func _on_backend_lobby_created(error) -> void:
 	lobby_created.emit(error)
 
 func set_lobby_open(open: bool) -> void:
-	_host_ready = open
-	multiplayer.multiplayer_peer.refuse_new_connections = not open or GameState.solo_session
+	_admission = Admission.OPEN if open and not GameState.solo_session else Admission.CLOSED
 	if _backend is SteamBackend:
+		multiplayer.multiplayer_peer.refuse_new_connections = _admission == Admission.CLOSED
 		_backend.set_lobby_open(open)
 	if open:
 		for peer_id in multiplayer.get_authenticating_peers():
@@ -171,16 +182,16 @@ func set_lobby_open(open: bool) -> void:
 func _peer_authenticating(peer_id: int) -> void:
 	if not multiplayer.is_server():
 		return
-	if multiplayer.multiplayer_peer.refuse_new_connections or multiplayer.get_peers().size() + multiplayer.get_authenticating_peers().size() >= GameState.target_player_count \
+	if _admission == Admission.CLOSED or multiplayer.get_peers().size() + multiplayer.get_authenticating_peers().size() >= GameState.target_player_count \
 		or _backend is SteamBackend and not _backend.is_lobby_member(peer_id):
 		multiplayer.disconnect_peer(peer_id)
 		return
-	if _host_ready:
+	if _admission == Admission.OPEN:
 		multiplayer.send_auth(peer_id, PackedByteArray([PROTOCOL_VERSION, GameState.target_player_count]))
 
 func _receive_handshake(peer_id: int, packet: PackedByteArray) -> void:
 	if multiplayer.is_server():
-		if not _host_ready or packet.size() < 2 or packet.size() > 2 + NAME_LENGTH * 4 \
+		if _admission != Admission.OPEN or packet.size() < 2 or packet.size() > 2 + NAME_LENGTH * 4 \
 			or packet[0] != PROTOCOL_VERSION or packet[1] >= OUTFIT_COUNT or _pending_players.has(peer_id):
 			multiplayer.disconnect_peer(peer_id)
 			_pending_players.erase(peer_id)
@@ -245,10 +256,7 @@ func _on_server_disconnected() -> void:
 		_connection_failed()
 		return
 	last_error = tr("The host closed the castle. You can start another game.")
-	if session_lost.has_connections():
-		session_lost.emit()
-	else:
-		GameState.quit.call_deferred(multiplayer)
+	GameState.quit(multiplayer)
 
 func _build_player_metadata(peer_id: int) -> Dictionary:
 	var player_name := Settings.player_name if _is_dev_mode else Steam.getPersonaName()

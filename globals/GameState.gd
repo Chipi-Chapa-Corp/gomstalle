@@ -278,11 +278,11 @@ func quit(_multiplayer_api: MultiplayerAPI) -> void:
 	SceneLoading.visible = false
 	solo_session = false
 	_despawn_players()
+	get_tree().change_scene_to_file(main_scene)
 	NetworkManager.reset()
 	Generator.reset()
 	Spawner.reset_path()
 	reset(State.IDLE)
-	get_tree().change_scene_to_file(main_scene)
 
 func _despawn_players() -> void:
 	for player in get_tree().get_nodes_in_group("players"):

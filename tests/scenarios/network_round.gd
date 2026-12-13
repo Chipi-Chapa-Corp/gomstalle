@@ -8,4 +8,4 @@ func _load_scenario() -> void:
 	if not scenario_script.can_instantiate():
 		quit(1)
 		return
-	root.add_child(scenario_script.new())
+	root.get_node(^"NetworkManager").add_child(scenario_script.new())

@@ -79,10 +79,18 @@ func _mage() -> void:
 			0.04 + 0.49 * turn - 0.19 * chart - 0.16 * see, 0.025 + 0.123 * smug - 0.061 * offer - 0.11 * cast)
 	head += Vector3(0.16 * guilty, -0.19 * conspirator, -0.12 * guilty)
 	_pose(lean, -0.25 + 0.18 * offer, head, -0.045 + 0.069 * cast)
-	var flourish := offer + see + 0.3 * reply
-	var palm := Vector3(-0.56 + 0.08 * credit, -0.75 + 0.51 * flourish, 0.26 + 0.22 * credit)
-	_arm(rig.right, palm, Vector3(0.44 - 0.71 * flourish + 0.47 * credit, 0.02 + 0.56 * flourish + 0.66 * credit, 1.0 - credit * 0.73),
-			Vector3(-0.27 - 0.56 * flourish, 0.88 - 0.69 * flourish, 0.19 - credit * 0.48))
+	if time >= 9.0:
+		var shrug := _hold(9.96, 10.43, 10.59, 11.39)
+		var open := _hold(10.03, 10.52, 10.73, 11.49)
+		var elbow := Vector3(-1.0, -1.0 + 0.2 * shrug, 0.6 - 0.35 * shrug) if spoken else Vector3(-1.0, -1.0, 0.75)
+		_arm(rig.right, elbow,
+				Vector3(-0.18 - 0.47 * shrug, -0.30 + 0.93 * shrug, 1.0),
+				Vector3(-0.32 - 0.65 * open, 0.91 - 0.69 * open, 0.14))
+	else:
+		var flourish := offer + 0.3 * reply
+		_arm(rig.right, Vector3(-0.56, -0.75 + 0.51 * flourish, 0.26),
+				Vector3(0.44 - 0.71 * flourish, 0.02 + 0.56 * flourish, 1.0),
+				Vector3(-0.27 - 0.56 * flourish, 0.88 - 0.69 * flourish, 0.19))
 	var wave := _beat(1.58, 2.26, 2.89) + 0.36 * see
 	var sweep := _beat(3.61, 3.87, 4.11)
 	_arm(rig.left, Vector3(0.84 - 0.47 * cast, -0.92 + 0.74 * wave + 0.31 * cast, 0.22 + 0.67 * cast),

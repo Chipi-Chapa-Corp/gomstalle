@@ -86,29 +86,23 @@ def envelope(track: np.ndarray, hold_ms: int, blur_ms: int) -> np.ndarray:
 
 def performances(music: np.ndarray, effects: np.ndarray) -> np.ndarray:
 	room = np.zeros_like(music)
-	chat = np.zeros_like(music)
 	cues = (
-		(room, "plan", 0.69, -.13, -19),
-		(room, "busy", 3.66, .12, -19),
-		(room, "no", 7.77, .31, -20),
-		(room, "panic", 8.94, .08, -17),
-		(chat, "still-there", 30.77, -.24, -22),
-		(chat, "stay", 33.10, -.24, -22),
-		(chat, "move", 34.68, .32, -19),
-		(chat, "hide", 37.77, -.42, -20),
-		(room, "quiet", 39.16, 0, -23),
+		("plan", 0.69, -.13, -19),
+		("busy", 3.66, .12, -19),
+		("no", 7.77, .31, -20),
+		("panic", 8.94, .08, -17),
 	)
 	meter = pyloudnorm.Meter(RATE, block_size=.2)
-	for track, name, start, pan, level in cues:
+	band = signal.butter(2, (70, 14500), "bandpass", fs=RATE, output="sos")
+	for name, start, pan, level in cues:
 		line, rate = soundfile.read(Path(__file__).parent / "takes" / f"{name}.flac")
 		if rate != RATE or line.ndim != 1:
 			raise ValueError(f"{name} must be {RATE} Hz mono")
-		band = (225, 6400) if track is chat else (70, 14500)
-		line = signal.sosfilt(signal.butter(2, band, "bandpass", fs=RATE, output="sos"), line)
+		line = signal.sosfilt(band, line)
 		stereo = line[:, None] * np.sqrt([1 - pan, 1 + pan])
-		insert(track, start, stereo, level - meter.integrated_loudness(line), .004)
-	voices = room + 0.42 * hall(room) + chat
-	duck = np.clip(envelope(room + chat, 370, 88) / .084, 0, 1)
+		insert(room, start, stereo, level - meter.integrated_loudness(line), .004)
+	voices = room + 0.42 * hall(room)
+	duck = np.clip(envelope(room, 370, 88) / .084, 0, 1)
 	return voices + music * gain(-5.4 * duck) + effects * gain(-2.2 * duck)
 
 

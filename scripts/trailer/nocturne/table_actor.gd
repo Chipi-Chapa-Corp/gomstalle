@@ -69,12 +69,15 @@ func _mage() -> void:
 	var see := _beat(9.98, 10.36, 10.75)
 	var credit := _hold(10.43, 10.86, 11.32, 11.96)
 	var nod := _beat(10.72, 10.94, 11.15)
-	var smug := chin + credit + see * 0.48
+	var guilty := _hold(9.86, 10.36, 11.46, 11.83) if spoken else 0.0
+	var conspirator := _hold(6.26, 6.72, 7.46, 7.65) if spoken else 0.0
+	var smug := chin + credit + see * 0.48 - 0.69 * guilty
 	var chart := 1.0 - smoothstep(0.55, 1.09, time) + _hold(2.05, 2.62, 3.62, 4.34)
 	var turn := smoothstep(1.21, 2.09, time) - smoothstep(2.29, 2.96, time) + smoothstep(3.75, 4.58, time)
 	var lean := 0.08 + 0.29 * cast + 0.1 * right + 0.14 * see - 0.16 * smug
 	var head := Vector3(0.19 * chart + 0.11 * right + 0.086 * reply - 0.131 * smug + 0.126 * nod,
 			0.04 + 0.49 * turn - 0.19 * chart - 0.16 * see, 0.025 + 0.123 * smug - 0.061 * offer - 0.11 * cast)
+	head += Vector3(0.16 * guilty, -0.19 * conspirator, -0.12 * guilty)
 	_pose(lean, -0.25 + 0.18 * offer, head, -0.045 + 0.069 * cast)
 	var flourish := offer + see + 0.3 * reply
 	var palm := Vector3(-0.56 + 0.08 * credit, -0.75 + 0.51 * flourish, 0.26 + 0.22 * credit)
@@ -91,15 +94,15 @@ func _mage() -> void:
 	var blink := _beat(0.63, 0.713, 0.83) + _beat(2.26, 2.34, 2.45) + _beat(6.13, 6.24, 6.4) + _beat(10.42, 10.51, 10.63)
 	var squint := -0.22 * (right + see) + 0.27 * smug + 0.11 * reply
 	var arch := 0.34 * chart - 0.64 * (right + see) + 0.22 * cast
-	costume.set_instance_shader_parameter(&"eyeline", Vector4(0.36 * look - 0.23 * glance, -0.41 * glance - 0.13 * smug, blink + wink, blink))
-	costume.set_instance_shader_parameter(&"brows", Vector4(arch + 0.34 * smug, arch - 0.85 * smug, squint, squint - 0.11 * smug))
-	costume.set_instance_shader_parameter(&"smile", 0.9 * smug + 0.19 * offer)
+	var down := _hold(10.03, 10.22, 10.47, 10.63) if spoken else 0.0
+	costume.set_instance_shader_parameter(&"eyeline", Vector4(0.36 * look - 0.23 * glance - 0.31 * conspirator, -0.41 * glance - 0.13 * smug - 0.58 * down, blink + wink, blink))
+	costume.set_instance_shader_parameter(&"brows", Vector4(arch + 0.34 * smug - 0.58 * guilty, arch - 0.85 * smug - 0.29 * guilty, squint, squint - 0.11 * smug))
+	costume.set_instance_shader_parameter(&"smile", 0.9 * smug + 0.19 * offer + 0.32 * guilty)
 	if spoken:
-		var jaw := 0.76 * _beat(0.91, 1.046, 1.28) + 0.42 * _beat(2.07, 2.163, 2.264)
-		jaw += 0.66 * _beat(2.232, 2.363, 2.472) + 0.88 * _beat(2.505, 2.602, 2.925)
-		jaw += 0.31 * _beat(6.225, 6.37, 6.47) + 0.78 * _beat(6.392, 6.55, 6.828)
-		var roundness := _beat(0.893, 0.95, 1.034) + _beat(2.244, 2.32, 2.438)
-		roundness += _beat(6.196, 6.28, 6.38) + 0.44 * _beat(6.354, 6.413, 6.527)
+		var jaw := 0.41 * _beat(0.73, 0.91, 1.01) + 0.52 * _beat(0.94, 1.065, 1.16)
+		jaw += 0.75 * _beat(1.13, 1.32, 1.49) + 0.53 * _beat(2.11, 2.24, 2.37)
+		jaw += 0.32 * _beat(2.31, 2.4, 2.48) + 0.87 * _beat(2.41, 2.55, 2.64)
+		var roundness := _beat(0.97, 1.03, 1.07) + _beat(1.15, 1.25, 1.4) + _beat(2.26, 2.35, 2.44)
 		costume.set_instance_shader_parameter(&"articulation", Vector2(jaw, roundness))
 
 func _knight() -> void:

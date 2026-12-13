@@ -42,10 +42,14 @@ def foley(track: np.ndarray, at: float, name: str, db: float, speed: float = 1, 
 	insert(track, at, clip, db - 20 * np.log10(np.max(np.abs(clip))), .04 if length > 2 else .004)
 
 
-def bed(directory: Path) -> np.ndarray:
+def shot(take: str, dialogue: bool) -> str:
+	return f"{take}-spoken" if dialogue and take in ("table", "heist") else take
+
+
+def bed(directory: Path, dialogue: bool) -> np.ndarray:
 	effects = np.zeros((SAMPLES, 2))
 	for take, start, duration in (("heist", 9, 21), ("clutch", 30, 23.75)):
-		audio = decoded(directory / f"{take}.mp4", duration)
+		audio = decoded(directory / f"{shot(take, dialogue)}.mp4", duration)
 		loudness = METER.integrated_loudness(audio)
 		if not np.isfinite(loudness):
 			raise ValueError(f"{take} has no game sound")
@@ -84,15 +88,15 @@ def performances(music: np.ndarray, effects: np.ndarray) -> np.ndarray:
 	room = np.zeros_like(music)
 	chat = np.zeros_like(music)
 	cues = (
-		(room, "plan", 0.94, -.13, -19),
-		(room, "when", 3.78, .12, -19),
-		(room, "run", 6.24, -.09, -19),
+		(room, "plan", 0.69, -.13, -19),
+		(room, "busy", 3.66, .12, -19),
+		(room, "no", 7.77, .31, -20),
+		(room, "panic", 8.94, .08, -17),
 		(chat, "still-there", 30.77, -.24, -22),
 		(chat, "stay", 33.10, -.24, -22),
 		(chat, "move", 34.68, .32, -19),
 		(chat, "hide", 37.77, -.42, -20),
 		(room, "quiet", 39.16, 0, -23),
-		(room, "we", 56.23, .12, -19),
 	)
 	meter = pyloudnorm.Meter(RATE, block_size=.2)
 	for track, name, start, pan, level in cues:
@@ -113,7 +117,7 @@ def master(directory: Path, dialogue: bool = False) -> Path:
 	if rate != RATE or music.shape != (SAMPLES, 2):
 		raise ValueError(f"Bad score: {music.shape} at {rate} Hz")
 	music *= gain(-3.1)
-	effects = bed(directory)
+	effects = bed(directory, dialogue)
 	mix = performances(music, effects) if dialogue else music + effects
 	mix *= gain(-15 - METER.integrated_loudness(mix))
 	mix /= np.maximum(1, envelope(mix, 22, 3) / gain(-1.7))

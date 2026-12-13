@@ -7,7 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from mix import master
+from mix import master, shot
 
 
 HERE = Path(__file__).resolve().parent
@@ -32,8 +32,7 @@ def check(path: Path, frames: int) -> None:
 
 def shoot(godot: Path, directory: Path, take: str, dialogue: bool) -> None:
 	frames = FRAMES[take]
-	spoken = dialogue and take == "table"
-	name = "table-spoken" if spoken else take
+	name = shot(take, dialogue)
 	with TemporaryDirectory(dir=directory) as spool:
 		raw = Path(spool) / "camera.avi"
 		log = directory / f"{name}.log"
@@ -41,7 +40,7 @@ def shoot(godot: Path, directory: Path, take: str, dialogue: bool) -> None:
 		with log.open("w") as stream:
 			subprocess.run([godot, "--path", ROOT, *driver, "--dev", "--disable-vsync", "--resolution", "1920x1080",
 				"--fixed-fps", str(FPS), "--write-movie", raw, "--script", "res://scripts/trailer/nocturne/capture.gd",
-				"--", take, *(["--dialogue"] if spoken else [])], stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=1200)
+				"--", take, *(["--dialogue"] if dialogue else [])], stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=1200)
 		report = log.read_text()
 		slate = re.search(r"^FILM_IN (\d+)", report, re.MULTILINE)
 		if not slate or "ERROR:" in report:
@@ -61,7 +60,7 @@ def shoot(godot: Path, directory: Path, take: str, dialogue: bool) -> None:
 def assemble(directory: Path, output: Path, dialogue: bool) -> None:
 	inputs = []
 	for take, frames in FRAMES.items():
-		clip = directory / ("table-spoken.mp4" if dialogue and take == "table" else f"{take}.mp4")
+		clip = directory / f"{shot(take, dialogue)}.mp4"
 		check(clip, frames)
 		inputs.extend(["-i", clip])
 	mix = master(directory, dialogue)

@@ -14,6 +14,16 @@ float hero_expression(inout vec2 focus, vec3 rest, float clock, bool acting) {
 }
 
 void portrait(vec3 rest, vec4 pigment, inout vec3 dye, inout vec3 light) {
+	if (adventurer == 3 && articulation.x > 0.0 && rest.z > 0.28 && abs(rest.y - 1.28) < 0.1) {
+		float open = articulation.x;
+		vec2 lip = vec2(rest.x / (0.034 + 0.022 * open), (rest.y - 1.326 + 0.032 * open) / (0.008 + 0.049 * open));
+		float edge = 1.0 - smoothstep(0.87, 1.13, length(lip));
+		vec3 inside = mix(vec3(0.035, 0.003, 0.008), vec3(0.49, 0.056, 0.056), smoothstep(0.39, 0.77, -lip.y));
+		inside = mix(inside, vec3(0.69, 0.49, 0.34), smoothstep(0.43, 0.58, lip.y - 0.22 * lip.x * lip.x) * smoothstep(0.45, 0.82, open));
+		edge *= 1.0 - smoothstep(1.321, 1.332, rest.y);
+		dye = mix(dye, inside, edge);
+		light = mix(light, inside * 0.27, edge);
+	}
 	if (adventurer == 0 && abs(pigment.a - 0.75) < 0.08 && rest.z > 0.25 && abs(rest.x) < 0.09 && abs(rest.y - 1.32) < 0.055) {
 		float open = articulation.x;
 		float roundness = articulation.y;

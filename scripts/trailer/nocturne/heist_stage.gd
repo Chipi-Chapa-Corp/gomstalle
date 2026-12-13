@@ -6,6 +6,7 @@ const EMBER := CharacterInventory.InventoryItem.WOOD
 const FPS := 60.0
 const LENGTH := 1260
 const WARMUP := 60
+const BEAR_CLOSEUP_END := 76
 const BEAR_HIT := 281
 const ROGUE_HIT := 883
 const MAGE_HIT := 1170
@@ -29,6 +30,7 @@ var lamp: Pile
 var book: RitualStation
 var sky: RitualStation
 var frame := -WARMUP
+var spoken := OS.get_cmdline_user_args().has("--dialogue")
 
 func _ready() -> void:
 	seed(3316)
@@ -62,6 +64,8 @@ func _ready() -> void:
 	rogue = _actor(-2)
 	knight = _actor(-3)
 	bear = _actor(-4)
+	if spoken:
+		bear.looks._active.set_surface_override_material(0, preload("res://scripts/trailer/nocturne/table_actor.gd").finish())
 	pumpkin = _actor(-10)
 	add_child(hud)
 	hud.hide()
@@ -122,6 +126,8 @@ func _watch(hero: CharacterBody3D, cast: Array[CharacterBody3D]) -> void:
 func _process(_delta: float) -> void:
 	if frame == 0:
 		print("FILM_IN ", Engine.get_process_frames())
+	if spoken and frame == BEAR_CLOSEUP_END:
+		bear.looks._active.set_surface_override_material(0, CharacterLooks.FINISH)
 	if frame == LENGTH:
 		set_process(false)
 		assert(GameState.captured_peer_ids == [bear.peer_id, rogue.peer_id, mage.peer_id])
@@ -155,6 +161,8 @@ func _react(actor: CharacterBody3D) -> void:
 		rig.tilt(rig.chest, Vector3(-0.15, -0.21, 0) * look)
 		rig.tilt(rig.head, Vector3(-0.11 - 0.17 * shout, -0.64 * look, 0.12 * look))
 		actor.looks._active.set_instance_shader_parameter(&"alert", 1.0 - 1.45 * protest)
+		if spoken and frame < BEAR_CLOSEUP_END:
+			_panic(rig, actor.looks._active, check)
 	elif actor == rogue and frame >= 761 and frame < 802:
 		rig.tilt(rig.head, Vector3(0.06, 1.16, -0.12) * sin(PI * actor.movement.progress))
 	elif actor == knight:
@@ -172,6 +180,15 @@ func _react(actor: CharacterBody3D) -> void:
 		var turn := smoothstep(891, 918, frame) - smoothstep(936, 952, frame)
 		rig.tilt(rig.chest, Vector3(0, turn * 0.35 - grin * 0.25, 0))
 		rig.tilt(rig.head, Vector3(-0.09, turn * 0.97 - grin * 0.83, turn * 0.17 - grin * 0.14))
+
+func _panic(rig: CharacterRig, face: MeshInstance3D, check: float) -> void:
+	var jaw := 0.0
+	for peak: int in [10, 31, 48, 65]:
+		jaw += smoothstep(peak - 9, peak, frame) - smoothstep(peak, peak + 12, frame)
+	rig.tilt(rig.head, Vector3(-0.11 * jaw, 0.0, -0.06 * jaw))
+	face.set_instance_shader_parameter(&"brows", Vector4(-0.48 - 0.35 * jaw, -0.57 - 0.28 * jaw, -0.35, -0.35))
+	face.set_instance_shader_parameter(&"eyeline", Vector4(-0.68 * check, 0.09, 0.0, 0.0))
+	face.set_instance_shader_parameter(&"articulation", Vector2(0.13 + 0.87 * jaw, 0.0))
 
 func _move(actor: CharacterBody3D, spot: Vector3, direction: Vector3, pace := 1.0) -> void:
 	actor.position = spot
@@ -241,7 +258,7 @@ func _buy_time() -> void:
 		bear.sight.spotted = true
 	var closing := smoothstep(BEAR_HIT, BEAR_HIT + 20, frame)
 	_move(pumpkin, stride + Vector3(-gap + closing * 0.44, 0.0, -0.45), Vector3.RIGHT, 1.0 - closing)
-	if frame < 76:
+	if frame < BEAR_CLOSEUP_END:
 		var start := smoothstep(-8, 95, frame)
 		_lens(stride + Vector3(-0.49, 1.17, 0), Vector3(3.83, 0.34, 1.55 + start * 1.28), 32.0 + start * 5.0, -3.2 + 3.0 * start)
 	elif frame < 186:

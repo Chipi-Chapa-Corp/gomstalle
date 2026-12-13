@@ -5,4 +5,7 @@ func _initialize() -> void:
 
 func _load_scenario() -> void:
 	var scenario_script: GDScript = load("res://tests/scenarios/network_round_driver.gd")
+	if not scenario_script.can_instantiate():
+		quit(1)
+		return
 	root.add_child(scenario_script.new())

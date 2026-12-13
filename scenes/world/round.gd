@@ -13,7 +13,12 @@ func _init(node: Node3D) -> void:
 
 func initialize() -> void:
 	NetworkManager.player_left.connect(world.player_list_utils.handle_player_left)
+	for sync: MultiplayerSynchronizer in world.find_children("*", "MultiplayerSynchronizer", true, false):
+		if not sync.get_parent().is_in_group("players"):
+			sync.replication_interval = 0.05
+			sync.delta_interval = 0.05
 	if multiplayer.is_server():
+		NetworkManager.player_joined.connect(_send_world)
 		world.shrine_utils.choose_active_shrines()
 		world.player_list_utils.ensure_bot_count(GameState.target_player_count)
 	await get_tree().physics_frame
@@ -25,29 +30,37 @@ func initialize() -> void:
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		initialized = true
+		for peer_id in multiplayer.get_peers():
+			_send_world(peer_id)
+		NetworkManager.set_lobby_open(true)
 		if GameState.solo_session:
 			start_selected_round()
-	else:
-		_client_world_ready.rpc_id(1)
+	elif multiplayer.get_authenticating_peers().has(MultiplayerPeer.TARGET_PEER_SERVER):
+		NetworkManager.client_world_ready()
+
+func can_start() -> bool:
+	return initialized and multiplayer.is_server() and GameState.game_state == GameState.State.LOBBY \
+		and multiplayer.get_authenticating_peers().is_empty() and world.player_container.get_child_count() == GameState.target_player_count
 
 func start_selected_round() -> Error:
-	if not initialized or not multiplayer.is_server():
+	if not can_start():
 		return ERR_BUSY
 	var local_id := multiplayer.get_unique_id()
+	if Settings.preferred_role == 1:
+		return GameState.start_game(local_id)
 	var candidates: Array[int] = []
 	for player in world.player_container.get_children():
-		if Settings.preferred_role != 0 or player.peer_id != local_id:
+		if player.peer_id != local_id:
 			candidates.append(player.peer_id)
 	if candidates.is_empty():
 		return FAILED
-	var hunter_id: int = local_id if Settings.preferred_role == 1 else candidates.pick_random()
-	return GameState.start_game(hunter_id)
+	return GameState.start_game(candidates.pick_random())
 
 func _physics_process(delta: float) -> void:
-	if not initialized or not multiplayer.is_server():
+	if not initialized:
 		return
 	GameState.advance_round(delta)
-	if GameState.game_state != GameState.State.STARTED or not GameState.portal_active or GameState.portal_cinematic_active:
+	if not multiplayer.is_server() or GameState.game_state != GameState.State.STARTED or not GameState.portal_active or GameState.portal_cinematic_active:
 		return
 	for player in world.player_container.get_children():
 		if player.is_hunter or not GameState.can_player_act(player.peer_id):
@@ -56,20 +69,14 @@ func _physics_process(delta: float) -> void:
 		if Vector2(offset.x, offset.z).length() <= ESCAPE_RADIUS and absf(offset.y) <= 2.0:
 			GameState.record_escape(player.peer_id)
 
-@rpc("any_peer", "call_remote", "reliable")
-func _client_world_ready() -> void:
-	if not multiplayer.is_server():
-		return
-	var peer_id := multiplayer.get_remote_sender_id()
-	while not initialized:
-		await get_tree().process_frame
+func _send_world(peer_id: int) -> void:
 	Generator.synchronize_peer(peer_id)
 	_configure_shrines.rpc_id(peer_id, world.shrine_utils.active_paths)
-	GameState._publish_round()
 
 @rpc("authority", "call_remote", "reliable")
 func _configure_shrines(paths: Array[NodePath]) -> void:
 	world.shrine_utils.configure_active_shrines(paths)
+	GameState.shrines_total = paths.size()
 	initialized = true
 
 func _exit_tree() -> void:

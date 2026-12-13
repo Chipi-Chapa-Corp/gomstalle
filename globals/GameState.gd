@@ -22,6 +22,8 @@ enum State {
 	RESULTS,
 }
 
+enum ReloadStep { NONE, PREPARE, LOAD }
+
 var hunter_peer_id: int = 0
 var room_id: int = 0
 var game_state: State = State.IDLE
@@ -39,7 +41,7 @@ var shrines_total: int = 0
 var target_player_count: int = 6
 var solo_session: bool = false
 var _clock_publish_time: float = 0.0
-var _restarting: bool = false
+var _reload_step := ReloadStep.NONE
 var _reload_waiting: Array[int] = []
 
 var _simulation_seconds: float = 0.0
@@ -56,28 +58,14 @@ func create_and_join_lobby(callback: Callable) -> void:
 		return
 	_pending_lobby_request = true
 	NetworkManager.lobby_created.connect(func(error):
-		_pending_lobby_request = false
-		if error:
-			push_error("Failed to create lobby: %s" % error)
-			callback.call(false)
-			return
 		room_id = NetworkManager.current_lobby_id()
-		callback.call(true), Object.CONNECT_ONE_SHOT)
+		callback.call(error == null), Object.CONNECT_ONE_SHOT)
 	NetworkManager.create_lobby()
 
 func join_lobby(lobby_id: int, callback: Callable) -> void:
-	if _pending_lobby_request:
-		return
-	_pending_lobby_request = true
-	GameState.room_id = lobby_id
 	NetworkManager.lobby_joined.connect(func(error):
-		_pending_lobby_request = false
-		if error:
-			push_error("Failed to join lobby: %s" % error)
-			callback.call(false)
-			return
 		room_id = NetworkManager.current_lobby_id()
-		callback.call(true), Object.CONNECT_ONE_SHOT)
+		callback.call(error == null), Object.CONNECT_ONE_SHOT)
 	NetworkManager.join_lobby(lobby_id)
 
 func enter_lobby(loaded_world: PackedScene = null) -> void:
@@ -91,16 +79,18 @@ func enter_lobby(loaded_world: PackedScene = null) -> void:
 func start_game(preferred_hunter_id: int = 0) -> Error:
 	if not multiplayer.is_server() or game_state != State.LOBBY:
 		return ERR_UNAUTHORIZED
+	if not multiplayer.get_authenticating_peers().is_empty():
+		return ERR_BUSY
 	var peer_ids: Array[int] = []
 	for player in get_tree().get_nodes_in_group("players"):
 		peer_ids.append(player.peer_id)
-	if peer_ids.size() < 2:
+	if peer_ids.size() < 2 or peer_ids.size() != target_player_count:
 		return FAILED
 	peer_ids.sort()
 	if preferred_hunter_id != 0 and not peer_ids.has(preferred_hunter_id):
 		return ERR_INVALID_PARAMETER
 	participant_peer_ids = peer_ids
-	multiplayer.multiplayer_peer.refuse_new_connections = true
+	NetworkManager.set_lobby_open(false)
 	if preferred_hunter_id != 0:
 		hunter_peer_id = preferred_hunter_id
 	elif NetworkManager.get_connected_peer_ids().size() == 1:
@@ -112,35 +102,45 @@ func start_game(preferred_hunter_id: int = 0) -> Error:
 	return OK
 
 func can_player_act(peer_id: int) -> bool:
-	if captured_peer_ids.has(peer_id) or escaped_peer_ids.has(peer_id):
+	if portal_cinematic_active or captured_peer_ids.has(peer_id) or escaped_peer_ids.has(peer_id):
 		return false
-	return game_state == State.LOBBY or game_state == State.STARTED \
-		or game_state == State.HIDING and peer_id != hunter_peer_id
+	return game_state == State.LOBBY or participant_peer_ids.has(peer_id) and (game_state == State.STARTED \
+		or game_state == State.HIDING and peer_id != hunter_peer_id)
 
 func advance_round(delta: float) -> void:
-	if not multiplayer.is_server() or game_state not in [State.HIDING, State.STARTED] or portal_cinematic_active:
+	if game_state not in [State.HIDING, State.STARTED] or portal_cinematic_active:
 		return
 	remaining_seconds = maxf(0.0, remaining_seconds - delta)
+	if not multiplayer.is_server():
+		return
 	_clock_publish_time += delta
 	if is_zero_approx(remaining_seconds):
+		_clock_publish_time = 0.0
 		if game_state == State.HIDING:
 			remaining_seconds = HUNT_SECONDS
 			_set_state(State.STARTED)
+			_publish_round()
 		else:
 			_finish_round()
-	if _clock_publish_time >= 0.25:
+	elif _clock_publish_time >= 2.0:
 		_clock_publish_time = 0.0
-		_publish_round()
+		if not multiplayer.get_peers().is_empty():
+			_receive_clock.rpc(game_state, remaining_seconds)
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _receive_clock(state: State, seconds: float) -> void:
+	if state == game_state:
+		remaining_seconds = seconds
 
 func record_capture(peer_id: int) -> void:
-	if not multiplayer.is_server() or game_state != State.STARTED or not _is_unresolved_hider(peer_id):
+	if not multiplayer.is_server() or game_state != State.STARTED or portal_cinematic_active or not _is_unresolved_hider(peer_id):
 		return
 	_release_item(peer_id)
 	captured_peer_ids.append(peer_id)
 	_resolve_round()
 
 func record_escape(peer_id: int) -> void:
-	if not multiplayer.is_server() or game_state != State.STARTED or not portal_active or not _is_unresolved_hider(peer_id):
+	if not multiplayer.is_server() or game_state != State.STARTED or not portal_active or portal_cinematic_active or not _is_unresolved_hider(peer_id):
 		return
 	_release_item(peer_id)
 	escaped_peer_ids.append(peer_id)
@@ -166,43 +166,54 @@ func set_shrine_progress(completed: int, total: int) -> void:
 	_publish_round()
 
 func restart_round() -> void:
-	if not multiplayer.is_server() or game_state != State.RESULTS or _restarting:
+	if not multiplayer.is_server() or game_state != State.RESULTS or _reload_step != ReloadStep.NONE:
 		return
-	_restarting = true
-	_reload_waiting.assign(multiplayer.get_peers())
-	_reload_waiting.append(multiplayer.get_unique_id())
-	_prepare_reload.rpc()
-	while not _reload_waiting.is_empty():
-		await get_tree().process_frame
-	for player in get_tree().get_nodes_in_group("players"):
-		player.queue_free()
+	if not await _reload_peers(ReloadStep.PREPARE):
+		return
+	_despawn_players()
 	await get_tree().process_frame
-	_reload_world.rpc()
+	if _reload_step == ReloadStep.PREPARE and await _reload_peers(ReloadStep.LOAD):
+		_reload_world()
+
+func _reload_peers(step: ReloadStep) -> bool:
+	_reload_step = step
+	_reload_waiting.assign(multiplayer.get_peers())
+	if step == ReloadStep.PREPARE:
+		_prepare_reload.rpc()
+	else:
+		_reload_world.rpc()
+	var deadline := Time.get_ticks_msec() + int(NetworkManager.LOAD_TIMEOUT * 1000)
+	while not _reload_waiting.is_empty() and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	for peer_id in _reload_waiting.duplicate():
+		NetworkManager.disconnect_peer(peer_id)
+	return _reload_step == step
 
 @rpc("authority", "call_local", "reliable")
 func _prepare_reload() -> void:
-	for player in get_tree().get_nodes_in_group("players"):
-		if player.is_multiplayer_authority():
-			var synchronizer := player.get_node("MultiplayerSynchronizer") as MultiplayerSynchronizer
-			synchronizer.replication_config = SceneReplicationConfig.new()
-	_acknowledge_reload.rpc_id(1)
-
-@rpc("any_peer", "call_local", "reliable")
-func _acknowledge_reload() -> void:
-	if not multiplayer.is_server() or not _restarting:
-		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	_reload_waiting.erase(multiplayer.get_unique_id() if sender_id == 0 else sender_id)
-
-@rpc("authority", "call_local", "reliable")
-func _reload_world() -> void:
 	SceneLoading.visible = true
+	get_tree().current_scene.process_mode = Node.PROCESS_MODE_DISABLED
+	for synchronizer: MultiplayerSynchronizer in get_tree().current_scene.find_children("*", "MultiplayerSynchronizer", true, false):
+		if synchronizer.is_multiplayer_authority():
+			synchronizer.replication_config = SceneReplicationConfig.new()
+	if not multiplayer.is_server():
+		_acknowledge_reload.rpc_id(1, ReloadStep.PREPARE)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _acknowledge_reload(step: ReloadStep) -> void:
+	if multiplayer.is_server() and _reload_step == step:
+		_reload_waiting.erase(multiplayer.get_remote_sender_id())
+
+@rpc("authority", "call_remote", "reliable")
+func _reload_world() -> void:
 	var lobby_id := room_id
 	reset(State.LOBBY)
 	room_id = lobby_id
-	if multiplayer.is_server():
-		multiplayer.multiplayer_peer.refuse_new_connections = false
 	get_tree().reload_current_scene()
+	if not multiplayer.is_server():
+		await get_tree().scene_changed
+		if game_state == State.LOBBY:
+			_acknowledge_reload.rpc_id(1, ReloadStep.LOAD)
 
 func _is_unresolved_hider(peer_id: int) -> bool:
 	return participant_peer_ids.has(peer_id) and peer_id != hunter_peer_id \
@@ -257,7 +268,7 @@ func reset(state: State) -> void:
 	shrines_completed = 0
 	shrines_total = 0
 	_clock_publish_time = 0.0
-	_restarting = false
+	_reload_step = ReloadStep.NONE
 	_reload_waiting.clear()
 	_set_state(state)
 	round_changed.emit()
@@ -265,11 +276,16 @@ func reset(state: State) -> void:
 func quit(_multiplayer_api: MultiplayerAPI) -> void:
 	SceneLoading.visible = false
 	solo_session = false
+	_despawn_players()
 	NetworkManager.reset()
 	Generator.reset()
 	Spawner.reset_path()
 	reset(State.IDLE)
 	get_tree().change_scene_to_file(main_scene)
+
+func _despawn_players() -> void:
+	for player in get_tree().get_nodes_in_group("players"):
+		player.free()
 
 func set_local_paused(new_is_paused: bool) -> void:
 	is_paused = new_is_paused

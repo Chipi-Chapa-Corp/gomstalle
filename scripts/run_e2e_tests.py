@@ -61,7 +61,14 @@ def main() -> None:
     output_root.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="run-", dir=output_root))
     binary = Path(os.environ.get("GODOT_BIN", PROJECT_ROOT / "third_party/godotsteam/godotsteam"))
-    capture = os.environ.get("GOMSTALLE_E2E_CAPTURE", "1") == "1"
+    full_lobby = os.environ.get("GOMSTALLE_E2E_FULL_LOBBY") == "1"
+    party_size = int(os.environ.get("GOMSTALLE_E2E_PARTY_SIZE", "4"))
+    if party_size not in (4, 5, 6):
+        raise ValueError("Party size must be 4, 5 or 6")
+    roles = ["HOST", "CLIENT"]
+    if full_lobby:
+        roles.extend(f"CLIENT{index}" for index in range(2, party_size))
+    capture = not full_lobby and os.environ.get("GOMSTALLE_E2E_CAPTURE", "1") == "1"
     frame_rate = 12
     timeout = float(os.environ.get("GOMSTALLE_E2E_TIMEOUT", "150"))
     environment = os.environ.copy()
@@ -69,13 +76,13 @@ def main() -> None:
     environment["LD_LIBRARY_PATH"] = str(binary.parent) + os.pathsep + environment.get("LD_LIBRARY_PATH", "")
     command = shlex.split(environment.get("GODOT_RUNNER", "")) + [str(binary), "--path", str(PROJECT_ROOT)]
     command.extend(shlex.split(environment.get("GODOT_EXTRA_ARGS", "")))
-    command.extend(["--script", "res://tests/scenarios/network_round.gd"])
+    command.extend(["--dev", "--script", "res://tests/scenarios/network_round.gd"])
     command.append("--capture" if capture else "--headless")
     processes: list[subprocess.Popen] = []
     logs = []
     try:
         deadline = time.monotonic() + timeout
-        for role in ["HOST", "CLIENT"]:
+        for role in roles:
             capture_dir = directory / role.lower()
             capture_dir.mkdir()
             role_environment = environment | {
@@ -91,14 +98,14 @@ def main() -> None:
             processes.append(process)
             if role == "HOST":
                 wait_for_file(directory / "host_ready", process, deadline)
-        for role, process in zip(["host", "client"], processes):
-            result_path = directory / f"{role}_result.json"
+        for role, process in zip(roles, processes):
+            result_path = directory / f"{role.lower()}_result.json"
             wait_for_file(result_path, process, deadline)
             result = json.loads(result_path.read_text())
             if not result["passed"]:
                 raise RuntimeError(f"{role} scenario failed: {result}")
             print(f"{role}: {json.dumps(result)}", flush=True)
-        for role, process in zip(["HOST", "CLIENT"], processes):
+        for role, process in zip(roles, processes):
             process.wait(timeout=max(1, deadline - time.monotonic()))
             if process.returncode != 0:
                 raise RuntimeError(f"{role} exited with code {process.returncode}")

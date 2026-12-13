@@ -1,6 +1,10 @@
 extends Node
 
 const BOT_NAMES := ["Rattle", "Bones", "Moss", "Pip", "Rook", "Ash", "Patch", "Twitch", "Flint"]
+const PROTOCOL_VERSION := 1
+const NAME_LENGTH := 24
+const OUTFIT_COUNT := 6
+const LOAD_TIMEOUT := 30.0
 
 signal player_joined(peer_id: int)
 signal player_left(peer_id: int)
@@ -15,16 +19,23 @@ var last_error := ""
 
 var _backend: Node
 var _is_dev_mode := false
-var _ready_world_peers: Array[int] = []
+var _host_ready := false
+var _join_timeout := Timer.new()
+var _pending_players: Dictionary[int, Dictionary] = {}
 
 func _ready() -> void:
 	_set_backend(OS.get_cmdline_args().has("--steam"))
-
-	var multiplayer_api := get_tree().get_multiplayer()
-	multiplayer_api.peer_connected.connect(_on_peer_connected)
-	multiplayer_api.peer_disconnected.connect(_on_peer_disconnected)
-	multiplayer_api.connected_to_server.connect(_on_connected_to_server)
-	multiplayer_api.server_disconnected.connect(_on_server_disconnected)
+	_join_timeout.one_shot = true
+	_join_timeout.timeout.connect(_connection_failed)
+	add_child(_join_timeout)
+	multiplayer.auth_callback = _receive_handshake
+	multiplayer.auth_timeout = LOAD_TIMEOUT
+	multiplayer.peer_authenticating.connect(_peer_authenticating)
+	multiplayer.peer_authentication_failed.connect(func(peer_id: int): _pending_players.erase(peer_id))
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connection_failed.connect(_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
 func is_dev_mode() -> bool:
 	return _is_dev_mode
@@ -50,15 +61,21 @@ func get_player_name(peer_id: int) -> String:
 			return metadata.name
 	return "Wanderer %d" % peer_id
 
+func get_player_outfit(peer_id: int) -> int:
+	for metadata in connected_players_metadata:
+		if metadata.peer_id == peer_id:
+			return metadata.outfit
+	return 0
+
 func _set_backend(use_steam: bool) -> void:
 	if is_instance_valid(_backend):
-		_backend.leave_lobby()
+		leave_lobby()
 		remove_child(_backend)
 		_backend.free()
 	_is_dev_mode = not use_steam
 	_backend = SteamBackend.new() if use_steam else LocalBackend.new()
 	_backend.lobby_created.connect(_on_backend_lobby_created)
-	_backend.lobby_joined.connect(func(error): lobby_joined.emit(error))
+	_backend.join_failed.connect(_connection_failed)
 	_backend.lobby_match_list_updated.connect(func(lobbies): lobby_match_list_updated.emit(lobbies))
 	add_child(_backend)
 
@@ -71,21 +88,23 @@ func is_host() -> bool:
 	return peer != null and not peer is OfflineMultiplayerPeer and multiplayer_api.is_server()
 
 func current_lobby_id() -> int:
-	return _backend.current_lobby_id
+	return 0 if not _join_timeout.is_stopped() else _backend.current_lobby_id
 
 func create_lobby() -> void:
 	last_error = ""
-	connected_players_metadata.clear()
-	_ready_world_peers.clear()
+	leave_lobby()
 	_backend.create_lobby()
 
 func join_lobby(lobby_id: int) -> void:
 	last_error = ""
-	connected_players_metadata.clear()
-	_ready_world_peers.clear()
+	leave_lobby()
+	_join_timeout.start(8.0 if _is_dev_mode else LOAD_TIMEOUT)
 	_backend.join_lobby(lobby_id)
 
 func leave_lobby() -> void:
+	_join_timeout.stop()
+	_host_ready = false
+	_pending_players.clear()
 	_backend.leave_lobby()
 	connected_players_metadata.clear()
 	_ready_world_peers.clear()
@@ -106,8 +125,7 @@ func reset() -> void:
 func get_connected_peer_ids() -> Array[int]:
 	var peer_ids: Array[int] = []
 	for player_metadata in connected_players_metadata:
-		if player_metadata.has("peer_id"):
-			peer_ids.append(player_metadata["peer_id"])
+		peer_ids.append(player_metadata.peer_id)
 	return peer_ids
 
 func notify_world_loaded() -> void:
@@ -135,37 +153,63 @@ func _report_world_ready() -> void:
 
 func _on_backend_lobby_created(error) -> void:
 	if error == null:
-		_add_player_metadata(get_tree().get_multiplayer().get_unique_id())
+		connected_players_metadata.append(_build_player_metadata(multiplayer.get_unique_id()))
 		peer_list_changed.emit(connected_players_metadata)
+	else:
+		last_error = error
 	lobby_created.emit(error)
 
-func _on_connected_to_server() -> void:
-	var local_peer_id := multiplayer.get_unique_id()
-	_add_player_metadata(local_peer_id)
-	peer_list_changed.emit(connected_players_metadata)
-	_register_player_name.rpc_id(1, get_player_name(local_peer_id))
+func set_lobby_open(open: bool) -> void:
+	_host_ready = open
+	multiplayer.multiplayer_peer.refuse_new_connections = not open or GameState.solo_session
+	if _backend is SteamBackend:
+		_backend.set_lobby_open(open)
+	if open:
+		for peer_id in multiplayer.get_authenticating_peers():
+			_peer_authenticating(peer_id)
 
-@rpc("any_peer", "call_remote", "reliable")
-func _register_player_name(player_name: String) -> void:
-	var sender_id := multiplayer.get_remote_sender_id()
-	if not multiplayer.is_server() or not _has_player_metadata(sender_id):
+func _peer_authenticating(peer_id: int) -> void:
+	if not multiplayer.is_server():
 		return
-	var trimmed_name := player_name.strip_edges().left(24)
-	if trimmed_name.is_empty():
+	if multiplayer.multiplayer_peer.refuse_new_connections or multiplayer.get_peers().size() + multiplayer.get_authenticating_peers().size() >= GameState.target_player_count \
+		or _backend is SteamBackend and not _backend.is_lobby_member(peer_id):
+		multiplayer.disconnect_peer(peer_id)
 		return
-	_set_player_name(sender_id, trimmed_name)
-	for metadata in connected_players_metadata:
-		if metadata.peer_id != sender_id:
-			_set_player_name.rpc_id(sender_id, metadata.peer_id, metadata.name)
-	_set_player_name.rpc(sender_id, trimmed_name)
+	if _host_ready:
+		multiplayer.send_auth(peer_id, PackedByteArray([PROTOCOL_VERSION, GameState.target_player_count]))
+
+func _receive_handshake(peer_id: int, packet: PackedByteArray) -> void:
+	if multiplayer.is_server():
+		if not _host_ready or packet.size() < 2 or packet.size() > 2 + NAME_LENGTH * 4 \
+			or packet[0] != PROTOCOL_VERSION or packet[1] >= OUTFIT_COUNT or _pending_players.has(peer_id):
+			multiplayer.disconnect_peer(peer_id)
+			_pending_players.erase(peer_id)
+			return
+		_pending_players[peer_id] = {"peer_id": peer_id, "name": _display_name(packet.slice(2).get_string_from_utf8(), peer_id), "outfit": packet[1]}
+		multiplayer.complete_auth(peer_id)
+	elif peer_id == MultiplayerPeer.TARGET_PEER_SERVER and not _join_timeout.is_stopped():
+		if packet.size() != 2 or packet[0] != PROTOCOL_VERSION or packet[1] < 4 or packet[1] > 6:
+			_connection_failed(tr("This castle uses a different game version."))
+			return
+		_join_timeout.stop()
+		GameState.target_player_count = packet[1]
+		lobby_joined.emit(null)
+
+func client_world_ready() -> void:
+	var local_player := _build_player_metadata(multiplayer.get_unique_id())
+	var packet := PackedByteArray([PROTOCOL_VERSION, local_player.outfit])
+	packet.append_array(local_player.name.to_utf8_buffer())
+	multiplayer.send_auth(MultiplayerPeer.TARGET_PEER_SERVER, packet)
+	multiplayer.complete_auth(MultiplayerPeer.TARGET_PEER_SERVER)
+
+func _connection_failed(error: String = "") -> void:
+	leave_lobby()
+	last_error = error if not error.is_empty() else tr("Could not reach the host.")
+	lobby_joined.emit(last_error)
 
 @rpc("authority", "call_remote", "reliable")
-func _set_player_name(peer_id: int, player_name: String) -> void:
-	_add_player_metadata(peer_id)
-	for metadata in connected_players_metadata:
-		if metadata.peer_id == peer_id:
-			metadata.name = player_name
-			break
+func _receive_roster(peers: Array[Dictionary]) -> void:
+	connected_players_metadata = peers
 	peer_list_changed.emit(connected_players_metadata)
 
 func _on_server_disconnected() -> void:
@@ -176,44 +220,40 @@ func _on_server_disconnected() -> void:
 	server_disconnected.emit()
 
 func _on_peer_connected(peer_id: int) -> void:
-	_add_player_metadata(peer_id)
+	if not multiplayer.is_server():
+		return
+	connected_players_metadata.append(_pending_players[peer_id])
+	_pending_players.erase(peer_id)
+	_receive_roster.rpc(connected_players_metadata)
 	peer_list_changed.emit(connected_players_metadata)
 	player_joined.emit(peer_id)
 
+func disconnect_peer(peer_id: int) -> void:
+	multiplayer.disconnect_peer(peer_id)
+	_on_peer_disconnected(peer_id)
+
 func _on_peer_disconnected(peer_id: int) -> void:
-	_ready_world_peers.erase(peer_id)
-	_remove_player_metadata(peer_id)
-	peer_list_changed.emit(connected_players_metadata)
-	player_left.emit(peer_id)
-
-func _on_server_disconnected() -> void:
-	last_error = tr("The host closed the castle. You can start another game.")
-	session_lost.emit()
-
-func _add_player_metadata(peer_id: int) -> void:
-	if _has_player_metadata(peer_id):
-		return
-	connected_players_metadata.append(_build_player_metadata(peer_id))
-
-func _remove_player_metadata(peer_id: int) -> void:
 	for index in connected_players_metadata.size():
-		if connected_players_metadata[index]["peer_id"] == peer_id:
+		if connected_players_metadata[index].peer_id == peer_id:
 			connected_players_metadata.remove_at(index)
+			peer_list_changed.emit(connected_players_metadata)
+			player_left.emit(peer_id)
 			return
 
-func _has_player_metadata(peer_id: int) -> bool:
-	for player_metadata in connected_players_metadata:
-		if player_metadata["peer_id"] == peer_id:
-			return true
-	return false
+func _on_server_disconnected() -> void:
+	if not _join_timeout.is_stopped():
+		_connection_failed()
+		return
+	last_error = tr("The host closed the castle. You can start another game.")
+	if session_lost.has_connections():
+		session_lost.emit()
+	else:
+		GameState.quit.call_deferred(multiplayer)
 
 func _build_player_metadata(peer_id: int) -> Dictionary:
-	var player_name := ""
-	if not _is_dev_mode and _backend.is_ready():
-		if peer_id == get_tree().get_multiplayer().get_unique_id():
-			player_name = Steam.getPersonaName()
-		else:
-			player_name = Steam.getFriendPersonaName(peer_id)
-	if player_name.is_empty():
-		player_name = Settings.player_name if peer_id == get_tree().get_multiplayer().get_unique_id() else "Wanderer %d" % peer_id
-	return {"peer_id": peer_id, "name": player_name}
+	var player_name := Settings.player_name if _is_dev_mode else Steam.getPersonaName()
+	return {"peer_id": peer_id, "name": _display_name(player_name, peer_id), "outfit": clampi(Settings.outfit_index, 0, OUTFIT_COUNT - 1)}
+
+func _display_name(value: String, peer_id: int) -> String:
+	var trimmed := value.strip_escapes().strip_edges().left(NAME_LENGTH)
+	return "Wanderer %d" % peer_id if trimmed.is_empty() else trimmed

@@ -3,6 +3,9 @@ extends Node3D
 
 var age := 0.0
 var light := OmniLight3D.new()
+var lamps: Array[OmniLight3D] = []
+var motes := MultiMeshInstance3D.new()
+var crossing: SubViewport
 @onready var gate: MeshInstance3D = $Threshold
 @onready var surface_material := _local_material($PortalSurface)
 @onready var sky := _local_material(gate)
@@ -23,14 +26,37 @@ func _ready() -> void:
 	add_child(support)
 	gate.scale = Vector3.ONE / 4.2
 	gate.position.y = 2.0 / 4.2
-	light.position.y = 0.18
-	light.light_color = Color("6cf7df")
+	light.position.y = 0.24
+	light.light_color = CastleDressing.SPECTRAL
 	light.omni_attenuation = 0.84
 	light.light_volumetric_fog_energy = 0.6
 	add_child(light)
-	var motes := preload("res://scenes/world/fire_dust.gd").new(Vector3(0.9, 0.84, 0.75), 96, Color(0.89, 1.0, 0.68, 0.9))
-	motes.position.y = 0.44
-	add_child(motes)
+	for side in [-1.0, 1.0]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(side * 1.335, -0.39, 0.38)
+		lamp.light_color = CastleDressing.AMBER
+		lamp.omni_range = 2.85
+		lamp.omni_attenuation = 0.72
+		gate.add_child(lamp)
+		lamps.append(lamp)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = QuadMesh.new()
+	batch.instance_count = 32
+	batch.custom_aabb = AABB(Vector3(-3.6, -2.0, -3.6), Vector3(7.2, 6.5, 7.2))
+	for index in batch.instance_count:
+		batch.set_instance_transform(index, Transform3D.IDENTITY)
+	var glow := ShaderMaterial.new()
+	glow.shader = preload("res://scenes/portal/fireflies.gdshader")
+	motes.multimesh = batch
+	motes.material_override = glow
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gate.add_child(motes)
+	if DisplayServer.get_name() != "headless":
+		crossing = preload("res://scenes/portal/crossing.gd").new()
+		add_child(crossing)
+		sky.set_shader_parameter(&"destination", crossing.get_texture())
+		process_priority = 50
 	visibility_changed.connect(_visibility_changed)
 	_animate()
 
@@ -53,9 +79,17 @@ func _process(delta: float) -> void:
 	_animate()
 
 func _animate() -> void:
+	if crossing:
+		var camera := get_viewport().get_camera_3d()
+		if camera:
+			crossing.follow(camera, gate)
 	var opening := smoothstep(0.0, 1.15, age)
 	sky.set_shader_parameter(&"clock", age)
 	sky.set_shader_parameter(&"opening", smoothstep(0.24, 1.65, age))
 	surface_material.set_shader_parameter(&"clock", age)
 	surface_material.set_shader_parameter(&"opening", opening)
-	light.light_energy = (1.22 + sin(age * 2.2) * 0.15 + 3.2 * exp(-abs(age - 1.62) * 5.0)) * opening
+	motes.set_instance_shader_parameter(&"clock", age)
+	var strike := exp(-abs(age - 1.62) * 5.0)
+	light.light_energy = (1.72 + sin(age * 2.2) * 0.21 + 4.1 * strike) * opening
+	for lamp in lamps:
+		lamp.light_energy = (0.94 + 0.09 * sin(age * 7.7) + 0.64 * strike) * smoothstep(0.83, 1.01, age)

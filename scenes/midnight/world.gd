@@ -42,6 +42,7 @@ func _ready() -> void:
 	stage = load("res://assets/castle/midnight_library/midnight_library.glb").instantiate()
 	stage.name = "Library"
 	add_child(stage)
+	preload("res://assets/castle/midnight_library/afterhours.gd").install(stage)
 	_lighting()
 	_magic()
 	skeleton.name = "Wanderer"

@@ -43,13 +43,31 @@ func _coffer(width: float, depth: float, height: float, hide: Color) -> void:
 	for end: int in [-1, 1]:
 		frame = saved * Transform3D(Basis(Vector3.UP, PI * end / 2), Vector3.RIGHT * end * half)
 		panel(profile, 0.01, 0.05, hide, 0.012)
+		var rail := side - 0.114
+		box(Vector3(0, lip * 0.5, 0), Vector3(rail * 2.0, lip - 0.28, 0.016), hide.darkened(0.26), 0.012)
+		for level: float in [0.147, lip - 0.147, lip + 0.013]:
+			box(Vector3(0, level, 0.016), Vector3(rail * 2.0, 0.016, 0.018), BRASS)
+		for index in range(1, profile.size()):
+			var a := profile[index - 1]
+			var b := profile[index]
+			rod(Vector3(a.x, a.y, 0.022), Vector3(b.x, b.y, 0.022), 0.029, BRASS)
 		for corner: int in [-1, 1]:
+			var edge := rail * corner
+			box(Vector3(edge, lip * 0.5, 0.016), Vector3(0.019, lip - 0.28, 0.018), BRASS)
+			for sign_y: int in [-1, 1]:
+				var foot := Vector3(edge, lip * 0.5 + sign_y * (lip * 0.5 - 0.147), 0.021)
+				var tip := foot - Vector3(corner * 0.16, sign_y * 0.143, 0)
+				rod(foot, tip, 0.013, GOLD, 5)
+				rod(tip, tip + Vector3.BACK * 0.014, 0.032, BRASS, 4)
+				rod(foot - Vector3.RIGHT * corner * 0.132, foot - Vector3.UP * sign_y * 0.116, 0.019, BRASS)
 			var post := Vector3((side - 0.046) * corner, lip * 0.5, 0)
 			box(post, Vector3(0.126, lip, 0.051), LEATHER, 0.012)
 			for level: float in [0.079, lip - 0.079]:
 				box(Vector3(post.x, level, 0), Vector3(0.158, 0.138, 0.085), BRASS, 0.017)
 			rod(Vector3(0.128 * corner, 0.6 * lip, 0.007), Vector3(0.128 * corner, 0.6 * lip, 0.071), 0.06, BRASS)
 		frame *= Transform3D(FACE_FRONT, Vector3(0, 0.6 * lip - 0.091, 0.058))
+		shaft(Vector3.UP * -0.034, 0.14, 0.022, LEATHER, 8)
+		_seal(Vector3.DOWN * 0.017, 0.105, hide)
 		ring(Vector3.ZERO, 0.157, 0.038, GOLD, 10)
 		frame = saved * Transform3D(Basis(Vector3.UP, 0.0 if end > 0 else PI), Vector3.BACK * end * side)
 		for band: int in [-1, 1]:
@@ -69,6 +87,7 @@ func _coffer(width: float, depth: float, height: float, hide: Color) -> void:
 		shaft(Vector3.UP * 0.049, 0.095, 0.017, GOLD, 8)
 		shaft(Vector3(0, 0.061, 0.024), 0.037, 0.01, LEAD, 7)
 		box(Vector3(0, 0.061, -0.02), Vector3(0.037, 0.013, 0.078), LEAD)
+		_seal(Vector3(0, -0.065, 0.209), 0.092, hide.darkened(0.38))
 	for index in range(1, profile.size()):
 		var start := profile[index - 1]
 		var finish := profile[index]

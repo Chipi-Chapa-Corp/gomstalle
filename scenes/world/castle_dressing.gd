@@ -108,7 +108,7 @@ func open_baked_floor(cell: Vector3i) -> Material:
 	if uses_baked_lighting:
 		var floor_tile: MeshInstance3D = get_node("Floors/Floor_%d_%d_%d" % [cell.x, cell.y, cell.z])
 		floor_tile.visible = false
-		finish = floor_tile.material_override
+		finish = preload("res://scenes/world/masonry.gd").sliding_finish(floor_tile)
 		bounds = floor_tile.global_transform * floor_tile.get_aabb()
 	else:
 		var grid: GridMap = get_parent().get_node("GridMap")

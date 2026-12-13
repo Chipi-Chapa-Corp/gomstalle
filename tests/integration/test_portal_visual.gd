@@ -31,13 +31,39 @@ func test_hunter_can_cross_the_entire_portal_without_falling() -> void:
 func test_portal_diameter_scales_surface_frame_and_light_together() -> void:
 	var portal: PortalVisual = PortalScene.instantiate()
 	add_child_autofree(portal)
+	portal.set_diameter(2.1)
+	var half_height := portal.light.global_position.y
+	var half_range := portal.light.omni_range
+	assert_gt(half_height, 0.0)
 	portal.set_diameter(4.2)
 	var surface: MeshInstance3D = portal.get_node("PortalSurface")
 	assert_almost_eq(surface.global_basis.get_scale().x, 4.2, 0.001)
 	var volume := portal.gate.global_transform * portal.gate.get_aabb()
 	assert_almost_eq(volume.size.x, 4.2, 0.001)
 	assert_almost_eq(volume.position.y, 0.0, 0.001)
-	assert_almost_eq(portal.light.global_position.y, 0.756, 0.001)
+	assert_almost_eq(portal.light.global_position.y, half_height * 2.0, 0.001)
+	assert_almost_eq(portal.light.omni_range, half_range * 2.0, 0.001)
+
+func test_destination_tracks_the_eye_in_the_rotated_gate_from_either_side() -> void:
+	var gate := Node3D.new()
+	add_child_autofree(gate)
+	gate.position = Vector3(15, 2, -7)
+	gate.rotation.y = 0.63
+	var camera := Camera3D.new()
+	add_child_autofree(camera)
+	var destination := preload("res://scenes/portal/crossing.gd").new()
+	add_child_autofree(destination)
+	assert_ne(destination.eye.get_world_3d(), gate.get_world_3d())
+	for side in [-1, 1]:
+		for offset: float in [-0.74, 0.4]:
+			camera.global_position = gate.to_global(Vector3(offset * side, 0.41, side * 4.7))
+			camera.look_at(gate.global_position)
+			camera.fov = 43.0 + offset
+			destination.follow(camera, gate)
+			assert_almost_eq(destination.eye.position, Vector3(offset, 2.35, 4.7), Vector3.ONE * 0.0001)
+			var sight := destination.eye.position.direction_to(Vector3.UP * 1.94)
+			assert_almost_eq(-destination.eye.basis.z, sight, Vector3.ONE * 0.0001)
+			assert_almost_eq(destination.eye.fov, camera.fov, 0.0001)
 
 func test_separate_portals_do_not_share_opening_animation() -> void:
 	var first: PortalVisual = PortalScene.instantiate()

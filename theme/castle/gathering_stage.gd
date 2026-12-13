@@ -1,7 +1,6 @@
 extends SubViewportContainer
 
 const Pose := preload("res://theme/castle/gathering_pose.gd")
-const Dust := preload("res://scenes/world/fire_dust.gd")
 const CAMERA := Vector3(0, 2.06, 7.6)
 const PITCH := -0.105
 const SPACING := 1.22
@@ -16,6 +15,9 @@ var _seats: Array[Node3D] = []
 var _poses: Array[Pose] = []
 var _fire: Array[OmniLight3D] = []
 var _time := 0.0
+var _timing := RandomNumberGenerator.new()
+var _next_turn := 1.4
+var _speaker := 0
 
 func _ready() -> void:
 	stretch = true
@@ -58,13 +60,6 @@ func _ready() -> void:
 	_camera.position = CAMERA
 	_camera.rotation.x = PITCH
 	_scene.add_child(_camera)
-	var motes := Dust.new(Vector3(3.53, 1.69, 1.61), 151, Color(1.0, 0.69, 0.28, 0.56))
-	motes.position = Vector3(0, 1.05, 0)
-	_scene.add_child(motes)
-	var sparks := Dust.new(Vector3(0.27, 0.06, 0.27), 26, Color(0.13, 0.83, 1.0, 0.88))
-	sparks.position = Vector3(0, 0.74, 1.48)
-	sparks.lifetime = 2.3
-	_scene.add_child(sparks)
 	_light(Vector3(-1.6, 3.47, 2.43), Color("ffcb93"), 2.72, 5.7).shadow_enabled = true
 	_light(Vector3(0, 3.17, -1.32), MOON, 5.5, 5.7).light_cull_mask = 1
 	_light(Vector3(0, 1.33, 1.4), Color("59ddff"), 0.36, 1.83)
@@ -138,6 +133,10 @@ func _process(delta: float) -> void:
 	var hover := floori((mouse.x - size.x * 0.5) / width + _seats.size() * 0.5)
 	for index in _poses.size():
 		_poses[index].attention = hover == index and mouse.y > size.y * 0.23 and mouse.y < size.y * 0.8
+	if _time >= _next_turn:
+		_speaker = (_speaker + _timing.randi_range(1, _poses.size() - 1)) % _poses.size()
+		_poses[_speaker].consider()
+		_next_turn = _time + _timing.randf_range(3.9, 6.7)
 
 func _exit_tree() -> void:
 	get_viewport().disable_3d = false

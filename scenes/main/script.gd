@@ -169,7 +169,9 @@ func _build_wardrobe() -> void:
 	_select_role(Settings.preferred_role)
 
 func _describe_role(role: int) -> void:
-	if role < 0:
+	if role < 0 and Settings.preferred_role == HUNTER:
+		_role_tip.text = tr("F  ·  %s") % tr(HunterPower.HINTS[Settings.outfit_index])
+	elif role < 0:
 		_role_tip.text = ""
 	else:
 		_role_tip.text = tr("Catch the hiders before anyone escapes.") if role == HUNTER else tr("Complete three rituals and escape the castle.")
@@ -199,6 +201,7 @@ func _select_outfit(index: int) -> void:
 		portrait.add_theme_constant_override("icon_max_width", 42 if slot == index else 36)
 	var hunter := Settings.preferred_role == HUNTER
 	_outfit_name.text = tr(CharacterLooks.outfit_names(hunter)[index])
+	_describe_role(-1)
 	_backdrop.preview_outfit(hunter, index)
 
 func _build_party_size() -> void:

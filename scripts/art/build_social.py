@@ -307,18 +307,6 @@ def build_gallery():
         ring('Ceremonial key bow', (9.2 - side * 0.28, -20.77, 2.53), 0.105, 0.022, colors['ivory'], (math.pi / 2, 0, 0))
     for horizontal, width in ((-11, 2.7), (0.2, 3.8), (8.3, 3.1)):
         viewing_bench((horizontal, -30.6, 0), width, colors)
-    for horizontal in (-14.4, -3.3, 7.4):
-        cylinder('Gallery round walnut floor inlay', (horizontal, -26.0, 0.083), 1.25, 0.018, colors['walnut'], 48)
-        ring('Gallery inlaid compass border', (horizontal, -26.0, 0.10), 1.12, 0.012, colors['brass'])
-        for index in range(16):
-            angle = index * math.tau / 16
-            following_angle = (index + 1) * math.tau / 16
-            radius = 0.90 if index % 2 == 0 else 0.29
-            following_radius = 0.90 if (index + 1) % 2 == 0 else 0.29
-            mesh = bpy.data.meshes.new('Parquet compass ray')
-            mesh.from_pydata([(horizontal, -26.0, 0.10), (horizontal + math.cos(angle) * radius, -26.0 + math.sin(angle) * radius, 0.10), (horizontal + math.cos(following_angle) * following_radius, -26.0 + math.sin(following_angle) * following_radius, 0.10)], [], [(0, 1, 2)])
-            mesh.update()
-            finish(bpy.data.objects.new('Parquet eight-point compass rose', mesh), 'Parquet eight-point compass rose', colors['paper' if index % 2 else 'polished'])
     curation_station(colors)
     upholstery((-19.8, -37.8, 0), 1.05, colors, -math.pi / 2)
     export_asset(arguments.output / 'gallery.glb', colors['stone'])

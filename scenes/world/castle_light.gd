@@ -5,7 +5,6 @@ const ASHLAR := preload("res://scenes/world/ashlar.gdshader")
 const ENAMEL := preload("res://assets/castle/tracery/enamel.gdshader")
 const FLICKER_RATE := 1.0 / 24.0
 var _cutaways: Array[ShaderMaterial] = []
-var _dust := preload("res://scenes/world/fire_dust.gd").new(Vector3(8, 2, 8), 175, Color(1.0, 0.81, 0.6, 0.42))
 var _candles: Array[OmniLight3D] = []
 var _power := PackedFloat32Array()
 var _elapsed := 0.0
@@ -37,8 +36,10 @@ func _ready() -> void:
 	_cutaways.append_array(preload("res://scenes/world/reading_hall.gd").install(scenery))
 	preload("res://scenes/world/gatehouse.gd").install(scenery)
 	preload("res://scenes/world/grounds.gd").install(scenery)
+	preload("res://scenes/world/masonry.gd").install(scenery)
+	preload("res://scenes/world/furnishings.gd").install(scenery)
+	preload("res://scenes/world/stonework.gd").install(scenery)
 	_prepare_cutaways(scenery, grain)
-	add_child(_dust)
 	for light: OmniLight3D in scenery.find_children("*", "OmniLight3D", true, false):
 		if light.light_bake_mode != Light3D.BAKE_STATIC or light.name == &"RoomFill":
 			continue
@@ -113,7 +114,6 @@ func _focus(camera: Camera3D) -> void:
 		return
 	var camera_control: CharacterCameraUtils = player.camera_utils
 	var target: Vector3 = camera_control.camera_override_target if camera_control.camera_override_active else camera_control.focus_position()
-	_dust.global_position = target + Vector3.UP * 1.5
 	var center := target + Vector3.UP * (0.65 if camera_control.camera_override_active else 1.0)
 	var sightline := center.direction_to(camera.global_position)
 	var focus := Vector4(center.x, center.y, center.z, 2.75 if camera_control.camera_override_active else 3.3)

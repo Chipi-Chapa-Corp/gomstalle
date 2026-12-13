@@ -4,171 +4,229 @@ render_mode unshaded, cull_back, fog_disabled;
 uniform float clock;
 uniform float opening;
 uniform sampler2D vapor : repeat_enable, filter_linear_mipmap;
+uniform sampler2D destination : source_color, filter_linear, repeat_disable;
 
 varying vec3 entry;
 varying flat vec3 eye;
 
-const vec3 JADE = vec3(0.022, 0.94, 0.7);
-const vec3 GOLD = vec3(1.0, 0.5, 0.11);
+const vec3 JADE = vec3(0.045, 0.87, 0.68);
+const vec3 PEARL = vec3(0.56, 1.0, 0.87);
+const vec3 AMBER = vec3(1.0, 0.43, 0.089);
+const float SPRING = 1.86;
+const float RADIUS = 1.335;
+const float CROWN = SPRING + RADIUS;
+const float STONE = 0.0;
+const float ALABASTER = 1.0;
+const float CHANNEL = 2.0;
+const float LANTERN = 3.0;
+const float MOON = 4.0;
+const float POOL = 5.0;
+
+#include "res://scenes/portal/moonrise.gdshaderinc"
 
 void vertex() {
 	entry = VERTEX;
 	eye = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 }
 
-float weld(float a, float b, float softness) {
-	float h = max(softness - abs(a - b), 0.0);
-	return min(a, b) - h * h * (0.25 / softness);
+float molding(vec2 section, vec2 extent, float bevel) {
+	vec2 offset = abs(section) - extent + bevel;
+	return min(max(offset.x, offset.y), 0.0) + length(max(offset, vec2(0.0))) - bevel;
 }
 
-vec2 oval(vec3 p) {
-	return vec2(p.x, (p.y + 0.52) * 0.805);
+vec2 closer(vec2 left, float distance, float finish) {
+	return distance < left.x ? vec2(distance, finish) : left;
 }
 
-vec2 meridian(vec3 p) {
-	vec2 uv = oval(p);
-	float a = atan(uv.x, uv.y);
-	float r = length(uv);
-	float v = r - 1.315 - 0.044 * cos(5.0 * a + clock * 0.53);
-	float wave = a * 4.0 - clock * 0.82;
-	vec2 section = vec2(v, p.z);
-	vec2 twist = vec2(cos(wave), sin(wave));
-	float metal = length(section) - 0.124;
-	float vine = length(section - twist * 0.208) - 0.072;
-	float inner = length(section + twist * 0.199) - 0.046;
-	float gold = weld(vine, inner, 0.105);
-	float bud = pow(max(0.0, cos(5.0 * a + clock * 0.31)), 4.0);
-	vec2 filigree = section - vec2(0.16 + 0.227 * bud, 0.056 + 0.13 * sin(5.0 * a + clock * 0.31));
-	gold = min(gold, length(filigree) - (0.021 + 0.02 * bud));
-	float wood = weld(gold, metal, 0.14);
-	float floor_y = p.y + 1.94;
-	float root = length(vec2(length(p.xz) - 1.62 + 0.09 * p.z, floor_y - 0.101)) - 0.058;
-	float flare = abs(p.x) - (1.39 - 0.34 * floor_y - 0.27 * p.z * p.z);
-	float foot = length(vec2(flare, p.z * 0.44)) - max(0.0, 0.316 - 0.37 * floor_y);
-	wood = weld(wood, min(root, max(foot, floor_y - 0.76)), 0.205);
-	float height = opening * 3.93 - 0.16 + 0.14 * sin(a * 4.0);
-	float crest = 0.128 + 0.04 * sin(p.x * 5.3 + clock * 1.2) * sin(p.z * 6.7 - clock * 1.8);
-	float pool = max(floor_y - crest, length(p.xz) - 1.635 + 0.09 * p.z);
-	wood = weld(wood, pool, 0.128);
-	return vec2(-weld(-wood, height - floor_y, 0.16), smoothstep(-0.09, 0.08, metal - gold));
+vec2 arch(vec2 point) {
+	float rise = point.y - SPRING;
+	vec2 radial = vec2(abs(point.x), max(rise, 0.0));
+	float angle = atan(radial.y, max(0.0001, radial.x));
+	return vec2(length(radial) - RADIUS, min(point.y, SPRING) + angle * RADIUS);
 }
 
-vec3 metal_light(vec3 p, vec3 ray, float gilding) {
-	vec2 e = vec2(0.004, -0.004);
-	vec3 n = normalize(e.xyy * meridian(p + e.xyy).x + e.yyx * meridian(p + e.yyx).x
-		+ e.yxy * meridian(p + e.yxy).x + e.xxx * meridian(p + e.xxx).x);
-	vec3 ref = reflect(ray, n);
-	vec2 uv = oval(p);
-	float a = atan(uv.x, uv.y);
-	float phase = a * 4.0 - clock * 0.82;
-	float ridge = length(uv) - 1.315 - 0.044 * cos(5.0 * a + clock * 0.53);
-	float fold = atan(p.z, ridge);
-	float thread = abs(sin(3.0 * fold - phase * 2.0));
-	float sheen = textureLod(vapor, vec2(a * 0.76, fold * 0.31), 0.0).r;
-	float gold = max(gilding, 1.0 - smoothstep(0.13, 0.21, thread));
-	vec3 bronze = vec3(0.79, 0.355, 0.087);
-	vec3 base = mix(vec3(0.025, 0.069, 0.094), bronze, gold);
-	float rim = pow(1.0 - clamp(dot(-ray, n), 0.0, 1.0), 3.0);
-	vec3 lamp = normalize(vec3(-0.46, 0.75, 0.56));
-	float sky = smoothstep(-0.08, 0.13, ref.y);
-	float key = pow(max(dot(ref, lamp), 0.0), 18.0);
-	float stripe = exp(-12.0 * abs(ref.x + 0.24 * ref.y + 0.3));
-	vec3 light = base * (0.14 + 0.94 * sky + 0.22 * n.y) * (0.62 + 0.7 * sheen);
-	light += mix(vec3(0.32, 0.67, 0.82), vec3(1.0, 0.72, 0.36), gold) * (2.9 * key + stripe * 0.94 + rim * 0.68);
-	float inward = max(0.0, dot(n.xy, -uv * 0.74));
-	float vein = exp(-32.0 * abs(ridge + 0.10)) * (0.65 + 0.35 * sin(8.0 * a - 4.0 * clock));
-	light += JADE * (inward * 0.32 + vein * 1.25);
-	float floor_y = p.y + 1.94;
-	float glow = smoothstep(0.0, 0.13, floor_y) * (1.0 - smoothstep(0.17, 0.28, floor_y));
-	float pool_radius = length(p.xz);
-	float flow = 1.7 * pool_radius + 0.58 * clock;
-	vec2 axis = vec2(cos(flow), sin(flow));
-	vec2 whirl = mat2(axis, vec2(-axis.y, axis.x)) * p.xz;
-	float eddy = textureLod(vapor, whirl * 0.21 + 0.034 * clock, 0.0).r;
-	float ripple = sin(17.0 * pool_radius + 6.6 * eddy + 3.2 * clock);
-	float channel = exp(-12.0 * abs(p.z + 0.045 * sin(p.x * 11.0 + clock)));
-	float border = exp(-44.0 * abs(pool_radius + 0.09 * p.z - 1.6));
-	vec3 water = vec3(0.003, 0.016, 0.053) + vec3(0.02, 0.17, 0.23) * (0.32 + ref.y * ref.y) * eddy;
-	water += JADE * (0.69 * channel + 0.78 * pow(max(0.0, ripple), 4.0) * eddy * eddy);
-	water += GOLD * border * (0.2 + 0.8 * eddy);
-	return mix(light * vec3(0.53, 0.43, 0.38), water, glow);
+float growth(float run) {
+	return run - mix(-0.29, SPRING + RADIUS * PI * 0.5 + 0.43, opening);
 }
 
-vec3 passage(vec2 origin, vec3 ray) {
-	float radius = length(origin);
-	vec3 radiance = vec3(0.002, 0.001, 0.014);
-	float energy = 1.0;
-	float time = clock * 0.48;
-	for (int i = 0; i < 22; i++) {
-		float z = float(i) / 21.0;
-		vec2 layer = origin + ray.xy * vec2(0.5, 0.44) * z;
-		float twist = time + 4.15 * z + 0.34 * length(layer);
-		vec2 axis = vec2(cos(twist), sin(twist));
-		vec2 q = mat2(axis, vec2(-axis.y, axis.x)) * layer;
-		q -= vec2(0.082, 0.047) * sin(7.0 * z + time);
-		float fog = textureLod(vapor, q * 0.25 + vec2(z * 0.34, -time * 0.077), 0.0).r;
-		float mist = textureLod(vapor, q * 0.66 + vec2(fog * 0.115, z * 0.62 + time * 0.09), 0.0).r;
-		float edge = length(q) + 0.25 * (fog - 0.5) + 0.09 * (mist - 0.5) - 1.13 + z * 0.99;
-		float filament = exp(-96.0 * abs(edge));
-		float haze = exp(-10.0 * abs(edge));
-		float strands = smoothstep(0.42, 0.76, fog * 0.62 + mist * 0.38);
-		float whirl = 0.5 + 0.5 * sin(q.y * 8.0 - z * 7.0 + 3.0 * fog + time);
-		vec3 hue = mix(vec3(0.17, 0.056, 0.72), vec3(0.025, 0.38, 0.92), whirl);
-		hue = mix(hue, JADE, smoothstep(0.26, 0.9, 1.0 - z + 0.27 * (whirl - 0.5)));
-		radiance += energy * hue * (haze * 0.084 + filament * 1.13 * strands) * (0.15 + 1.85 * strands);
-		energy *= 1.0 - haze * 0.21;
+vec2 gate(vec3 point) {
+	vec2 sweep = arch(point.xy);
+	float travel = growth(sweep.y);
+	vec2 section = vec2(sweep.x, point.z);
+	float run = sweep.y;
+	float trunk = 1.0 - smoothstep(0.28, 1.52, run);
+	float root = 1.0 - smoothstep(0.0, 0.69, run);
+	float bud = smoothstep(3.21, 3.97, run);
+	float curve = sin(run * 4.37 - 0.9);
+	float bow = 0.039 * curve + 0.14 * root;
+	float seam = abs(fract(run * 2.4) - 0.5) - 0.48;
+	float chiselled = molding(section - vec2(bow * 0.41, 0.0), vec2(0.185 + 0.065 * root, 0.174), 0.064);
+	float cut = (chiselled + seam * 0.417 + 0.038) * 0.707;
+	vec2 frame = vec2(max(chiselled, cut), STONE);
+	float inside = -0.185 - 0.027 * curve - 0.033 * bud;
+	frame = closer(frame, length(section - vec2(inside, 0.028)) - 0.049, CHANNEL);
+	float cleft = 0.093 + bow + 0.12 * bud;
+	float front = 0.154 + 0.056 * sin(5.47 * run - 1.62);
+	vec2 bough = section - vec2(cleft, front);
+	frame = closer(frame, length(bough) - 0.082 - 0.061 * trunk, ALABASTER);
+	frame = closer(frame, length(bough - vec2(0.078, -0.088)) - 0.07 - 0.074 * root, STONE);
+	float tendril = 0.19 * cos(run * 3.07 + 0.32);
+	float swelling = cos(run * 5.85 - 0.73);
+	vec2 vine = section - vec2(tendril + 0.047 + 0.12 * root, 0.182 + 0.054 * swelling);
+	float width = 0.056 + 0.025 * swelling + 0.071 * root;
+	frame = closer(frame, length(vine) - width, ALABASTER);
+	frame = closer(frame, length(vine - vec2(0.005, width)) - 0.014, CHANNEL);
+	float reach = clamp((run - 1.64) * 0.82, 0.0, 1.0);
+	float thorn = 0.14 + 0.34 * reach - 0.14 * sin(5.62 * reach);
+	float tip = 0.114 * sin(PI * reach) - 0.006;
+	frame = closer(frame, length(section - vec2(thorn, 0.015)) - tip, STONE);
+	float crest = clamp((run - 3.04) * 1.67, 0.0, 1.0);
+	float leaf = 0.069 + 0.42 * crest;
+	frame = closer(frame, length(section - vec2(leaf, 0.034)) - 0.105 * sin(PI * crest) + 0.005, ALABASTER);
+	vec3 pier = vec3(abs(point.x) - RADIUS, point.y, point.z);
+	float foot = length(pier.xz - vec2(0.06, 0.0)) - 0.378 + 0.49 * max(0.0, pier.y - 0.17);
+	frame = closer(frame, max(foot, pier.y - 0.83), STONE);
+	vec3 lantern = pier - vec3(0.0, SPRING - 0.31, 0.377);
+	lantern.x += 0.14 * sin(clock * 1.82) * (lantern.y - 0.31);
+	float shade = length(lantern.xz);
+	frame = closer(frame, length(vec2(shade, 0.66 * lantern.y)) + 0.17 * lantern.y - 0.104, LANTERN);
+	float hood = length(vec2(shade, 0.73 * lantern.y)) - 0.151;
+	float split = 0.18 - abs(lantern.y) - abs(lantern.x) * 0.95;
+	frame = closer(frame, max(hood, split), STONE);
+	frame = closer(frame, max(shade - 0.018, abs(lantern.y - 0.198) - 0.12), STONE);
+	frame = closer(frame, length((pier - vec3(0.0, SPRING + 0.008, 0.189)) * vec3(1.0, 1.0, 0.34)) - 0.084, STONE);
+	float chisel = 0.065 * sin(point.z * 9.0 + clock * 3.6) + 0.049 * sin(sweep.x * 11.0 - clock * 4.1);
+	frame.x = max(frame.x, travel + chisel);
+	float seat = smoothstep(1.18, 1.62, clock);
+	vec3 jewel = abs(point - vec3(0.0, CROWN + 0.12 + 0.043 * sin(clock * 2.8), 0.329));
+	float facet = max(max(jewel.x, jewel.z), 0.705 * (jewel.x + jewel.z));
+	frame = closer(frame, (facet + 0.485 * jewel.y - 0.169 * seat + 0.02 * (1.0 - seat)) * 0.89, MOON);
+	float leader = length(section - vec2(inside, 0.028)) - 0.034;
+	frame = closer(frame, max(leader, travel - 0.18), CHANNEL);
+
+	float radial = length(point.xz);
+	float tide = smoothstep(0.0, 0.22, opening);
+	vec2 base = vec2(radial, point.y + (1.0 - tide) * 0.24);
+	vec2 dais = vec2(molding(base, vec2(1.666, 0.112), 0.036), STONE);
+	dais = closer(dais, molding(base, vec2(1.57, 0.163), 0.042), STONE);
+	dais = closer(dais, length(base - vec2(1.233, 0.144)) - 0.028, CHANNEL);
+	float wave = sin(15.0 * radial + clock * 3.8) * sin(12.0 * point.x + 2.0 * clock);
+	float lip = (0.123 + 0.041 * wave) * exp(-5.4 * abs(point.z)) * smoothstep(0.42, 0.71, opening);
+	dais = closer(dais, max(base.x - 1.236, base.y - 0.174 - 0.008 * wave - lip), POOL);
+	return frame.x < dais.x ? frame : dais;
+}
+
+vec3 normal_at(vec3 point) {
+	vec2 offset = vec2(0.003, -0.003);
+	return normalize(offset.xyy * gate(point + offset.xyy).x + offset.yyx * gate(point + offset.yyx).x
+		+ offset.yxy * gate(point + offset.yxy).x + offset.xxx * gate(point + offset.xxx).x);
+}
+
+float inscription(vec2 sweep) {
+	float index = floor(sweep.y * 2.4);
+	vec2 letter = vec2(sweep.x + 0.056, fract(sweep.y * 2.4) * 0.417 - 0.214);
+	letter.x += letter.y * (0.18 * cos(index * 3.2));
+	letter.y *= sign(cos(index * 1.9));
+	float line = max(abs(letter.x), abs(letter.y) - 0.089);
+	float thorn = max(abs(letter.x) - 0.058, abs(letter.y - abs(letter.x) * 1.15 - 0.008));
+	float leaf = abs(abs(letter.x) * 1.24 + abs(letter.y + 0.056) - 0.048);
+	float notch = max(abs(letter.x) - 0.042, abs(abs(letter.y - 0.032) - abs(letter.x) * 0.65 - 0.013));
+	if (mod(index, 3.0) == 1.0) {
+		return min(line, notch);
 	}
-	vec2 spiral = origin + ray.xy * vec2(0.42, 0.36) * (1.0 - min(1.0, radius));
-	float r = length(spiral);
-	float theta = atan(spiral.y, spiral.x) + 2.93 * log(r + 0.09) - clock * 0.61;
-	vec2 stream = vec2(cos(theta), sin(theta)) * (0.4 + r);
-	float cloud = textureLod(vapor, stream * 0.31 + clock * 0.017, 0.0).r;
-	float hair = sin(theta * 3.0 + cloud * 3.1 + r * 2.7);
-	radiance += mix(vec3(0.37, 0.04, 0.73), JADE, smoothstep(0.26, 0.9, r)) * pow(max(0.0, hair), 4.0) * cloud * 0.73;
-	vec2 spray = vec2(theta / TAU, r + clock * 0.31) * vec2(74.0, 16.0);
-	vec2 cell = floor(spray);
-	float seed = fract(sin(dot(vec2(mod(cell.x, 74.0), cell.y), vec2(31.79, 1.7))) * 1732.2);
-	vec2 spark = abs(fract(spray) - vec2(0.5));
-	radiance += GOLD * step(0.88, seed) * exp(-28.0 * spark.x - 6.0 * spark.y) * 3.8;
-	radiance *= smoothstep(0.1, 0.37, r);
-	radiance += GOLD * (0.15 + 0.86 * cloud) * exp(-63.0 * abs(r - 0.159 - 0.018 * sin(theta * 3.0)));
-	radiance += JADE * (0.88 * exp(-24.0 * abs(radius - 1.14)) + 0.06 * exp(-4.6 * abs(radius - 1.12)));
-	return radiance;
+	if (mod(index, 3.0) == 2.0) {
+		return min(thorn, min(line, leaf));
+	}
+	return min(leaf, abs(abs(letter.x) * 1.1 + abs(letter.y - 0.042) - 0.058));
+}
+
+vec3 patina(vec3 point, vec3 ray, float finish) {
+	vec3 normal = normal_at(point);
+	vec2 sweep = arch(point.xy);
+	float wear = textureLod(vapor, point.xy * 0.41 + point.zy * 0.36, 0.0).r;
+	float grain = textureLod(vapor, (point.xy + point.zy * 0.73) * 2.7, 0.0).r;
+	vec3 lamp = normalize(vec3(-0.58, 0.77, 0.53));
+	float daylight = max(dot(normal, lamp), 0.0);
+	float rim = pow(1.0 - clamp(dot(-ray, normal), 0.0, 1.0), 3.0);
+	vec3 pendant = vec3(abs(point.x) - RADIUS, point.y - SPRING + 0.31, point.z - 0.38);
+	float flame = 1.0 + 0.08 * sin(7.7 * clock) + 0.08 * sin(14.1 * clock);
+	float halo = flame / (1.0 + 19.0 * dot(pendant, pendant));
+	float crest = length(point.xy - vec2(0.0, CROWN + 0.12));
+	float surging = 0.5 + 0.5 * sin(sweep.y * 5.2 - clock * 3.57 + wear * 2.7);
+	float current = 0.14 + 0.86 * surging * surging;
+	vec3 midnight = vec3(0.008, 0.005, 0.021);
+	vec3 stone = mix(midnight, vec3(0.051, 0.063, 0.123), wear);
+	if (finish == ALABASTER) {
+		stone = mix(vec3(0.044, 0.031, 0.075), vec3(0.248, 0.32, 0.374), wear);
+	}
+	float vein = abs(sin(21.0 * (sweep.x + point.z * 0.6) + 7.0 * wear + 0.79 * grain));
+	stone *= 0.56 + 0.41 * grain + 0.2 * smoothstep(0.07, 0.17, vein);
+	float contact = clamp(gate(point + normal * 0.11).x / 0.11, 0.0, 1.0);
+	vec3 light = stone * (vec3(0.26, 0.31, 0.47) + daylight * 0.91 + halo * AMBER * 3.9);
+	light *= 0.29 + contact * 0.71;
+	light += PEARL * rim * 0.058 + AMBER * halo * 0.056;
+	light += JADE * opening * (0.39 * exp(-7.3 * crest) + (0.024 + 0.042 * current) * exp(-13.0 * abs(sweep.x + 0.18)));
+	if (finish == STONE && point.y > 0.47 && abs(point.z) < 0.19 && (point.y > 1.89 || point.y < 1.28) && sweep.y < 3.74) {
+		float mark = inscription(sweep);
+		light *= 0.32 + 0.68 * smoothstep(0.012, 0.026, mark);
+		light += mix(JADE, PEARL, current) * (0.064 + 0.65 * current) * (1.0 - smoothstep(0.004, 0.012, mark));
+	}
+	if (finish == CHANNEL) {
+		light = mix(JADE, PEARL, rim) * (0.11 + current * 0.94);
+	}
+	if (finish == LANTERN) {
+		light = mix(AMBER, vec3(1.0, 0.69, 0.221), abs(normal.z)) * 1.21 * flame;
+	}
+	if (finish == MOON) {
+		light = mix(vec3(0.025, 0.064, 0.19), JADE, daylight) + PEARL * (1.4 * exp(-14.0 * crest) + 0.63 * rim);
+	}
+	return light + PEARL * 1.45 * exp(-9.0 * abs(growth(sweep.y))) * smoothstep(0.09, 0.25, point.y);
 }
 
 void fragment() {
 	vec3 ray = normalize(entry - eye);
-	vec3 p = entry + ray * 0.0005;
-	float span = (ray.z * p.z < 0.0) ? -p.z / ray.z : 0.0;
-	vec2 center = oval(p + ray * span);
-	float aperture = smoothstep(0.39, 0.99, opening);
-	bool inside = span > 0.0 && length(center) < 1.31 * aperture && p.y + ray.y * span > -1.94;
+	vec3 start = entry + ray * 0.0005;
+	start.y += 1.94;
+	float span = ray.z * start.z < 0.0 ? -start.z / ray.z : 0.0;
+	vec2 center = start.xy + ray.xy * span;
+	float rise = smoothstep(0.63, 1.62, clock);
+	float tide = sin(PI * rise);
+	float curl = 0.067 * sin(center.x * 8.7 + clock * 5.7) + 0.094 * sin(center.x * 4.9 - clock * 6.3);
+	float crest = 3.34 * rise + tide * (curl + 0.59 * center.x * center.x - 0.17);
+	bool inside = span > 0.0 && center.y <= crest && center.y > 0.0 && arch(center).x < -0.13;
 	float limit = inside ? span : 6.0;
 	float depth = 0.0;
 	vec2 hit = vec2(1.0);
-	for (int i = 0; i < 64; i++) {
-		vec3 point = p + ray * depth;
-		if (depth > limit || point.y < -1.94 || abs(point.x) > 2.1 || abs(point.z) > 2.1) {
+	vec3 point = start;
+	for (int march = 0; march < 80; march++) {
+		point = start + ray * depth;
+		if (depth > limit || point.y < 0.0 || max(abs(point.x), abs(point.z)) > 2.14) {
 			break;
 		}
-		hit = meridian(point);
-		if (hit.x < 0.003) {
+		hit = gate(point);
+		if (hit.x < 0.0025) {
 			break;
 		}
-		depth += hit.x * 0.65;
+		depth += hit.x * 0.68;
 	}
 	vec3 color;
-	if (hit.x < 0.003) {
-		p += ray * depth;
-		color = metal_light(p, ray, hit.y);
+	if (hit.x < 0.0025 && hit.y == POOL) {
+		color = shallows(point.xz, SCREEN_UV);
+	} else if (hit.x < 0.0025) {
+		color = patina(point, ray, hit.y);
 	} else if (inside) {
-		p += ray * span;
-		color = passage(center / max(aperture, 0.001), ray);
+		point = vec3(center, 0.0);
+		color = textureLod(destination, SCREEN_UV, 0.0).rgb;
+		color += veil(center, arch(center));
+		float foam = crest - center.y;
+		color += (JADE + PEARL) * 0.84 * exp(-12.0 * foam);
+		color += PEARL * tide * 0.84 * exp(-64.0 * abs(foam - 0.17 - curl));
 	} else {
 		discard;
 	}
-	vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * MODEL_MATRIX * vec4(p, 1.0);
+	point.y -= 1.94;
+	vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * MODEL_MATRIX * vec4(point, 1.0);
 	DEPTH = clip.z / clip.w;
-	float pulse = exp(-abs(clock - 1.62) * 11.0);
-	ALBEDO = color * smoothstep(0.0, 0.1, opening) * (1.0 + pulse * 1.25);
+	float pulse = exp(-abs(clock - 1.62) * 10.0);
+	ALBEDO = color * (1.0 + pulse * 1.15);
 }

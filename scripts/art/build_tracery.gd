@@ -8,10 +8,13 @@ var windows := Node3D.new()
 var inlays := Node3D.new()
 var masonry := Node3D.new()
 var casements: Dictionary[Color, MeshInstance3D] = {}
+var limestone := ShaderMaterial.new()
 
 func _initialize() -> void:
 	await process_frame
 	rng.seed = 7331
+	limestone.shader = material.shader
+	limestone.set_shader_parameter(&"limestone", true)
 	castle.name = "Cloister"
 	windows.name = "Lancets"
 	inlays.name = "Inlays"
@@ -94,9 +97,19 @@ func _wall(title: String, axis: float, start: float, end: float, west: bool, pie
 			left = right
 	for trim in [[0.23, 0.43, 0.55, STONE], [0.43, 0.085, 0.60, CHALK], [height - 0.375, 0.12, 0.61, STONE], [height - 0.246, 0.17, 0.68, CHALK], [height - 0.088, 0.17, 0.72, SHADE]]:
 		box(Vector3(length / 2, trim[0], 0), Vector3(length, trim[1], trim[2] * 2.0), trim[3], 0.025)
+	box(Vector3(length / 2, 0.115, 0.535), Vector3(length, 0.136, 0.116), LEAD, 0.02)
+	box(Vector3(length / 2, 0.343, 0.552), Vector3(length, 0.037, 0.045), BRASS, 0.01)
+	var stones := roundi(length / 1.28)
+	var width := length / stones
+	for index in stones:
+		var middle := (index + 0.5) * width
+		var cap := LEAD.lerp(STONE, 0.09 + 0.05 * sin(middle * 5.2))
+		box(Vector3(middle, height + 0.023, 0), Vector3(width - 0.02, 0.066, 1.388), cap, 0.025)
+		for side in [-1, 1]:
+			box(Vector3(middle + side * width * 0.25, height - 0.469, 0.576), Vector3(0.271, 0.148, 0.164), STONE, 0.026)
 	for coordinate in piers:
 		_pier(end - coordinate if west else coordinate - start, height)
-	finish(masonry, title)
+	finish(masonry, title).mesh.surface_set_material(0, limestone)
 
 func _pennant(position: Vector3, west: bool, tincture: Color, rays: int, scale: float = 1.0) -> void:
 	frame = Transform3D(Basis(Vector3.UP, PI / 2 if west else 0.0).scaled(Vector3.ONE * scale), position)
@@ -590,14 +603,6 @@ func _wings() -> void:
 	for horizontal in [-10.844, -4.426, 1.921]:
 		_lantern(Vector3(horizontal, 3.371, 20.628), false, CANDLELIGHT)
 	finish(masonry, "HousePortraits")
-	for horizontal in [-14.4, -3.3, 7.4]:
-		var seal := Vector3(horizontal, 0.082, 26)
-		ring(seal, 1.416, 0.114, BRASS, 48)
-		ring(seal, 1.898, 0.042, BRASS, 8, 0.0, PI / 8.0)
-		for point in 8:
-			var center := seal + Vector3.RIGHT.rotated(Vector3.UP, TAU * point / 8.0) * 1.607
-			star(center, 0.177, 0.072, GOLD, 4)
-			star(center + Vector3.UP * 0.005, 0.102, 0.033, WINE, 4)
 	for side in [-1, 1]:
 		box(Vector3(-3.463, 0.071, 26.0 + side * 2.16), Vector3(29.498, 0.019, 0.071), BRASS)
 		box(Vector3(-3.463, 0.071, 26.0 + side * 2.275), Vector3(29.498, 0.019, 0.044), WALNUT)

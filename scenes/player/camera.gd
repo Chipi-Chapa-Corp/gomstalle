@@ -98,7 +98,7 @@ func snap_to_character() -> void:
 
 static func _portal_shot(direction: Vector3, progress: float) -> Transform3D:
 	var reveal := smoothstep(0.0, 1.0, progress)
-	var pitch := lerpf(0.83, 0.405, reveal)
+	var pitch := lerpf(0.74, 0.035, smoothstep(0.0, 0.88, progress))
 	var heading := direction.rotated(Vector3.UP, lerpf(-0.26, 0.12, progress))
 	var arm := (heading * cos(pitch) + Vector3.UP * sin(pitch)) * lerpf(12.1, 10.2, progress)
 	return Transform3D(Basis.looking_at(-arm), arm - Vector3.UP * (1.0 - reveal) * 0.92)

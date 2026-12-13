@@ -35,7 +35,7 @@ func _ready() -> void:
 	carpet.mesh = runner
 	carpet.position.y = 0.15
 	add_child(carpet)
-	var motes := preload("res://scenes/world/fire_dust.gd").new(Vector3(4, 2.3, 4), 108, Color(1.0, 0.72, 0.29, 0.41))
+	var motes := preload("res://scenes/world/fire_dust.gd").new(Vector3(1.2, 1.7, 0.7), 16, Color(1.0, 0.72, 0.29, 0.22))
 	motes.position = Vector3(0.0, 1.7, 0.3)
 	add_child(motes)
 	var atmosphere := WorldEnvironment.new()

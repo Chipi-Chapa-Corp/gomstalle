@@ -129,21 +129,127 @@ func _chart() -> void:
 	_folio(Vector3(-1.548, 0.149, -0.601), 2.91, Vector3(0.47, 0.111, 0.33), JADE)
 	frame = Transform3D(Basis(Vector3.UP, 0.44).scaled(Vector3.ONE * 0.67), TABLE + Vector3(1.584, 0.017, -0.541))
 	_inkwell(Vector3.ZERO)
-	frame = Transform3D(Basis.IDENTITY, TABLE)
-	shaft(Vector3(0, 0.07, -1.267), 0.334, 0.097, BRASS, 12)
-	shaft(Vector3(0, 0.119, -1.267), 0.354, 0.024, INDIGO, 12)
-	ring(Vector3(0, 0.135, -1.267), 0.316, 0.018, GLACIER, 48, 2.5)
 	finish(library, "KingsTable")
-	frame.origin = TABLE
-	for tower in [Vector3(0, 0.252, -1.317), Vector3(-0.121, 0.176, -1.223),
-			Vector3(0.139, 0.207, -1.193), Vector3(-0.148, 0.146, -1.39), Vector3(0.151, 0.136, -1.411)]:
-		var flank := Vector3(tower.x, 0.13, tower.z)
-		shaft(flank + Vector3.UP * tower.y * 0.5, 0.074, tower.y, PARCHMENT, 8, 0.06, 0.12)
-		shaft(flank + Vector3.UP * 0.021, 0.079, 0.016, BRASS, 8)
-		shaft(flank + Vector3.UP * tower.y, 0.089, 0.04, BRASS, 8)
-		shaft(flank + Vector3.UP * tower.y * 1.337, 0.095, tower.y * 0.67, Color("22667a"), 8, 0.005, 0.48)
-		shaft(flank + Vector3.UP * tower.y * 1.686, 0.017, 0.064, GOLD, 6, 0.002, 2.4)
-		for slit in 6:
-			var slot := Vector3.BACK.rotated(Vector3.UP, TAU * slit / 6) * 0.065
-			shaft(flank + Vector3.UP * (tower.y - 0.071) + slot, 0.011, 0.046, WICK, 5, 0.009, 3.64)
+	_keep()
+
+const SLATE := Color("24405c")
+const GLAZE := Color("257683")
+const LIMESTONE := Color("d3b797")
+
+func _keep() -> void:
+	frame = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.001), TABLE + Vector3(0, 0.03, -1.267))
+	shaft(Vector3.UP * 10, 359, 20, WALNUT, 12, 354)
+	shaft(Vector3.UP * 22, 355, 5, GOLD, 12, 351)
+	shaft(Vector3.UP * 28, 351, 9, Color("184959"), 12)
+	ring(Vector3.UP * 33, 337, 3, GOLD, 48)
+	ring(Vector3.UP * 33, 327, 1.5, BRASS, 48)
+	for mark in 36:
+		var ray := Vector3.BACK.rotated(Vector3.UP, TAU * mark / 36)
+		shaft(ray * 332 + Vector3.UP * 34, 3 if mark % 3 else 5, 4, GOLD, 6, 2)
+	shaft(Vector3.UP * 41, 280, 19, Color("64545b"), 10, 262)
+	shaft(Vector3.UP * 53, 261, 7, VELLUM, 10, 254)
+	var site := frame
+	for index in 10:
+		frame = site.rotated_local(Vector3.UP, TAU * index / 10)
+		if index != 0:
+			box(Vector3(0, 86, 215), Vector3(144, 69, 25), LIMESTONE, 2)
+			for course in [64, 106, 119]:
+				box(Vector3(0, course, 215), Vector3(142, 5, 32), BRASS if course == 119 else STONE)
+			for tooth in range(-2, 3):
+				box(Vector3(tooth * 21, 127, 224), Vector3(13, 13, 12), CHALK, 1)
+			for window in [-1, 0, 1]:
+				_window(Vector3(window * 27, 86, 228), 7, 23)
+		if index in [0, 2, 7, 9]:
+			_turret(Vector3(69, 50, 215), 34, 105 if index in [0, 9] else 136, 60)
+		else:
+			shaft(Vector3(69, 89, 215), 18, 74, STONE, 8)
+			shaft(Vector3(69, 127, 215), 21, 6, CHALK, 8)
+	frame = site
+	_gatehouse()
+	for side in [-1, 1]:
+		frame = site.rotated_local(Vector3.UP, side * PI * 0.5)
+		_hall(Vector3(0, 56, 140), 204, 68, 96, 51)
+		for row in 3:
+			var tree := Vector3(-24 + 44 * row, 55, 80)
+			for level in 3:
+				shaft(tree + Vector3.UP * (20 + 15 * level), 19 - level * 3, 43, Color("165353"), 7, 2)
+	frame = site
+	_hall(Vector3(0, 56, -109), 216, 112, 137, 79)
+	_turret(Vector3(64, 56, -105), 49, 226, 109, true)
+	_turret(Vector3(-110, 56, -68), 41, 172, 92, true)
+	for stair in 7:
+		box(Vector3(0, 56 + stair * 2, 32 - stair * 7), Vector3(61, 4, 9), CHALK)
+	shaft(Vector3(0, 60, 92), 31, 7, BRASS, 10)
+	shaft(Vector3(0, 65, 92), 26, 4, GLACIER, 10, 24, 0.68)
+	shaft(Vector3(0, 82, 92), 9, 33, GOLD, 8, 2)
 	finish(library, "Miniature")
+
+func _window(center: Vector3, width: float, height: float) -> void:
+	box(center, Vector3(width + 4, height + 4, 3), LEAD)
+	box(center + Vector3.BACK * 1.6, Vector3(width, height, 2), WICK)
+	var floor := center + Vector3.BACK * 3 - Vector3.UP * height * 0.5
+	for side in [-1, 1]:
+		var edge: Vector3 = floor + Vector3.RIGHT * side * width * 0.38
+		rod(edge, edge + Vector3.UP * height, width * 0.22, WICK, 5, 1.97)
+
+func _turret(base: Vector3, radius: float, height: float, roof: float, pennant := false) -> void:
+	var saved := frame
+	frame = frame.translated_local(base)
+	shaft(Vector3.UP * height * 0.5, radius, height, LIMESTONE, 10, radius * 0.88)
+	for level in [6.0, height * 0.45, height - 13]:
+		shaft(Vector3.UP * level, radius * 1.05, 7, STONE, 10, radius * 0.99)
+	shaft(Vector3.UP * (height - 5), radius * 1.08, 7, BRASS, 10)
+	for slit in 5:
+		_window(Vector3(0, height - 34, radius * 0.88), radius * 0.23, 24)
+		frame = frame.rotated_local(Vector3.UP, TAU / 5)
+	var peak := height + roof
+	shaft(Vector3.UP * (height + 5), radius * 1.23, 13, SLATE, 10, radius * 0.95)
+	shaft(Vector3.UP * (height + roof * 0.5 + 6), radius * 0.97, roof - 10, GLAZE, 10, 2)
+	shaft(Vector3.UP * height, radius * 1.22, 3, GOLD, 10)
+	for ridge in 5:
+		var toe := Vector3.BACK.rotated(Vector3.UP, TAU * ridge / 5) * radius * 0.955
+		rod(toe + Vector3.UP * (height + 11), Vector3.UP * peak, 1.35, BRASS, 4)
+	shaft(Vector3.UP * (peak + 6), 5, 20, GOLD, 6, 1, 0.42)
+	if pennant:
+		rod(Vector3.UP * peak, Vector3.UP * (peak + 48), 2, GOLD)
+		panel([Vector2(0, peak + 17), Vector2(30, peak + 20), Vector2(63, peak + 14),
+			Vector2(51, peak + 28), Vector2(66, peak + 39), Vector2(30, peak + 45),
+			Vector2(0, peak + 42)], 1, 2, Color("c02846"))
+	frame = saved
+
+func _hall(base: Vector3, width: float, depth: float, height: float, slope: float) -> void:
+	var saved := frame
+	frame = frame.translated_local(base)
+	box(Vector3.UP * height * 0.5, Vector3(width, height, depth), LIMESTONE, 4)
+	for _side in 2:
+		for bay in range(-2, 3):
+			_window(Vector3(bay * 36, height - 35, depth * 0.5), 14, 43)
+			box(Vector3(bay * 36 + 16, height * 0.48, depth * 0.5), Vector3(7, height, 15), STONE)
+		var eave := depth * 0.5 + 10
+		var pitch := atan2(slope, eave)
+		frame = frame.rotated_local(Vector3.RIGHT, pitch)
+		var midpoint := Vector3(0, height + slope * 0.5, eave * 0.5).rotated(Vector3.RIGHT, -pitch)
+		box(midpoint, Vector3(width + 14, 8, Vector2(slope, eave).length() + 4), SLATE, 1)
+		for seam in range(-3, 4):
+			box(midpoint + Vector3(seam * 33, 5, 0), Vector3(2, 3, Vector2(slope, eave).length()), GLAZE)
+		frame = frame.rotated_local(Vector3.RIGHT, -pitch).rotated_local(Vector3.UP, PI)
+	rod(Vector3(-width * 0.5, height + slope, 0), Vector3(width * 0.5, height + slope, 0), 4, GOLD)
+	frame = saved
+
+func _gatehouse() -> void:
+	for side in [-1, 1]:
+		box(Vector3(43 * side, 93, 215), Vector3(38, 84, 37), STONE, 2)
+		for step in 5:
+			var start := PI * step / 10
+			var end := PI * (step + 1) / 10
+			var first := Vector3(24 * side * cos(start), 99 + 24 * sin(start), 236)
+			var last := Vector3(24 * side * cos(end), 99 + 24 * sin(end), 236)
+			rod(first, last, 5.2, GOLD, 5)
+		box(Vector3(25 * side, 77, 236), Vector3(7, 46, 7), GOLD)
+		rod(Vector3(34 * side, 106, 235), Vector3(34 * side, 51, 316), 1.8, BRASS)
+		rod(Vector3(32 * side, 54, 209), Vector3(32 * side, 40, 320), 3.5, GOLD)
+	box(Vector3(0, 133, 216), Vector3(110, 23, 40), LIMESTONE, 3)
+	box(Vector3(0, 110, 214), Vector3(51, 24, 35), LEAD)
+	box(Vector3(0, 147, 216), Vector3(114, 7, 46), GOLD)
+	for step in 13:
+		box(Vector3(0, 56 - 1.22 * step, 208 + 9 * step), Vector3(66, 6, 8.6), OAK if step % 2 else COPPER)

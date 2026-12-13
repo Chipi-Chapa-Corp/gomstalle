@@ -85,8 +85,7 @@ func _prepare() -> void:
 	print("LIGHTMAP_PREPARE_COMPLETE meshes=", _mesh_count, " file=", scene_path)
 	source.queue_free()
 	_static_scene.queue_free()
-	await process_frame
-	quit()
+	await root.get_node("CastleAudio").quit_game()
 
 func _prepare_visuals(node: Node) -> void:
 	if node is RigidBody3D or node is AnimatableBody3D:

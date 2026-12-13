@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://d3s4vwm2n13f"
-path="res://.godot/imported/fuel.wav-b2242cd731f3f640f3ff0ff6c342f7cd.sample"
+uid="uid://dytasphq42uvx"
+path="res://.godot/imported/dash_2.wav-26cd4baa7be113a14b0e5163b3fa0aba.sample"
 
 [deps]
 
-source_file="res://assets/sounds/castle/fuel.wav"
-dest_files=["res://.godot/imported/fuel.wav-b2242cd731f3f640f3ff0ff6c342f7cd.sample"]
+source_file="res://assets/sounds/castle/dash_2.wav"
+dest_files=["res://.godot/imported/dash_2.wav-26cd4baa7be113a14b0e5163b3fa0aba.sample"]
 
 [params]
 

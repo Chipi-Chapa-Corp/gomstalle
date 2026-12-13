@@ -1,5 +1,4 @@
 from pathlib import Path
-import argparse
 import json
 import subprocess
 import tempfile
@@ -89,55 +88,6 @@ def ambience():
     return result
 
 
-def impact(duration, frequencies, decay, grit=0.15):
-    seconds = timeline(duration)
-    result = noise(duration, 180, 4500) * np.exp(-seconds * 65) * grit
-    for index, frequency in enumerate(frequencies):
-        result += np.sin(2 * np.pi * frequency * seconds) * np.exp(-seconds * decay * (1 + index * 0.4)) / (index + 1)
-    return edges(result, 0.0015)
-
-
-def footstep(armored, variant):
-    duration = 0.3
-    seconds = timeline(duration)
-    result = impact(duration, [105 + variant * 7, 213, 347], 32, 0.7) * 0.55
-    result += noise(duration, 450, 2800) * np.exp(-((seconds - 0.045) / 0.03) ** 2) * 0.08
-    if armored:
-        metal = impact(0.21, [730 + variant * 23, 1217, 1963, 2871], 29, 0.05) * 0.16
-        offset = round(RATE * 0.035)
-        result[offset:offset + len(metal)] += metal
-    else:
-        result += impact(duration, [320, 517, 837], 45, 0.06) * 0.12
-    return room(result, 0.1)
-
-
-def swell(duration, low, high):
-    seconds = timeline(duration)
-    return edges(noise(duration, low, high) * np.sin(np.pi * seconds / duration) ** 2)
-
-
-def cues():
-    result = {}
-    for variant in range(3):
-        result[f"step_wood_{variant}"] = footstep(False, variant)
-        result[f"step_armor_{variant}"] = footstep(True, variant)
-    result["swing"] = room(swell(0.32, 300, 5200) * 0.35, 0.12)
-    result["roll"] = room(swell(0.4, 90, 1800) * 0.25 + impact(0.4, [95, 190], 28) * 0.3)
-    result["jump"] = room(swell(0.2, 180, 2100) * 0.22)
-    result["throw"] = room(swell(0.26, 400, 3700) * 0.27)
-    result["capture"] = room(impact(0.7, [94, 147, 236, 393], 13, 0.2) * 0.65, 0.25)
-    result["click"] = impact(0.045, [510, 947], 110, 0.15) * 0.3
-    result["confirm"] = room(pluck(587.33, 0.3) * 0.3, 0.1)
-    result["fuel"] = room(impact(0.34, [187, 341, 593], 25, 0.3) * 0.45, 0.2)
-    seconds = timeline(0.75)
-    creak = np.sin(2 * np.pi * (180 * seconds + 17 * np.sin(seconds * 19)))
-    door = creak * np.exp(-((seconds - 0.26) / 0.16) ** 2) * 0.1 + noise(0.75, 110, 950) * np.sin(np.pi * seconds / 0.75) ** 2 * 0.05
-    latch = impact(0.25, [98, 213, 1401], 27, 0.2) * 0.52
-    door[round(RATE * 0.45):round(RATE * 0.45) + len(latch)] += latch
-    result["door"] = room(door)
-    return result
-
-
 def write(name, samples, loop=False):
     peak = float(np.max(np.abs(samples)))
     samples = samples * min(1, 0.82 / peak)
@@ -152,29 +102,6 @@ def write(name, samples, loop=False):
     return {"duration": round(len(samples) / RATE, 3), "peak_dbfs": round(20 * np.log10(np.max(np.abs(samples))), 2), "rms_dbfs": round(20 * np.log10(np.sqrt(np.mean(samples ** 2))), 2)}
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--demo", type=Path)
-    args = parser.parse_args()
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    atmosphere = ambience()
-    effects = cues()
-    report = {"castle_air": write("castle_air", atmosphere, True)}
-    report.update({name: write(name, samples) for name, samples in effects.items()})
-    if args.demo:
-        audio = subprocess.check_output(["ffmpeg", "-v", "error", "-i", OUTPUT / "nocturne.ogg", "-t", "32", "-f", "f32le", "-"])
-        demo = np.frombuffer(audio, dtype="<f4").reshape(-1, 2) * 10 ** (-15 / 20)
-        for cue in ("shrine", "portal"):
-            effects[cue] = wavfile.read(OUTPUT / (cue + ".wav"))[1] / 32768
-        demo += atmosphere[:len(demo)] * 10 ** (-20 / 20)
-        for index in range(12):
-            mix_at(demo, effects[f"step_armor_{index % 3}"], 3 + index * 0.43, 0.3, -0.1)
-        for name, start in [("door", 9), ("fuel", 11), ("jump", 13), ("roll", 14), ("swing", 16), ("capture", 17), ("shrine", 19), ("portal", 24)]:
-            mix_at(demo, effects[name], start, 0.4)
-        args.demo.parent.mkdir(parents=True, exist_ok=True)
-        wavfile.write(args.demo, RATE, np.round(demo * 32767).astype(np.int16))
-    print(json.dumps(report, indent=2))
-
-
 if __name__ == "__main__":
-    main()
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    print(json.dumps(write("castle_air", ambience(), True), indent=2))

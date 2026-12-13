@@ -23,24 +23,46 @@ func test_listener_stays_near_character_when_camera_moves() -> void:
 	assert_eq(player.audio_listener.global_basis, player.camera.global_basis)
 
 func test_replicated_steps_and_actions_select_character_sounds() -> void:
-	player.is_hunter = false
-	player.play_footstep()
-	assert_has(CastleAudio.WOOD_STEPS, player.movement_audio_player.stream)
-	player.is_hunter = true
-	player.play_footstep()
-	assert_has(CastleAudio.ARMOR_STEPS, player.movement_audio_player.stream)
-	player.play_action_animation(&"Attack")
-	assert_eq(player.attack_audio_player.stream, CastleAudio.SOUNDS[&"swing"])
-	player.play_action_animation(&"Roll")
-	assert_eq(player.attack_audio_player.stream, CastleAudio.SOUNDS[&"roll"])
+	for armored in [false, true]:
+		player.is_hunter = armored
+		for position: Vector3 in [Vector3(12, 0, 8), Vector3(-21, 0, -6), Vector3(-24.3, 0, -2)]:
+			player.position = position
+			player.play_footstep()
+			var step := player.movement_audio_player.stream as AudioStreamSynchronized
+			var expected := "stone" if position.x > 0 else ("wood" if position.x == -21 else "rug")
+			assert_true(step.get_sync_stream(0).resource_path.get_file().begins_with("step_" + expected))
+			assert_true(step.get_sync_stream(1).resource_path.get_file().begins_with("step_armor" if armored else "step_cloth"))
+	for action: StringName in [&"Attack", &"Roll", &"Slide", &"Vault", &"Dash", &"Land", &"Frost", &"Haunt", &"Snare", &"Shadow"]:
+		var cue := "swing" if action == &"Attack" else action.to_lower()
+		CastleAudio.play_action(player.attack_audio_player, action)
+		assert_true(player.attack_audio_player.stream.resource_path.get_file().begins_with(cue))
 	assert_eq(player.movement_audio_player.bus, &"Master")
 	assert_eq(player.attack_audio_player.bus, &"Master")
+
+func test_contacts_and_gear_vary_independently_without_recent_repeats() -> void:
+	var contacts: Array[AudioStream] = []
+	var gear: Array[AudioStream] = []
+	for index in 24:
+		player.play_footstep()
+		var step := player.movement_audio_player.stream as AudioStreamSynchronized
+		assert_does_not_have(contacts.slice(-3), step.get_sync_stream(0))
+		assert_does_not_have(gear.slice(-2), step.get_sync_stream(1))
+		contacts.append(step.get_sync_stream(0))
+		gear.append(step.get_sync_stream(1))
+
+func test_concealed_character_never_emits_a_cast_or_a_landing() -> void:
+	player.is_concealed = true
+	player.play_footstep()
+	for action: StringName in [&"Land", &"Dash", &"Haunt", &"Shadow"]:
+		CastleAudio.play_action(player.attack_audio_player, action)
+	assert_false(player.movement_audio_player.playing)
+	assert_false(player.attack_audio_player.playing)
 
 func test_repeated_ui_events_use_bounded_voices_and_master_mix() -> void:
 	var child_count := CastleAudio.get_child_count()
 	for index in 40:
 		CastleAudio.play_ui(&"confirm")
-		CastleAudio.play_at(&"fuel", player.global_position)
+		CastleAudio.play_at(&"deposit", player.global_position)
 	assert_eq(CastleAudio.get_child_count(), child_count, "Overlapping cues reuse a fixed pool")
 	assert_eq(CastleAudio.music.bus, &"Master")
 	assert_eq(CastleAudio.ambience.bus, &"Master")

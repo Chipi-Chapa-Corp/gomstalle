@@ -13,7 +13,9 @@ float ink(float edge, float smoothing) {
 	return 1.0 - smoothstep(-smoothing, smoothing, edge);
 }
 
+#include "zoom.gdshaderinc"
 void fragment() {
+	fade_near_camera(INV_VIEW_MATRIX[3].xyz, FRAGCOORD.xy);
 	vec3 dye = COLOR.rgb;
 	float shine = 0.0;
 	vec2 face = point.xy;

@@ -5,9 +5,12 @@ const SILL := Vector3(2.7, 3.59, -2.57)
 const LIP := Vector3(2.7, 3.22, 0.06)
 const IMPACT := Vector3(2.7, 0.112, 1.73)
 const SECTIONS := 24
+const GRAVITY := 9.81
+const DROP_AXES := [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD]
 
 var left := PackedVector3Array()
 var right := PackedVector3Array()
+var levels := PackedFloat32Array()
 var _previous := SOURCE
 var _travel := 0.0
 
@@ -17,15 +20,15 @@ func build() -> void:
 		var spring := SOURCE.lerp(SILL, along)
 		spring.y = lerpf(SOURCE.y, SILL.y, along * along * along)
 		_course(spring, 0.35 + sin(along * PI) * 0.065, 1.8, 0.34 + 0.54 * along)
-	for index in range(1, 25):
-		var along := index / 24.0
+	for index in range(1, 19):
+		var along := index / 18.0
 		_course(SILL.lerp(LIP, along), 0.351, 2.1, 0.58 - 0.38 * along)
 	var crest := Vector3(2.7, 2.77, 0.54)
 	for index in range(1, 11):
 		var along := index / 10.0
 		var jet := LIP.lerp(crest, along)
 		jet.y = lerpf(LIP.y, crest.y, along * along)
-		_course(jet, 0.329, 2.54, 0.38 + 0.62 * along)
+		_course(jet, 0.329 - 0.042 * sin(along * PI), 2.54, 0.38 + 0.62 * along)
 	for index in range(1, 25):
 		var angle := lerpf(atan2(crest.z, crest.y - 1.42), PI * 0.5, index / 24.0)
 		var point := Vector3(2.7, 1.42 + 1.445 * cos(angle), 1.445 * sin(angle))
@@ -35,7 +38,8 @@ func build() -> void:
 		var along := index / 32.0
 		var drop := release.lerp(IMPACT, along)
 		drop.y = lerpf(release.y, IMPACT.y, along * (0.32 + along * 0.68))
-		_course(drop, 0.34 + along * 0.06, 1.4 + along * 3.2, 0.62 + 0.34 * along)
+		var throat := 0.34 + along * 0.06 - 0.105 * sin(along * PI)
+		_course(drop, throat, 1.4 + along * 3.2, 0.62 + 0.34 * along)
 	var landing := _travel + _previous.distance_to(IMPACT) / 4.6
 	var intake := vertices.size()
 	for index in 31:
@@ -60,10 +64,12 @@ func build() -> void:
 		var side := Vector3.UP.cross(center - _previous).normalized()
 		var width := 1.29 + 0.17 * sin(distance * 1.47) - 0.096 * sin(distance * 2.4)
 		_trough(center, side, width, _travel + center.distance_to(_previous) * width * 0.89)
-	_spray(IMPACT, 136, 0.54)
-	_spray(release, 28, 0.18)
+	_spill(LIP, crest, 4, 0.25, 14)
+	_spill(release, IMPACT, 7, 1.08, 26)
+	_spray(IMPACT, 146, 0.59)
+	_spray(release, 24, 0.18)
 	_spray(crest, 44, 0.24)
-	_spray(SILL, 26, 0.16)
+	_spray(SILL, 18, 0.16)
 
 func _course(center: Vector3, width: float, speed: float, foam: float) -> void:
 	var normal := Vector3.UP if vertices.is_empty() else (center - _previous).cross(Vector3.RIGHT).normalized()
@@ -79,6 +85,7 @@ func _course(center: Vector3, width: float, speed: float, foam: float) -> void:
 		strip(SECTIONS)
 
 func _trough(center: Vector3, side: Vector3, width: float, travel: float, connect := true) -> void:
+	levels.append(center.y)
 	_travel = travel
 	_previous = center
 	var heading := 0.5 + atan2(side.z, side.x) / TAU
@@ -97,12 +104,58 @@ func _trough(center: Vector3, side: Vector3, width: float, travel: float, connec
 	if connect:
 		strip(SECTIONS)
 
+func _spill(source: Vector3, basin: Vector3, count: int, speed: float, steps: int) -> void:
+	const SIDES := 6
+	var plunge := basin == IMPACT
+	for index in count:
+		var across := 2.0 * index / (count - 1) - 1.0
+		var seed := fmod((index + 0.5) * 0.618034, 1.0)
+		var offset := 0.263 * across + 0.046 * (seed - 0.5)
+		var rise := 0.17 * sin(index * 2.37) if plunge else 0.0
+		var origin := source + Vector3(offset, rise, -0.035)
+		var height := origin.y - basin.y + 0.09
+		var duration := (sqrt(speed * speed + 2.0 * GRAVITY * height) - speed) / GRAVITY
+		var fan := across * (0.064 + seed * 0.144) if plunge else across * 0.09
+		var overshoot := 0.019 + seed * 0.139 if plunge else 0.023 + seed * 0.042
+		var drift := Vector2(fan, basin.z - origin.z + overshoot) / duration
+		var velocity := Vector3(drift.x, -speed, drift.y)
+		var radius := 0.025 + 0.019 * (1.0 - absf(across)) + 0.01 * seed
+		for row in steps + 1:
+			var age := float(row) / steps
+			var time := age * duration
+			var center := origin + velocity * time + Vector3.DOWN * (0.5 * GRAVITY * time * time)
+			var tangent := velocity + Vector3.DOWN * (GRAVITY * time)
+			var right := tangent.cross(Vector3.BACK).normalized()
+			var outward := tangent.cross(right).normalized()
+			var thickness := radius * sqrt(velocity.length() / tangent.length())
+			var tint := Color(0.65, seed, thickness * 10.0, age)
+			for corner in SIDES + 1:
+				var angle := TAU * corner / SIDES
+				var normal := right * sin(angle) + outward * cos(angle)
+				var point := center + normal * thickness
+				vertex(point, normal, tint, Vector2(point.x - source.x, time))
+			if row > 0:
+				strip(SIDES)
+		for bead in 11:
+			var phase := fmod(seed + 0.381966 * bead, 1.0)
+			var spread := Vector2(sin(bead * 3.9), cos(index + bead * 1.9)) * 0.21
+			_bead(origin, 0.006 + 0.006 * phase, phase, drift + spread, -speed, duration)
+
 func _spray(center: Vector3, count: int, reach: float) -> void:
 	for index in count:
 		var angle := index * 2.4
 		var base := center + Vector3(0.29 * cos(angle), -0.024, 0.077 * sin(angle))
-		var scale := Vector3(0.007, 0.011, 0.007) * (0.8 + 0.48 * sin(index))
-		var first := vertices.size()
-		oval(base, scale, Color.WHITE, Basis.IDENTITY, 6)
-		for corner in range(first, vertices.size()):
-			colors[corner] = Color(0.25, index * 1.0 / count, reach)
+		var distance := reach * (0.68 + 0.32 * sin(index * 3.1))
+		var duration := sqrt(0.47 * distance)
+		var drift := Vector2(cos(angle), sin(angle) + 0.46) * distance / duration
+		_bead(base, 0.007 + 0.004 * sin(index), float(index) / count, drift, GRAVITY * duration * 0.5, duration)
+
+func _bead(center: Vector3, radius: float, phase: float, drift: Vector2, speed: float, duration: float) -> void:
+	var tint := Color(0.25, phase, duration, 0.5 + 0.18 * speed)
+	var first := vertices.size()
+	for axis: Vector3 in DROP_AXES:
+		vertex(center + axis * radius, axis, tint, drift)
+	for side in 4:
+		var start := first + 2 + side
+		var end := first + 2 + (side + 1) % 4
+		indices.append_array(PackedInt32Array([first, start, end, first + 1, end, start]))

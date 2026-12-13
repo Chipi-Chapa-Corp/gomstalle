@@ -13,6 +13,8 @@ var _effects: Dictionary[StringName, AudioStreamPlayer] = {}
 var _patter: Dictionary[AudioStreamPlayer, AudioEffectPanner] = {}
 var _night := AudioStreamSynchronized.new()
 var _canopy: AudioStreamPlayer
+var _cord: AudioStreamPlayer
+var _untying := false
 var _section: StringName
 var _danger := 0.0
 var _target := 0.0
@@ -28,6 +30,7 @@ func _ready() -> void:
 	_music[&"dawn"] = _player(preload("res://scenes/dawn/sound/dawn.wav"))
 	_music[&"defeat"] = _player(preload("res://scenes/dawn/sound/defeat.wav"))
 	_canopy = _player(_loop(preload("res://scenes/dawn/sound/canopy.ogg")))
+	_cord = _player(preload("res://scenes/dawn/sound/knot.wav"), -7.0)
 	_effects[&"grab"] = _player(preload("res://scenes/dawn/sound/grab.wav"), -6.0)
 	_effects[&"catch"] = _player(preload("res://scenes/dawn/sound/catch.wav"), -6.0)
 	_effects[&"rescue"] = _player(preload("res://scenes/dawn/sound/rescue.wav"), -6.0)
@@ -86,6 +89,7 @@ func play(cue: StringName) -> void:
 		return
 	if cue == _section:
 		return
+	knot(0.0)
 	_section = cue
 	_target = 0.0
 	if cue == &"night":
@@ -97,6 +101,16 @@ func play(cue: StringName) -> void:
 
 func tension(amount: float) -> void:
 	_target = amount
+
+func knot(progress: float) -> void:
+	var pulling := progress > 0.05 and progress < 1.0
+	if pulling == _untying:
+		return
+	_untying = pulling
+	if pulling:
+		_cord.play((progress - 0.05) * _cord.stream.get_length())
+	else:
+		_cord.stop()
 
 func patter(offset: Vector2, facing: Vector2, sprint: bool) -> void:
 	var distance := offset.length()

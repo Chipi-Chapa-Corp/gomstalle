@@ -1,6 +1,9 @@
 extends Node3D
 
 const Joinery := preload("res://scenes/dawn/village/joinery.gd")
+const OldOak := preload("res://scenes/dawn/village/old_oak.gd")
+const Suspension := preload("res://scenes/dawn/village/suspension.gd")
+const SCENE := "res://scenes/dawn/village/village.scn"
 const OAK := Color("9c5e40")
 const EDGE := Color("c28552")
 const WALNUT := Color("663934")
@@ -15,12 +18,34 @@ const LODGE := Vector3(-9.02, 3.86, -11.9)
 const ROOST := Vector3(-5.83, 5.71, -10.36)
 const LOOKOUT := Vector3(-17.7, 2.67, -14.2)
 
-var art := preload("res://scenes/dawn/village/old_oak.gd").new()
-var bridge := preload("res://scenes/dawn/village/suspension.gd").new(art)
+var art := OldOak.new()
+var bridge := Suspension.new(art)
 var random := RandomNumberGenerator.new()
 
 func setup() -> void:
+	var scene := load(SCENE) as PackedScene if ResourceLoader.exists(SCENE) else null
+	var signature := geometry_key()
+	if scene and (signature.is_empty() or signature == scene.resource_name):
+		var baked := scene.instantiate()
+		for piece in baked.get_children():
+			piece.owner = null
+			piece.reparent(self, false)
+		baked.free()
+	else:
+		grow()
+
+func geometry_key() -> String:
+	var source: Script = get_script()
+	if not source.has_source_code():
+		return ""
+	var scripts := source.source_code
+	for dependency: Script in [Joinery, OldOak, Suspension]:
+		scripts += dependency.source_code
+	return scripts.sha256_text()
+
+func grow() -> void:
 	random.seed = 87406
+	art.board_finish = Joinery.PLANK
 	_trees()
 	_batch("ElderOak")
 	art.roots()
@@ -68,6 +93,7 @@ func _batch(title: String) -> void:
 	art.normals.clear()
 	art.colors.clear()
 	art.coordinates.clear()
+	art.growth.clear()
 	art.indices.clear()
 
 func _epiphytes() -> void:
@@ -447,14 +473,14 @@ func _pennant(origin: Vector3, yaw: float, size: float) -> void:
 		var joint: Vector3 = pole + Vector3.RIGHT * (0.32 * side)
 		art.rod(joint, joint - Vector3.BACK * 0.97, 0.024, IRON)
 		art.oval(joint, Vector3(0.048, 0.059, 0.059), BRASS)
-		art.block(pole + Vector3(0.201 * side, -0.036, 0.037), Vector3(0.056, 0.161, 0.041), linen)
-	art.block(Vector3(0, 0.524, 0), Vector3(0.55, 0.761, 0.029), linen)
-	art.block(Vector3(0, 0.535, 0.021), Vector3(0.484, 0.744, 0.016), scarlet)
-	art.block(Vector3(0, 0.086, 0), Vector3(0.01, 0.175, 0.033), linen, Basis.IDENTITY, 55.0)
-	art.block(Vector3(0, 0.113, 0.021), Vector3(0.01, 0.158, 0.014), scarlet, Basis.IDENTITY, 48.4)
+		art.block(pole + Vector3(0.201 * side, -0.036, 0.037), Vector3(0.056, 0.161, 0.041), linen, Basis.IDENTITY, 1.0, Joinery.LINEN)
+	art.block(Vector3(0, 0.524, 0), Vector3(0.55, 0.761, 0.029), linen, Basis.IDENTITY, 1.0, Joinery.LINEN)
+	art.block(Vector3(0, 0.535, 0.021), Vector3(0.484, 0.744, 0.016), scarlet, Basis.IDENTITY, 1.0, Joinery.LINEN)
+	art.block(Vector3(0, 0.086, 0), Vector3(0.01, 0.175, 0.033), linen, Basis.IDENTITY, 55.0, Joinery.LINEN)
+	art.block(Vector3(0, 0.113, 0.021), Vector3(0.01, 0.158, 0.014), scarlet, Basis.IDENTITY, 48.4, Joinery.LINEN)
 	for tier in 2:
-		art.block(Vector3(0, 0.48 + 0.15 * tier, 0.036), Vector3(0.29 - 0.079 * tier, 0.22, 0.013), linen, Basis.IDENTITY, 0.04)
-	art.block(Vector3(0, 0.34, 0.036), Vector3(0.055, 0.12, 0.013), linen)
+		art.block(Vector3(0, 0.48 + 0.15 * tier, 0.036), Vector3(0.29 - 0.079 * tier, 0.22, 0.013), linen, Basis.IDENTITY, 0.04, Joinery.LINEN)
+	art.block(Vector3(0, 0.34, 0.036), Vector3(0.055, 0.12, 0.013), linen, Basis.IDENTITY, 1.0, Joinery.LINEN)
 	art.frame = Transform3D.IDENTITY
 
 func _vine(start: Vector3, leaves: int, length: float) -> void:

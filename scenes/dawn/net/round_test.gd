@@ -36,6 +36,7 @@ func _run() -> void:
 	for slot in HATS.size():
 		assert(_scene.grove.villagers[slot].variant == HATS[slot])
 	await _encounter()
+	await _thicket()
 	if _player == Night.TROLL:
 		await _until("rescue snapshot", func():
 			return _night.actors[RUNNER].immune < 2.0 and _scene.tick % 3 == 0)
@@ -80,12 +81,16 @@ func _encounter() -> void:
 		Engine.max_fps = 24
 		await _until("approach", func():
 			return runner.velocity.is_zero_approx() and rescuer.velocity.is_zero_approx() \
+				and runner.still_for >= Night.SCENT_AGE \
 				and _night.in_reach(true) == RUNNER \
 				and rescuer.pos.distance_to(_night.bag_position()) < 1.0)
 		assert(not runner.bot and not rescuer.bot and not troll.bot)
 		Input.action_press("skill_1")
 		await _until("sniff", func(): return _night.sniff > 0)
 		Input.action_release("skill_1")
+		assert(_night.bearing == Vector2.ZERO)
+		await _until("bearing", func(): return _night.sniff <= Night.SCENT_DURATION)
+		assert(_night.bearing.dot(troll.face) > 0.9 and runner.exposed == 0.0)
 		Input.action_press("attack")
 	else:
 		var actor := _night.actors[_player]
@@ -104,7 +109,8 @@ func _encounter() -> void:
 			await process_frame
 	await _until("capture", func(): return runner.captive and _night.sack == [RUNNER])
 	assert(runner.action == &"carried" and runner.pos.is_equal_approx(_night.bag_position()))
-	assert(runner.exposed > 0 and troll.recovery > 0)
+	assert(runner.exposed == 0.0 and troll.recovery > 0)
+	assert((_night.bearing != Vector2.ZERO) == (_player == Night.TROLL))
 	if _player == Night.TROLL:
 		Input.action_release("attack")
 	if _player == RUNNER:
@@ -113,6 +119,7 @@ func _encounter() -> void:
 	await _until("wriggle", func(): return _night.struggle > 0)
 	if _player == RUNNER:
 		Input.action_release("skill_1")
+	await _vine(rescuer, troll)
 	if _player == RESCUER:
 		Input.action_press("interact")
 	await _until("untying", func(): return rescuer.target == Night.RESCUE and rescuer.progress > 0)
@@ -121,6 +128,54 @@ func _encounter() -> void:
 		Input.action_release("interact")
 	assert(not runner.captive and runner.immune > 0 and troll.action == &"stun")
 	print("DAWN_RESCUE_OK player=", _player, " elapsed=", _night.elapsed)
+
+func _thicket() -> void:
+	var center := Night.Map.THICKETS[0]
+	var runner := _night.actors[RUNNER]
+	if _player == Night.TROLL:
+		runner.pos = center
+		_night.actors[Night.TROLL].pos = center + Vector2.UP * 1.2
+	if _player == RUNNER:
+		Input.action_press("crouch")
+	await _until("hidden in the thicket", func(): return runner.hidden and runner.pos.is_equal_approx(center))
+	assert(_night.in_thicket(center))
+	if _player == Night.TROLL:
+		Input.action_press("move_forward")
+	await _until("trampled thicket", func(): return _night.flattened[0].y > 0.99)
+	assert(not runner.hidden and not _night.in_thicket(center))
+	if _player == Night.TROLL:
+		Input.action_release("move_forward")
+	if _player == RUNNER:
+		Input.action_release("crouch")
+	print("DAWN_THICKET_OK player=", _player, " pressure=", _night.flattened[0])
+
+func _vine(rescuer: Night.Actor, troll: Night.Actor) -> void:
+	if _player == RESCUER:
+		Input.action_press("move_backward")
+		await _until("open ground", func(): return rescuer.pos.y > troll.pos.y + 1.3)
+		Input.action_release("move_backward")
+		Input.action_press("plant_vine")
+	await _until("vine", func(): return _night.vine_left > 0)
+	assert(rescuer.action == &"plant" and _night.vine_cooldown > _night.vine_left)
+	assert(_night.vine_owner == RESCUER and _night.vine_phase() == rescuer.phase)
+	assert(_night.vine_at.is_equal_approx(rescuer.pos + rescuer.face * Night.VINE_REACH))
+	var origin := rescuer.pos
+	if _player == RESCUER:
+		Input.action_release("plant_vine")
+		Input.action_press("move_forward")
+	await _until("second peg", func(): return _night.vine_phase() >= 0.68)
+	assert(not _night.vine_armed() and rescuer.pos == origin and rescuer.face == _night.vine_face)
+	await _until("line taut", _night.vine_armed)
+	if _player == RESCUER:
+		await _until("get behind", func(): return rescuer.pos.y <= troll.pos.y + 0.3)
+		Input.action_release("move_forward")
+	if _player == Night.TROLL:
+		Input.action_press("move_forward")
+	await _until("entangled", _night.sack_low)
+	if _player == Night.TROLL:
+		Input.action_release("move_forward")
+	assert(_night.vine_left == 0 and _night.sack == [RUNNER] and troll.velocity == Vector2.ZERO)
+	print("DAWN_VINE_OK player=", _player, " at=", _night.vine_at)
 
 func _steer(negative: StringName, positive: StringName, distance: float) -> void:
 	Input.action_release(positive if distance < 0 else negative)

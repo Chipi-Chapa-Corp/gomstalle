@@ -9,17 +9,31 @@ const USE := 4
 const POWER := 8
 const JUMP := 16
 const GRAB := 32
+const PLANT := 64
+const GROW_TIME := 2.35
+const VINE_LIFE := 10.0
+const VINE_COOLDOWN := 16.0
+const VINE_REACH := 1.06
+const VINE_SIZE := Vector2(1.36, 0.58)
+const BOW_TIME := 3.25
 const GRAB_TIME := 0.82
 const GRAB_RECOVERY := 1.21
 const REACH := 2.0
+const SNIFF_COOLDOWN := 12.0
+const SNIFF_DURATION := 2.5
+const SCENT_DURATION := 1.65
+const SCENT_RANGE := 6.0
+const SCENT_AGE := 5.0
+const SCENT_RADIUS := 0.6
 const DASH_TIME := 0.29
 const BREATH := 10.0
 const REENTRY_DUST := BREATH - 3.0
 const WALK_SPEED := 3.45
+const RUN_SPEED := 5.8
 const AIR_TIME := 0.61
 const RESCUE := 4
 const SPAWNS := [Vector2(-1, 7.7), Vector2(-4.3, 5.3), Vector2(4, 8), Vector2(-9, 9.2), Vector2(9.8, 5.4), Vector2(0, -4.7)]
-const ACTIONS := [&"idle", &"run", &"crouch", &"dash", &"jump", &"rescue", &"carried", &"grab", &"stun", &"cheer", &"stone"]
+const ACTIONS := [&"idle", &"run", &"crouch", &"dash", &"jump", &"rescue", &"carried", &"grab", &"stun", &"cheer", &"stone", &"plant", &"stoop"]
 
 class Actor:
 	var bot := true
@@ -42,6 +56,12 @@ class Actor:
 	var exposed := 0.0
 	var dust := 0.0
 	var recovery := 0.0
+	var rest_at: Vector2
+	var still_for := 0.0
+
+	func reset_scent() -> void:
+		rest_at = pos
+		still_for = 0.0
 
 	func pose(name: StringName, duration := 0.0) -> void:
 		action = name
@@ -58,9 +78,17 @@ var outcome := 0
 var rescued := 0
 var struggle := 0.0
 var sniff := 0.0
+var bearing := Vector2.ZERO
 var ending := 0.0
+var vine_left := 0.0
+var vine_cooldown := 0.0
+var vine_owner := -1
+var vine_at := Vector2.ZERO
+var vine_face := Vector2.UP
+var flattened := PackedVector2Array()
 
 func _init() -> void:
+	flattened.resize(Map.THICKETS.size())
 	for start: Vector2 in SPAWNS:
 		var actor := Actor.new()
 		actor.pos = start
@@ -73,9 +101,55 @@ func control(slot: int, move: Vector2, aim: Vector2, flags: int) -> void:
 	actor.aim = aim.normalized()
 	actor.flags = flags
 
+static func bow_amount(phase: float) -> float:
+	return smoothstep(0.0, 0.15, phase) * (1.0 - smoothstep(0.85, 1.0, phase))
+
+func sack_low() -> bool:
+	var troll := actors[TROLL]
+	return troll.action == &"stoop" and troll.phase >= 0.16 and troll.phase < 0.85
+
 func bag_position() -> Vector2:
 	var troll := actors[TROLL]
-	return troll.pos - troll.face * 1.03
+	var bend := bow_amount(troll.phase) if troll.action == &"stoop" else 0.0
+	return troll.pos - troll.face * (1.03 + 0.3 * bend) + troll.face.orthogonal() * 0.71 * bend
+
+func can_plant(actor: Actor, facing := Vector2.ZERO) -> bool:
+	if sack.is_empty() or vine_cooldown > 0 or actors[TROLL].action in [&"stoop", &"stun"]:
+		return false
+	if actor.captive or actor.action not in [&"idle", &"run"] or paths.tunnel(actor.pos):
+		return false
+	var face := facing if facing else actor.face
+	var center := actor.pos + face * VINE_REACH
+	return face != Vector2.ZERO and center.distance_to(actors[TROLL].pos) > 2.0 \
+		and paths.clear(actor.pos, center) and paths.open_ground(center, face, VINE_SIZE)
+
+func vine_phase() -> float:
+	if vine_left <= 0.0:
+		return 0.0
+	var planter := actors[vine_owner]
+	return planter.phase if planter.action == &"plant" else 1.0
+
+func vine_armed() -> bool:
+	return vine_phase() == 1.0
+
+func _cancel_planting() -> void:
+	if vine_left > 0.0 and not vine_armed():
+		actors[vine_owner].pose(&"idle")
+		vine_left = 0.0
+		vine_cooldown = GROW_TIME
+
+func _vine_local(at: Vector2) -> Vector2:
+	var offset := at - vine_at
+	return Vector2(offset.cross(vine_face), offset.dot(vine_face)) / VINE_SIZE
+
+func _crossed_vine(start: Vector2, end: Vector2) -> bool:
+	if not vine_armed():
+		return false
+	var first := _vine_local(start)
+	if first.length_squared() <= 1.0:
+		return false
+	var nearest := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, first, _vine_local(end))
+	return nearest.length_squared() <= 1.0
 
 func step(delta: float) -> void:
 	if outcome:
@@ -85,19 +159,29 @@ func step(delta: float) -> void:
 	elapsed += delta
 	seconds = maxf(0, seconds - delta)
 	struggle = maxf(0, struggle - delta)
-	sniff = maxf(0, sniff - delta)
+	vine_left = maxf(0, vine_left - delta)
+	vine_cooldown = maxf(0, vine_cooldown - delta)
+	if vine_cooldown == 0:
+		vine_owner = -1
 	for actor in actors:
 		actor.immune = maxf(0, actor.immune - delta)
 		actor.exposed = maxf(0, actor.exposed - delta)
 		actor.cooldown = maxf(0, actor.cooldown - delta)
 		actor.recovery = maxf(0, actor.recovery - delta)
 	for index in TROLL:
-		_gnome(actors[index], delta)
+		_gnome(index, delta)
+	if not sack.is_empty():
+		_resolve_rescues()
 	if seconds > 0:
 		_hunt(actors[TROLL], delta)
+		_sniff(actors[TROLL], delta)
 	for slot in sack:
 		actors[slot].pos = bag_position()
 	if seconds <= 0 or sack.size() == TROLL:
+		_cancel_planting()
+		vine_left = 0.0
+		sniff = 0.0
+		bearing = Vector2.ZERO
 		outcome = 1 if seconds <= 0 else 2
 		if outcome == 1:
 			while not sack.is_empty():
@@ -122,9 +206,39 @@ func _sheltered(at: Vector2) -> bool:
 	for root: Vector2 in Map.ROOTS:
 		if at.distance_squared_to(root) < 2.17 * 2.17:
 			return true
-	return false
+	return in_thicket(at)
 
-func _gnome(actor: Actor, delta: float) -> void:
+func thicket_intact(index: int) -> bool:
+	return flattened[index].length_squared() < 0.25
+
+func in_thicket(at: Vector2) -> bool:
+	var index := Map.thicket_at(at)
+	return index >= 0 and thicket_intact(index)
+
+func _trample(start: Vector2, end: Vector2) -> void:
+	if start == end:
+		return
+	var direction := start.direction_to(end)
+	for index in Map.THICKETS.size():
+		var center := Map.THICKETS[index]
+		var nearest := Geometry2D.get_closest_point_to_segment(center, start, end)
+		var radius := Map.thicket_radius(index)
+		var distance := nearest.distance_to(center) / radius
+		if distance >= 0.9:
+			continue
+		var pressure := 1.0 - smoothstep(0.1, 0.9, distance)
+		var previous := flattened[index].length()
+		if pressure <= previous or is_equal_approx(previous, pressure):
+			continue
+		var intact := thicket_intact(index)
+		flattened[index] = direction * pressure
+		if intact and not thicket_intact(index):
+			for actor in actors:
+				if actor.hidden and actor.pos.distance_squared_to(center) < radius * radius:
+					actor.hidden = false
+
+func _gnome(slot: int, delta: float) -> void:
+	var actor := actors[slot]
 	if actor.captive:
 		if actor.flags & POWER and actor.cooldown <= 0:
 			struggle = 1.45
@@ -134,25 +248,38 @@ func _gnome(actor: Actor, delta: float) -> void:
 	var tunnel := opening != Vector2.ZERO
 	actor.dust = clampf(actor.dust + (delta if tunnel else -delta), 0.0, BREATH)
 	var duck := tunnel or actor.flags & DUCK != 0
+	if actor.move and (actor.remaining <= 0 or actor.action == &"jump"):
+		actor.face = actor.move.normalized()
 	if actor.remaining <= 0 and not duck:
-		if actor.flags & POWER and actor.cooldown <= 0:
+		if actor.flags & PLANT and can_plant(actor):
+			actor.pose(&"plant", GROW_TIME)
+			vine_owner = slot
+			vine_at = actor.pos + actor.face * VINE_REACH
+			vine_face = actor.face
+			vine_left = VINE_LIFE - delta
+			vine_cooldown = VINE_COOLDOWN
+		elif actor.flags & POWER and actor.cooldown <= 0:
 			actor.pose(&"dash", DASH_TIME)
 			actor.cooldown = 3.0
-			if actor.move:
-				actor.face = actor.move.normalized()
 		elif actor.flags & JUMP and actor.stamina >= 0.12:
 			actor.pose(&"jump", AIR_TIME)
 			actor.stamina -= 0.12
 	var active := actor.remaining > 0
-	if actor.move and actor.action != &"dash":
-		actor.face = actor.move.normalized()
 	var sprint := actor.flags & RUN and actor.move and not duck and actor.stamina > 0 and actor.recovery <= 0
-	var motion := actor.move * (1.72 if duck else 5.8 if sprint else WALK_SPEED)
+	var motion := actor.move * (1.72 if duck else RUN_SPEED if sprint else WALK_SPEED)
 	if active:
 		actor.remaining = maxf(0, actor.remaining - delta)
-		actor.phase = 1 - actor.remaining / (DASH_TIME if actor.action == &"dash" else AIR_TIME)
+		var duration := AIR_TIME
 		if actor.action == &"dash":
+			duration = DASH_TIME
 			motion = actor.face * 9.6
+		elif actor.action == &"plant":
+			duration = GROW_TIME
+			if is_zero_approx(actor.remaining):
+				actor.remaining = 0.0
+			sprint = false
+			motion = Vector2.ZERO
+		actor.phase = 1 - actor.remaining / duration
 	else:
 		actor.pose(&"crouch" if duck else &"run" if actor.move else &"idle")
 	if sprint:
@@ -164,8 +291,15 @@ func _gnome(actor: Actor, delta: float) -> void:
 	if actor.dust >= BREATH:
 		actor.face = opening
 		motion = opening * WALK_SPEED
+	if actor.still_for == 0:
+		actor.rest_at = actor.pos
 	_move(actor, motion, delta)
 	tunnel = paths.tunnel(actor.pos)
+	var drift := actor.pos.distance_to(actor.rest_at)
+	if tunnel or (drift > SCENT_RADIUS and not is_equal_approx(drift, SCENT_RADIUS)):
+		actor.reset_scent()
+	else:
+		actor.still_for += delta
 	actor.hidden = tunnel or (not active and duck and actor.exposed <= 0 and _sheltered(actor.pos))
 	var target := -1 if active or tunnel else _nearby(actor.pos)
 	if actor.target != target or not actor.flags & USE:
@@ -179,19 +313,30 @@ func _gnome(actor: Actor, delta: float) -> void:
 	actor.face = actor.pos.direction_to(bag_position() if saving else Map.STONES[target])
 	actor.progress = minf(1.0, actor.progress + delta / (0.8 if saving else 1.35))
 	actor.phase = actor.progress
-	if actor.progress < 1:
+	if saving or actor.progress < 1:
 		return
-	if saving:
+	lit[target] = true
+	actor.exposed = 3.0
+	seconds = maxf(0, seconds - 6.0)
+	actor.progress = 0
+	actor.target = -1
+
+func _resolve_rescues() -> void:
+	for actor in actors:
+		if actor.target != RESCUE or actor.progress < 1:
+			continue
 		_free()
 		rescued += 1
 		actors[TROLL].pose(&"stun", 1.0)
-		actor.immune = 1.0
-	else:
-		lit[target] = true
-		actor.exposed = 3.0
-		seconds = maxf(0, seconds - 6.0)
-	actor.progress = 0
-	actor.target = -1
+		actor.immune = maxf(actor.immune, 1.0)
+		if sack.is_empty():
+			_cancel_planting()
+			vine_left = 0.0
+			break
+	for actor in actors:
+		if actor.target == RESCUE and (sack.is_empty() or actor.progress == 1):
+			actor.progress = 0
+			actor.target = -1
 
 func _nearby(at: Vector2) -> int:
 	if not sack.is_empty() and at.distance_to(bag_position()) < 1.28:
@@ -211,36 +356,75 @@ func _free() -> void:
 	actor.immune = 2.4
 	actor.face = -actors[TROLL].face.rotated((slot - 2) * 0.54)
 	actor.pos = paths.slide(actors[TROLL].pos, 1.75 * actor.face, false)
+	actor.reset_scent()
 	actor.pose(&"idle")
+
+func _sniff(troll: Actor, delta: float) -> void:
+	var ready := troll.action == &"idle" and not troll.flags & GRAB
+	if sniff == 0:
+		if ready and troll.flags & POWER and troll.cooldown <= 0:
+			sniff = SNIFF_DURATION
+			troll.cooldown = SNIFF_COOLDOWN
+		return
+	var inhaling := sniff > SCENT_DURATION
+	sniff = maxf(0.0, sniff - delta)
+	if is_zero_approx(sniff) or (inhaling and not ready):
+		sniff = 0.0
+		bearing = Vector2.ZERO
+	elif inhaling and (sniff <= SCENT_DURATION or is_equal_approx(sniff, SCENT_DURATION)):
+		sniff = minf(sniff, SCENT_DURATION)
+		bearing = _sample(troll)
+
+func _sample(troll: Actor) -> Vector2:
+	var nearest := INF
+	var direction := Vector2.ZERO
+	for index in TROLL:
+		var actor := actors[index]
+		if actor.captive or (actor.still_for < SCENT_AGE and not is_equal_approx(actor.still_for, SCENT_AGE)):
+			continue
+		var offset := actor.pos - troll.pos
+		var distance := offset.length()
+		if distance > SCENT_RANGE or distance >= nearest or distance == 0:
+			continue
+		if troll.face.dot(offset) < distance * 0.5 or not paths.clear(troll.pos, actor.pos):
+			continue
+		nearest = distance
+		direction = offset
+	if not direction:
+		return Vector2.ZERO
+	return Vector2.from_angle(snappedf(direction.angle(), PI / 4)).round().normalized()
 
 func _hunt(troll: Actor, delta: float) -> void:
 	if troll.remaining <= 0:
 		if troll.aim or troll.move:
 			troll.face = troll.aim if troll.aim else troll.move.normalized()
-		if troll.flags & POWER and troll.cooldown <= 0:
-			sniff = 2.5
-			troll.cooldown = 10
-			for index in TROLL:
-				var actor := actors[index]
-				if actor.pos.distance_to(troll.pos) <= 13 and not paths.tunnel(actor.pos) and paths.clear(troll.pos, actor.pos):
-					actor.exposed = sniff
-					actor.hidden = false
 		if troll.flags & GRAB and troll.recovery <= 0:
 			troll.pose(&"grab", GRAB_TIME)
 			troll.recovery = GRAB_RECOVERY
 		else:
 			troll.pose(&"run" if troll.move else &"idle")
 			var speed := (5.65 - sack.size() * 0.12) * (0.54 if struggle > 0 else 1.0)
+			var previous := troll.pos
 			_move(troll, troll.move * speed, delta, true)
+			_trample(previous, troll.pos)
+			if _crossed_vine(previous, troll.pos):
+				vine_left = 0.0
+				troll.pose(&"stoop", BOW_TIME)
+				troll.velocity = Vector2.ZERO
 			return
 	troll.velocity = Vector2.ZERO
 	var before := troll.phase
 	troll.remaining = maxf(0, troll.remaining - delta)
+	if troll.action == &"stoop":
+		troll.phase = 1.0 - troll.remaining / BOW_TIME
+		return
 	troll.phase = 1.0 - troll.remaining / (GRAB_TIME if troll.action == &"grab" else 1.0)
 	if troll.action != &"grab" or before >= 0.55 or troll.phase < 0.55:
 		return
 	var victim := in_reach()
 	if victim >= 0:
+		if victim == vine_owner:
+			_cancel_planting()
 		var actor := actors[victim]
 		sack.append(victim)
 		actor.captive = true
@@ -250,6 +434,7 @@ func _hunt(troll: Actor, delta: float) -> void:
 		actor.progress = 0
 		actor.velocity = Vector2.ZERO
 		actor.dust = 0.0
+		actor.reset_scent()
 		actor.pose(&"carried")
 
 func in_reach(visible_only := false) -> int:
@@ -277,6 +462,10 @@ func snapshot() -> PackedFloat32Array:
 			actor.stamina, actor.cooldown, actor.immune, actor.progress, actor.target, actor.phase,
 			ACTIONS.find(actor.action), float(actor.hidden), sack.find(index), actor.exposed, actor.recovery, actor.dust
 		]))
+	for pressure in flattened:
+		packet.append(pressure.x)
+		packet.append(pressure.y)
+	packet.append_array(PackedFloat32Array([vine_owner, vine_cooldown, vine_left, vine_at.x, vine_at.y, vine_face.x, vine_face.y]))
 	return packet
 
 func restore(packet: PackedFloat32Array) -> void:
@@ -287,11 +476,16 @@ func restore(packet: PackedFloat32Array) -> void:
 	rescued = int(packet[4])
 	struggle = packet[5]
 	sniff = packet[6]
+	vine_owner = int(packet[-7])
+	vine_cooldown = packet[-6]
+	vine_left = packet[-5]
+	vine_at = Vector2(packet[-4], packet[-3])
+	vine_face = Vector2(packet[-2], packet[-1])
 	for index in lit.size():
 		lit[index] = bool(packet[7 + index])
 	sack.clear()
+	var offset := 7 + lit.size()
 	for index in actors.size():
-		var offset := 7 + lit.size() + index * 18
 		var actor := actors[index]
 		actor.pos = Vector2(packet[offset], packet[offset + 1])
 		actor.face = Vector2(packet[offset + 2], packet[offset + 3])
@@ -313,3 +507,7 @@ func restore(packet: PackedFloat32Array) -> void:
 			if sack.size() <= seat:
 				sack.resize(seat + 1)
 			sack[seat] = index
+		offset += 18
+	for index in flattened.size():
+		flattened[index] = Vector2(packet[offset], packet[offset + 1])
+		offset += 2

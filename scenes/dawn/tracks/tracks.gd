@@ -7,19 +7,6 @@ const EARTH := [Color("714636"), Color("885740"), Color("54352f"), Color("a47953
 var _stomp := _scatter(true)
 var _dash := _scatter(false)
 
-func _ready() -> void:
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.082
-	var grain := noise.get_seamless_image(128, 128)
-	grain.generate_mipmaps()
-	var loam := ShaderMaterial.new()
-	loam.shader = preload("loam.gdshader")
-	loam.set_shader_parameter(&"grain", ImageTexture.create_from_image(grain))
-	var sole := PlaneMesh.new()
-	sole.size = Vector2(1.3, 1.64)
-	_stomp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sole.get_mesh_arrays())
-	_stomp.surface_set_material(1, loam)
-
 func step(at: Vector3, forward: Vector3, giant: bool) -> void:
 	var mark := MeshInstance3D.new()
 	mark.mesh = _stomp if giant else _dash

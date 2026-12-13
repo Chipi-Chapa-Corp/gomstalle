@@ -30,7 +30,10 @@ const ANCIENT_TREES := [
 var _random := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 var _material := ShaderMaterial.new()
+var soil := ShaderMaterial.new()
+var _duff := ShaderMaterial.new()
 var _foliage := ShaderMaterial.new()
+var banks: Dictionary[Vector2, float] = {}
 
 class Shape:
 	var points := PackedVector3Array()
@@ -38,6 +41,8 @@ class Shape:
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var coordinates := PackedVector2Array()
+	var round_mounds := false
+	var hull := PackedVector3Array()
 
 	func point(position: Vector3, normal: Vector3, color: Color, surface := 1.0, uv := Vector2.ZERO) -> void:
 		points.append(position)
@@ -85,9 +90,11 @@ class Shape:
 
 	func mound(center: Vector3, size: Vector3, tint: Color, surface: float, sides := 7) -> void:
 		var phase := center.x * 32.6 + center.z * 14.3
+		var count := sides * 2 if round_mounds else sides
 		for ring in 3:
 			var level := -0.57 if ring == 0 else 0.17 if ring == 1 else 0.75
 			var radius := 0.76 if ring == 0 else 1.0 if ring == 1 else 0.73
+			var rim := PackedVector3Array()
 			for side in sides:
 				var angle := TAU * side / sides
 				var direction := Vector3(sin(angle), 0, cos(angle))
@@ -95,10 +102,20 @@ class Shape:
 				var point_height := level + 0.16 * facet
 				var normal := (direction + Vector3.UP * point_height).normalized()
 				var position := direction * radius * (1.0 + 0.16 * facet) + Vector3.UP * point_height
-				point(center + size * position, normal, tint * (0.86 + 0.18 * point_height + 0.11 * facet), surface)
+				if round_mounds:
+					hull.append(center + size * position)
+					rim.append(position)
+				else:
+					point(center + size * position, normal, tint * (0.86 + 0.18 * point_height + 0.11 * facet), surface)
+			for corner in rim.size():
+				var peak := rim[corner]
+				var left := peak.lerp(rim[corner - 1], 0.5)
+				var right := peak.lerp(rim[(corner + 1) % sides], 0.5)
+				for arc: Vector3 in [left, (left + 2.0 * peak + right) * 0.25]:
+					point(center + size * arc, arc.normalized(), tint * (0.77 + 0.31 * arc.y), surface)
 			if ring > 0:
-				strip(points.size() - 2 * sides, sides, true)
-		crown(center + size * Vector3.UP, Vector3.UP, tint * 1.08, surface, sides)
+				strip(points.size() - 2 * count, count, true)
+		crown(center + size * Vector3.UP, Vector3.UP, tint * 1.08, surface, count)
 
 	func leaf(base: Vector3, tip: Vector3, arch: float, width: float, color: Color, petal := false) -> void:
 		var start := points.size()
@@ -130,22 +147,13 @@ func setup() -> void:
 	_random.seed = 72654
 	_noise.frequency = 0.046
 	_noise.fractal_octaves = 4
-	var grain := _noise.get_seamless_image(256, 256)
-	grain.generate_mipmaps()
-	var texture := ImageTexture.create_from_image(grain)
-	var cells := FastNoiseLite.new()
-	cells.noise_type = FastNoiseLite.TYPE_CELLULAR
-	cells.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-	cells.frequency = 0.048
-	var lines := cells.get_seamless_image(256, 256)
-	lines.generate_mipmaps()
-	var faults := ImageTexture.create_from_image(lines)
+	var texture := ImageTexture.create_from_image(preload("grain.res"))
+	var faults := ImageTexture.create_from_image(preload("faults.res"))
 	_material.shader = WOODLAND
 	_material.set_shader_parameter("grain", texture)
 	_material.set_shader_parameter("faults", faults)
 	_foliage = _material.duplicate()
 	_foliage.set_shader_parameter("wind", WIND)
-	var soil := ShaderMaterial.new()
 	soil.shader = GROUND
 	soil.set_shader_parameter("grain", texture)
 	soil.set_shader_parameter("faults", faults)
@@ -154,11 +162,16 @@ func setup() -> void:
 	earth.material_override = soil
 	earth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(earth)
+	_topsoil(texture)
 	_trees()
 	_stones()
 	_understory()
 	_old_growth()
 	_sedges()
+
+func set_trail(texture: Texture2D) -> void:
+	soil.set_shader_parameter(&"trodden", texture)
+	_duff.set_shader_parameter(&"trodden", texture)
 
 func _margin(east: float, south: float) -> float:
 	return maxf(absf(east) - FIELD.x, absf(south) - FIELD.y)
@@ -206,6 +219,7 @@ func _path(east: float, south: float) -> float:
 func _terrain() -> ArrayMesh:
 	var ground := Shape.new()
 	var columns := 185
+	var cover := Image.create_empty(int(FIELD.x * 4) + 1, int(FIELD.y * 4) + 1, false, Image.FORMAT_RGB8)
 	for row in columns:
 		var south := _grid(92 - row)
 		for column in columns:
@@ -219,31 +233,99 @@ func _terrain() -> ArrayMesh:
 			if margin < 3.0:
 				for root: Vector2 in Clearing.ROOTS:
 					shade = maxf(shade, 1.0 - smoothstep(0.55, 3.9, root.distance_to(Vector2(east, south))))
-			ground.point(Vector3(east, height, south), normal, Color(path, tint, shade))
-		if row > 0:
-			ground.strip((row - 1) * columns, columns)
+			var color := Color(path, tint, shade)
+			ground.point(Vector3(east, height, south), normal, color)
+			if margin <= 0.0:
+				cover.set_pixel(roundi((FIELD.x + east) * 2), roundi((FIELD.y + south) * 2), color)
+			if row > 0 and column > 0 and _margin(east - 0.25, south + 0.25) > 0.0:
+				var start := ground.points.size() - columns - 2
+				ground.indices.append_array(PackedInt32Array([start, start + columns, start + 1, start + 1, start + columns, start + columns + 1]))
+	soil.set_shader_parameter(&"cover_map", ImageTexture.create_from_image(cover))
 	return ground.mesh()
+
+func _topsoil(grain: Texture2D) -> void:
+	const TILES := Vector2i(6, 4)
+	const DENSITY := 24
+	var tile := PlaneMesh.new()
+	tile.size = FIELD * 2.0 / Vector2(TILES)
+	tile.subdivide_width = roundi(tile.size.x * DENSITY) - 1
+	tile.subdivide_depth = roundi(tile.size.y * DENSITY) - 1
+	_duff.shader = preload("duff.gdshader")
+	_duff.set_shader_parameter(&"grain", grain)
+	var random := RandomNumberGenerator.new()
+	random.seed = 24631
+	var scatter := [_debris(tile.size, random), _debris(tile.size, random)]
+	for row in TILES.y:
+		for column in TILES.x:
+			var center := (Vector2(column, row) + Vector2.ONE * 0.5) * tile.size - FIELD
+			var bed := MeshInstance3D.new()
+			bed.position = Clearing.point(center)
+			bed.mesh = tile
+			bed.material_override = soil
+			bed.extra_cull_margin = 0.15
+			bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(bed)
+			var litter := MeshInstance3D.new()
+			litter.mesh = scatter[random.randi() % scatter.size()]
+			litter.rotation.y = PI if random.randf() < 0.5 else 0.0
+			litter.material_override = _duff
+			litter.extra_cull_margin = 0.15
+			litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			bed.add_child(litter)
+
+func _debris(size: Vector2, random: RandomNumberGenerator) -> ArrayMesh:
+	var loose := Shape.new()
+	for patch in 190:
+		var center := Clearing.point((Vector2(random.randf(), random.randf()) - Vector2.ONE * 0.5) * size)
+		var clay := Color("573626").lerp(Color("ac7750"), random.randf())
+		var radius := random.randf_range(0.021, 0.066)
+		for piece in random.randi_range(2, 6):
+			var position := center + Vector3.RIGHT.rotated(Vector3.UP, random.randf() * TAU) * radius * piece
+			var width := radius * random.randf_range(0.83, 1.22) / (1.0 + 0.46 * piece)
+			var mound := Vector3(width, width * random.randf_range(0.54, 0.97), width * random.randf_range(0.65, 1.31))
+			loose.mound(position, mound, clay, 0.0, 5)
+	for leaf in 136:
+		var center := Clearing.point((Vector2(random.randf(), random.randf()) - Vector2.ONE * 0.5) * size)
+		var axis := Vector3.FORWARD.rotated(Vector3.UP, random.randf() * TAU)
+		var side := axis.cross(Vector3.UP)
+		var color := Color("753e24").lerp(Color("dfa747"), random.randf())
+		var length := random.randf_range(0.095, 0.23)
+		var width := length * random.randf_range(0.13, 0.34)
+		var curl := random.randf_range(-0.15, 0.15)
+		for ring in 6:
+			var along := ring / 5.0
+			var spine := center + axis * length * (along - 0.5) + side * length * curl * along * along
+			spine.y = 0.009 + length * (0.13 * along * along + 0.02 * sin(along * PI))
+			var span := width * (0.055 + sin(PI * pow(along, 0.81)))
+			for edge in range(-1, 2):
+				var point := spine + side * span * edge * random.randf_range(0.84, 1.14)
+				point.y += span * (0.26 * absi(edge) + 1.45 * curl * edge)
+				loose.point(point, Vector3.UP - side * edge * 0.34, color, 1.0, Vector2(edge, along))
+			if ring > 0:
+				loose.strip(loose.points.size() - 6, 3)
+	return loose.mesh()
 
 func _grid(index: int) -> float:
 	var step := absi(index)
 	return signi(index) * (minf(step, 52.0) * 0.5 + maxf(0, step - 52) * 1.45 + maxf(0, step - 72) * 2.2)
 
-func _batch(mesh: Mesh, transforms: Array[Transform3D], shadows: bool, sway := false) -> void:
+func _batch(mesh: Mesh, transforms: Array[Transform3D], shadows: bool, material: ShaderMaterial = _material) -> void:
 	if not shadows and mesh.surface_get_array_len(0) * transforms.size() < 50000:
-		_instances(mesh, transforms, false, sway)
+		_instances(mesh, transforms, false, material)
 		return
 	var sectors: Dictionary[int, Array] = {}
+	var divisions := 4.0 if shadows and mesh.get_aabb().size.y > 4.0 else 2.0
 	for placement in transforms:
 		var angle := atan2(placement.origin.x, placement.origin.z)
-		var sector := floori(angle * (4.0 if shadows else 2.0) / PI)
+		var sector := floori(angle * divisions / PI)
 		if not sectors.has(sector):
 			var group: Array[Transform3D] = []
 			sectors[sector] = group
 		sectors[sector].append(placement)
 	for group in sectors.values():
-		_instances(mesh, group, shadows, sway)
+		_instances(mesh, group, shadows, material)
 
-func _instances(mesh: Mesh, transforms: Array[Transform3D], shadows: bool, sway: bool) -> void:
+func _instances(mesh: Mesh, transforms: Array[Transform3D], shadows: bool, material: ShaderMaterial) -> void:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
@@ -252,7 +334,7 @@ func _instances(mesh: Mesh, transforms: Array[Transform3D], shadows: bool, sway:
 		batch.set_instance_transform(index, transforms[index])
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = batch
-	instance.material_override = _foliage if sway else _material
+	instance.material_override = material
 	if not shadows:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
@@ -294,7 +376,7 @@ func _fir(layer: int, variant: int) -> ArrayMesh:
 	var lean := _random.randf_range(-0.76, 0.76)
 	tree.timber([Vector4(0, -0.5, 0, 1.08), Vector4(0.08, 1.1, 0, 0.58),
 		Vector4(lean * 0.22, 3.8, 0.11, 0.43), Vector4(lean * 0.5, 8, 0, 0.33),
-		Vector4(lean, 14.85, 0, 0.035)], GREENWOOD, 13 - layer * 4)
+		Vector4(lean, 15.6, 0, 0.035)], GREENWOOD, 13 - layer * 4)
 	var tint: Color = [Color("3c6247"), Color("2a5549"), Color("314c38")][variant]
 	var branches: int = [86, 51, 35][layer]
 	for branch in branches:
@@ -302,14 +384,15 @@ func _fir(layer: int, variant: int) -> ArrayMesh:
 		var angle := 2.4 * branch + _random.randf_range(-0.31, 0.31)
 		var axis := Vector3(sin(angle), 0, cos(angle))
 		var height := lerpf(4.3 + 0.78 * variant, 15.2, slope) + _random.randf_range(-0.48, 0.48)
-		var start := Vector3(lean * height / 15.0, height, 0)
+		var start := Vector3(lean * height / 15.6, height, 0)
 		var span := (3.1 - 2.64 * pow(slope, 1.34)) * _random.randf_range(0.67, 1.17)
 		var drop := _random.randf_range(0.12, 0.46) + span * (0.32 - slope * 0.58)
 		var tip := start + axis * span - Vector3.UP * drop
 		var shade := tint * (_random.randf_range(0.66, 1.04) + 0.26 * slope)
 		var thickness := 0.13 + span * (0.16 + layer * 0.064)
-		var elbow := start.lerp(tip, 0.48) - Vector3.UP * span * 0.086
+		var elbow := start.lerp(tip, 0.5)
 		if layer == 0:
+			elbow.y -= span * 0.086
 			tree.timber([Vector4(start.x, start.y, start.z, span * 0.042),
 				Vector4(elbow.x, elbow.y, elbow.z, span * 0.024),
 				Vector4(tip.x, tip.y, tip.z, 0.013)], GREENWOOD * 0.69, 3)
@@ -318,7 +401,7 @@ func _fir(layer: int, variant: int) -> ArrayMesh:
 		var sprays: int = [9, 4, 2][layer]
 		for spray in sprays:
 			var along := 0.18 + 0.78 * spray / sprays
-			var stem := start.lerp(elbow, along / 0.48) if along < 0.48 else elbow.lerp(tip, (along - 0.48) / 0.52)
+			var stem := start.lerp(elbow, along * 2.0) if along < 0.5 else elbow.lerp(tip, along * 2.0 - 1.0)
 			var lateral := 1.0 if spray % 2 == 0 else -1.0
 			var direction := axis.rotated(Vector3.UP, lateral * _random.randf_range(0.34, 1.24))
 			var width := thickness * (1.42 - along * 0.69)
@@ -334,7 +417,7 @@ func _spray(tree: Shape, start: Vector3, tip: Vector3, width: float, shade: Colo
 	tree.point(start, Vector3.UP, shade * 0.48)
 	for tooth in teeth:
 		var along := float(tooth + 1) / teeth
-		var ridge := start + axis * along + Vector3.UP * width * sin(along * PI) * 0.35
+		var ridge := start + axis * along
 		var next := tree.points.size()
 		tree.point(ridge, Vector3.UP, shade * (0.71 + along * 0.47), 1.0, Vector2(0, along))
 		for side: float in [-1.0, 1.0]:
@@ -460,8 +543,9 @@ func _bough(shape: Shape, center: Vector3, axis: Vector3, side: Vector3) -> void
 		var tip := fork + direction * width * 0.49 + Vector3.UP * (rise * 0.69 - 0.36)
 		shape.timber([Vector4(center.x, center.y, center.z, 0.105), Vector4(fork.x, fork.y, fork.z, 0.059),
 			Vector4(tip.x, tip.y, tip.z, 0.013)], GREENWOOD * 0.72, 3)
-		for blade in 10:
-			var along := blade / 9.0
+		var blades := 10 if center.y < 9.5 else 6
+		for blade in blades:
+			var along := float(blade) / (blades - 1)
 			var root := fork.lerp(tip, along)
 			var reach := direction.rotated(Vector3.UP, blade * 2.4)
 			var curve := sin(blade * 1.6 + rise * 7.0)
@@ -498,60 +582,97 @@ func _boulder() -> ArrayMesh:
 
 func _understory() -> void:
 	_random.seed = 24682
+	banks.clear()
 	for variant in 3:
-		var grass: Array[Transform3D] = []
-		var ferns: Array[Transform3D] = []
-		var flowers: Array[Transform3D] = []
+		var mounds: Array[Transform3D] = []
+		var bank := _bank()
+		var spread := _spread(bank)
+		for index in 72:
+			var field := Vector2(_random.randf_range(-24, 24), _random.randf_range(-19, 19))
+			var size := _random.randf_range(0.61, 1.16)
+			var radius := spread * size
+			if _path(field.x, field.y) < 0.87 + radius or not _open_ground(field, radius):
+				continue
+			var margin := _margin(field.x, field.y)
+			var height := size * (0.25 + 0.61 * smoothstep(-0.2, 1.53, margin))
+			var root := Clearing.point(field, _height(field.x, field.y))
+			mounds.append(_placement(root, size, height))
+			banks[field] = radius
+		_border(bank, mounds, false)
+	for variant in 3:
 		var pebbles: Array[Transform3D] = []
 		var leaves: Array[Transform3D] = []
-		var mounds: Array[Transform3D] = []
-		for index in 1760:
-			var east := _random.randf_range(-25.0, 25.0)
-			var south := _random.randf_range(-20.0, 20.0)
-			var field := Vector2(east, south)
-			if _sheltered(field):
+		for index in 580:
+			var field := Vector2(_random.randf_range(-20, 20), _random.randf_range(-15, 15))
+			var size := _random.randf_range(0.68, 1.26)
+			if not _open_ground(field, 0.44 * size):
 				continue
-			var distance := _path(east, south)
-			var margin := _margin(east, south)
-			var root := Vector3(east, _height(east, south), south)
-			var roll := _random.randf()
-			var cluster := _noise.get_noise_2d(east * 3.64, south * 3.64)
-			var size := _random.randf_range(0.73, 1.32)
-			if distance < 1.28:
-				if roll < 0.29:
-					pebbles.append(_placement(root, size, size))
-				elif roll < 0.56:
-					leaves.append(_placement(root, size, 1.0))
-				continue
-			var fringe := smoothstep(-3.3, 1.5, margin)
-			if roll < 0.093 and cluster > -0.13:
-				var stone_height := size * (0.25 + 0.61 * smoothstep(-0.2, 1.53, margin))
-				var placement := _placement(root, size, stone_height)
-				if not _reserved(field, size):
-					mounds.append(placement)
-			elif roll < 0.21 and cluster > 0.08:
-				ferns.append(_placement(root, size * (1.0 + fringe), size * (0.79 + smoothstep(0.96, 2.0, margin))))
-			elif roll > 0.94 and cluster > 0.0:
-				for bloom in 3:
-					var offset := Vector3.RIGHT.rotated(Vector3.UP, bloom * 2.4) * 0.16
-					flowers.append(_placement(root + offset, size, size * _random.randf_range(0.7, 1.07)))
-			elif cluster > 0.1 - fringe * 0.25:
-				grass.append(_placement(root, size * (1.0 + fringe), size * (0.84 + fringe)))
-			elif roll < 0.5 and margin < 0:
-				leaves.append(_placement(root, size * 1.4, 1.0))
-		var tint: Color = [Color("628747"), Color("457350"), Color("70813e")][variant]
-		_border(_rosette(tint), grass)
-		_border(_fern(tint), ferns)
-		_border(_flowers(variant), flowers)
-		_batch(_gravel(), pebbles, false)
-		_batch(_litter(variant), leaves, false)
-		_border(_bank(), mounds, false)
+			var trail := _path(field.x, field.y)
+			if trail < 1.13 and _random.randf() < 0.56:
+				pebbles.append(_placement(Clearing.point(field), size, size))
+			elif _noise.get_noise_2dv(field * 5.3) > -0.18 and trail > 0.28:
+				leaves.append(_placement(Clearing.point(field), size, 1.0))
+		_batch(_gravel(), pebbles, false, _duff)
+		_batch(_litter(variant), leaves, false, _duff)
+		var tint: Color = [Color("86ab52"), Color("52955c"), Color("92a847")][variant]
+		_colonies(_rosette(tint), 140, 0.23, 9)
+		_colonies(_fern(tint), 90, 0.58, 4)
+		_colonies(_berries(variant), 75, 0.36, 5)
+		_colonies(_flowers(variant), 75, 0.26, 8)
 
-func _border(shape: Shape, transforms: Array[Transform3D], sway := true) -> void:
+func _spread(shape: Shape, sway := true) -> float:
 	var radius := 0.0
-	for point in shape.points:
+	for point in shape.points + shape.hull:
 		var drift := absf(point.y) * WIND if sway else 0.0
 		radius = maxf(radius, Vector2(point.x, point.z).length() + drift)
+	return radius
+
+func _open_ground(field: Vector2, radius: float) -> bool:
+	var mill := field - Clearing.MILL
+	if MILL_YARD.grow(radius).has_point(mill) or MILL_STREAM.grow(radius).has_point(mill):
+		return false
+	var lake := (field - MARSH) / (Vector2(4.14, 2.42) + Vector2.ONE * radius)
+	if lake.length_squared() < 1.0 or _reserved(field, radius) or _in_tunnel(field, radius):
+		return false
+	for stone: Vector2 in Clearing.STONES:
+		if field.distance_to(stone) < 1.12 + radius:
+			return false
+	for root: Vector2 in Clearing.ROOTS:
+		if field.distance_to(root) < 1.25 + radius:
+			return false
+	for cap: Vector2 in Clearing.CAPS:
+		if field.distance_to(cap) < 0.72 + radius:
+			return false
+	for center in banks:
+		if field.distance_to(center) < banks[center] + radius:
+			return false
+	return true
+
+func _colonies(plant: Shape, patches: int, spacing: float, count: int) -> void:
+	var plants: Array[Transform3D] = []
+	var spread := _spread(plant)
+	for patch in patches:
+		var center := Vector2(_random.randf_range(-21, 21), _random.randf_range(-16, 16))
+		var cover := _noise.get_noise_2dv(center * 3.1)
+		if cover < -0.24 and _margin(center.x, center.y) < -1.5:
+			continue
+		var axis := Vector2.from_angle(_random.randf_range(0.0, TAU))
+		var vigor := _random.randf_range(0.84, 1.14) + cover * 0.32
+		for shoot in _random.randi_range(2, count):
+			var offset := Vector2.from_angle(shoot * 2.4 + _random.randf_range(-0.5, 0.5)) * sqrt(float(shoot)) * spacing
+			var field := center + axis * offset.x * 1.4 + axis.orthogonal() * offset.y * 0.74
+			var size := vigor * _random.randf_range(0.64, 1.14)
+			var radius := spread * size
+			if _margin(field.x, field.y) > 0.0 or _path(field.x, field.y) < 0.82 + radius:
+				continue
+			if not _open_ground(field, radius):
+				continue
+			var height := minf(1.17, size * _random.randf_range(0.78, 1.16))
+			plants.append(_placement(Clearing.point(field), size, height))
+	_batch(plant.mesh(), plants, false, _foliage)
+
+func _border(shape: Shape, transforms: Array[Transform3D], sway := true) -> void:
+	var radius := _spread(shape, sway)
 	var cover: Array[Transform3D] = []
 	for placement in transforms:
 		var field := Vector2(placement.origin.x, placement.origin.z)
@@ -561,7 +682,7 @@ func _border(shape: Shape, transforms: Array[Transform3D], sway := true) -> void
 		var edge := _path(field.x, field.y) - reach
 		placement.basis.y *= lerpf(0.23, 1.0, smoothstep(0.5, 1.25, edge))
 		cover.append(placement)
-	_batch(shape.mesh(), cover, false, sway)
+	_batch(shape.mesh(), cover, false, _foliage if sway else _material)
 
 func _in_tunnel(field: Vector2, radius: float) -> bool:
 	for index in Clearing.LOGS.size():
@@ -593,16 +714,21 @@ func _sedges() -> void:
 			if patch < -0.02 and field.y > -10:
 				continue
 			var size := _random.randf_range(0.57, 1.24) + patch * 0.38
-			blades.append(_placement(Clearing.point(field), size, size))
+			var tuft_placement := _placement(Clearing.point(field), size, size)
+			var hill := field * 1.47
+			if _margin(hill.x, hill.y) > 3.0 and not _reserved(hill, 0.9) and _valley(hill.x, hill.y) < 0.3:
+				var bank := Clearing.point(hill, _height(hill.x, hill.y) - 0.08)
+				blades.append(Transform3D(tuft_placement.basis.scaled(Vector3(4.6, 3.3, 4.6)), bank))
 		_border(tuft, blades)
 
 func _bank() -> Shape:
 	var bank := Shape.new()
+	bank.round_mounds = true
 	for slab in 4:
 		var axis := Vector3.RIGHT.rotated(Vector3.UP, slab * 2.4)
 		var center := axis * _random.randf_range(0.09, 0.49)
 		var radius := _random.randf_range(0.21, 0.54)
-		bank.mound(center, Vector3(radius, radius, radius * 0.84), BEDROCK, 0.5)
+		bank.mound(center, Vector3(radius, radius, radius * 0.84), LICHEN * 0.76, 0.71)
 		_moss(bank, center + Vector3.UP * radius * 0.84, radius * 0.89)
 	return bank
 
@@ -618,81 +744,188 @@ func _gravel() -> ArrayMesh:
 
 func _litter(variant: int) -> ArrayMesh:
 	var fallen := Shape.new()
-	var amber: Color = [Color("975531"), Color("ad7941"), Color("913b2b")][variant]
-	for blade in 18:
-		var axis := Vector3.RIGHT.rotated(Vector3.UP, blade * 2.4)
-		var point := axis * _random.randf_range(0.05, 0.43) + Vector3.UP * 0.005
-		var tip := point + axis.rotated(Vector3.UP, _random.randf_range(-1.6, 1.6)) * _random.randf_range(0.08, 0.21)
-		fallen.leaf(point, tip, 0.006, _random.randf_range(0.004, 0.009), Color("9d724a") * _random.randf_range(0.54, 1.02))
-	for blade in 3:
-		var angle := _random.randf_range(0, TAU)
-		var origin := Vector3.RIGHT.rotated(Vector3.UP, blade * 2.4) * blade * 0.12 + Vector3.UP * 0.009
-		var tint := amber * _random.randf_range(0.54, 1.07)
-		for lobe in range(-2, 3):
-			var axis := Vector3.RIGHT.rotated(Vector3.UP, angle + lobe * 0.72)
-			var tip := origin + axis * (0.123 - absf(lobe) * 0.026) + Vector3.UP * (0.002 * lobe)
-			fallen.leaf(origin, tip, 0.013 - 0.003 * lobe, 0.029, tint)
+	var amber: Color = [Color("aa7038"), Color("c48743"), Color("a24c32")][variant]
+	for needle in 7 + variant * 2:
+		var point := Vector3(_random.randf_range(-0.2, 0.2), 0.004, _random.randf_range(-0.17, 0.17))
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, _random.randf_range(-1.9, 1.9))
+		fallen.leaf(point, point + axis * _random.randf_range(0.06, 0.14), 0.003, 0.004, Color("a37b52") * _random.randf_range(0.51, 0.95))
+	for blade in variant + 1:
+		var origin := Vector3(_random.randf_range(-0.15, 0.15), 0.002 + blade * 0.001, _random.randf_range(-0.14, 0.14))
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, _random.randf_range(0, TAU))
+		var tip := origin + axis * _random.randf_range(0.09, 0.17) + Vector3.UP * _random.randf_range(0.001, 0.012)
+		var tint := amber * _random.randf_range(0.65, 1.0)
+		_stem(fallen, [origin - axis * 0.039, origin], 0.002, tint)
+		_blade(fallen, origin, tip, _random.randf_range(0.032, 0.049), tint, 0.15)
 	return fallen.mesh()
+
+func _stem(shape: Shape, path: PackedVector3Array, radius: float, tint: Color) -> void:
+	var axis := (path[-1] - path[0]).normalized()
+	var side := axis.cross(Vector3.RIGHT if absf(axis.x) < 0.9 else Vector3.FORWARD).normalized()
+	for index in path.size():
+		var along := float(index) / (path.size() - 1)
+		var tangent := (path[mini(index + 1, path.size() - 1)] - path[maxi(index - 1, 0)]).normalized()
+		side = side.slide(tangent).normalized()
+		for edge in 3:
+			var normal := side.rotated(tangent, TAU * edge / 3)
+			shape.point(path[index] + normal * radius * (1.0 - 0.65 * along), normal, tint * (0.54 + along * 0.58))
+		if index > 0:
+			shape.strip(shape.points.size() - 6, 3, true)
+
+func _blade(shape: Shape, base: Vector3, tip: Vector3, width: float, tint: Color, arch := 0.4) -> void:
+	var forward := tip - base
+	var across := forward.cross(Vector3.UP).normalized()
+	var normal := across.cross(forward).normalized()
+	var start := shape.points.size()
+	shape.point(base, normal, tint * 0.53)
+	for step in 2:
+		var along := 0.36 if step == 0 else 0.71
+		var center := base.lerp(tip, along) + Vector3.UP * width * arch
+		var reach := width if step == 0 else width * 0.86
+		var shade := tint * (0.83 if step == 0 else 1.02)
+		shape.point(center - across * reach, normal - across * 0.42, shade, 1.0, Vector2(-1, along))
+		shape.point(center + normal * width * 0.19, normal, shade * 1.12, 1.0, Vector2(0, along))
+		shape.point(center + across * reach, normal + across * 0.35, shade * 0.85, 1.0, Vector2(1, along))
+	shape.point(tip, normal, tint * 1.06, 1.0, Vector2(0, 1))
+	shape.strip(start + 1, 3)
+	for edge in 2:
+		var left := start + 1 + edge
+		shape.indices.append_array(PackedInt32Array([start, left, left + 1, left + 3, start + 7, left + 4]))
 
 func _rosette(tint: Color) -> Shape:
 	var leaves := Shape.new()
-	for blade in 12:
-		var axis := Vector3.FORWARD.rotated(Vector3.UP, blade * 2.4)
-		var side := axis.cross(Vector3.UP)
-		var span := _random.randf_range(0.21, 0.44)
-		var rise := 0.43 - span * 0.72
-		var width := span * _random.randf_range(0.13, 0.28)
-		var shade := tint * _random.randf_range(0.47, 0.92)
-		for step in 5:
-			var along := step * 0.25
-			var center := axis * span * along + Vector3.UP * (rise * sin(along * 2.34) - 0.016)
-			var flare := width * (0.04 + sin(along * PI))
-			var paint := shade * (0.56 + 0.6 * along)
-			leaves.point(center - side * flare, Vector3.UP - side * 0.42, paint, 1.0, Vector2(-1, along))
-			leaves.point(center + Vector3.UP * flare * 0.36, Vector3.UP, paint * 1.19, 1.0, Vector2(0, along))
-			leaves.point(center + side * flare, Vector3.UP + side * 0.42, paint * 0.89, 1.0, Vector2(1, along))
-			if step > 0:
-				leaves.strip(leaves.points.size() - 6, 3)
+	var outline := [Vector2(0, 0), Vector2(-0.53, 0.48), Vector2(-0.59, 0.87), Vector2(-0.36, 1.08),
+		Vector2(-0.14, 1.04), Vector2(0, 0.84), Vector2(0.21, 1.07), Vector2(0.46, 1.01), Vector2(0.58, 0.78), Vector2(0.46, 0.41)]
+	for sprig in _random.randi_range(3, 5):
+		var lean := Vector3.FORWARD.rotated(Vector3.UP, sprig * 2.4) * _random.randf_range(0.035, 0.17)
+		var height := _random.randf_range(0.18, 0.25) - lean.length() * 0.48
+		var joint := lean + Vector3.UP * height
+		_stem(leaves, [Vector3.DOWN * 0.015, joint * 0.62 - lean * 0.22, joint], 0.0045, Color("958247"))
+		var length := _random.randf_range(0.061, 0.094)
+		var shade := tint * (0.58 + height * 2.0)
+		for leaflet in 3:
+			var axis := Vector3.RIGHT.rotated(Vector3.UP, sprig + leaflet * TAU / 3.0)
+			var side := axis.cross(Vector3.UP)
+			var lift := _random.randf_range(-0.37, 0.34)
+			for point: Vector2 in outline:
+				var fold := absf(point.x) * 0.41 + point.y * lift
+				var normal := (Vector3.UP - side * point.x * 0.8 - axis * lift).normalized()
+				var offset := axis * point.y + side * point.x + Vector3.UP * fold
+				leaves.point(joint + offset * length, normal, shade * (0.59 + 0.48 * point.y), 1.0, Vector2(point.x * 1.6, point.y))
+			leaves.crown(joint + length * (axis + Vector3.UP * lift) * 0.51, Vector3.UP, shade * 1.23, 1.0, outline.size())
 	return leaves
 
 func _fern(tint: Color) -> Shape:
 	var fern := Shape.new()
-	for frond in 9:
-		var axis := Vector3.FORWARD.rotated(Vector3.UP, frond * 2.4)
+	for frond in _random.randi_range(5, 7):
+		var axis := Vector3.FORWARD.rotated(Vector3.UP, frond * 2.4 + _random.randf_range(-0.42, 0.42))
 		var lateral := axis.cross(Vector3.UP)
-		var reach := axis * _random.randf_range(0.49, 0.8)
-		var rise := _random.randf_range(0.32, 0.54)
-		var color := tint * _random.randf_range(0.72, 1.12)
-		for step in 11:
-			var along := step / 10.0
-			var stem := reach * along + Vector3.UP * rise * sin(along * 2.44)
-			var rib := lateral * 0.012 * (1.1 - along)
-			fern.point(stem - rib, Vector3.UP, color)
-			fern.point(stem + rib, Vector3.UP, color * 1.29)
-			if step > 0:
-				fern.strip(fern.points.size() - 4, 2)
-		for step in range(2, 11):
-			var along := step / 10.0
-			var stem := reach * along + Vector3.UP * rise * sin(along * 2.44)
-			var taper := 1.12 - along * 0.7
-			for side: float in [-1.0, 1.0]:
-				var spread := lateral * side * 0.155 * taper
-				var tip := stem + spread + axis * 0.091 + Vector3.UP * (0.027 - along * 0.096)
-				fern.leaf(stem, tip, 0.023, 0.036 * taper, color * (0.63 + along * 0.62), true)
+		var reach := _random.randf_range(0.27, 0.67)
+		var rise := _random.randf_range(0.54, 0.67) - reach * 0.51
+		var twist := _random.randf_range(-0.46, 0.46)
+		var color := tint * _random.randf_range(0.61, 0.98)
+		var spine := PackedVector3Array()
+		var steps := _random.randi_range(10, 13)
+		for step in steps + 1:
+			var along := float(step) / steps
+			var bend := axis * reach * pow(along, 1.42) + lateral * twist * along * along * 0.26
+			spine.append(bend + Vector3.UP * (rise * sin(along * (1.66 + reach * 1.63)) - 0.014))
+		_stem(fern, spine, 0.008, color.lerp(Color("c3bd60"), 0.45))
+		for step in range(2, steps):
+			var along := float(step) / steps
+			var forward := spine[step].direction_to(spine[step + 1])
+			var taper := sin((along + 0.04) * 2.86)
+			for side: int in [-1, 1]:
+				var start := spine[step].lerp(spine[step + 1], 0.32 if side == 1 else 0.0)
+				var wing := lateral * side + Vector3.UP * (twist * side - 0.23)
+				var tip := start + wing * (0.118 * taper) + forward * (0.037 + 0.049 * along)
+				fern.leaf(start, tip, 0.012 * taper, 0.007 + 0.014 * taper, color * (0.64 + along * 0.57))
+		_blade(fern, spine[-2], spine[-1] + spine[-2].direction_to(spine[-1]) * 0.054, 0.019, color * 1.16)
 	return fern
 
+func _berries(variant: int) -> Shape:
+	var bush := Shape.new()
+	var fruit: Color = [Color("e44732"), Color("786fa3"), Color("c43340")][variant]
+	var foliage: Color = [Color("639244"), Color("618457"), Color("768d39")][variant]
+	var bark := Color("99533a")
+	for shoot in 2 + variant:
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, shoot * 2.4)
+		var lean := axis * _random.randf_range(0.09, 0.25)
+		var height := _random.randf_range(0.25, 0.45)
+		var twig := PackedVector3Array()
+		for node in 7:
+			var along := node / 6.0
+			var elbow := axis.cross(Vector3.UP) * (0.014 if node % 2 else 0.0)
+			twig.append(lean * along * along + Vector3.UP * (height * along - 0.016) + elbow)
+		_stem(bush, twig, 0.009, bark)
+		for node in range(2, 7):
+			var facing := axis.rotated(Vector3.UP, node * 2.72)
+			var tip := twig[node] + facing * _random.randf_range(0.09, 0.151)
+			tip.y += _random.randf_range(-0.09, 0.045)
+			_blade(bush, twig[node], tip, _random.randf_range(0.039, 0.059), foliage * (0.46 + node * 0.11))
+		if shoot == 0 or _random.randf() < 0.61:
+			var count := _random.randi_range(2, 4)
+			for berry in count:
+				var spur := axis.rotated(Vector3.UP, TAU * berry / count) * 0.049
+				var center := twig[-1] + spur - Vector3.UP * _random.randf_range(0.004, 0.041)
+				_stem(bush, [twig[-1], center], 0.0038, bark)
+				var radius := _random.randf_range(0.024, 0.034)
+				_berry(bush, center, radius, fruit * _random.randf_range(0.82, 1.15))
+	return bush
+
+func _berry(bush: Shape, center: Vector3, radius: float, color: Color) -> void:
+	var base := bush.points.size()
+	bush.point(center - Vector3.UP * radius, Vector3.DOWN, color * 0.47)
+	for ring: Vector2 in [Vector2(0.79, -0.61), Vector2(1.0, 0.15), Vector2(0.69, 0.76), Vector2(0.27, 0.95)]:
+		for side in 6:
+			var normal := Vector3.RIGHT.rotated(Vector3.UP, TAU * side / 6) * ring.x + Vector3.UP * ring.y
+			var tint := color * (0.86 + ring.y * 0.33)
+			if side == 1 and ring.y > 0.5:
+				tint = tint.lerp(Color("ffe9d0"), 0.38)
+			bush.point(center + normal * radius, normal, tint)
+			if ring.y < 0:
+				bush.indices.append_array(PackedInt32Array([base, base + 1 + side, base + 1 + (side + 1) % 6]))
+		if ring.y > 0:
+			bush.strip(bush.points.size() - 12, 6, true)
+	bush.crown(center + Vector3.UP * radius * 0.88, Vector3.UP, Color("361f32"), 1.0, 6)
+
 func _flowers(variant: int) -> Shape:
-	var bouquet := Shape.new()
-	var tint: Color = [Color("ffecca"), Color("fdb658"), Color("cda3fb")][variant]
-	for bloom in 3:
-		var angle := bloom * 2.4
-		var axis := Vector3.FORWARD.rotated(Vector3.UP, angle)
-		var root := axis * _random.randf_range(0.05, 0.18)
-		var core := root + axis * 0.052 + Vector3.UP * _random.randf_range(0.13, 0.23)
-		bouquet.leaf(root, core, 0.0, 0.011, Color("65843c"))
-		bouquet.leaf(root, root + axis * 0.12 + Vector3.UP * 0.07, 0.047, 0.043, Color("829544"))
-		for petal in 5:
-			var radial := Vector3.FORWARD.rotated(Vector3.UP, angle + TAU * petal / 5.0)
-			bouquet.leaf(core, core + radial * 0.053 + Vector3.UP * 0.027, 0.011, 0.024, tint, true)
-			bouquet.leaf(core, core + radial * 0.017 + Vector3.UP * 0.02, 0.013, 0.012, Color("ffac3a"))
-	return bouquet
+	var plant := Shape.new()
+	var tint: Color = [Color("fff3dc"), Color("ffb636"), Color("aa98ff")][variant]
+	var green := Color("799847")
+	var height: float = [0.31, 0.23, 0.44][variant]
+	var lean := Vector3.RIGHT * _random.randf_range(0.06, 0.13)
+	var knee := Vector3.UP * height * 0.51 - lean * 0.19
+	var top := lean + Vector3.UP * height
+	_stem(plant, [Vector3.DOWN * 0.012, knee, top], 0.0058, green)
+	for blade in 5:
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, blade * 2.4)
+		var base := knee if blade < 2 else (Vector3.DOWN * 0.012).lerp(knee, 0.31)
+		var tip := base + axis * _random.randf_range(0.089, 0.168) + Vector3.UP * _random.randf_range(-0.02, 0.062)
+		_blade(plant, base, tip, 0.029 + 0.007 * variant, green * _random.randf_range(0.61, 0.94))
+	if variant == 2:
+		for bell in 4:
+			var axis := Vector3.RIGHT.rotated(Vector3.UP, bell * 2.4)
+			var joint := top.lerp(knee, bell * 0.21)
+			var bud := joint + axis * (0.041 + bell * 0.012)
+			_stem(plant, [joint, joint.lerp(bud, 0.58) + Vector3.UP * 0.026, bud], 0.0038, green)
+			var size := 0.69 + bell * 0.12
+			for ring in range(1, -1, -1):
+				var radius := 0.032 if ring == 0 else 0.044
+				for edge in 10:
+					var radial := axis.rotated(Vector3.UP, edge * TAU / 10)
+					var length := 0.031 + ring * 0.033 + (0.019 if ring == 1 and edge % 2 else 0.0)
+					var offset := radial * radius + (axis * 0.39 + Vector3.DOWN) * length
+					var normal := (radial + Vector3.UP * (0.56 - ring * 0.5)).normalized()
+					var color := tint.lerp(Color("f4cffc"), ring * 0.42) * (1.0 if edge % 2 else 0.83)
+					plant.point(bud + offset * size, normal, color)
+			plant.strip(plant.points.size() - 20, 10, true)
+			plant.crown(bud, Vector3.UP, green, 1.0, 10)
+	else:
+		var petals := 8 if variant == 0 else 5
+		for petal in petals:
+			var axis := Vector3.RIGHT.rotated(Vector3.UP, petal * TAU / petals)
+			var tip := top + axis * _random.randf_range(0.056, 0.074)
+			tip.y += 0.009 + 0.023 * variant + 0.02 * axis.z
+			plant.leaf(top, tip, 0.013, 0.021 + 0.008 * variant, tint, true)
+		plant.mound(top + Vector3.UP * 0.014, Vector3(0.026, 0.017, 0.026), Color("ffad30"), 1.0, 8)
+	return plant

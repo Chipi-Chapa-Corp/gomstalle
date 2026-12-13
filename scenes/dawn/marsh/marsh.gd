@@ -16,12 +16,7 @@ var _next := 0
 var _clock := 0.0
 
 func setup() -> void:
-	var noise := FastNoiseLite.new()
-	noise.frequency = 0.076
-	noise.fractal_octaves = 4
-	var grain := noise.get_seamless_image(256, 256)
-	grain.generate_mipmaps()
-	var texture := ImageTexture.create_from_image(grain)
+	var texture := ImageTexture.create_from_image(preload("grain.res"))
 	_mirror.size = Vector2i(768, 448)
 	_mirror.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	_mirror.positional_shadow_atlas_size = 0

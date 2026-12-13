@@ -94,7 +94,7 @@ func show_home(message: String = "") -> void:
 		portrait.hat = index
 		_portraits.append(portrait)
 	_troll = _button("Troll", 342, Callable(), Kind.FACE, Icon.TROLL, 29, 94)
-	_troll_hint = _label("Sniff out the gnomes.\nCatch all five in 100s.", 345, 21, Choice.CREAM, 88)
+	_troll_hint = _label("Catch all five in 100s.\nStop to sniff for gnomes\nstill for 5s or more.", 340, 21, Choice.CREAM, 96)
 	_troll_hint.position.x = 150
 	_troll_hint.size.x = WIDTH - 150
 	_troll_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

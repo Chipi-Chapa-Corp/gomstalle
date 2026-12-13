@@ -24,6 +24,69 @@ float cut(float value, float width) {
 	return 1.0 - smoothstep(width - delta, width + delta, abs(value));
 }
 
+float groove(float phase, float width) {
+	float footprint = max(0.001, fwidth(phase));
+	float distance = abs(fract(phase + 0.5) - 0.5);
+	float line = 1.0 - smoothstep(width - 0.5 * footprint, width + 0.5 * footprint, distance);
+	return line * (1.0 - smoothstep(0.16, 0.57, footprint));
+}
+
+vec3 timber(vec2 section, vec2 board, out float relief) {
+	vec3 wood_point = vec3(section, board.x);
+	vec3 normal = abs(cross(dFdx(wood_point), dFdy(wood_point)));
+	normal /= max(0.000000001, length(normal));
+	float end = smoothstep(0.46, 0.93, normal.z);
+	float across = mix(section.x, section.y, smoothstep(0.4, 0.9, normal.x));
+	vec2 seed = vec2(board.y, board.y * 1.713);
+	vec2 point = vec2(across, board.x);
+	vec2 station = floor(point / vec2(0.27, 0.89) + 0.5);
+	vec2 center = station * vec2(0.27, 0.89) + (vec2(hash(station + seed), hash(station + seed + 3.9)) - 0.5) * vec2(0.118, 0.54);
+	vec2 knot = (point - center) * vec2(1.0, 0.48);
+	float radius = length(knot) * (0.89 + 0.29 * hash(station + seed + 5.2));
+	float strength = smoothstep(0.4, 0.63, hash(station + seed + 9.2)) * (1.0 - end);
+	float whirl = strength * (1.0 - smoothstep(0.0, 0.094, radius));
+	float bend = across - (knot.x + knot.y * 0.19) * whirl;
+	float drift = paint(vec2(bend * 7.13, board.x * 2.64) + seed) - 0.5;
+	float split = paint(vec2(bend * 26.0, board.x * 5.4) + seed) - 0.5;
+	float grain = bend + drift * 0.029 + split * 0.0071;
+	vec2 pith = section + vec2(0.24, 0.25) * (vec2(hash(seed), hash(seed + 13.41)) - 0.5);
+	float radial = length(pith * vec2(0.91, 1.05));
+	float end_warp = paint(section * 21.64 + seed) - 0.5;
+	float end_ring = radial * (33.0 + 14.0 * hash(seed + 7.8)) + end_warp * 0.44;
+	float phase = mix(grain * 26.3 + board.y, end_ring, end);
+	float wash = paint(vec2(phase * 0.81, board.x * 1.31) + seed);
+	float growth = phase + 0.61 * wash;
+	float hollow = groove(growth, 0.076);
+	float rim = groove(growth - 0.16, 0.067);
+	float fiber = groove(phase * 3.84 + split * 0.71, 0.083);
+	float stain = strength * (1.0 - smoothstep(0.014, 0.023, radius));
+	float burl = groove(radius * 114.0 + drift * 0.48, 0.18);
+	float core = strength * (1.0 - smoothstep(0.004, 0.009, radius));
+	float crease = mix(hollow * 0.48 + fiber * 0.21, 0.29 + 0.47 * burl, stain) + core * 0.45;
+	float scuff = paint(vec2(phase * 1.81, board.x * 12.26) + seed);
+	float polish = smoothstep(0.42, 0.92, scuff) * smoothstep(0.37, 0.88, wash);
+	float bevel = 1.0 - smoothstep(0.67, 0.99, max(normal.x, max(normal.y, normal.z)));
+	float fresh = bevel * smoothstep(0.13, 0.83, scuff + drift * 0.71);
+	float scratch = groove(phase * 0.73 + scuff * 0.17, 0.057) * smoothstep(0.54, 0.92, scuff);
+	float direction = hash(seed + 12.35) * TAU;
+	float check = groove(dot(pith, vec2(cos(direction), sin(direction))) * 7.3 + end_warp * 0.156, 0.013);
+	crease += check * end * smoothstep(0.041, 0.108, radial) * 0.59;
+	vec3 oak = mix(vec3(0.67, 0.53, 0.43), vec3(1.48, 1.57, 1.51), wash);
+	float patina = 1.01 + rim * 0.36 - crease + 0.24 * drift + 0.13 * split;
+	relief = 0.0012 * wash - 0.0025 * crease + 0.00043 * rim - 0.00072 * scratch;
+	return oak * max(0.12, patina) + vec3(0.58, 0.72, 0.77) * (0.32 * polish + fresh + scratch);
+}
+
+vec3 cord(vec2 uv, out float relief) {
+	float turn = uv.x * 3.0 + uv.y + 0.017 * sin(uv.y * 4.81);
+	float ridge = 0.5 - 0.5 * cos(turn * TAU) * (1.0 - smoothstep(0.2, 0.64, fwidth(turn)));
+	float seam = groove(turn, 0.091);
+	float thread = groove(turn * 4.0 + uv.y * 0.86, 0.133);
+	float yarn = 0.88 + ridge * 0.31 - seam * 0.39 - thread * 0.31;
+	relief = 0.0061 * ridge - 0.0007 * thread;
+	return mix(vec3(0.89, 0.79, 0.68), vec3(1.06, 1.21, 1.24), ridge) * yarn;
+}
+
 vec3 wood(vec2 uv, bool bark, out float relief) {
 	vec2 wood_uv = uv * (bark ? vec2(1.65, 0.9) : vec2(6.7, 3.4));
 	vec2 cell = floor(wood_uv);
@@ -81,7 +144,11 @@ void fragment() {
 		float stone = paint(UV * 16.0) * 0.57 + paint(UV * 51.0) * 0.32 + paint(UV * 168.0) * 0.11;
 		tint *= 0.5 + 0.93 * stone;
 		relief = 0.009 * stone;
-	} else if (finish > 0.55 || (finish < 0.4 && finish > 0.28)) {
+	} else if (finish > 0.25 && finish < 0.31) {
+		tint *= timber(UV, UV2, relief);
+		ROUGHNESS = 0.66;
+		SPECULAR = 0.23;
+	} else if (finish > 0.55 || (finish < 0.4 && finish > 0.31)) {
 		tint *= wood(UV, finish > 0.55, relief);
 		if (finish > 0.55) {
 			float patina = paint(UV * 2.7 + 4.1) * 0.44 + paint(UV * 11.6) * 0.33 + paint(UV * 47.0) * 0.23;
@@ -90,15 +157,31 @@ void fragment() {
 		}
 		ROUGHNESS = finish > 0.55 ? 0.78 : 0.64;
 		SPECULAR = 0.32;
-	} else if (finish > 0.41) {
+	} else if (finish > 0.46) {
 		float patina = paint(UV * 32.0) * 0.6 + paint(UV * 139.0) * 0.4;
 		METALLIC = 0.48;
 		ROUGHNESS = 0.28 + 0.29 * patina;
 		SPECULAR = 0.67;
 		tint *= 0.54 + patina * 0.87;
+	} else if (finish > 0.4) {
+		float rib = UV.x * 5.0;
+		float petal = UV.y - 0.18 * cos(rib * TAU);
+		float fluting = groove(rib, 0.027);
+		float fillet = groove(petal - 0.52, 0.024);
+		float trim = max(fluting, fillet);
+		float patina = paint(UV * vec2(24, 4)) * 0.53 + paint(UV * vec2(49, 18)) * 0.47;
+		tint = mix(tint, vec3(0.61, 0.27, 0.065), trim) * (0.51 + patina);
+		relief = trim * 0.0021 + patina * 0.0007;
+		METALLIC = 0.17;
+		ROUGHNESS = 0.52;
 	} else if (finish > 0.18) {
-		tint *= 0.79 + paint(UV * vec2(232, 123)) * 0.39;
-		RIM = 0.22;
+		float warp = groove(UV.x * 67.0, 0.19);
+		float weft = groove(UV.y * 47.0, 0.17);
+		tint *= 0.89 + paint(UV * vec2(24, 11)) * 0.25 - (warp + weft) * 0.11;
+		RIM = 0.14;
+	} else if (finish > 0.13) {
+		tint *= cord(UV, relief);
+		ROUGHNESS = 0.93;
 	} else if (finish > 0.03) {
 		float midrib = cut(UV.x, 0.048) * (1.0 - smoothstep(0.05, 0.6, fwidth(UV.x)));
 		float side = cut(fract(UV.y * 6.1 - abs(UV.x) * 1.14) - 0.5, 0.028);

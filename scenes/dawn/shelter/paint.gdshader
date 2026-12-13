@@ -2,9 +2,19 @@ shader_type spatial;
 render_mode diffuse_burley, cull_disabled;
 
 instance uniform bool lit = false;
+instance uniform vec4 flex = vec4(0.0);
+instance uniform vec3 pivots;
+instance uniform vec4 profile0;
+instance uniform vec4 profile1;
+instance uniform vec4 profile2;
+instance uniform vec4 profile3;
+instance uniform vec3 left_foot = vec3(0.0, 10.0, 0.0);
+instance uniform vec3 right_foot = vec3(0.0, 10.0, 0.0);
+instance uniform vec3 palm = vec3(0.0, 10.0, 0.0);
 
 varying vec3 local;
-varying vec3 axis;
+varying float slope;
+varying vec3 habitat;
 
 float grain(vec2 point) {
 	vec3 seed = fract(vec3(point.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -19,21 +29,150 @@ float brush(vec2 point) {
 		mix(grain(cell + vec2(0.0, 1.0)), grain(cell + 1.0), offset.x), offset.y);
 }
 
+float pile(vec3 point) {
+	vec2 step_uv = vec2(37.0, 17.0);
+	vec2 slice = point.xz + step_uv * floor(point.y);
+	return mix(brush(slice), brush(slice + step_uv), smoothstep(0.0, 1.0, fract(point.y)));
+}
+
+float groove(float position, float width) {
+	float distance = abs(fract(position + 0.5) - 0.5);
+	float pixel = fwidth(position);
+	float edge = width * 0.36 + pixel * 0.5;
+	return (1.0 - smoothstep(-edge, edge, distance - width * 0.7)) * (1.0 - smoothstep(0.13, 0.49, pixel));
+}
+
+float bend_grain(inout vec2 timber, float sweep, float ripple, float broad) {
+	vec2 cell = timber * vec2(1.0, 0.79);
+	cell.y += grain(vec2(floor(cell.x), 1.26));
+	float bud = grain(floor(cell) + 2.51);
+	float size = grain(floor(cell) + 8.53);
+	vec2 scar = fract(cell) - vec2(0.46 + 0.09 * size, 0.4 + 0.19 * size);
+	scar *= vec2(5.1, 6.2) * (1.22 - 0.32 * size);
+	scar.x += 0.41 * ripple + scar.y * (0.53 * size - 0.29);
+	float eye = length(vec2(scar.x * (1.0 + 0.29 * scar.y), scar.y)) + 0.16 * (broad - 0.5);
+	float knot = smoothstep(0.73, 0.81, bud) * (1.0 - smoothstep(0.71, 1.58, eye));
+	float whorl = groove(eye * 1.51 + 0.41 * ripple, 0.122);
+	float pith = 1.0 - smoothstep(0.25, 0.51, eye + 0.2 * scar.x);
+	timber.x += sweep - knot * (0.23 * scar.x + sweep);
+	return knot * (0.46 * whorl + 0.56 * pith);
+}
+
+vec3 bark_piece(vec2 point) {
+	vec2 tile = floor(point);
+	vec2 position = fract(point);
+	vec2 nearest = vec2(5.0);
+	vec2 flake = vec2(0.0);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 cell = vec2(float(x), float(y));
+			float age = grain(tile + cell);
+			vec2 seed = 0.095 + 0.81 * fract(age * vec2(10.47, 21.93));
+			vec2 delta = cell + seed - position;
+			float distance = dot(delta, delta);
+			if (distance < nearest.x) {
+				nearest = vec2(distance, nearest.x);
+				flake = vec2(age, delta.x - delta.y * 0.48);
+			} else {
+				nearest.y = min(nearest.y, distance);
+			}
+		}
+	}
+	return vec3(nearest.y - nearest.x, flake);
+}
+
 float line(vec2 point, vec2 start, vec2 end) {
 	vec2 direction = end - start;
 	vec2 offset = point - start;
 	return length(offset - direction * clamp(dot(direction, offset) / dot(direction, direction), 0.0, 1.0));
 }
 
+float tread(vec3 point, vec3 foot) {
+	float weight = 1.0 - smoothstep(0.72, 0.99, distance(point.xz, foot.xz));
+	return weight * (1.0 - smoothstep(0.55, 0.87, foot.y));
+}
+
+float limit_at(int i) {
+	if (i < 4) return profile0[i];
+	if (i < 8) return profile1[i - 4];
+	if (i < 12) return profile2[i - 8];
+	return profile3[i - 12];
+}
+
+void fold(inout vec3 point, inout vec3 normal) {
+	vec3 direction = vec3(flex.x, 0.0, flex.y);
+	vec3 across = vec3(-flex.y, 0.0, flex.x);
+	float sample_index = clamp(dot(point, across) / 0.25 + 7.5, 0.0, 14.999);
+	int index = int(sample_index);
+	float phase = fract(sample_index);
+	float first = limit_at(index);
+	float second = limit_at(index + 1);
+	float limit = mix(first, second, smoothstep(0.0, 1.0, phase));
+	float incline = (second - first) * 24.0 * phase * (1.0 - phase);
+	float depth = max(0.0, limit - dot(point, direction) + 0.16);
+	float push = flex.w * depth * depth / (depth + 0.16);
+	float angle = 1.34 * (1.0 - exp(-push * 2.4));
+	float c = cos(angle);
+	float s = sin(angle);
+	float layer = local.y - 1.57;
+	float wrap = 0.38 * tanh(dot(point, across) * 1.7);
+	point += direction * (push + s * layer);
+	point += across * (wrap * (1.0 - c));
+	point.y += (1.0 - c) * (0.50 - layer);
+	float along = dot(normal, direction);
+	float face = c * along + s * normal.y;
+	normal.y = c * normal.y - s * along;
+	normal += direction * (face - along);
+	normal = normalize(normal + across * (incline * (along - face)));
+}
+
+void arch(inout vec3 point, inout vec3 normal) {
+	vec3 levels = vec3(0.19, 0.57, 0.97);
+	float angle = flex.z / 3.0;
+	mat2 turn = mat2(vec2(cos(angle), -sin(angle)), vec2(sin(angle), cos(angle)));
+	float start = dot(point.xz, flex.xy);
+	float face = dot(normal.xz, flex.xy);
+	vec2 section = vec2(start, point.y);
+	vec2 surface = vec2(face, normal.y);
+	for (int i = 2; i >= 0; i--) {
+		if (point.y > levels[i]) {
+			vec2 joint = vec2(pivots[i], levels[i]);
+			section = joint + turn * (section - joint);
+			surface = turn * surface;
+		}
+	}
+	point.xz += flex.xy * (section.x - start);
+	point.y = section.y;
+	normal.xz += flex.xy * (surface.x - face);
+	normal.y = surface.y;
+}
+
 void vertex() {
-	if (UV2.x == 5.0) {
+	if (UV2.x == 1.0) {
+		bool fallen_log = UV.y == VERTEX.x;
+		if (fallen_log) {
+			UV.x = 0.75 + atan(VERTEX.z, VERTEX.y - 0.74) / TAU;
+		}
+		UV.y += grain(MODEL_MATRIX[3].xz) * 4.0;
+	} else if (UV2.x == 5.0) {
 		VERTEX.xz += vec2(0.10, 0.04) * sin(TIME * 1.37 + VERTEX.y * 1.42 + VERTEX.z);
 	} else if (UV2.x == 12.0) {
 		float age = TIME * 0.79 + dot(VERTEX, vec3(13.0, 3.0, 1.0));
 		VERTEX.xyz += vec3(cos(age), sin(age * 0.7), sin(age)) * 0.042;
 	}
 	local = VERTEX;
-	axis = NORMAL;
+	slope = NORMAL.y;
+	bool stalk = UV2.x == 8.0 && UV.y == local.y;
+	if (local.y < 0.42 && !stalk && left_foot.y < 1.0) {
+		float step_weight = max(tread(local, left_foot), tread(local, right_foot));
+		VERTEX.y = mix(local.y, -0.07, max(step_weight, tread(local, palm)));
+	} else if (flex != vec4(0.0)) {
+		arch(VERTEX, NORMAL);
+		if (local.y > 1.2 && !stalk) {
+			fold(VERTEX, NORMAL);
+		}
+	}
+	habitat = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 #include "res://scenes/dawn/cutaway.gdshaderinc"
@@ -55,46 +194,97 @@ void fragment() {
 	float light = max(0.0, UV2.y);
 	int style = int(round(UV2.x));
 	if (style == 1) {
-		vec2 knots = UV * vec2(13.0, 1.31);
-		vec2 bend = fract(knots) - 0.5;
-		float eye = length(bend * vec2(1.63, 1.4));
-		float whorl = (1.0 - smoothstep(0.06, 0.53, eye)) * smoothstep(0.42, 0.78, grain(floor(knots)));
-		vec2 grain_uv = UV * vec2(49.0, 3.6);
-		grain_uv.x += (bend.y * 3.12 - bend.x * 5.38) * whorl;
-		grain_uv.x += broad * 0.84 + 0.16 * strokes + 0.41 * sin(1.7 * grain_uv.y);
-		float furrow = brush(grain_uv * vec2(1.3, 0.84));
-		float slivers = brush(grain_uv * vec2(3.21, 3.8) + furrow * 2.7);
-		vec2 cell = grain_uv + vec2(0.19 * slivers, 0.37 * furrow);
-		cell.y += 0.74 * sin(6.76 * floor(cell.x));
-		vec2 fracture = abs(fract(cell) - 0.5);
-		float fissure = smoothstep(0.385, 0.49, max(fracture.x, fracture.y * 0.91));
-		float crack = fissure * (0.25 + 0.75 * smoothstep(0.17, 0.46, furrow));
-		float fiber = brush(grain_uv * vec2(6.39, 3.19) + furrow);
-		float cut = smoothstep(0.69, 0.86, 0.53 * fiber + 0.29 * slivers + 0.32 * stipple);
-		float bark = 0.38 + 0.46 * furrow + 0.59 * slivers + 0.38 * fiber - 0.52 * crack + 0.32 * cut;
-		bark *= 1.0 - (0.32 + 0.29 * cos(eye * 88.0 + 1.94 * fiber)) * whorl;
-		float radius = length(vec2(max(0.0, local.y - 0.74), local.z));
-		float shaft = radius * 139.0 + 2.1 * broad + 1.1 * strokes + 0.37 * stipple;
-		float checks = smoothstep(0.82, 0.94, brush(vec2(UV.x * 91.0 + 0.19 * strokes, radius * 4.68)));
-		float rings = 0.98 + 0.13 * sin(shaft) + 0.121 * sin(shaft * 0.418) - 0.56 * checks;
-		value *= mix(bark, rings, max(-UV2.y, 0.0));
-		float lichen = smoothstep(0.57, 0.78, 0.44 * broad + 0.21 * slivers + 0.26 * stipple + 0.32 * axis.y);
-		vec3 silvery = vec3(0.19, 0.161, 0.13) * (0.63 + 0.44 * slivers);
-		tint = mix(tint, silvery, smoothstep(0.46, 0.86, furrow + strokes * 0.23) * 0.38);
-		tint = mix(tint, vec3(0.133, 0.157, 0.027) * (0.57 + 0.98 * slivers), lichen);
-		relief += mix(0.004 * furrow + 0.0016 * slivers - 0.0043 * crack, 0.0025 * rings - 0.002 * checks, max(-UV2.y, 0.0));
-		ROUGHNESS = 0.67 + 0.18 * slivers;
-		SPECULAR = 0.41;
-		tint = mix(tint, vec3(0.75, 0.271, 0.042), min(0.78, light * 0.76));
+		vec3 wood = tint;
+		float rib = 15.0 * UV.x;
+		vec2 timber = vec2(rib, UV.y);
+		float swell = brush(timber * vec2(1.41, 1.63) + 0.78) - 0.5;
+		float ripple = brush(timber * vec2(2.31, 4.32) + 0.65 * swell) - 0.5;
+		float sweep = 0.4 * swell + 0.165 * ripple + 0.063 * (broad - 0.5) + 0.021 * (strokes - 0.5);
+		float knot = bend_grain(timber, sweep, ripple, broad);
+		float plate = brush(timber * vec2(3.6, 1.61));
+		float fiber = brush(timber * vec2(13.7, 5.8) + 1.21 * plate);
+		float detail = 1.0 - smoothstep(0.012, 0.034, fwidth(timber.x));
+		float bristle = mix(0.5, brush(timber * vec2(39.0, 13.9) + 0.84 * fiber), detail);
+		float split = timber.x * 2.38 + 0.86 * plate + 0.14 * fiber + 0.048 * bristle;
+		float taper = smoothstep(0.26, 0.78, plate - ripple * 0.47);
+		float crack = groove(split, 0.017 + 0.075 * taper) * (0.19 + 0.81 * taper);
+		float lip = groove(split - 0.116, 0.054) * smoothstep(0.21, 0.7, fiber);
+		float splinter = groove(timber.x * 8.71 + 0.67 * plate + 0.46 * fiber, 0.074);
+		float fissure = max(max(crack, knot), 0.63 * splinter * smoothstep(0.31, 0.7, bristle));
+		float scrape = smoothstep(0.59, 0.67, fiber * 0.38 + bristle * 0.46 + strokes * 0.16);
+		float ridge = 0.4 * plate + 0.34 * fiber + 0.26 * bristle;
+		float dry = smoothstep(0.46, 0.79, ridge + swell * 0.28);
+		tint = mix(tint, vec3(0.186, 0.152, 0.142), 0.51 * dry);
+		tint = mix(tint, vec3(0.32, 0.182, 0.086), 0.31 * scrape + 0.23 * lip);
+		tint = mix(tint, vec3(0.72, 0.24, 0.048), min(0.76, light * 0.74));
+		value = (0.34 + 1.03 * ridge + 0.52 * lip + 0.24 * strokes + 0.19 * stipple) * (1.0 - 0.76 * fissure);
+		relief = 0.011 * plate + 0.0038 * fiber + 0.0011 * bristle - 0.003 * max(crack, knot) + 0.0012 * lip + 0.0004 * stipple;
+		ROUGHNESS = 0.85 - 0.24 * ridge + 0.14 * fissure;
+		SPECULAR = 0.33;
+		if (COLOR.a > 0.0 && near_detail > 0.0) {
+			vec2 trunk = vec2(mix(rib, timber.x, 0.64) * 0.434, UV.y);
+			float pixel = max(length(dFdx(trunk)), length(dFdy(trunk)));
+			float micro = 1.0 - smoothstep(0.00052, 0.0026, pixel);
+			float close = 1.0 - smoothstep(0.002, 0.009, pixel);
+			float chip = brush(trunk * vec2(64.0, 27.0) + fiber * 1.7);
+			float splint = brush(trunk * vec2(277.0, 87.0) + vec2(1.13 * chip, 0.76 * bristle));
+			splint = mix(0.5, splint, close);
+			vec2 rind = vec2(rib * 0.438, UV.y);
+			float pores = mix(0.5, brush(rind * vec2(952.0, 599.0) + 1.38 * splint), micro);
+			float grit = mix(0.5, brush(rind * vec2(2143.0, 1272.0) + 1.3 * pores), 1.0 - smoothstep(0.00016, 0.0007, pixel));
+			vec2 shear = vec2(0.42 * fiber + 0.16 * chip + 0.055 * splint, 0.44 * bristle + 0.27 * chip + 0.084 * pores);
+			vec2 patch = trunk * vec2(54.3, 9.18) + shear;
+			vec3 piece = bark_piece(patch);
+			float fade = max(0.014, pixel * 28.0);
+			float margin = piece.x + 0.138 * (splint - 0.5) + 0.096 * (pores - 0.5) + 0.039 * (grit - 0.5);
+			float block = smoothstep(0.01 - fade, 0.17 + fade, margin);
+			float husk = smoothstep(0.024 - fade, 0.059 + fade, margin);
+			float accent = smoothstep(-0.54, 0.36, piece.z);
+			float raised = husk * (1.0 - block) * (0.41 + 0.79 * accent);
+			float cut = (1.0 - husk) * (0.46 + 0.54 * chip);
+			float fiber_line = trunk.x * 164.7 + 0.77 * chip + 0.24 * splint + 0.043 * pores;
+			float strip = groove(fiber_line, 0.118) + 0.55 * groove(fiber_line * 2.71, 0.095);
+			float split_lip = groove(fiber_line - 0.18, 0.102);
+			float torn = smoothstep(0.48, 0.69, 0.56 * splint + 0.44 * chip);
+			float flake = block * ((piece.y - 0.5) * 0.71 + (accent - 0.5) * 0.32) + 0.82 * raised - 0.84 * cut;
+			float exposure = smoothstep(0.11, 0.88, 0.62 * dry + 0.26 * chip + 0.12 * strokes);
+			float coat = close * near_detail * smoothstep(0.0, 0.8, COLOR.a);
+			float fleck = 0.72 * (splint - 0.5) + 0.61 * (pores - 0.5) + 0.49 * (grit - 0.5);
+			fleck += (0.25 * split_lip - 0.49 * strip) * (0.33 + 0.67 * torn);
+			float growth = brush(rind * 31.7 + chip) * 0.48 + 0.28 * splint + 0.16 * pores + 0.08 * grit;
+			float lichens = smoothstep(0.71, 0.79, growth) * smoothstep(0.32, 0.62, broad + 0.25 * plate);
+			tint = mix(tint, vec3(0.267, 0.126, 0.066), coat * (0.19 * torn + 0.42 * raised));
+			tint = mix(tint, vec3(0.23, 0.247, 0.139), coat * lichens * 0.87);
+			value *= max(0.16, 1.0 + coat * (0.31 + flake + fleck));
+			float scale = (0.24 + 0.48 * piece.y + 0.28 * accent) * block;
+			relief += coat * (0.0041 * scale + 0.00062 * raised + 0.00058 * fleck + 0.00077 * lichens);
+			ROUGHNESS = mix(ROUGHNESS, 0.76 + 0.17 * exposure + 0.06 * cut, coat);
+			SPECULAR = mix(SPECULAR, 0.18 - 0.12 * exposure, coat);
+		}
+		if (UV2.y < 0.0) {
+			float end = smoothstep(0.0, 1.0, -UV2.y);
+			float radius = length(vec2(local.z + 0.016, max(0.0, local.y - 0.69)));
+			float year = radius * 38.0 + 0.67 * broad + 0.17 * strokes + 0.48 * sin(radius * 55.0 + rib);
+			float latewood = groove(year, 0.13 + 0.064 * sin(year * 1.7));
+			float ray = rib * 2.32 + 0.21 * broad + 0.086 * strokes;
+			float depth = smoothstep(0.34, 0.87, brush(vec2(floor(ray + 0.5), radius * 5.4)));
+			float check = groove(ray, 0.014 + 0.027 * depth) * depth;
+			float rings = 0.78 + 0.27 * broad + 0.27 * strokes + 0.25 * stipple;
+			rings += 0.15 * sin(year * TAU) * (1.0 - smoothstep(0.15, 0.5, fwidth(year)));
+			tint = mix(tint, wood * vec3(1.17, 1.08, 0.94), end);
+			value = mix(value, rings * (1.0 - 0.49 * latewood) * (1.0 - 0.68 * check), end);
+			relief = mix(relief, 0.001 * strokes + 0.00045 * stipple - 0.0008 * latewood - 0.002 * check, end);
+			ROUGHNESS = mix(ROUGHNESS, 0.76 + 0.11 * latewood, end);
+		}
 	} else if (style == 2) {
 		float row = clamp(floor((UV.y - 0.11) / 0.48), 0.0, 2.0);
-		float count = 13.0 - 4.0 * row;
-		float column = UV.x * count + row * 0.38;
-		vec2 cell = vec2(mod(floor(column), count), row);
+		float count = 9.0 + floor(4.0 * COLOR.a) - 3.0 * row;
+		float column = UV.x * count + row * (0.21 + 0.67 * COLOR.a);
+		vec2 cell = vec2(mod(floor(column), count), row) + COLOR.a;
 		float shift = grain(cell + 0.74) - 0.5;
 		vec2 offset = vec2((fract(column) - 0.5 + shift * 0.31) * 0.76,
 			(UV.y - (0.36 + row * 0.48 + 0.108 * shift)) * (1.0 + 0.26 * row));
-		float radius = 0.094 + 0.092 * grain(cell + 3.2) + 0.043 * (strokes - 0.5);
+		float radius = 0.058 + 0.114 * grain(cell + 3.2) + 0.048 * (strokes - 0.5);
 		float edge = radius - length(offset);
 		float fade = max(0.008, fwidth(UV.y) + fwidth(UV.x) * count);
 		float spots = smoothstep(-fade, fade, edge);
@@ -107,13 +297,6 @@ void fragment() {
 		float minor = max(0.0, cos(UV.x * TAU * 72.0 + 0.47 * strokes));
 		value *= 1.03 - 0.31 * rib - minor * smoothstep(0.25, 1.0, UV.y) * 0.33;
 		tint = mix(tint, vec3(1.0, 0.32, 0.045), 0.33 + 0.25 * rib);
-	} else if (style == 4) {
-		float moss = mix(0.52, brush(plane * vec2(64.0, 41.0) + 2.4 * strokes + broad), near_detail);
-		float freckles = smoothstep(0.71, 0.87, stipple * 0.56 + moss * 0.72);
-		value *= 0.78 + 0.41 * moss + 0.22 * freckles;
-		tint = mix(tint, vec3(0.305, 0.38, 0.087), freckles * 0.16);
-		relief += 0.003 * moss + 0.001 * freckles;
-		ROUGHNESS = 0.96;
 	} else if (style == 5) {
 		vec2 spray = local.xz * vec2(4.3, 5.6) + local.y * vec2(1.7, 3.2);
 		float shade = brush(spray + 0.47 * broad);
@@ -176,6 +359,34 @@ void fragment() {
 		float bands = sin(UV.y * 32.7 + 2.5 * broad + 0.57 * stipple);
 		value *= 0.92 + 0.16 * bands;
 		relief += 0.002 * bands;
+	} else if (style == 14) {
+		float across = abs(UV.x);
+		float taper = smoothstep(0.02, 0.25, UV.y) * (1.0 - smoothstep(0.71, 1.0, UV.y));
+		float vein = (1.0 - smoothstep(0.0, 0.091 + fwidth(UV.x), across)) * (1.0 - smoothstep(0.09, 0.42, fwidth(UV.x)));
+		float rib = groove((UV.y - 0.25 * across - 0.108 * across * across) * 7.0 + 0.1 * broad, 0.108);
+		tint = mix(tint, vec3(0.66, 0.73, 0.189), taper * (0.42 * vein + 0.13 * rib));
+		value *= 0.82 + 0.25 * broad + 0.18 * smoothstep(0.67, 0.99, across);
+		relief = (0.0011 * vein + 0.00036 * rib) * taper + 0.00017 * stipple;
+		ROUGHNESS = 0.62 + 0.16 * strokes;
+	}
+	if (style == 1 || style == 4) {
+		vec2 spot = habitat.xz + vec2(0.62, -0.75) * habitat.y;
+		float shade = brush(spot * 1.64 + broad * 0.38);
+		float damp = 0.48 * shade + 0.21 * slope + 0.16 * (1.0 - smoothstep(0.07, 0.94, local.y));
+		float pixel = max(length(dFdx(local)), length(dFdy(local)));
+		float pads = pile(local * 17.3 + 1.61 * broad + shade);
+		float velvet = pile(local * vec3(78.1, 51.4, 76.8) + 1.61 * pads + 1.13 * strokes);
+		velvet = mix(velvet, 0.5, smoothstep(0.007, 0.018, pixel));
+		float nap = 0.34 * pads + 0.38 * velvet + 0.28 * stipple;
+		float edge = damp + 0.21 * broad + 0.23 * nap + 0.14 * strokes;
+		float cover = style == 4 ? 1.0 : smoothstep(0.67, 0.8, edge) * COLOR.a * (1.0 - smoothstep(0.0, 0.26, abs(UV2.y)));
+		vec3 moss = mix(vec3(0.181, 0.171, 0.049), vec3(0.059, 0.109, 0.037), smoothstep(0.12, 0.75, damp));
+		moss = mix(moss, tint, style == 4 ? 0.29 : 0.17);
+		float buds = smoothstep(0.59, 0.78, nap) * smoothstep(0.32, 0.68, strokes);
+		tint = mix(tint, mix(moss, vec3(0.46, 0.431, 0.096), buds * 0.55), cover);
+		value = mix(value, 0.13 + 0.27 * broad + 0.97 * nap + 0.55 * smoothstep(0.34, 0.68, nap) + 0.31 * buds, cover);
+		relief = mix(relief, 0.006 * pads + 0.0028 * velvet + 0.0007 * stipple + 0.0015 * buds, cover);
+		ROUGHNESS = mix(ROUGHNESS, 0.93 - 0.22 * damp * velvet, cover);
 	}
 	vec3 edge_x = dFdx(VERTEX);
 	vec3 edge_y = dFdy(VERTEX);

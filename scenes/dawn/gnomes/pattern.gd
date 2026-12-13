@@ -2,15 +2,17 @@ extends RefCounted
 
 const Sculpt := preload("sculpt.gd")
 const Portrait := preload("portrait.gd")
-const CAPS := [Color("932f2d"), Color("385774"), Color("405e40"), Color("825535"), Color("604174")]
-const COATS := [Color("485235"), Color("3a4b64"), Color("3c5641"), Color("635137"), Color("413557")]
-const SCARVES := [Color("563b29"), Color("b47440"), Color("cab892"), Color("a47547"), Color("6b456c")]
-const SLEEVES := [Color("52624a"), Color("45648b"), Color("ae9673"), Color("835032"), Color("4a355a")]
+const CAPS := [Color("ae362bf7"), Color("396b97"), Color("407356"), Color("925631"), Color("714686")]
+const COATS := [Color("426658"), Color("3c587d"), Color("3c5641"), Color("705139"), Color("49385e")]
+const SCARVES := [Color("b76536"), Color("cd813e"), Color("cab892"), Color("ad8051"), Color("905069")]
+const SLEEVES := [Color("4b7161"), Color("4a7096"), Color("ae9673"), Color("8d5237"), Color("5e416c")]
 const BOOTS := [Color("7147337a"), Color("55312a7a"), Color("8351327a"), Color("6038287a"), Color("492c367a")]
 const CREAM := Color("ffe6bb")
 const LEATHER := Color("743d2b7a")
 const BELT := Color("5129227a")
 const BRASS := Color("cc904d55")
+const HOLDERS := [Vector3(-13.8, 7.8, 10.6), Vector3(13.8, 7.8, 10.6)]
+const SPOOL := Vector3(0, 5.8, 14.2)
 
 var variant: int
 var coat: ArrayMesh
@@ -32,7 +34,7 @@ func _init(index: int) -> void:
 	var portrait := Portrait.new(variant)
 	coat = _coat().bake()
 	face = portrait.bake()
-	features = portrait.features().bake()
+	features = _comb(portrait.features())
 	if variant == 0 or variant == 4:
 		mantle = _mantle().bake()
 	for side in [-1, 1]:
@@ -48,6 +50,32 @@ func _init(index: int) -> void:
 	boot.oval(Vector3(0, -2.81, 1.9), Vector3(5.89, 1.23, 7.9), Color("36231d7a"), Vector3.ZERO, 20, 0.51)
 	boot.rim(Vector3(0, -2.41, 1.9), 5.86, 7.9, 0.27, BOOTS[variant].darkened(0.13))
 	shoe = boot.bake()
+
+
+func _comb(hair: Sculpt) -> ArrayMesh:
+	hair.fiber = 0.72
+	for tuft in 9:
+		var angle := (tuft - 4.0) * 0.218 + 0.052 * sin(1.38 * tuft + variant)
+		var outward := Vector3(sin(angle), 0, -cos(angle))
+		var sweep := Vector3(cos(angle), 0, sin(angle)) * signf(angle + 0.27)
+		var drop := 4.6 + 1.81 * sin(tuft * 1.64 + variant) + (4.11 if variant == 4 else 0.0)
+		hair.lock(
+			outward * 13.79 - sweep * 1.46 + Vector3.UP * 9.38,
+			outward * 18.59 + sweep * 2.81 + Vector3.UP * (0.71 + cos(tuft)),
+			outward * 15.92 + sweep * 1.83 + Vector3.DOWN * drop,
+			2.31, 1.23, Portrait.HAIR[variant].darkened(0.13 + 0.11 * sin(1.76 * tuft))
+		)
+	for index in hair.vertices.size():
+		var point := hair.vertices[index]
+		if point.z > -1.0 or hair.colors[index].a < 0.71 or hair.colors[index].a > 0.73:
+			continue
+		var angle := atan2(point.x, -point.z)
+		var drape := smoothstep(-5.4, 10.1, -point.y) * smoothstep(1.0, 7.0, -point.z)
+		var sweep := drape * (0.117 * sin(3.2 * angle + variant) - 0.053 * cos(0.27 * point.y))
+		point.y += drape * (1.36 * sin(6.7 * angle) + 1.14 * cos(3.5 * angle + 1.1))
+		hair.vertices[index] = point.rotated(Vector3.UP, sweep)
+		hair.normals[index] = hair.normals[index].rotated(Vector3.UP, sweep)
+	return hair.bake()
 
 
 func _coat() -> Sculpt:
@@ -93,7 +121,9 @@ func _coat() -> Sculpt:
 			for height in [9.44, 12.6, 15.7]:
 				var start := Vector3(side * 1.77, height, 10.41 - 0.03 * pow(height - 11.81, 2))
 				jacket.oval(start, Vector3.ONE * 0.43, BRASS, Vector3.ZERO, 8)
-				jacket.cord([start, start + Vector3(-side * 1.62, 0.83, 0.33), start + Vector3(-side * 3.31, 1.63, -0.15)], 0.23, Color("bb8b55"), 6)
+				jacket.cord(
+					[start, start + Vector3(-side * 1.62, 0.83, 0.33), start + Vector3(-side * 3.31, 1.63, -0.15)], 0.23, Color("bb8b55"), 6
+				)
 	if variant == 1 or variant == 3:
 		for height in [9.47, 13.13, 16.8]:
 			var closure := Vector3(0, height, 10.23 - 0.033 * pow(height - 11.81, 2))
@@ -105,9 +135,10 @@ func _coat() -> Sculpt:
 		jacket.fiber = 0.91
 		for layer in 3:
 			var slope := -0.13 if layer == 1 else 0.1
+			var tuck := 1.0 if not layer else 0.0
 			jacket.oval(
-				Vector3(0, 20.86 + layer * 2.35, 0),
-				Vector3(14.28 - layer * 0.41, 3.8, 12.37 - layer * 0.29),
+				Vector3(0, 20.86 + layer * 2.35 + 1.47 * tuck, -0.47 * tuck),
+				Vector3(14.28 - layer * 0.41 - tuck, 3.8, 12.37 - layer * 0.29 - 1.21 * tuck),
 				SCARVES[variant].darkened(0.14 - 0.058 * layer),
 				Vector3(0.22, 0, slope),
 				24,
@@ -115,7 +146,7 @@ func _coat() -> Sculpt:
 			)
 		jacket.fiber = 1.0
 	if variant == 0 or variant == 4:
-		var cape: Color = Color("343d2d") if variant == 0 else Color("42325c")
+		var cape: Color = Color("41695a") if variant == 0 else Color("513668")
 		var collar := jacket.vertices.size()
 		jacket.drape(
 			[
@@ -131,14 +162,18 @@ func _coat() -> Sculpt:
 			1.7,
 			Color("967045")
 		)
-		var border := jacket.vertices.slice(collar + 132, collar + 198)
-		border.append(border[0])
-		jacket.cord(border, 0.19, Color("987049"))
+		for row in range(collar, jacket.vertices.size()):
+			var z := jacket.vertices[row].z
+			jacket.vertices[row].z += 1.65 * smoothstep(5.1, 10.4, -z)
+		jacket._smooth(collar, 6, 66)
+		var border := jacket.vertices.slice(collar + 174, collar + 198)
+		border.append_array(jacket.vertices.slice(collar + 132, collar + 157))
+		jacket.cord(border, 0.32, Color("bc844d"))
 	if variant == 2:
 		_pack(jacket)
 	if variant == 1:
 		jacket.oval(Vector3(0, 15.2, -9.6), Vector3(12.28, 7.36, 5.17), COATS[variant].darkened(0.18), Vector3(0.35, 0, 0), 20, 0.72)
-		jacket.oval(Vector3(0, 20.8, -11.6), Vector3(12.61, 4.45, 3.6), SCARVES[variant], Vector3(-0.15, 0, 0), 20)
+		_scarf(jacket)
 		jacket.oval(Vector3(0, 19.65, 10.73), Vector3(11.71, 3.35, 2.58), Color("ae683e"), Vector3(-0.15, 0, -0.21), 16)
 		jacket.oval(Vector3(-7.2, 15.33, 8.99), Vector3(2.97, 7.31, 1.57), SCARVES[variant], Vector3(-0.15, -0.32, 0.16), 16, 0.54)
 		for tassel in 4:
@@ -165,15 +200,94 @@ func _coat() -> Sculpt:
 		var strap := Vector3(-2, 12, -10.07)
 		jacket.oval(strap, Vector3(13.43, 1.94, 1.13), LEATHER, Vector3(0, 0, 0.7), 16, 0.55)
 		jacket.oval(strap + Vector3(-4, -5, -1), Vector3(6.7, 6.43, 3.3), BELT, Vector3(0, 0.24, 0.17), 16, 0.43)
-		jacket.oval(strap + Vector3(-4.75, -3.15, -3.42), Vector3(6.8, 3.04, 1.64), LEATHER, Vector3(0, 0.24, 0.17), 16, 0.41)
-		jacket.oval(strap + Vector3(-5.26, -5, -5), Vector3.ONE, BRASS)
-	var pouch := Vector3(-12.2, 4.7, -6.27) if variant == 0 else Vector3(12.2, 4, 5.7)
-	var tilt := Vector3(0, -2.13 if variant == 0 else 0.98, 0.11)
+		var flap := strap + Vector3(-4.75, -3.15, -3.42)
+		var tilt := Vector3(0, 0.24, 0.17)
+		var fold := Basis.from_euler(tilt)
+		jacket.oval(flap, Vector3(6.8, 3.04, 1.64), Color("93532e7a"), tilt, 16, 0.41)
+		jacket.oval(flap + fold * Vector3(0, -1.02, -1.54), Vector3(1.48, 3.84, 0.41), BELT, tilt, 12, 0.46)
+		jacket.oval(flap + fold * Vector3(0, -2.01, -2.01), Vector3.ONE * 0.95, BRASS)
+		for side in [-1, 1]:
+			for stitch in 3:
+				var start := Vector3(side * (1.73 + 1.32 * stitch), -2.08, -1.53)
+				jacket.cord([flap + fold * start, flap + fold * (start + Vector3(side * 0.83, 0, 0))], 0.15, Color("d9a25f"), 5)
+	add_spool(jacket)
+	var pouch := Vector3(-12.2, 4.7, -6.27) if variant == 0 else Vector3(12.2, 4, -5.7)
+	var tilt := Vector3(0, -2.13 if variant == 0 else 2.16, 0.11)
 	var outward := Basis.from_euler(tilt) * Vector3.BACK
 	jacket.oval(pouch, Vector3(5.43, 4.95, 2.2), LEATHER, tilt, 16, 0.32)
 	jacket.oval(pouch + outward * 1.92 + Vector3.UP * 1.7, Vector3(5.61, 2.1, 0.8), Color("9050337a"), tilt, 16, 0.36)
 	jacket.oval(pouch + outward * 2.88 + Vector3.UP * 0.4, Vector3.ONE * 0.8, BRASS)
 	return jacket
+
+
+static func add_spool(jacket: Sculpt) -> void:
+	jacket.oval(SPOOL + Vector3.FORWARD * 4.21, Vector3(3.21, 5.2, 1.94), BELT, Vector3.ZERO, 12, 0.41)
+	jacket.lathe(
+		SPOOL,
+		[
+			Vector4(0.1, -3.25, 0.1, 0), Vector4(5.1, -3.25, 5.1, 0), Vector4(5.3, -2.94, 5.3, 0),
+			Vector4(5.3, 2.85, 5.3, 0), Vector4(4.93, 3.25, 4.93, 0), Vector4(4.39, 3.25, 4.39, 0),
+			Vector4(4.03, 2.87, 4.03, 0), Vector4(0.1, 2.87, 0.1, 0)
+		],
+		Color("6634227a"),
+		20,
+		Vector3(PI / 2.0, 0, 0)
+	)
+	jacket.oval(SPOOL + Vector3.BACK * 2.99, Vector3(2.07, 2.07, 0.72), BRASS)
+	jacket.oval(SPOOL + Vector3.BACK * 3.63, Vector3(0.82, 0.82, 0.34), BELT, Vector3.ZERO, 8)
+	for index in 2:
+		var side := 2 * index - 1
+		var loop: Vector3 = HOLDERS[index] + Vector3.DOWN * 4.5
+		var tab := loop + Vector3(-side * 2.71, 0.92, -3.49)
+		jacket.oval(tab, Vector3(2.42, 3.38, 1.33), BELT, Vector3(0, 0.65 * side, 0), 12, 0.42)
+		jacket.lathe(
+			loop,
+			[
+				Vector4(2.6, 0, 2.6, 0), Vector4(2.6, -2.2, 2.6, 0), Vector4(3.43, -2.3, 3.43, 0),
+				Vector4(3.66, -1.94, 3.66, 0), Vector4(3.64, -0.31, 3.64, 0), Vector4(3.36, 0, 3.36, 0), Vector4(2.6, 0, 2.6, 0)
+			],
+			LEATHER,
+			16
+		)
+		jacket.oval(loop + Vector3(side * 2.6, -1.11, 2.46), Vector3.ONE * 0.51, BRASS, Vector3.ZERO, 8)
+
+
+func _scarf(jacket: Sculpt) -> void:
+	const SIDES := 16
+	jacket.fiber = 0.91
+	var first := jacket.vertices.size()
+	var tail: Array[Vector4] = [
+		Vector4(0.1, 5.73, 0.1, -4.92),
+		Vector4(2.94, 5.92, 0.61, -4.92),
+		Vector4(3.21, 6.34, 1.04, -4.89),
+		Vector4(3.31, 7.42, 1.12, -4.69),
+		Vector4(3.42, 8.19, 1.13, -4.48),
+		Vector4(3.49, 9.18, 1.16, -4.07),
+		Vector4(3.62, 10.23, 1.17, -3.56),
+		Vector4(3.74, 11.33, 1.19, -2.93),
+		Vector4(4.21, 14.11, 1.24, -0.89),
+		Vector4(4.33, 16.83, 1.24, 1.47),
+		Vector4(4.12, 19.06, 1.31, 3.54),
+		Vector4(3.16, 21.82, 0.91, 4.84)
+	]
+	jacket.lathe(Vector3.ZERO, tail, SCARVES[variant], SIDES, Vector3.ZERO, 0.57)
+	for index in range(first, jacket.vertices.size()):
+		var point := jacket.vertices[index]
+		var row := (index - first) / SIDES
+		point.z -= 15.74 - 3.61 * smoothstep(0.0, 11.6, 15.0 - point.y) - 2.67 * smoothstep(18.5, 22.0, point.y)
+		point.z += 0.35 * sin(point.x * 1.3 - point.y * 0.57)
+		point.y -= (point.x - tail[row].w) * (0.25 + 0.22 * sin(point.y * 0.17))
+		jacket.vertices[index] = point
+		if row == 3 or row == 5:
+			jacket.colors[index] = Color("f9d79fe8")
+	jacket._smooth(first, tail.size(), SIDES)
+	for knot in 6:
+		var start := Vector3(-7.56 + 1.08 * knot, 6.11 - (knot - 2.5) * 0.45, -12.98)
+		var end := start + Vector3(-0.71 + 0.42 * sin(knot), -2.15 - 0.36 * cos(knot), -0.76)
+		jacket.cord([start, start.lerp(end, 0.6) + Vector3(0.1, 0, -0.33), end], 0.36, SCARVES[variant])
+		jacket.oval(end, Vector3(0.48, 0.83, 0.46), Color("db8e4a"), Vector3(0, 0, -0.26), 8)
+	jacket.oval(Vector3(0, 21.25, -11.6), Vector3(13.45, 3.79, 3.86), Color("d88b48"), Vector3(-0.15, 0, -0.16), 24, 0.77)
+	jacket.fiber = 1.0
 
 
 func _shearling(jacket: Sculpt) -> void:
@@ -182,19 +296,24 @@ func _shearling(jacket: Sculpt) -> void:
 	var width := 21.93 if trapper else 17.61
 	var first := jacket.vertices.size()
 	jacket.fiber = 0.82
-	jacket.lathe(Vector3.ZERO, [
-		Vector4(9.43, 16.93, 8.67, 0),
-		Vector4(width - 4.12, 16.27, 11.42, 0),
-		Vector4(width - 2.03, 16.42, 12.75, 0),
-		Vector4(width - 0.61, 17.32, 13.57, 0),
-		Vector4(width, 18.83, 13.87, 0),
-		Vector4(width - 0.51, 20.75, 13.66, 0),
-		Vector4(width - 2.12, 22.97, 13.05, 0),
-		Vector4(14.26, 24.36, 12.17, 0),
-		Vector4(12.81, 25.81, 11.23, 0),
-		Vector4(9.27, 26.77, 9.48, 0),
-		Vector4(6.51, 26.54, 6.12, 0)
-	], SCARVES[variant], SIDES)
+	jacket.lathe(
+		Vector3.ZERO,
+		[
+			Vector4(9.43, 16.93, 8.67, 0),
+			Vector4(width - 4.12, 16.27, 11.42, 0),
+			Vector4(width - 2.03, 16.42, 12.75, 0),
+			Vector4(width - 0.61, 17.32, 13.57, 0),
+			Vector4(width, 18.83, 13.87, 0),
+			Vector4(width - 0.51, 20.75, 13.66, 0),
+			Vector4(width - 2.12, 22.97, 13.05, 0),
+			Vector4(14.26, 24.36, 12.17, 0),
+			Vector4(12.81, 25.81, 11.23, 0),
+			Vector4(9.27, 26.77, 9.48, 0),
+			Vector4(6.51, 26.54, 6.12, 0)
+		],
+		SCARVES[variant],
+		SIDES
+	)
 	for index in range(first, jacket.vertices.size()):
 		var angle := TAU * ((index - first) % SIDES) / SIDES
 		var horizontal := sin(angle)
@@ -212,7 +331,7 @@ func _mantle() -> Sculpt:
 	const SIDES := 96
 	var cape := Sculpt.new()
 	var witch := variant == 4
-	var color := Color("503460f0") if witch else Color("37422f")
+	var color := Color("623773f0") if witch else Color("416d5bfb")
 	var drop := 27.1 if witch else 20.14
 	cape.lathe(
 		Vector3.ZERO,
@@ -240,24 +359,36 @@ func _mantle() -> Sculpt:
 		var wave := offset * 16.48 + 0.74 * stretch + sin(3.11 * offset)
 		var fold := sin(wave) + 0.32 * cos(2 * wave)
 		var weight := smoothstep(-0.2, 0.9, stretch) * (0.32 + 0.81 * absf(offset))
-		cape.vertices[index].z += 3.2 * offset * offset + weight * fold * 1.41
+		cape.vertices[index].z += (2.12 + stretch) * offset * offset + weight * fold * 1.41
 		cape.vertices[index].y += weight * (2.12 * offset * offset - 0.67 * fold)
 		cape.colors[index] = color.darkened(0.09 + 0.21 * weight * fold)
 	cape._smooth(0, cape.vertices.size() / SIDES, SIDES)
 	var trim := cape.vertices.slice(2 * SIDES, 3 * SIDES)
 	trim.append(trim[0])
-	cape.cord(trim, 0.23, Color("a5814b"))
+	cape.cord(trim, 0.31, Color("ba7d43"))
+	var previous := trim[28]
+	for stitch in range(29, 68):
+		var base := 4 * SIDES + stitch
+		var at := cape.vertices[base]
+		if absf(previous.x - at.x) < 0.74:
+			continue
+		previous = at
+		var next := cape.vertices[base + 1]
+		var along := (next - at).normalized()
+		var lift := cape.normals[base]
+		var end := at + along * 0.55 + Vector3.DOWN * 0.77
+		cape.cord([at, (at + end) * 0.5 + lift * 0.37, end], 0.15, Color("dfaa63"), 5)
 	return cape
 
 
 func _pack(jacket: Sculpt) -> void:
 	jacket.oval(Vector3(0, 11, -11.8), Vector3(10.47, 10.16, 4.7), LEATHER, Vector3.ZERO, 16, 0.45)
-	jacket.oval(Vector3(0, 13.2, -16), Vector3(10.69, 5.33, 1.52), Color("a35832"), Vector3.ZERO, 16, 0.44)
+	jacket.oval(Vector3(0, 13.2, -16), Vector3(10.69, 5.33, 1.52), Color("a358327a"), Vector3.ZERO, 16, 0.44)
 	var blanket := Color("b7782f")
 	jacket.oval(Vector3(0, 19.65, -14.37), Vector3(12.8, 4.6, 4.6), blanket, Vector3.ZERO, 20, 0.48)
 	jacket.rim(Vector3(0, 1.3, -12), 9.2, 3.3, 0.42, BELT)
 	for stitch in 12:
-		var start := Vector3(stitch * 1.5 - 8.74, 9.01, -16.93)
+		var start := Vector3(stitch * 1.5 - 8.74, 9.12, -17.32)
 		jacket.cord([start, start + Vector3(0.69, 0, 0)], 0.19, Color("d1975b"), 5)
 	for side in [-1, 1]:
 		var roll := PackedVector3Array()
@@ -268,6 +399,8 @@ func _pack(jacket: Sculpt) -> void:
 		jacket.oval(Vector3(side * 6, 19.65, -14.37), Vector3(1.16, 4.92, 4.92), BELT, Vector3.ZERO, 16, 0.65)
 		jacket.oval(Vector3(side * 6, 10.45, -17), Vector3(1.48, 4.65, 0.98), BELT, Vector3.ZERO, 12, 0.41)
 		jacket.oval(Vector3(side * 6, 9.1, -18), Vector3(1.77, 1.61, 0.5), BRASS, Vector3.ZERO, 12, 0.47)
+		jacket.oval(Vector3(side * 6, 9.1, -18.4), Vector3(1.06, 0.96, 0.22), LEATHER, Vector3.ZERO, 12, 0.47)
+		jacket.cord([Vector3(side * 6, 7.82, -18.58), Vector3(side * 6, 9.21, -18.68)], 0.23, BRASS)
 		jacket.cord(
 			[Vector3(side * 6, 15, -13), Vector3(side * 9.38, 20, -7), Vector3(side * 9.18, 19.82, 6), Vector3(side * 6.37, 7, 8.52)], 1.26, LEATHER
 		)
@@ -286,25 +419,37 @@ func _limbs(side: int) -> void:
 			16,
 			0.84
 		)
-	sleeve.oval(Vector3(side * 4.74, -4.43, 0.36), Vector3(0.66, 3.26, 3.21), LEATHER, Vector3(0, 0, -side * 0.14), 12, 0.54)
-	for stitch in 13:
-		var angle := TAU * stitch / 13
-		var start := Vector3(side * (5.32 + 0.29 * sin(angle)), -4.43 + 2.55 * sin(angle), 0.36 + 2.45 * cos(angle))
-		sleeve.cord([start, start + Vector3(0, 0.59 * cos(angle), -0.58 * sin(angle))], 0.13, Color("d4a671"), 5)
+	if variant == 1 or variant == 2:
+		sleeve.oval(Vector3(side * 4.74, -4.43, 0.36), Vector3(0.66, 3.26, 3.21), LEATHER, Vector3(0, 0, -side * 0.14), 12, 0.54)
+		for stitch in 13:
+			var angle := TAU * stitch / 13
+			var start := Vector3(side * (5.32 + 0.29 * sin(angle)), -4.43 + 2.55 * sin(angle), 0.36 + 2.45 * cos(angle))
+			sleeve.cord([start, start + Vector3(0, 0.59 * cos(angle), -0.58 * sin(angle))], 0.13, Color("d4a671"), 5)
 	sleeves.append(sleeve.bake())
 	var cuff := Sculpt.new()
 	cuff.oval(Vector3(0, -1.7, 0), Vector3(4.74, 6.1, 4.89), SLEEVES[variant], Vector3.ZERO, 16, 0.84)
 	var trim := cuff.vertices.size()
-	cuff.lathe(Vector3.ZERO, [
-		Vector4(3.21, -6.31, 3.27, 0),
-		Vector4(4.81, -6.51, 4.87, 0),
-		Vector4(5.11, -5.91, 5.17, 0),
-		Vector4(5.04, -5.27, 5.12, 0),
-		Vector4(4.91, -2.18, 4.97, 0),
-		Vector4(4.44, -1.84, 4.51, 0)
-	], BOOTS[variant], 20)
+	cuff.lathe(
+		Vector3.ZERO,
+		[
+			Vector4(3.21, -6.31, 3.27, 0),
+			Vector4(4.81, -6.51, 4.87, 0),
+			Vector4(5.11, -5.91, 5.17, 0),
+			Vector4(5.04, -5.27, 5.12, 0),
+			Vector4(5.08, -2.36, 5.17, 0),
+			Vector4(5.17, -1.95, 5.26, 0),
+			Vector4(5.02, -1.67, 5.11, 0),
+			Vector4(4.49, -1.52, 4.56, 0)
+		],
+		BOOTS[variant],
+		20
+	)
 	for vertex in range(trim + 40, trim + 60):
 		cuff.colors[vertex] = BOOTS[variant].lightened(0.25)
+	for stitch in 20:
+		var start := cuff.vertices[trim + 80 + stitch]
+		var end := start.lerp(cuff.vertices[trim + 80 + (stitch + 1) % 20], 0.54)
+		cuff.cord([start, (start + end) * 0.5 + 0.18 * cuff.normals[trim + 80 + stitch], end], 0.14, Color("c48b51"), 5)
 	cuff.oval(Vector3(side * 4.1, -4, 2.83), Vector3.ONE * 0.66, BRASS)
 	var hand: Color = Portrait.SKIN[variant] if variant != 3 else LEATHER
 	var palm: Color = hand if variant == 0 or variant == 2 else LEATHER
@@ -328,7 +473,12 @@ func _limbs(side: int) -> void:
 	fingers.append(digits.bake())
 	var shin := Sculpt.new()
 	shin.oval(Vector3(0, -4.8, 0), Vector3(5.32, 6.8, 5.24), BOOTS[variant], Vector3.ZERO, 16, 0.64)
+	var turn := shin.vertices.size() + 64
 	shin.oval(Vector3(0, -1.53, 0), Vector3(5.93, 1.74, 5.76), BOOTS[variant].lightened(0.12), Vector3.ZERO, 16, 0.51)
+	for stitch in 16:
+		var start := shin.vertices[turn + stitch]
+		var end := start.lerp(shin.vertices[turn + (stitch + 1) % 16], 0.51)
+		shin.cord([start, (start + end) * 0.5 + 0.26 * shin.normals[turn + stitch], end], 0.15, Color("c89362"), 5)
 	shin.rim(Vector3(0, -4.89, 0), 5.48, 5.44, 0.67, BOOTS[variant].darkened(0.34))
 	shin.oval(Vector3(side * 4.54, -4.86, 3.66), Vector3(0.84, 1.11, 0.66), BRASS)
 	shins.append(shin.bake())

@@ -3,8 +3,12 @@ extends RefCounted
 const Map := preload("clearing.gd")
 const LIMIT := Map.LIMIT
 const GNOME := 0.19
-const TROLL := 0.76
-const STEP := 0.4
+const TROLL := 1.04
+const TROLL_EDGE := 0.76
+const CAP_BRIM := 1.12
+const ROOT_ARCH := 1.6
+const STEP := 0.24
+const TROLL_STEP := 0.25
 const MARGIN := 0.04
 const CONTACT := 0.00001
 const LOG_HALF := Vector2(2.0, 1.05)
@@ -65,38 +69,77 @@ class Solid:
 		offset = finish - finish.clamp(-half, half)
 		return offset.dot(delta) > 0 or offset.length_squared() <= body * body
 
+class Roots extends Solid:
+	const SPURS := [
+		Vector3(1.0, 2.02, 0.65), Vector3(1.82, 1.83, 0.23),
+		Vector3(-1.19, 2.09, 0.56), Vector3(-1.09, 1.49, 0.4)
+	]
+	var pieces: Array[Solid] = []
+
+	func _init(origin: Vector2, rotation: float) -> void:
+		super(origin, Vector2(3.2, 3.2))
+		pieces.append(Solid.new(origin, Vector2.ZERO, 0.0, 1.26))
+		for arch in 3:
+			var turn := -rotation - arch * TAU / 3
+			for spur: Vector3 in SPURS:
+				var offset := Vector2(spur.x, spur.y).rotated(turn)
+				pieces.append(Solid.new(origin + offset, Vector2.ZERO, 0.0, spur.z))
+
+	func push(at: Vector2, body: float) -> Vector2:
+		if bounds.grow(body).has_point(at):
+			for piece in pieces:
+				at = piece.push(at, body)
+		return at
+
+	func blocks(start: Vector2, end: Vector2, body: float) -> bool:
+		for piece in pieces:
+			if piece.blocks(start, end, body):
+				return true
+		return false
+
 class Field:
 	var body: float
 	var limit: Vector2
 	var solids: Array[Solid] = []
 	var grid: AStarGrid2D
 
-	func _init(radius: float) -> void:
+	func _init(radius: float, boundary := radius) -> void:
 		body = radius
-		limit = LIMIT - Vector2.ONE * radius
+		limit = LIMIT - Vector2.ONE * boundary
 
 var _gnome := Field.new(GNOME)
 var _outdoors := Field.new(GNOME)
-var _troll := Field.new(TROLL)
+var _troll := Field.new(TROLL, TROLL_EDGE)
+var _sight: Array[Solid] = []
 
 func _init() -> void:
 	var common := _gnome.solids
 	for cap: Vector2 in Map.CAPS:
 		common.append(Solid.new(cap, Vector2.ZERO, 0.0, 0.55))
-	for root: Vector2 in Map.ROOTS:
-		common.append(Solid.new(root, Vector2.ZERO, 0.0, 1.18))
+		_troll.solids.append(Solid.new(cap, Vector2.ZERO, 0.0, CAP_BRIM))
+	_sight.assign(common)
+	for index in Map.ROOTS.size():
+		var root: Vector2 = Map.ROOTS[index]
+		common.append(Roots.new(root, index * 2.4))
+		_sight.append(Solid.new(root, Vector2.ZERO, 0.0, 1.18))
+		_troll.solids.append(Solid.new(root, Vector2.ZERO, 0.0, ROOT_ARCH))
+	var fixed: Array[Solid] = []
 	for stone: Vector2 in Map.STONES:
-		common.append(Solid.new(stone, Vector2.ZERO, 0.0, 0.72))
-	common.append(Solid.new(Vector2(4.5, -LIMIT.y), Vector2(6.5, LIMIT.y - 10.8)))
-	common.append(Solid.new(Map.MILL, Vector2(2.04, 1.56)))
-	common.append(Solid.new(Map.MILL + Vector2(2.89, 0), Vector2(0.79, 1.55)))
-	common.append(Solid.new(Map.MILL + Vector2(2.9, -2.975), Vector2(1.4, 1.425)))
-	_troll.solids.assign(common)
+		fixed.append(Solid.new(stone, Vector2.ZERO, 0.0, 0.72))
+	fixed.append(Solid.new(Vector2(4.5, -LIMIT.y), Vector2(6.5, LIMIT.y - 10.8)))
+	fixed.append(Solid.new(Map.MILL, Vector2(2.04, 1.56)))
+	fixed.append(Solid.new(Map.MILL + Vector2(2.89, 0), Vector2(0.79, 1.55)))
+	fixed.append(Solid.new(Map.MILL + Vector2(2.9, -2.975), Vector2(1.4, 1.425)))
+	common.append_array(fixed)
+	_troll.solids.append_array(fixed)
+	_sight.append_array(fixed)
 	var wall := Vector2(LOG_HALF.x, (LOG_HALF.y - OPENING) * 0.5)
 	for index in Map.LOGS.size():
 		var center: Vector2 = Map.LOGS[index]
 		var angle: float = Map.ANGLES[index]
-		_troll.solids.append(Solid.new(center, LOG_HALF, angle))
+		var log_body := Solid.new(center, LOG_HALF, angle)
+		_troll.solids.append(log_body)
+		_sight.append(log_body)
 		var offset := Vector2(0, OPENING + wall.y).rotated(-angle)
 		_gnome.solids.append(Solid.new(center + offset, wall, angle))
 		_gnome.solids.append(Solid.new(center - offset, wall, angle))
@@ -135,7 +178,14 @@ func slide(at: Vector2, motion: Vector2, troll: bool, outdoors := false) -> Vect
 	return at
 
 func clear(at: Vector2, target: Vector2) -> bool:
-	return _visible(at, target, _troll.solids, 0.0)
+	return _visible(at, target, _sight, 0.0)
+
+func open_ground(center: Vector2, face: Vector2, radii: Vector2) -> bool:
+	var extent := face.orthogonal() * radii.x
+	var edge := center.abs() + extent.abs() + face.abs() * radii.y
+	return edge.x <= LIMIT.x and edge.y <= LIMIT.y \
+		and _visible(center, center, _troll.solids, TROLL) \
+		and _visible(center - extent, center + extent, _sight, radii.y)
 
 func _visible(at: Vector2, target: Vector2, solids: Array[Solid], body: float) -> bool:
 	var span := Rect2(at, target - at).abs().grow(body)
@@ -152,6 +202,8 @@ func path(at: Vector2, destination: Vector2, troll: bool) -> Vector2:
 	var grid := _grid(field)
 	var start := _nearest(grid, at)
 	var finish := _nearest(grid, goal)
+	if start == finish:
+		return at.direction_to(goal)
 	var route := grid.get_point_path(start, finish)
 	for index in range(route.size() - 1, 0, -1):
 		if _visible(at, route[index], field.solids, field.body - CONTACT):
@@ -162,9 +214,10 @@ func _grid(field: Field) -> AStarGrid2D:
 	if field.grid:
 		return field.grid
 	var grid := AStarGrid2D.new()
-	var edge := Vector2i(field.limit / STEP)
+	var step := TROLL_STEP if field == _troll else STEP
+	var edge := Vector2i(field.limit / step)
 	grid.region = Rect2i(-edge, edge * 2 + Vector2i.ONE)
-	grid.cell_size = Vector2.ONE * STEP
+	grid.cell_size = Vector2.ONE * step
 	grid.jumping_enabled = true
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
@@ -173,8 +226,8 @@ func _grid(field: Field) -> AStarGrid2D:
 	var padding := field.body + MARGIN
 	for solid in field.solids:
 		var area := solid.bounds.grow(padding)
-		var first := Vector2i((area.position / STEP).ceil()).max(-edge)
-		var last := Vector2i((area.end / STEP).floor()).min(edge)
+		var first := Vector2i((area.position / step).ceil()).max(-edge)
+		var last := Vector2i((area.end / step).floor()).min(edge)
 		for column in range(first.x, last.x + 1):
 			for row in range(first.y, last.y + 1):
 				var cell := Vector2i(column, row)
@@ -185,7 +238,7 @@ func _grid(field: Field) -> AStarGrid2D:
 	return grid
 
 func _nearest(grid: AStarGrid2D, point: Vector2) -> Vector2i:
-	var cell := Vector2i((point / STEP).round()).clamp(grid.region.position, grid.region.end - Vector2i.ONE)
+	var cell := Vector2i((point / grid.cell_size).round()).clamp(grid.region.position, grid.region.end - Vector2i.ONE)
 	if not grid.is_point_solid(cell):
 		return cell
 	var nearest := cell

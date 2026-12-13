@@ -76,6 +76,11 @@ vec3 relief(vec3 point, vec3 smooth_normal, float cut, float angularity) {
 }
 
 void vertex() {
+	if (int(round(100.0 * COLOR.a)) == FUR && VERTEX.z < -0.78) {
+		float shoulder = 1.0 - smoothstep(0.36, 0.73, abs(VERTEX.x - 0.54));
+		float tuck = shoulder * (1.0 - smoothstep(1.05, 1.92, VERTEX.y));
+		VERTEX.z = mix(VERTEX.z, -0.78, tuck);
+	}
 	local = VERTEX;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world.y -= ground;

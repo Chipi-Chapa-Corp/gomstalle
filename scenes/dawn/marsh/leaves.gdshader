@@ -35,10 +35,13 @@ void fragment() {
 		float spoke = abs(fract(UV.x * 14.0 + 0.53 + 0.065 * paint) - 0.5);
 		float rib = 1.0 - smoothstep(0.0, 0.031 + fwidth(spoke), spoke);
 		float vein = abs(fract(UV.y * 13.0 - spoke * 1.54 + 0.37 * detail) - 0.5);
-		color *= 0.89 + 0.21 * rib + 0.09 * (1.0 - smoothstep(0.0, 0.09, vein));
+		float fine = texture(grain, brush * 12.63 + 0.018 * paint).r;
+		float wax = smoothstep(0.54, 0.72, fine + 0.29 * (detail - 0.5));
+		float branch = (1.0 - smoothstep(0.0, 0.09 + fwidth(vein), vein)) * (1.0 - smoothstep(0.2, 0.48, spoke));
+		color *= 0.87 + 0.29 * rib + 0.24 * branch + 0.21 * (fine - 0.5);
 		color += vec3(0.19, 0.12, 0.044) * (smoothstep(0.93, 1.0, UV.y) + 1.0 - smoothstep(0.05, 0.17, UV.y));
 		color *= 0.34 + 0.66 * smoothstep(0.32, 0.99, abs((mat3(INV_VIEW_MATRIX) * NORMAL).y));
-		ROUGHNESS = 0.36 + paint * 0.13;
+		ROUGHNESS = 0.36 + paint * 0.13 - 0.16 * wax;
 		SPECULAR = 0.29;
 	} else if (COLOR.a < 0.78) {
 		color *= 0.56 + 0.52 * paint + 0.28 * smoothstep(0.53, 0.62, detail);

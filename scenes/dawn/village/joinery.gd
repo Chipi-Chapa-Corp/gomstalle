@@ -1,7 +1,7 @@
 extends RefCounted
 
-enum { MATTE, TIMBER, BARK, GLOW, METAL, STONE, LINEN, LEAF }
-const FINISH := [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 0.49, 0.84, 0.22, 0.1]
+enum { MATTE, TIMBER, BARK, GLOW, METAL, STONE, LINEN, LEAF, PLANK, CABLE, ENAMEL }
+const FINISH := [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 0.49, 0.84, 0.22, 0.1, 0.28, 0.155, 0.425]
 const EDGES := [
 	Vector3(0.2, 0, 1), Vector3(1, 0, 0.2), Vector3(1, 0, -0.2), Vector3(0.2, 0, -1),
 	Vector3(-0.2, 0, -1), Vector3(-1, 0, -0.2), Vector3(-1, 0, 0.2), Vector3(-0.2, 0, 1)
@@ -9,10 +9,12 @@ const EDGES := [
 const LEAF_FACES: Array[int] = [0, 1, 5, 1, 2, 5, 2, 6, 5, 0, 5, 3, 3, 5, 4, 4, 5, 6]
 
 var frame := Transform3D.IDENTITY
+var board_finish := TIMBER
 var vertices := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var coordinates := PackedVector2Array()
+var growth := PackedVector2Array()
 var indices := PackedInt32Array()
 
 func bake() -> ArrayMesh:
@@ -22,6 +24,8 @@ func bake() -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV] = coordinates
+	if not growth.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV2] = growth
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -30,11 +34,13 @@ func bake() -> ArrayMesh:
 	mesh.surface_set_material(0, material)
 	return mesh
 
-func vertex(point: Vector3, normal: Vector3, tint: Color, uv: Vector2) -> void:
+func vertex(point: Vector3, normal: Vector3, tint: Color, uv: Vector2, axis := Vector2.ZERO) -> void:
 	vertices.append(frame * point)
 	normals.append((frame.basis * normal).normalized())
 	colors.append(tint)
 	coordinates.append(uv)
+	if board_finish == PLANK:
+		growth.append(axis)
 
 func strip(segments: int, from_pole := false, to_pole := false) -> void:
 	var last := vertices.size() - segments - 1
@@ -68,11 +74,19 @@ func block(center: Vector3, size: Vector3, color: Color, axes := Basis.IDENTITY,
 		Vector2(-half.x, half.z - bevel), Vector2(-half.x + bevel, half.z)
 	]
 	var start := vertices.size()
-	var tint := Color(color, FINISH[finish])
+	var surface := board_finish if finish == TIMBER else finish
+	var tint := Color(color, FINISH[surface])
 	var seed := center.dot(Vector3(4.7, 1.3, 5.1))
+	var length_axis := size.max_axis_index()
+	var width_axis := (length_axis + 1) % 3
+	var depth_axis := (length_axis + 2) % 3
+	if size[depth_axis] > size[width_axis]:
+		width_axis = depth_axis
+		depth_axis = (length_axis + 1) % 3
 	var distances := PackedFloat64Array([seed])
-	for index in range(1, 9):
-		distances.append(distances[index - 1] + corners[index % 8].distance_to(corners[index - 1]))
+	if surface != PLANK:
+		for index in range(1, 9):
+			distances.append(distances[index - 1] + corners[index % 8].distance_to(corners[index - 1]))
 	for row in 4:
 		var side := -1.0 if row < 2 else 1.0
 		var cap := row == 0 or row == 3
@@ -86,7 +100,11 @@ func block(center: Vector3, size: Vector3, color: Color, axes := Basis.IDENTITY,
 			if cap:
 				point -= normal.sign() * bevel * 0.66
 				normal = Vector3.UP * side
-			vertex(center + axes * point, axes * normal, shade, Vector2(distances[index], height + seed))
+			if surface == PLANK:
+				var section := Vector2(point[width_axis], point[depth_axis])
+				vertex(center + axes * point, axes * normal, shade, section, Vector2(point[length_axis], seed))
+			else:
+				vertex(center + axes * point, axes * normal, shade, Vector2(distances[index], height + seed))
 		if row > 0:
 			strip(8)
 	_caps(start, start + 27, 8)
@@ -140,7 +158,7 @@ func leaf(root: Vector3, tip: Vector3, width: float, color: Color, outward: Vect
 	for index in LEAF_FACES:
 		indices.append(first + index)
 
-func limb(points: Array[Vector4], color: Color, segments: int) -> void:
+func limb(points: Array[Vector4], color: Color, segments: int, finish := BARK) -> void:
 	var right := Vector3.RIGHT if absf(points[0].x - points[1].x) < absf(points[0].y - points[1].y) else Vector3.UP
 	var distance := 0.0
 	var previous := Vector3(points[0].x, points[0].y, points[0].z)
@@ -163,7 +181,12 @@ func limb(points: Array[Vector4], color: Color, segments: int) -> void:
 			var normal := right * sin(twist) + front * cos(twist)
 			var flute := sin(angle * 7.0) + cos(angle * 5.0 + row * 0.1) + sin(angle * 11.0 + 1.4)
 			var ridge := 0.03 * flute + (0.022 if corner % 2 == 0 else -0.022)
-			var tint := Color(color.darkened(0.09 - 2.0 * ridge), FINISH[BARK])
-			vertex(center + normal * point.w * (1.0 + ridge), normal, tint, Vector2(angle * points[0].w * 0.8, distance))
+			var tint := Color(color.darkened(0.09 - 2.0 * ridge), FINISH[finish])
+			var grain := Vector2(angle * points[0].w * 0.8, distance)
+			var surface := center + normal * point.w * (1.0 + ridge)
+			if finish == PLANK:
+				vertex(surface, normal, tint, Vector2(grain.x, 0), Vector2(distance, points[0].x))
+			else:
+				vertex(surface, normal, tint, grain)
 		if row > 0:
 			strip(segments)

@@ -3,14 +3,9 @@ extends Node3D
 const Sculpt := preload("sculpt.gd")
 
 func setup() -> void:
-	var grain := FastNoiseLite.new()
-	grain.frequency = 0.079
-	grain.fractal_octaves = 4
-	var texture := grain.get_seamless_image(256, 256)
-	texture.generate_mipmaps()
 	var material := ShaderMaterial.new()
 	material.shader = preload("spruce.gdshader")
-	material.set_shader_parameter(&"grain", ImageTexture.create_from_image(texture))
+	material.set_shader_parameter(&"grain", ImageTexture.create_from_image(preload("grain.res")))
 	var tree := MeshInstance3D.new()
 	tree.mesh = Sculpt.new().build()
 	tree.material_override = material

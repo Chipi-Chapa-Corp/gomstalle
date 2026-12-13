@@ -9,7 +9,7 @@ var failures := 0
 func _init() -> void:
 	for troll: bool in [false, true]:
 		var radius := Paths.TROLL if troll else Paths.GNOME
-		var edge := Map.LIMIT - Vector2.ONE * radius
+		var edge := Map.LIMIT - Vector2.ONE * (Paths.TROLL_EDGE if troll else radius)
 		_expect(paths.slide(Vector2(19, 0), Vector2(4, 0), troll).is_equal_approx(Vector2(edge.x, 0)), "east bound")
 		_expect(paths.slide(Vector2(0, -9.6), Vector2(0, -6), troll).is_equal_approx(Vector2(0, -10.8 + radius)), "deck")
 		_expect(paths.slide(Vector2(1, -9.6), Vector2(3, -2), troll).is_equal_approx(Vector2(4, -10.8 + radius)), "deck slide")
@@ -17,13 +17,16 @@ func _init() -> void:
 		_expect(paths.slide(Map.MILL + Vector2(6, 0), Vector2.LEFT * 5, troll).is_equal_approx(Map.MILL + Vector2(3.68 + radius, 0)), "wheel")
 		_expect(paths.slide(Map.MILL + Vector2(6, -3), Vector2.LEFT * 5, troll).is_equal_approx(Map.MILL + Vector2(4.3 + radius, -3)), "spring")
 		_expect(paths.path(Vector2.ZERO, Vector2.ZERO, troll) == Vector2.ZERO, "idle")
-		_expect(paths.path(Vector2.ZERO, Vector2(2, 0), troll) == Vector2.RIGHT, "direct")
+		_expect(paths.path(Vector2.ZERO, Vector2(1.9, 0), troll) == Vector2.RIGHT, "direct")
 		_expect(paths.path(Vector2.ZERO, Map.MILL, troll).is_normalized(), "solid goal")
 		_expect(paths.path(Map.MILL, Vector2.ZERO, troll).is_normalized(), "solid start")
 		for cap: Vector2 in Map.CAPS:
-			_circle(cap, 0.55, troll, radius)
-		for root: Vector2 in Map.ROOTS:
-			_circle(root, 1.18, troll, radius)
+			_circle(cap, Paths.CAP_BRIM if troll else 0.55, troll, radius)
+		for index in Map.ROOTS.size():
+			if troll:
+				_circle(Map.ROOTS[index], Paths.ROOT_ARCH, true, radius)
+			else:
+				_roots(index)
 		for stone: Vector2 in Map.STONES:
 			_circle(stone, 0.72, troll, radius)
 		for index in Map.LOGS.size():
@@ -46,7 +49,11 @@ func _init() -> void:
 			var next := paths.slide(point, Vector2.ZERO, troll)
 			_expect(point != start and point.is_equal_approx(next), "unstable recovery %s" % start)
 	_walk(Vector2(-13.4, -1.13), Vector2(-10.28, -6.26), false)
-	_walk(Vector2(14.59, -5.47), Vector2(11.68, -10.31), true)
+	_walk(Vector2(14.59, -5.47), paths.slide(Vector2(11.68, -10.31), Vector2.ZERO, true), true)
+	_walk(Vector2(-18.6, 1.7), Vector2(-19.1, -4), true, 85)
+	_walk(Vector2(12, -5), Vector2(17, -12), true, 115)
+	var spur := Vector2(18.65, 12.8)
+	_expect(paths.slide(spur, Vector2.ZERO, false).distance_to(spur) > 0.15, "South-east root in the gnome's eyes")
 	_expect(paths.clear(Vector2.ZERO, Vector2(3, 0)), "open sight")
 	_expect(not paths.clear(Vector2(0, -10), Vector2(0, -11)), "deck sight")
 	for local: Vector2 in [Vector2.ZERO, Vector2(3.67, 1.54), Vector2(4.29, -4.39), Vector2(1.51, -4.39)]:
@@ -57,24 +64,50 @@ func _init() -> void:
 	quit(int(failures > 0))
 
 func _circle(center: Vector2, size: float, troll: bool, radius: float) -> void:
-	var start := center + Vector2.LEFT * (size + radius + 0.1)
-	var end := paths.slide(start, Vector2.RIGHT * 4, troll)
-	_expect(is_equal_approx(center.distance_to(end), size + radius), "circle %s %s" % [center, end])
-	_expect(not paths.clear(start, center + Vector2.RIGHT * 2), "circle sight %s" % center)
+	var tested := 0
+	for axis: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN]:
+		var contact := center + axis * (size + radius)
+		var start := contact + axis * 0.1
+		if not paths.slide(start, Vector2.ZERO, troll).is_equal_approx(start):
+			continue
+		_expect(paths.slide(start, -axis * 4, troll).is_equal_approx(contact), "circle %s %s" % [center, axis])
+		_expect(not paths.clear(start, center - axis * 2), "circle sight %s" % center)
+		tested += 1
+	_expect(tested > 0, "Inaccessible prop at %s" % center)
+
+func _roots(index: int) -> void:
+	var center: Vector2 = Map.ROOTS[index]
+	for arch in 3:
+		var turn := -index * 2.4 - arch * TAU / 3
+		var axis := Vector2.DOWN.rotated(turn)
+		var mouth := center + axis * 3.1
+		var shelter := center + axis * 1.59
+		var stop := paths.slide(mouth, center - mouth, false)
+		_expect(stop.distance_to(center + axis * 1.45) < 0.001, "Root arch closed at %s" % mouth)
+		_expect(paths.clear(mouth, shelter) and not paths.clear(mouth, center), "Root sight at %s" % mouth)
+		_walk(mouth, shelter, false, 20)
+		_walk(shelter, mouth, false, 20)
+		for bearing: float in [30.0, 80.0]:
+			var approach := axis.rotated(-deg_to_rad(bearing))
+			_walk(center + approach * 3.1, center + approach * 1.59, false, 100, 0.56)
+		for point: Vector2 in [Vector2(1.11, 1.99), Vector2(1.82, 1.8), Vector2(-1.14, 1.89), Vector2(-1.24, 1.23)]:
+			var wood := center + point.rotated(turn)
+			_expect(paths.slide(wood, Vector2.ZERO, false).distance_to(wood) > 0.19, "Gnome inside root at %s" % wood)
 
 func _log(index: int, troll: bool, radius: float) -> void:
 	var center: Vector2 = Map.LOGS[index]
 	var along := Vector2.RIGHT.rotated(-Map.ANGLES[index])
 	var across := Vector2.DOWN.rotated(-Map.ANGLES[index])
-	var mouth := center - along * 3
-	var exit := center + along * 3
+	var distance := 2.0 + maxf(1.0, radius + 0.1)
+	var mouth := center - along * distance
+	var exit := center + along * distance
 	_expect(paths.tunnel(center) and paths.tunnel(center + along * 1.95), "log interior")
 	_expect(not paths.tunnel(mouth) and not paths.tunnel(center + across * 0.8), "log exterior")
 	_expect(not paths.clear(mouth, center) and not paths.clear(center + across * 2, center - across * 2), "log sight")
 	var end := paths.slide(mouth, exit - mouth, troll)
 	var expected := center - along * (2.0 + radius) if troll else exit
 	_expect(end.distance_to(expected) < 0.001, "mouth %s %s %s" % [index, end, expected])
-	var outside := paths.slide(center + across * 2, -across * 4, troll)
+	var outside := paths.slide(center + across * 2.2, -across * 4, troll)
 	_expect(outside.distance_to(center + across * (1.05 + radius)) < 0.001, "log wall")
 	if not troll:
 		var inside := paths.slide(center, across * 4, false)
@@ -82,19 +115,19 @@ func _log(index: int, troll: bool, radius: float) -> void:
 		_expect(paths.path(mouth, exit, false).is_equal_approx(along), "gnome passage")
 	_walk(mouth, exit, troll)
 
-func _walk(start: Vector2, goal: Vector2, troll: bool) -> void:
+func _walk(start: Vector2, goal: Vector2, troll: bool, max_ticks := 800, arrival := 0.11) -> void:
 	var at := start
-	for tick in 800:
-		if at.distance_to(goal) < 0.11:
+	for tick in max_ticks:
+		if at.distance_to(goal) < arrival:
 			return
 		var direction := paths.path(at, goal, troll)
 		if not direction.is_normalized():
 			break
 		var next := paths.slide(at, direction * 0.1, troll)
-		if next.is_equal_approx(at):
+		if next.is_equal_approx(at) or (tick > 0 and next.distance_to(at) > 0.1001):
 			break
 		at = next
-	_expect(false, "walk %s -> %s troll %s stalled at %s" % [start, goal, troll, at])
+	_expect(false, "walk %s -> %s troll %s failed at %s" % [start, goal, troll, at])
 
 func _expect(condition: bool, label: String) -> void:
 	if not condition:

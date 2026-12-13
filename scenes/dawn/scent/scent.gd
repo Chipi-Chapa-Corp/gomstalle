@@ -1,48 +1,42 @@
-extends Node3D
+extends MultiMeshInstance3D
 
-const DURATION := 2.5
+const DURATION := preload("../night.gd").SCENT_DURATION
 const VIEW_LAYER := preload("../troll/hands.gd").VIEW_LAYER
 
-var _paths := preload("../paths.gd").new()
-var _ribbon := PlaneMesh.new()
-var _mist := ShaderMaterial.new()
+var _wind := ShaderMaterial.new()
+var _bearing := Vector2.ZERO
 var _age := 0.0
 
-func _init() -> void:
-	_mist.shader = preload("scent.gdshader")
-	_ribbon.material = _mist
-	_ribbon.subdivide_width = 95
-	set_process(false)
+func _ready() -> void:
+	_wind.shader = preload("scent.gdshader")
+	var mote := QuadMesh.new()
+	mote.material = _wind
+	multimesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mote
+	multimesh.instance_count = 64
+	for index in multimesh.instance_count:
+		multimesh.set_instance_transform(index, Transform3D.IDENTITY)
+	custom_aabb = AABB(Vector3(-2, -1, -1), Vector3(4, 2, 1))
+	layers = VIEW_LAYER
+	cast_shadow = SHADOW_CASTING_SETTING_OFF
+	reveal(Vector2.ZERO)
 
-func reveal(troll: Vector3, spots: PackedVector3Array) -> void:
-	_clear()
+func reveal(bearing: Vector2) -> void:
+	_bearing = bearing.normalized()
 	_age = 0.0
-	_mist.set_shader_parameter(&"age", _age)
-	var hunter := Vector2(troll.x, troll.z)
-	for spot in spots:
-		if not _paths.clear(hunter, Vector2(spot.x, spot.z)):
-			continue
-		var trail := MeshInstance3D.new()
-		trail.mesh = _ribbon
-		trail.position = spot
-		trail.layers = VIEW_LAYER
-		trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		trail.custom_aabb = AABB(troll - spot, Vector3.ZERO).grow(15.0)
-		add_child(trail)
-	set_process(get_child_count() > 0)
+	visible = bearing != Vector2.ZERO
+	set_process(visible)
+	if visible:
+		_wind.set_shader_parameter(&"phase", randf() * TAU)
+		_process(0.0)
 
 func _process(delta: float) -> void:
 	_age += delta
-	if _age >= DURATION:
-		_clear()
-		set_process(false)
-	else:
-		_mist.set_shader_parameter(&"age", _age)
-		var eye := get_viewport().get_camera_3d().global_position
-		for trail: MeshInstance3D in get_children():
-			var spot := trail.global_position
-			trail.visible = _paths.clear(Vector2(eye.x, eye.z), Vector2(spot.x, spot.z))
-
-func _clear() -> void:
-	for trail in get_children():
-		trail.free()
+	if _age >= DURATION or is_equal_approx(_age, DURATION):
+		reveal(Vector2.ZERO)
+		return
+	var lens := get_viewport().get_camera_3d()
+	global_transform = lens.global_transform
+	_wind.set_shader_parameter(&"source", _bearing.rotated(lens.global_rotation.y))
+	_wind.set_shader_parameter(&"progress", _age / DURATION)

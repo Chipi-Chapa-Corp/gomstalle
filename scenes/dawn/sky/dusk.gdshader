@@ -1,5 +1,7 @@
 shader_type sky;
 
+#include "../glints/sun.gdshaderinc"
+
 uniform float daylight : hint_range(0.0, 1.0) = 0.0;
 uniform bool village = false;
 
@@ -93,7 +95,7 @@ void sky() {
 	}
 	float height = max(0.0, EYEDIR.y);
 	float night = 1.0 - twilight;
-	vec3 sun = normalize(vec3(-0.779, -0.063 + 0.097 * sunrise, -0.625));
+	vec3 sun = sun_direction(sunrise);
 	float sun_distance = length(EYEDIR - sun);
 	float moon_distance = length(EYEDIR - MOON);
 	vec3 zenith = mix(vec3(0.001, 0.003, 0.011), vec3(0.031, 0.046, 0.174), twilight);

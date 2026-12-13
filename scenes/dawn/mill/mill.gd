@@ -12,17 +12,14 @@ const STONE := Color("696579")
 const MOSS := Color("748335")
 const MASONRY := Joinery.STONE
 const Current := preload("res://scenes/dawn/mill/current.gd")
+const Riverbank := preload("res://scenes/dawn/mill/riverbank.gd")
 
 var _random := RandomNumberGenerator.new()
 var _wheel := MeshInstance3D.new()
 
 func setup() -> void:
 	_random.seed = 1907
-	var ripples := FastNoiseLite.new()
-	ripples.frequency = 0.074
-	var noise := ripples.get_seamless_image(192, 192)
-	noise.generate_mipmaps()
-	var field := ImageTexture.create_from_image(noise)
+	var field := ImageTexture.create_from_image(preload("grain.res"))
 	var finish := ShaderMaterial.new()
 	finish.shader = preload("res://scenes/dawn/mill/weather.gdshader")
 	finish.set_shader_parameter("field", field)
@@ -307,32 +304,7 @@ func _stream(mill: Joinery, field: Texture2D) -> void:
 	_spring(mill)
 	var surface := Current.new()
 	surface.build()
-	var gravel := RandomNumberGenerator.new()
-	gravel.seed = 5729
-	for index in surface.left.size():
-		for cluster in 3:
-			var across := gravel.randf_range(0.06, 0.94)
-			var center := surface.left[index].lerp(surface.right[index], across)
-			var radius := gravel.randf_range(0.021, 0.079) + absf(across - 0.5) * 0.085
-			var size := Vector3(radius, radius * gravel.randf_range(0.31, 0.72), radius * 1.28)
-			var tint := STONE.lerp(Color("8f7562"), gravel.randf()).lightened(gravel.randf_range(-0.2, 0.18))
-			mill.oval(center, size, tint, Basis(Vector3.UP, gravel.randf() * PI), 6, MASONRY)
-	for bank: PackedVector3Array in [surface.left, surface.right]:
-		for index in range(0, bank.size(), 2):
-			var shore := bank[index]
-			if shore.x < 2.04 and shore.z < 1.77:
-				continue
-			var size := _random.randf_range(0.073, 0.22)
-			if shore.x > 3.8 or shore.x < -6.68:
-				size *= 1.85
-			if _random.randf() < 0.76:
-				_stone(mill, shore, Vector3(size, size * 0.73, size * 1.14))
-			if _random.randf() < 0.7:
-				_tuft(mill, shore + Vector3(0.06, 0, 0.09))
-			if _random.randf() < 0.16:
-				var stalk := Vector3(_random.randf_range(-0.075, 0.075), _random.randf_range(0.28, 0.52), 0.05)
-				mill.rod(shore, shore + stalk, 0.013, MOSS, 0.7, 5)
-				mill.rod(shore + stalk * 0.86, shore + stalk * 1.12, 0.024, Color("b76b3c"), 0.9, 7)
+	Riverbank.new().build(mill, surface)
 	var pool := MeshInstance3D.new()
 	pool.name = "Millrace"
 	pool.mesh = surface.bake()
@@ -346,22 +318,27 @@ func _stream(mill: Joinery, field: Texture2D) -> void:
 
 func _spring(mill: Joinery) -> void:
 	for level in 4:
-		var taper := 1.0 - level * 0.082
-		for index in 3:
-			var center := Vector3(2.79 + (index - 1) * 0.84 * taper, 0.29 + level * 0.91, -2.99 - level * 0.105)
-			var slab := Vector3(0.73 * taper, _random.randf_range(0.69, 0.93), 1.27 * taper)
+		var taper := 1.0 - level * 0.073
+		var seam := _random.randf_range(-0.31, 0.34)
+		for side: float in [-1.0, 1.0]:
+			var center := Vector3(2.9 + (side * 0.56 + seam) * taper, 0.34 + level * 0.89, -2.99 - level * 0.097)
+			center.y += _random.randf_range(-0.16, 0.16)
+			var slab := Vector3((0.77 - side * seam) * taper, _random.randf_range(0.71, 0.9), 1.23 * taper)
 			_stone(mill, center, slab)
-	_stone(mill, Vector3(2.69, 3.53, -3.69), Vector3(0.87, 0.51, 0.67))
-	_stone(mill, Vector3(2.69, 4.24, -3.98), Vector3(0.79, 0.49, 0.62))
+	_stone(mill, Current.SOURCE + Vector3(0, -0.56, 0.22), Vector3(0.87, 0.51, 0.69))
+	_stone(mill, Current.SOURCE + Vector3(0.08, 0.21, -0.02), Vector3(0.72, 0.46, 0.45))
 	for side: float in [-1.0, 1.0]:
-		_stone(mill, Vector3(2.7 + 0.76 * side, 3.53, -3.17), Vector3(0.44, 0.78, 0.81))
-		_stone(mill, Vector3(2.86 + side * 0.91, 0.37, -2.02), Vector3(0.59, 0.91, 0.62))
+		_stone(mill, Vector3(2.74 + 0.78 * side, 3.56 + 0.078 * side, -3.17), Vector3(0.48, 0.79, 0.81))
+		_stone(mill, Vector3(2.86 + side * 0.89, 0.39, -2.21), Vector3(0.46, 0.9, 0.6))
+		_stone(mill, Vector3(2.86 + side * 0.89, 1.50, -2.98), Vector3(0.43, 0.89, 0.79))
+		_stone(mill, Vector3(2.86 + side * 0.91, 0.49, -3.67), Vector3(0.48, 0.64, 0.64))
 		var foot := Vector3(2.72 + side * 0.62, 0.02, -1.65)
 		var post := foot + Vector3.UP * 3.29
 		mill.beam(foot, post, 0.175, 0.19, HEARTWOOD)
 		mill.beam(post - Vector3.UP * 1.06, post + Vector3.BACK * 1.03 - Vector3.UP * 0.28, 0.13, 0.13, CEDAR, Vector3.RIGHT)
 		var rail := Vector3.RIGHT * side * 0.39
 		mill.beam(Current.SILL + rail, Current.LIP + rail, 0.29, 0.091, OAK, Vector3.RIGHT)
+	_stone(mill, Vector3(2.71, 0.04, -1.78), Vector3(1.33, 0.29, 0.51))
 	mill.beam(Current.SILL - Vector3.UP * 0.143, Current.LIP - Vector3.UP * 0.143, 0.094, 0.84, CEDAR, Vector3.RIGHT)
 	for index in 4:
 		var cleat := Current.SILL.lerp(Current.LIP, (index + 0.52) * 0.25)
@@ -375,32 +352,53 @@ func _outcrop(mill: Joinery) -> void:
 	var outlet := Vector3(-10.76, 0, 3.74)
 	for side: float in [-1.0, 1.0]:
 		var bank := outlet + Vector3.BACK * side * 1.37
-		_stone(mill, bank, Vector3(1.33, 1.29, 0.73))
-		_stone(mill, bank + Vector3(0.82, 0, 0.06), Vector3(0.92, 0.77, 0.54))
+		_stone(mill, bank, Vector3(1.33, 1.29, 0.85))
+		_stone(mill, bank + Vector3(0.99 + side * 0.16, 0, 0.06), Vector3(0.92, 0.77, 0.61))
 		_stone(mill, bank + Vector3(-0.15, 0.87, 0.07), Vector3(1.26, 0.86, 0.75))
+		_stone(mill, bank + Vector3(0.91, 0.35, 0.51 * side), Vector3(0.62, 0.71, 0.68))
 		for index in 9:
 			_tuft(mill, bank + Vector3(_random.randf_range(0.8, 1.9), 0, _random.randf_range(-0.6, 0.6)))
 	_stone(mill, outlet + Vector3(-0.84, 0.04, 0), Vector3(0.63, 1.12, 1.64))
-	_stone(mill, outlet + Vector3(0, 1.13, 0), Vector3(1.18, 0.74, 1.93))
+	_stone(mill, outlet + Vector3(0, 1.25, 0), Vector3(1.18, 0.69, 1.93))
+	_stone(mill, outlet + Vector3(-0.46, 1.71, -0.67), Vector3(0.91, 0.64, 1.2))
+	_stone(mill, outlet + Vector3(0.39, 1.7, 0.75), Vector3(0.64, 0.42, 0.91))
 
 func _stone(mill: Joinery, origin: Vector3, size: Vector3) -> void:
-	var turn := Basis(Vector3.UP, _random.randf_range(-0.9, 0.9))
+	const SIDES := 14
+	const PROFILE: Array[Vector2] = [
+		Vector2(0, -0.96), Vector2(0.74, -0.79), Vector2(0.96, -0.46), Vector2(1, 0.19),
+		Vector2(0.93, 0.54), Vector2(0.72, 0.78), Vector2(0.36, 0.84), Vector2(0, 0.86)
+	]
+	var turn := Basis(Vector3.UP, _random.randf_range(-0.19, 0.19))
+	var slope := Vector3(_random.randf_range(-0.12, 0.12), 0, _random.randf_range(-0.11, 0.11))
+	var phase := _random.randf() * TAU
+	var shade := _shade(Color("807563").lerp(Color("757672"), _random.randf()), 0.17)
 	var first := mill.vertices.size()
-	mill.oval(origin, size, _shade(STONE, 0.25), turn, 10, MASONRY)
-	for index in range(first, mill.vertices.size()):
-		var point := mill.vertices[index] - origin
-		var cut := Vector3(point.x * (1.0 - point.y * 0.27), point.y + point.z * 0.19, point.z + point.x * 0.23)
-		cut.y = minf(cut.y, size.y * 0.82 + point.x * 0.17)
-		mill.vertices[index] = origin + cut
-		mill.colors[index] = mill.colors[index].darkened(sin(point.dot(Vector3(81, 64, 48))) * 0.14)
-	if size.y > 0.31:
-		_moss(mill, origin + Vector3.UP * size.y * 0.79, turn, minf(size.x, size.z) * 0.85)
+	for step in PROFILE.size():
+		var span := PROFILE[mini(step + 1, PROFILE.size() - 1)] - PROFILE[maxi(step - 1, 0)]
+		var ring := PROFILE[step]
+		for index in SIDES + 1:
+			var angle := TAU * index / SIDES
+			var radial := Vector3(sin(angle), 0, cos(angle))
+			var cleft := 0.079 * sin(3.0 * angle + phase) + 0.063 * cos(5.0 * angle - phase + ring.y)
+			var point := (radial * ring.x * (1.0 + cleft) + Vector3.UP * ring.y) * size
+			point.y += point.dot(slope) + ring.x * cleft * 0.44
+			var normal := (radial * span.y - Vector3.UP * span.x) / size
+			normal -= normal.y * slope
+			var tint := shade.darkened(0.19 - ring.y * 0.21 + cleft)
+			mill.vertex(origin + turn * point, turn * normal, Color(tint, 0.89), Vector2(angle, ring.y))
+		if step > 0:
+			mill.strip(SIDES, step == 1, step == PROFILE.size() - 1)
+	for tuft in 5:
+		var corner := (int(phase * 2) + 3 * tuft) % SIDES
+		var start := mill.vertices[first + (SIDES + 1) * _random.randi_range(5, 6) + corner]
+		_tuft(mill, start - Vector3.UP * 0.009)
 
 func _tuft(mill: Joinery, origin: Vector3) -> void:
 	for index in 9:
 		var angle := _random.randf() * TAU
 		var facing := Vector3(cos(angle), 0.0, sin(angle))
-		var width := _random.randf_range(0.018, 0.043)
-		var height := _random.randf_range(0.13, 0.37)
+		var width := _random.randf_range(0.013, 0.039)
+		var height := _random.randf_range(0.087, 0.28)
 		var tip := origin + (Vector3.UP + facing * 0.71) * height
-		mill.leaf(origin + facing * 0.04, tip, width, _shade(Color("77943f"), 0.35), Vector3.UP)
+		mill.leaf(origin, tip, width, _shade(Color("77943f"), 0.35), Vector3.UP)

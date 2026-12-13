@@ -2,6 +2,7 @@ extends "sculpt.gd"
 
 const WOOL := Color("dac5a0cc")
 const GOLD := Color("bb884855")
+const FLAX := Color("e6b870")
 
 
 func _init(index: int, felt: Color) -> void:
@@ -38,6 +39,35 @@ func _roll(edge: int, slope: float) -> void:
 	_smooth(0, vertices.size() / 32, 32)
 
 
+func _welt(first: int, sides: int, piping: Color, thread: Color) -> void:
+	var edge := vertices.slice(first, first + sides)
+	edge.append(edge[0])
+	cord(edge, 0.35, piping)
+	for step in sides:
+		var start := edge[step]
+		var end := start.lerp(edge[step + 1], 0.61)
+		var outward := normals[first + step]
+		cord([start, (start + end) * 0.5 + outward * 0.57, end], 0.18, thread, 5)
+
+
+func _seam(column: int, first: int, last: int, sides: int, shade: Color, thread: Color) -> void:
+	var ridge := PackedVector3Array()
+	for row in range(first, last + 1):
+		var index := row * sides + column
+		ridge.append(vertices[index])
+		if row == last:
+			break
+		var delta := vertices[index + sides] - vertices[index]
+		var across := (vertices[index + 1] - vertices[index - 1]).normalized()
+		var runs := maxi(1, roundi(delta.length() / 1.87))
+		for step in runs:
+			var start := vertices[index] + delta * ((step + 0.16) / runs)
+			var end := start + 0.49 * delta / runs
+			var crown := (start + end) * 0.5 + normals[index] * 0.57
+			cord([start - across * 0.81, crown, end + across * 0.81], 0.21, thread, 6)
+	cord(ridge, 0.31, shade)
+
+
 func _pointed(felt: Color) -> void:
 	_curled(
 		[
@@ -52,26 +82,32 @@ func _pointed(felt: Color) -> void:
 			Vector4(14.86, 5.13, 14.21, 0),
 			Vector4(14.99, 5.81, 14.38, 0),
 			Vector4(13.9, 9, 13, 0),
-			Vector4(11.1, 15, 10.4, -1.3),
-			Vector4(8.7, 20.8, 8.1, -3.5),
-			Vector4(6.1, 25, 6, -6.5),
-			Vector4(4.81, 27.3, 4.56, -10),
-			Vector4(3.65, 27.19, 3.67, -13.1),
-			Vector4(2.2, 25.55, 2, -15.74),
-			Vector4(1.1, 22.67, 1.1, -17.32),
-			Vector4(0.04, 21.3, 0.1, -17.68)
+			Vector4(11.5, 15, 10.7, -1.42),
+			Vector4(8.7, 20.8, 8.1, -3.92),
+			Vector4(6.3, 25, 6, -7.39),
+			Vector4(4.81, 27.3, 4.56, -11.31),
+			Vector4(3.65, 27.19, 3.67, -15.23),
+			Vector4(2.2, 25.55, 2, -18.49),
+			Vector4(1.1, 22.67, 1.1, -19.94),
+			Vector4(0.04, 21.3, 0.1, -20.24)
 		],
 		felt,
 		11
 	)
+	for index in vertices.size():
+		vertices[index] = vertices[index].rotated(Vector3.UP, 0.56)
+		normals[index] = normals[index].rotated(Vector3.UP, 0.56)
 	_roll(9, 1.35)
+	_welt(5 * 32, 32, Color("682523"), Color("d68244"))
+	_seam(17, 8, 16, 32, Color("672120"), FLAX)
 	for step in 32:
 		colors[7 * 32 + step] = felt.darkened(0.56)
 		colors[6 * 32 + step] = felt.lightened(0.12)
 		var next := (step + 1) % 32
 		var start := vertices[3 * 32 + step]
 		var end := vertices[4 * 32 + next]
-		cord([start.lerp(end, 0.07), start.lerp(end, 0.41)], 0.15, Color("bd6950"), 5)
+		var peak := start.lerp(end, 0.44) + normals[3 * 32 + step] * 0.36
+		cord([start.lerp(end, 0.08), peak, start.lerp(end, 0.76)], 0.23, Color("e3894e"), 6)
 	for row in [9, 10]:
 		for slant in [2, 4]:
 			var start := vertices[row * 32 + slant]
@@ -126,6 +162,7 @@ func _beanie(felt: Color) -> void:
 		vertices[index].y += 0.49 * sin(2 * angle) + 0.33 * cos(3 * angle)
 		colors[index] = colors[index].darkened(0.24 * rib)
 	_smooth(first, (vertices.size() - first) / SIDES, SIDES)
+	_welt(first + SIDES * 6, SIDES, Color("293e59"), Color("c19669"))
 	pile(Vector3(3.21, 24.13, -1.45), Vector3(6.11, 5.47, 6.03), WOOL, Vector3.ZERO, 0.94, 1.13)
 
 
@@ -152,14 +189,18 @@ func _scout(felt: Color) -> void:
 		vertices[index] -= normals[index] * tuck
 		colors[index] = felt.darkened(tuck * 0.54)
 	_smooth(0, 9, 60)
+	for panel in [15, 25, 35, 45]:
+		_seam(panel, 3, 7, 60, felt.darkened(0.49), Color("86a972"))
 	oval(Vector3(-4.8, 20.3, 0), Vector3(1.71, 0.91, 1.71), felt.darkened(0.24))
 	var leather := Color("73462c7a")
-	lathe(Vector3.ZERO, [
-		Vector4(15.2, -1.65, 14.7, 0),
-		Vector4(18.36, -1.65, 17.42, 0),
-		Vector4(19.23, 1.58, 18.52, -0.5),
-		Vector4(18.23, 2.11, 17.39, -0.5)
-	], leather, 48)
+	var band := vertices.size()
+	lathe(
+		Vector3.ZERO,
+		[Vector4(15.2, -1.65, 14.7, 0), Vector4(18.36, -1.65, 17.42, 0), Vector4(19.23, 1.58, 18.52, -0.5), Vector4(18.23, 2.11, 17.39, -0.5)],
+		leather,
+		48
+	)
+	_welt(band + 96, 48, leather.darkened(0.32), FLAX)
 	oval(Vector3(0, -0.26, 12), Vector3(14.92, 1.09, 10.1), felt.darkened(0.14), Vector3(0.09, 0, 0), 32)
 	var pin := Vector3(11.68, 4.81, 13.71)
 	var tilt := Vector3(0, 0.52, 0)
@@ -169,8 +210,8 @@ func _scout(felt: Color) -> void:
 	var quill := PackedVector3Array()
 	for row in 33:
 		var t := row / 32.0
-		var stem := pin + Vector3(10.27 * t + 0.81 * sin(t * PI), 20.03 * t + 1.32 * sin(t * PI), 0.91 - 7.83 * t * t)
-		var width := 3.07 * pow(maxf(0.001, sin(t * PI)), 0.82)
+		var stem := pin + Vector3(12.45 * t + 0.81 * sin(t * PI), 20.03 * t + 1.32 * sin(t * PI), 0.91 - 10.84 * t * t)
+		var width := 3.52 * pow(maxf(0.001, sin(t * PI)), 0.82)
 		quill.append(stem + Vector3(0, 0, width * 0.18))
 		for side in 10:
 			var angle := TAU * side / 10
@@ -179,7 +220,8 @@ func _scout(felt: Color) -> void:
 			var extension := width * blade * (0.32 if notch else 1.0)
 			var offset := Vector3(0.92 * extension, -0.46 * extension + absf(extension) * 0.77, -0.51 * extension - width * sin(angle) * 0.19)
 			vertices.append(stem + offset)
-			var tint := Color("c66734").lerp(Color("752e26"), 0.36 * (1.0 - t) + 0.34 * maxf(0.0, blade))
+			var tint := Color("da5e28").lerp(Color("822328"), 0.46 * (1.0 - t) + 0.34 * maxf(0.0, blade))
+			tint = tint.lerp(Color("ebbc78"), smoothstep(0.78, 0.97, t))
 			colors.append(tint.darkened(0.22 * sin(t * 43.26)))
 		if row > 0:
 			_join(first + (row - 1) * 10, 10)
@@ -205,13 +247,8 @@ func _trapper(felt: Color) -> void:
 	]
 	lathe(Vector3(0, 0, -0.73), crown, hide, 48, Vector3.ZERO, 0.78)
 	for panel in 4:
-		var seam := PackedVector3Array()
-		for row in range(1, crown.size()):
-			seam.append(vertices[row * 48 + panel * 12 + 6])
-		cord(seam, 0.32, hide.darkened(0.32))
-		for run in range(seam.size() - 1):
-			var offset := Vector3.RIGHT * signf(seam[run].x) * 0.42
-			cord([seam[run].lerp(seam[run+1], 0.16) + offset, seam[run].lerp(seam[run+1], 0.61) + offset], 0.11, Color("be8450"), 5)
+		_seam(panel * 12 + 6, 2, 8, 48, hide.darkened(0.41), Color("d49c59"))
+	_welt(2 * 48, 48, hide.darkened(0.41), FLAX)
 	var brim := vertices.size()
 	oval(Vector3(0, 5.21, 15.2), Vector3(15.68, 6.35, 3.43), lining, Vector3(-0.15, 0, 0), 56, 0.63)
 	for index in range(brim, vertices.size()):
@@ -254,6 +291,8 @@ func _witch(felt: Color) -> void:
 		9
 	)
 	_roll(6, 2.82)
+	_seam(19, 8, 13, 32, felt.darkened(0.5), Color("b895bd"))
+	_welt(4 * 32, 32, felt.darkened(0.45), Color("d49860"))
 	var trim := vertices.slice(3 * 32, 4 * 32)
 	trim.append(trim[0])
 	cord(trim, 0.43, felt.lightened(0.21))
@@ -265,6 +304,15 @@ func _witch(felt: Color) -> void:
 	)
 	rim(Vector3(0, 3.27, 0), 16.7, 16.05, 0.28, GOLD)
 	rim(Vector3(0, 10.34, 0), 14.27, 13.87, 0.21, GOLD)
+	var clasp := Vector3(0, 6.85, -15.21)
+	var tilt := Vector3(0.29, 0, PI * 0.25)
+	oval(clasp, Vector3(2.64, 2.64, 0.62), GOLD, tilt, 16, 0.35)
+	oval(clasp + Vector3(0, 0.16, -0.57), Vector3(1.82, 1.82, 0.64), Color("3aa7a655"), tilt, 16, 0.51)
+	for side: int in [-1, 1]:
+		for stud in 3:
+			var angle := side * (0.32 + stud * 0.18)
+			var gem := Vector3(15.6 * sin(angle), 6.85, -15.07 * cos(angle))
+			oval(gem, Vector3.ONE * (0.34 if stud == 1 else 0.51), GOLD, Vector3.ZERO, 8)
 	var first := vertices.size()
 	for arc in 25:
 		var progress := arc / 24.0

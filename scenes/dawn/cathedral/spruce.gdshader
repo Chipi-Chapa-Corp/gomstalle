@@ -21,6 +21,7 @@ void vertex() {
 }
 
 #include "res://scenes/dawn/cutaway.gdshaderinc"
+#include "res://scenes/dawn/relief.gdshaderinc"
 void fragment() {
 	clear_sight(VERTEX, VIEW_MATRIX, FRAGCOORD.xy);
 	vec2 plane = local.xy + local.z * vec2(0.67, -0.81);
@@ -49,10 +50,21 @@ void fragment() {
 		if (style == 0) {
 			float streak = wash(grain_uv * vec2(5.77, 1.7) + grain_flow * 0.067);
 			value *= 0.98 + 0.18 * smoothstep(0.52, 0.74, streak) - 0.12 * smoothstep(0.60, 0.7, 1.0 - streak);
+			float detail = 1.0 - smoothstep(1.6, 6.0, length(VERTEX));
+			detail *= 1.0 - smoothstep(0.0015, 0.007, length(fwidth(UV)));
+			float fibre = texture(grain, UV * vec2(4.86, 0.71) + vec2(0.18 * grain_flow, 0.03 * flecks), 1.08).r;
+			float scales = texture(grain, UV * vec2(1.69, 1.24) + 0.11 * grain_flow, 1.29).r;
+			float edge = scales + 0.16 * (fibre - 0.5) + 0.13 * (grit - 0.5);
+			float flake = smoothstep(0.43, 0.57, edge);
+			float lip = flake * (1.0 - smoothstep(0.51, 0.66, edge));
+			float fissure = smoothstep(0.56, 0.74, fibre + 0.16 * (streak - 0.5) + 0.11 * crack);
+			value *= 1.0 + detail * (0.16 * (flake - 0.5) + 0.23 * lip - 0.29 * fissure + 0.21 * (grit - 0.5));
 			float carpet = washout + 0.42 * upward + 0.31 * flecks + 0.18 * grit - 0.054 * max(0.0, local.y - 0.4);
 			float moss = smoothstep(0.98, 1.1, carpet);
 			paint = mix(paint, vec3(0.365, 0.46, 0.158) * (0.65 + 0.75 * grit), moss);
-			ROUGHNESS = 0.65 + 0.27 * moss;
+			float height = 0.0011 * scales + 0.003 * grain_flow;
+			NORMAL = surface_relief(NORMAL, VERTEX, height, 0.48 * detail, 2.4);
+			ROUGHNESS = 0.65 + 0.27 * moss + 0.07 * detail * flake;
 		} else {
 			float depth = clamp(UV.y, 0.0, 1.0);
 			float ripple = sin(depth * 42.0 + grain_flow * 1.53 + washout * 3.2);

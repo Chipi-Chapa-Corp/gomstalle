@@ -10,6 +10,8 @@ var captures := 0
 var rescues := 0
 var runes := 0
 var grabs := 0
+var vines := 0
+var trips := 0
 var seconds := 0.0
 
 func _init() -> void:
@@ -26,8 +28,8 @@ func _init() -> void:
 		_match(seed_value)
 	if rounds >= 32 and (troll_wins == 0 or troll_wins == rounds or rescues == 0 or runes == 0):
 		_fail("The bots never won on one side, rescued a gnome, or lit a rune")
-	print("Dawn balance rounds=%d first=%d troll=%d captures=%d rescues=%d runes=%d grabs=%d seconds=%.2f failures=%d" % [
-		rounds, first, troll_wins, captures, rescues, runes, grabs, seconds, failures])
+	print("Dawn balance rounds=%d first=%d troll=%d captures=%d rescues=%d runes=%d grabs=%d vines=%d trips=%d seconds=%.2f failures=%d" % [
+		rounds, first, troll_wins, captures, rescues, runes, grabs, vines, trips, seconds, failures])
 	quit(int(failures > 0))
 
 func _controls() -> void:
@@ -116,11 +118,16 @@ func _match(seed_value: int) -> void:
 	var captive := 0
 	var troll := night.actors[Night.TROLL]
 	for tick in ceili(Night.DURATION / DELTA) + 1:
-		var grabbing := troll.action == &"grab"
+		var action := troll.action
+		var cooldown := night.vine_cooldown
 		bots.think(night, DELTA)
 		night.step(DELTA)
-		if not grabbing and troll.action == &"grab":
+		if action != &"grab" and troll.action == &"grab":
 			grabs += 1
+		if night.vine_cooldown > cooldown:
+			vines += 1
+		if action != &"stoop" and troll.action == &"stoop":
+			trips += 1
 		if night.sack.size() > captive:
 			captures += night.sack.size() - captive
 		captive = night.sack.size()

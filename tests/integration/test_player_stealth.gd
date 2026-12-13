@@ -7,9 +7,12 @@ var arena: Node3D
 var hunter: CharacterBody3D
 var hider: CharacterBody3D
 var _original_state: GameState.State
+var _original_simulation_seconds: float
 
 func before_each() -> void:
 	_original_state = GameState.game_state
+	_original_simulation_seconds = GameState._simulation_seconds
+	GameState._simulation_seconds = 0.0
 	GameState.reset(GameState.State.STARTED)
 	GameState.hunter_peer_id = 1
 	GameState.participant_peer_ids = [1, -3]
@@ -22,6 +25,7 @@ func before_each() -> void:
 
 func after_each() -> void:
 	Input.action_release("crouch")
+	GameState._simulation_seconds = _original_simulation_seconds
 	GameState.reset(_original_state)
 
 func _actor(peer_id: int, location: Vector3) -> CharacterBody3D:

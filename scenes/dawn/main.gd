@@ -20,6 +20,9 @@ var roster := 1
 var order: Array[int] = []
 var yaw := 0.0
 var zoom := 1.0
+var _last_zoom := 1.0
+var _orbit := 0.0
+var _dragging := false
 var tick := 0
 var paused := false
 var results := false
@@ -75,7 +78,7 @@ func _home(message := "") -> void:
 	session.leave()
 	night = null
 	hud.hide()
-	spray.proximity(0)
+	spray.clear()
 	front.show_home(message)
 	grove.stall(hunter, hat)
 	sound.play(&"menu")
@@ -109,19 +112,31 @@ func _start(player: int, hats: Array[int]) -> void:
 	_rescue_hint = 0.0
 	_captives = 0
 	yaw = PI if slot == TROLL else 0.0
-	zoom = 1
-	grove.begin(night, hats)
+	_orbit = 0.0
+	_dragging = false
+	grove.begin(night, hats, slot)
 	_resume()
 	sound.play(&"night")
 	_present(0.0)
 
 func _resume() -> void:
 	grove.process_mode = Node.PROCESS_MODE_INHERIT
-	if slot == TROLL and not night.outcome:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_update_cursor()
 	paused = false
 	front.hide()
 	hud.show()
+
+func _update_cursor() -> void:
+	var looking := slot == TROLL or zoom == 0.0 or _dragging
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if looking and not night.outcome else Input.MOUSE_MODE_VISIBLE
+
+func _zoom_to(value: float) -> void:
+	if zoom > 0.0:
+		_last_zoom = zoom
+	zoom = clampf(snappedf(value, 0.01), 0.0, 2.4)
+	if zoom == 0.0:
+		_dragging = false
+	_update_cursor()
 
 func _control(player: int, move: Vector2, aim: Vector2, flags: int) -> void:
 	var pending := night.actors[player].flags & session.PRESSES
@@ -146,8 +161,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if results or paused or night.outcome:
 		return
+	if slot != TROLL and event is InputEventKey and event.physical_keycode == KEY_V and event.pressed and not event.echo:
+		_zoom_to(_last_zoom if zoom == 0.0 else 0.0)
+		return
 	if event.is_action_pressed("menu"):
 		paused = true
+		_dragging = false
 		if not session.online():
 			grove.process_mode = Node.PROCESS_MODE_DISABLED
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -158,20 +177,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			if night.actors[TROLL].remaining <= 0:
 				yaw -= event.screen_relative.x * 0.0028
 			grove.pitch = clampf(grove.pitch - event.screen_relative.y * 0.0028, -1.42, 0.95)
-		elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-			yaw -= event.relative.x * 0.005
-	if slot != TROLL and event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			zoom = maxf(0.62, zoom - 0.09)
-		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			zoom = minf(1.48, zoom + 0.09)
+		elif zoom == 0.0 or _dragging:
+			var turn: float = event.screen_relative.x * 0.0035
+			if _dragging and _walk():
+				_orbit = wrapf(_orbit - turn, -PI, PI)
+			else:
+				yaw -= turn
+			grove.tilt = clampf(grove.tilt - event.screen_relative.y * 0.0035, -1.12, 1.15)
+	if slot != TROLL and event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_RIGHT and zoom > 0.0:
+			_dragging = event.pressed
+			_update_cursor()
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var direction := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0
+			_zoom_to(zoom + direction * 0.2 * (event.factor if event.factor > 0 else 1.0))
+
+func _walk() -> Vector2:
+	return Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 
 func _input_frame() -> void:
 	var move := Vector2.ZERO
 	var aim := Vector2.ZERO
 	var flags := 0
 	if not paused:
-		move = Input.get_vector("move_left", "move_right", "move_forward", "move_backward").rotated(-yaw)
+		move = _walk().rotated(-yaw)
 		if slot == TROLL:
 			aim = Vector2.UP.rotated(-yaw)
 		if Input.is_action_pressed("run"):
@@ -182,6 +211,8 @@ func _input_frame() -> void:
 			flags |= Night.USE
 		if Input.is_action_just_pressed("skill_1"):
 			flags |= Night.POWER
+		if slot != TROLL and Input.is_action_just_pressed("plant_vine"):
+			flags |= Night.PLANT
 		if Input.is_action_just_pressed("jump"):
 			flags |= Night.JUMP
 		if Input.is_action_just_pressed("attack"):
@@ -218,16 +249,21 @@ func _physics_process(delta: float) -> void:
 			session.finish(night.snapshot())
 		results = true
 		hud.hide()
-		spray.proximity(0.0)
+		spray.clear()
 		front.show_results(night.outcome == 1, night.rescued, night.elapsed, session.online())
 
 func _present(delta: float) -> void:
-	grove.play(night, slot, yaw, zoom, delta, sound)
+	if not _dragging:
+		_orbit = move_toward(_orbit, 0.0, delta * minf(8.0, 0.08 + 11.0 * absf(_orbit)))
+	elif not _walk():
+		yaw += _orbit
+		_orbit = 0.0
+	grove.play(night, slot, yaw + _orbit, zoom, delta, sound)
 	if night.outcome:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		hud.hide()
-		spray.proximity(0)
+		spray.clear()
 		return
 	var local := night.actors[slot]
 	if night.sack.size() > _captives:
@@ -244,14 +280,20 @@ func _present(delta: float) -> void:
 	var message := ""
 	var cooldown := 3.0
 	if slot == TROLL:
-		cooldown = 10
+		cooldown = Night.SNIFF_COOLDOWN
 		var reach := Map.point(local.pos + local.face * Night.REACH, 0.5)
 		hud.reach_point = Vector2.INF if grove.lens.is_position_behind(reach) else grove.lens.unproject_position(reach)
 		hud.aim(local.remaining <= 0 and local.recovery <= 0 and night.in_reach(true) >= 0, 1.0 - local.recovery / Night.GRAB_RECOVERY)
-		if night.struggle > 0:
+		if local.action == &"stoop":
+			message = tr("Entangled  ·  Stand up in %.1fs") % ((1.0 - local.phase) * Night.BOW_TIME)
+		elif night.struggle > 0:
 			message = tr("The sack is moving!")
+		elif night.sniff > Night.SCENT_DURATION:
+			message = tr("Stay still  ·  Testing the air")
 		elif night.sniff > 0:
-			message = tr("Follow the scent") if grove.has_trail else tr("No scent nearby")
+			message = tr("A faint scent ahead") if grove.has_trail else tr("No settled scent")
+		elif local.flags & Night.POWER and local.move and local.cooldown <= 0:
+			message = tr("Stand still to sniff")
 	elif local.captive:
 		cooldown = 8
 		message = tr("F  ·  Wriggle to slow the troll")
@@ -260,15 +302,25 @@ func _present(delta: float) -> void:
 		message = tr("Hold E  ·  Untie the sack")
 	elif local.target >= 0:
 		message = tr("Hold E  ·  Wake the stone   −6s")
+	elif local.action == &"plant":
+		message = tr("Setting the snare…")
+	elif night.sack_low():
+		message = tr("Get behind the troll and hold E")
 	elif night.paths.tunnel(local.pos):
 		message = tr("Out of air  ·  Leaving the log") if local.dust >= Night.BREATH else tr("Air left  ·  Choose an exit in %ds") % ceili(Night.BREATH - local.dust)
 	elif local.dust > Night.REENTRY_DUST:
 		message = tr("Catch your breath outside  ·  %ds") % ceili(local.dust - Night.REENTRY_DUST)
 	elif local.exposed > 0:
-		message = tr("The troll has your scent")
+		message = tr("The rune reveals you")
+	elif night.vine_armed():
+		message = tr("Lure the troll into the snare")
+	elif not local.hidden and night.in_thicket(local.pos):
+		message = tr("Hold Ctrl  ·  Hide in the leaves")
+	elif _captives > 0 and night.vine_cooldown <= 0:
+		message = tr("Q  ·  Set a snare") if night.can_plant(local) else tr("Find open ground for a snare")
 	elif _captives > 0 and _rescue_hint > 0:
 		message = tr("Approach the sack from behind")
 	sound.tension(threat)
-	spray.proximity(1.0 - smoothstep(1.5, 5.2, local.pos.distance_to(Map.MILL + Vector2(2.7, 1.7))))
+	spray.approach(local.pos, delta)
 	hud.runes(night.lit.count(true), night.lit.size())
 	hud.refresh(night.seconds, Night.DURATION, captive, local.stamina, minf(1, local.cooldown / cooldown), local.hidden, threat, message, local.progress)

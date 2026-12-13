@@ -1,8 +1,8 @@
 extends Node
 
 const Night := preload("../night.gd")
-const PRESSES := Night.POWER | Night.JUMP | Night.GRAB
-const PROTOCOL_VERSION := 3
+const PRESSES := Night.POWER | Night.JUMP | Night.GRAB | Night.PLANT
+const PROTOCOL_VERSION := 6
 const GNOMES := 5
 const SERVER := MultiplayerPeer.TARGET_PEER_SERVER
 

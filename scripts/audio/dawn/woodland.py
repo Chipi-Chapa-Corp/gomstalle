@@ -74,6 +74,20 @@ def footfalls():
                                   (0.029, 1.13, rumble), (0.059, 0.28, grit)], -12, 0.24, 1.19, True)
 
 
+def knot():
+    grip = cut("Cloth_05", 0.76, 0.19, 110, 1900)
+    sack = cut("Cloth_03", 0.73, 0.69, 220, 5200, 0.81, 0.13)
+    strands = cut("Velcro_02", 0.39, 0.68, 190, 3900, 0.24, 0.09)
+    pressure = np.interp(timeline(0.68), [0, 0.16, 0.27, 0.31, 0.54, 0.68], [0, 0.78, 0.08, 0.14, 1, 0])
+    twist = np.cumsum(2 * np.pi * (12 + 23 * pressure) / RATE)
+    cord = signal.lfilter(*signal.iirpeak(435, 6, fs=RATE), strands)
+    friction = (strands + 1.44 * cord) * pressure * (0.81 + 0.34 * np.sin(twist))
+    tug = cut("wood_squeak_02", 0.58, 0.25, 195, 2200, 0.066, 0.09)
+    slip = cut("wood_squeak_01", 0.73, 0.26, 180, 3100, 0.07, 0.08)
+    render("knot", [(0, 0.48, grip), (0.022, 0.62, sack), (0.053, 0.98, friction),
+                    (0.105, 0.46, tug), (0.433, 0.48, slip)], -19, 0.075, 0.16)
+
+
 def gestures():
     for index, speed in enumerate((0.89, 1, 1.08)):
         leaves = cut("leaves02", speed * 0.79, 0.47, 320, 5300, fade=0.21)
@@ -112,3 +126,4 @@ if __name__ == "__main__":
     canopy()
     footfalls()
     gestures()
+    knot()

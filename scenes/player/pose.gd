@@ -17,6 +17,8 @@ var _stride := 0.0
 var _turn := 0.0
 var _previous_yaw := 0.0
 var _previous_position := Vector3.ZERO
+var _cover := preload("res://scenes/player/cover_pose.gd").new()
+var _ritual := preload("res://scenes/player/ritual_pose.gd").new()
 
 @onready var _rig := CharacterRig.new(get_skeleton())
 
@@ -25,20 +27,27 @@ func _init(player: CharacterBody3D) -> void:
 	name = "Posture"
 
 func face_focus(delta: float) -> void:
+	if not is_inside_tree():
+		return
 	var direction := Vector3.ZERO
-	if is_instance_valid(character.task_focus):
+	if is_instance_valid(character.task_focus) and character.task_focus.is_inside_tree():
 		direction = character.task_focus.global_position - character.global_position
-	elif character.anim_tree.get("parameters/IW/Interact_OS/active") and is_instance_valid(character.closest_item):
+	elif character.anim_tree.get("parameters/IW/Interact_OS/active") and is_instance_valid(character.closest_item) and character.closest_item.is_inside_tree():
 		direction = character.closest_item.global_position - character.global_position
-	elif character.is_concealed and character.velocity.length_squared() < 0.2 and (character.is_bot or not Input.is_action_pressed("aim")):
-		direction = cover_normal.rotated(Vector3.UP, -0.22)
+	elif character.velocity.length_squared() < 0.2 and (character.is_bot or not Input.is_action_pressed("aim")):
+		if _cover.weight == 1.0:
+			direction = _cover.normal.cross(Vector3.UP)
+		elif character.is_concealed and _cover.weight == 0.0:
+			direction = cover_normal.rotated(Vector3.UP, -0.22)
 	if direction.x != 0.0 or direction.z != 0.0:
 		var yaw := atan2(direction.x, direction.z)
 		character.model.rotation.y = lerp_angle(character.model.rotation.y, yaw, 1.0 - exp(-10.0 * delta))
 
 func _process_modification_with_delta(delta: float) -> void:
+	if not is_inside_tree():
+		return
 	var crouching: bool = character.is_crouching and not character.is_dead and not character.is_stunned
-	var working: bool = is_instance_valid(character.task_focus) or character.anim_tree.get("parameters/IW/Interact_OS/active")
+	var working: bool = character.anim_tree.get("parameters/IW/Interact_OS/active")
 	_crouch = move_toward(_crouch, 1.0 if crouching else 0.0, delta * (4.0 if crouching else 4.9))
 	_brace = move_toward(_brace, 1.0 if character.is_concealed else 0.0, delta * 3.2)
 	_reach = move_toward(_reach, 1.0 if working and not character.is_dead else 0.0, delta * 5.0)
@@ -50,6 +59,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	var breath := sin(time * (1.84 if character.is_hunter else 2.38))
 	var walk: Vector2 = character.anim_tree.get("parameters/IW/Walk/blend_position")
 	var motion := smoothstep(0.01, CharacterMovement.CREEP_SPEED / character.base_move_speed, walk.length())
+	var hands_free: bool = character.anim_tree.get("parameters/IW/Hold_B/blend_amount") < 0.5
+	_cover.advance(character, crouching and hands_free and not working and not is_instance_valid(character.task_focus), motion, delta)
 	var idle := (1.0 - motion) * (1.0 - reach) * (1.0 - drift)
 	var brace := smoothstep(0.0, 1.0, _brace) * crouch * idle
 	var glance := smoothstep(0.69, 0.99, sin(time * 1.09)) - 0.66 * smoothstep(0.75, 0.98, sin(time * 1.09 + 2.1))
@@ -66,7 +77,11 @@ func _process_modification_with_delta(delta: float) -> void:
 	if crouch > 0.0:
 		var height := 0.17 + 0.04 * motion + step * step * 0.022 - 0.064 * brace + 0.027 * peek
 		var seat := Vector3(0.042 * step - 0.034 * brace, height, -0.24 + brace * 0.05)
-		_rig.shift(seat, Vector3(0.16, -step * 0.14 + 0.17 * brace, 0.0), crouch)
+		var hips := Vector3(0.16, -step * 0.14 + 0.17 * brace, 0.0)
+		if _cover.weight > 0.0:
+			seat = seat.lerp(_cover.seat(), _cover.weight)
+			hips = hips.lerp(Vector3(0.13, -0.22, 0.0), _cover.weight)
+		_rig.shift(seat, hips, crouch)
 		_step(_rig.left, crouch, motion, walk)
 		_step(_rig.right, crouch, motion, walk)
 	if drift > 0.0:
@@ -82,7 +97,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var pitch := 0.12 * reach + 0.18 * drift - (tuck + 0.19) * crouch + 0.034 * breath * idle
 	var look := idle * glance * (0.27 + 0.16 * crouch) + _turn * 0.045 + 0.18 * brace
 	_rig.tilt(_rig.head, Vector3(pitch, look, -lean * 0.7 - 0.12 * peek))
-	if character.anim_tree.get("parameters/IW/Hold_B/blend_amount") < 0.5 and (crouch + reach + drift) > 0.0:
+	if _cover.weight > 0.0:
+		_cover.posture(_rig, breath)
+	if hands_free and (crouch + reach + drift) > 0.0:
 		_arm(_rig.left, crouch, brace, reach, drift, step, time)
 		_arm(_rig.right, crouch, brace, reach, drift, step, time)
 	var carrying := _rig.right if character.is_hunter else _rig.left
@@ -90,6 +107,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var thumb := Vector3(0.12, 1.0, -0.18) if shield else Vector3(carrying.sign * (1.05 + step * 0.12), 1.0, -0.38 - brace * 0.16)
 	_rig.place_hand(carrying, thumb, maxf(crouch, reach), shield, -0.38 if shield else 0.0)
 	_rig.place_hand(_rig.left if character.is_hunter else _rig.right)
+	if _cover.weight > 0.0:
+		_cover.plant(_rig)
+	_ritual.apply(character, _rig.skeleton, delta)
 
 func _step(side: CharacterRig.Limbs, weight: float, motion: float, walk: Vector2) -> void:
 	var phase := _stride if side.sign > 0 else fposmod(_stride + 0.5, 1.0)

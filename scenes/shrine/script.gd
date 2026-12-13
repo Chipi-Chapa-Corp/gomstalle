@@ -90,8 +90,6 @@ func _build_authoritative_payload(_enable: bool, metadata: Dictionary, sender_id
 
 func do_interact(_enable: bool, payload: Dictionary) -> void:
 	var caller: CharacterBody3D = payload.caller
-	if caller != null:
-		caller.interactions.focus_task(self)
 	var progress := 0.0
 	if payload.ritual:
 		_work = payload.work
@@ -113,7 +111,9 @@ func do_interact(_enable: bool, payload: Dictionary) -> void:
 		_primed_at = GameState.simulation_msec
 		CastleAudio.play_at(&"fuel", global_position)
 	is_filled = current_amount == required_amount
-	artwork.react(progress, payload.ritual)
+	if caller != null:
+		caller.interactions.focus_task(self, payload.ritual)
+	artwork.react(progress, payload.ritual, caller)
 	if is_filled:
 		collision_layer = 0
 		CastleAudio.play_at(&"shrine", global_position)

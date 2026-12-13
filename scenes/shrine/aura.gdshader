@@ -4,6 +4,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 uniform vec4 tint : source_color;
 uniform bool steam;
 uniform float pulse;
+uniform float whirl;
 
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -15,6 +16,8 @@ void fragment() {
 	float drift = height * 8.0 - TIME * 1.64;
 	float veil = smoothstep(0.0, 0.21, height) * (1.0 - smoothstep(0.12, 1.0, height));
 	if (steam) {
+		horizontal -= whirl * 0.38 * (1.0 - height);
+		drift -= pulse * 1.1 + whirl * 0.83;
 		horizontal += (0.062 + height * 0.097) * sin(drift + 0.72 * sin(drift * 1.65 + horizontal));
 		float swell = cos(horizontal * 10.1 + drift * 0.86);
 		float curl = sin(horizontal * 7.3 - drift + 1.8 * swell) + 0.56 * sin(21.3 * horizontal + 2.6 * drift);

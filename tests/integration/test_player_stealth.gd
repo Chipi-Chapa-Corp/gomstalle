@@ -71,6 +71,84 @@ func test_barrel_occludes_a_crouching_player_and_label_until_they_step_clear() -
 	assert_lt(hider.velocity.x, hider.base_move_speed * 0.5)
 	assert_eq(hider.stamina, float(hider.max_stamina))
 
+func test_free_hand_plants_on_the_barrel_and_rotated_crate_even_in_plain_sight() -> void:
+	var stores := preload("res://assets/castle/cover/stores.scn").instantiate()
+	add_child_autofree(stores)
+	var skeleton := hider.model.get_node("Skeleton3D") as Skeleton3D
+	var hand := skeleton.find_bone("handslot.r")
+	var shoulder := skeleton.find_bone("upperarm.r")
+	var head := skeleton.find_bone("head")
+	var obstacles := stores.get_node("Cartography").find_children("*", "CollisionShape3D")
+	assert_eq(obstacles.size(), 2)
+	for obstacle: CollisionShape3D in obstacles:
+		var shape := obstacle.shape
+		var barrel := shape is CylinderShape3D
+		var normal := obstacle.global_basis.x if barrel else obstacle.global_basis.z
+		var tangent := normal.cross(Vector3.UP)
+		var width: float = shape.radius if barrel else shape.size.z * 0.5
+		var height: float = obstacle.global_position.y + (shape.height if barrel else shape.size.y) * 0.5
+		hider.global_position = obstacle.global_position * Vector3(1, 0, 1) + normal * (width + 0.51)
+		hunter.global_position = hider.global_position + normal * 4.0
+		hunter.model.rotation.y = atan2(-normal.x, -normal.z)
+		await _step(3)
+		await _step(26, true)
+		await skeleton.skeleton_updated
+		var contact := skeleton.global_transform * skeleton.get_bone_global_pose(hand)
+		var tip := contact * Vector3(0.116, 0.0, -0.0625)
+		var radial := (tip - obstacle.global_position) * Vector3(1, 0, 1)
+		assert_almost_eq(tip.y, height, 0.032)
+		if barrel:
+			assert_between(radial.length(), width * 0.55, width * 0.79)
+		else:
+			assert_between(width - radial.dot(normal), 0.015, 0.09)
+		var raised := skeleton.get_bone_global_pose(shoulder).origin.y
+		await _step(16, true)
+		await skeleton.skeleton_updated
+		assert_lt(skeleton.get_bone_global_pose(shoulder).origin.y, raised - 0.09)
+		var facing := skeleton.get_bone_global_pose(head).basis.z
+		await _step(23, true)
+		await skeleton.skeleton_updated
+		assert_gt(facing.angle_to(skeleton.get_bone_global_pose(head).basis.z), 0.5)
+		assert_false(hider.is_concealed)
+		assert_true(hunter.can_see_hider(hider))
+		var start := hider.global_position
+		await _step(6, true, Vector2(tangent.x, tangent.z))
+		await skeleton.skeleton_updated
+		var planted := skeleton.global_transform * skeleton.get_bone_global_pose(hand)
+		assert_gt(hider.global_position.distance_to(start), 0.10)
+		assert_lt(planted.origin.distance_to(contact.origin), 0.001)
+		assert_gt(planted.basis.x.dot(contact.basis.x), 0.999)
+		_assert_grip(skeleton, false, true)
+		await _step(25)
+		await skeleton.skeleton_updated
+		assert_gt(skeleton.to_global(skeleton.get_bone_global_pose(hand).origin).distance_to(contact.origin), 0.28)
+		hider.global_position = start
+		hider.model.rotation.y = atan2(normal.x, normal.z)
+		await _step(11, true)
+		await skeleton.skeleton_updated
+		var wrist := skeleton.find_bone("wrist.r")
+		var reaching := skeleton.to_global(skeleton.get_bone_global_pose(wrist).origin)
+		await _step(1)
+		await skeleton.skeleton_updated
+		assert_lt(skeleton.to_global(skeleton.get_bone_global_pose(wrist).origin).distance_to(reaching), 0.15)
+		await _step(24)
+
+func test_arm_reach_respects_bone_lengths_even_when_the_elbow_pole_is_aligned() -> void:
+	var skeleton := hider.model.get_node("Skeleton3D") as Skeleton3D
+	var rig := CharacterRig.new(skeleton)
+	for side: CharacterRig.Limbs in [rig.left, rig.right]:
+		var shoulder := skeleton.get_bone_global_pose(side.arm).origin
+		var upper := skeleton.get_bone_rest(side.forearm).origin.length()
+		var lower := skeleton.get_bone_rest(side.wrist).origin.length()
+		for distance: float in [0.0, 0.26, 0.85]:
+			rig.reach(side, shoulder + Vector3.DOWN * distance, Vector3.DOWN, Basis.IDENTITY)
+			var wrist := skeleton.get_bone_global_pose(side.wrist)
+			var elbow := skeleton.get_bone_global_pose(side.forearm).origin
+			assert_almost_eq(shoulder.distance_to(elbow), upper, 0.0001)
+			assert_almost_eq(elbow.distance_to(wrist.origin), lower, 0.0001)
+			assert_almost_eq(shoulder.distance_to(wrist.origin), clampf(distance, absf(upper - lower), upper + lower), 0.0001)
+			assert_true(wrist.basis.is_equal_approx(Basis.IDENTITY))
+
 func test_facing_range_walls_and_hiding_grace_bound_hunter_vision_and_capture() -> void:
 	hider.position.z = 1.6
 	assert_true(hunter.can_reach_attack(hider))
@@ -189,7 +267,10 @@ func test_wardrobe_pose_plants_both_feet_and_presents_role_specific_gear() -> vo
 		var raised := right if pose.hunter else left
 		var resting := left if pose.hunter else right
 		assert_gt(raised.origin.y, resting.origin.y + 0.12)
-		var shield: bool = not pose.hunter and CharacterLooks.ADVENTURERS[pose.outfit_index] == CharacterRig.DAWN_KNIGHT
+		var outfit := CharacterLooks.outfit_names(pose.hunter)[pose.outfit_index]
+		if outfit == "Star Mage":
+			assert_gt(raised.basis.y.z, 0.0)
+		var shield := outfit == CharacterRig.DAWN_KNIGHT
 		assert_gt(raised.basis.x.y if shield else raised.basis.y.y, 0.8)
 		_assert_grip(skeleton, pose.hunter, shield)
 		for foot in ["toes.l", "toes.r"]:

@@ -132,6 +132,15 @@ def still():
 	part("Needle", (-0.72, 0.059, 1.33))
 	cylinder("Pool", (0, -0.22, 1.222), 0.604, 0.04, jade, 40)
 	part("Elixir", (0, -0.22, 1.242))
+	lathe("Ash wood", (0, 0, 0), [(0.055, -1.08), (0.046, -0.83), (0.034, -0.52),
+		(0.042, -0.18), (0.057, -0.14), (0.038, -0.09), (0.036, 0)], walnut, 12)
+	for level in [-0.82, -0.77, -0.225, -0.14]:
+		cylinder("Ladle ferrule", (0, 0, level), 0.056, 0.03, gold, 12)
+	jewel((0, 0, -1.027), 0.132, copper, (1, 0.63, 1.24))
+	part("Ladle")
+	jewel((0, 0, 0), 0.076, leather)
+	ring("Grip", (0, 0, -0.023), 0.072, 0.012, gold, segments=16)
+	part("Knob")
 	export("cauldron")
 
 
@@ -162,11 +171,6 @@ def page(side, turning=False):
 				for offset, depth in [(-0.19, 0), (-0.08, 0.091), (0, 0.106), (0.08, 0.091), (0.19, 0)]], 0.009, azure)
 		ring("Iris", (horizontal, 0.146, 0.061), 0.068, 0.011, gold, segments=20, sides=5)
 		jewel((horizontal, 0.146, 0.061), 0.042, azure, (0.65, 1, 0.19))
-	else:
-		for direction in (-1, 1):
-			corners = [(horizontal + offset, 0.146 + depth * direction, 0.059) for angle, offset, depth in around(3, 0.17, math.pi / 2)]
-			for index in range(3):
-				rod("Seal", corners[index - 1], corners[index], 0.011, azure)
 	if turning:
 		ring("Reverse seal", (horizontal, 0, 0.023), 0.214, 0.013, azure, segments=28, sides=6)
 		for angle, offset, depth in around(8, 0.204):
@@ -227,6 +231,26 @@ def lectern():
 	arch_leaves(part("Codex"), 0.83, 0.077)
 	page(1, True)
 	arch_leaves(part("TurningLeaf"), 0.83, 0.089)
+	for direction in (-1, 1):
+		corners = [(0.39 + offset, 0.146 + depth * direction, 0.062) for angle, offset, depth in around(3, 0.17, math.pi / 2)]
+		for index in range(3):
+			rod("Seal", corners[index - 1], corners[index], 0.011, azure)
+	arch_leaves(part("Sigil0"), 0.83, 0.083)
+	tube("Crescent", [(0.39 + offset, 0.146 + depth, 0.062) for offset, depth in [
+		(0.048, 0.16), (-0.155, 0.04), (-0.084, -0.13), (0.149, -0.07),
+		(-0.02, -0.04), (-0.049, 0.066), (0.048, 0.16)]], 0.014, azure)
+	jewel((0.484, 0.212, 0.067), 0.038, gold, (0.76, 1.53, 0.33), 1)
+	arch_leaves(part("Sigil1"), 0.83, 0.083)
+	for direction in (-1, 1):
+		height = 0.146 + 0.134 * direction
+		rod("Sand glass", (0.28, height, 0.062), (0.50, height, 0.062), 0.014, azure)
+		rod("Neck", (0.28, height, 0.062), (0.50, 0.292 - height, 0.062), 0.014, azure)
+		jewel((0.39, 0.146 + 0.088 * direction, 0.067), 0.031, gold, (1.3, 0.89, 0.37), 1)
+	arch_leaves(part("Sigil2"), 0.83, 0.083)
+	for angle, offset, depth in around(8, 0.158):
+		rod("Crown", (0.39 + offset * 0.51, 0.146 + depth * 0.51, 0.062), (0.39 + offset, 0.146 + depth, 0.062), 0.014, azure)
+	jewel((0.39, 0.146, 0.069), 0.071, solar, (1, 1, 0.32))
+	arch_leaves(part("Sigil3"), 0.83, 0.083)
 	for name in ["LeftLeaf", "RightLeaf"]:
 		box("Loose page", (0, 0, 0), (0.347, 0.457, 0.012), vellum, 0.007)
 		for index, length in enumerate([0.15, 0.22, 0.179, 0.203]):
@@ -269,6 +293,25 @@ def orrery():
 	for angle, horizontal, depth in around(8, 0.284):
 		jewel((horizontal, depth, 0), 0.078, solar, (1.43, 0.59, 0.48), 1).rotation_euler.z = angle
 	part("Sun")
+	lathe("Axle", (0, 0, 0), [(0.061, 0), (0.061, 0.61), (0.089, 0.63), (0.089, 0.95),
+		(0.117, 0.96), (0.117, 1.0)], brass, 12)
+	cylinder("Collar", (0, 0, 0.65), 0.099, 0.055, gold, 12)
+	part("Axle")
+	ring("Handwheel", (0, 0, 0), 0.278, 0.036, brass)
+	for level in [-0.023, 0.023]:
+		ring("Inlay", (0, 0, level), 0.283, 0.017, gold)
+	for angle, horizontal, depth in around(16, 0.322):
+		box("Tooth", (horizontal, depth, 0), (0.058, 0.059, 0.06), brass, 0.009).rotation_euler.z = angle
+	for angle, horizontal, depth in around(8, 0.276):
+		rod("Spoke", (0, 0, 0), (horizontal, depth, 0), 0.018, gold)
+		jewel((horizontal, depth, 0.032), 0.026, azure if horizontal < -0.255 else enamel, subdivisions=1)
+	cylinder("Hub", (0, 0, 0), 0.11, 0.091, enamel, 12)
+	ring("Hub inlay", (0, 0, 0.043), 0.103, 0.013, gold, segments=12)
+	jewel((0, 0, 0.052), 0.064, solar)
+	cylinder("Crank", (0.273, 0, 0.087), 0.037, 0.17, gold, 12)
+	jewel((0.273, 0, 0.173), 0.079, enamel)
+	ring("Finial", (0.273, 0, 0.151), 0.074, 0.011, gold, segments=16)
+	part("Handwheel")
 	export("orrery")
 
 

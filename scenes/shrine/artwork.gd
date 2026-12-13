@@ -20,22 +20,37 @@ const SUN_HEIGHT := 1.708
 @onready var _prompt: Label3D = $Prompt
 @onready var _meter: MeshInstance3D = $Meter
 @onready var _model: Node3D = MODELS[kind].instantiate()
+@onready var _stand := Node3D.new()
 
+var participant: CharacterBody3D
+var hand_target := Vector3.ZERO
+var _reach := 0.0
+var _distance := 0.0
 var _circle_ink := ShaderMaterial.new()
 var _gauge := ShaderMaterial.new()
 var _pulse := 0.0
 var _lift := 0.0
-var _turn := 1.0
+var _turn := 0.0
+var _pages := 0
+var _folio := 0
 var _motion := 0.0
 var _mist: GPUParticles3D
 var _aura: ShaderMaterial
 var _bubbles: MultiMesh
 var _needle: Node3D
+var _ladle: Node3D
+var _knob: Node3D
+var _stir := 0.0
+var _brewing := false
 var _book: Node3D
 var _page: Node3D
+var _sigils: Array[Node3D] = []
 var _leaves: Array[Node3D] = []
 var _rings: Array[Node3D] = []
 var _sun: Node3D
+var _wheel: Node3D
+var _axle: Node3D
+var _lock := 0.0
 
 func _ready() -> void:
 	_circle_ink.shader = circle_shader
@@ -48,6 +63,7 @@ func _ready() -> void:
 	_meter.material_override = _gauge
 	_glow.light_color = COLORS[kind]
 	add_child(_model)
+	add_child(_stand)
 	global_rotation.y = 0.48
 	_mist = _motes()
 	_model.add_child(_mist)
@@ -55,13 +71,24 @@ func _ready() -> void:
 		_setup_aura()
 	match kind:
 		Kind.CAULDRON:
+			_model.reparent(_stand, false)
 			_setup_pool()
 		Kind.GRIMOIRE:
 			_book = _model.get_node("Codex")
+			_book.reparent(_stand, false)
 			_page = _model.get_node("TurningLeaf")
 			_page.reparent(_book, false)
+			for index in RitualStation.PAGES + 1:
+				var sigil: Node3D = _model.get_node("Sigil%d" % index)
+				sigil.reparent(_book, false)
+				sigil.visible = index == 0
+				_sigils.append(sigil)
 			_leaves.assign([_model.get_node("LeftLeaf"), _model.get_node("RightLeaf")])
 		Kind.ORRERY:
+			_wheel = _model.get_node("Handwheel")
+			_axle = _model.get_node("Axle")
+			_wheel.reparent(_stand, false)
+			_axle.reparent(_stand, false)
 			_sun = _model.get_node("Sun")
 			_sun.position.y = SUN_HEIGHT
 			for index in 3:
@@ -121,10 +148,17 @@ func _place_prompt(delta: float) -> void:
 	_prompt.global_position = origin + upward * _lift
 	_meter.global_position = _prompt.global_position + upward * (0.224 if _station.current_amount > 0 else 0.0)
 
-func react(progress: float, skill: bool) -> void:
+func _working() -> bool:
+	return is_instance_valid(participant) and participant.is_inside_tree() and participant.task_focus == _station
+
+func react(progress: float, skill: bool, caller: CharacterBody3D) -> void:
+	if participant != caller and not (_brewing and _working()):
+		participant = caller
+		_reach = 0.0
 	_pulse = 1.0
-	if kind == Kind.GRIMOIRE:
-		_turn = 0.0
+	if kind == Kind.GRIMOIRE and skill:
+		_pages += 1
+	_brewing = kind == Kind.CAULDRON and skill
 	var completed := _station.is_filled
 	_gauge.set_shader_parameter("progress", progress)
 	_gauge.set_shader_parameter("timing", kind == Kind.ORRERY)
@@ -197,6 +231,8 @@ func _setup_aura() -> void:
 
 func _setup_pool() -> void:
 	_needle = _model.get_node("Needle")
+	_ladle = _model.get_node("Ladle")
+	_knob = _model.get_node("Knob")
 	var pool: MeshInstance3D = _model.get_node("Elixir")
 	var brew := ShaderMaterial.new()
 	brew.shader = preload("res://scenes/shrine/elixir.gdshader")
@@ -224,6 +260,14 @@ func _setup_pool() -> void:
 func _process(delta: float) -> void:
 	if _prompt.visible:
 		_place_prompt(delta)
+	var working := _working()
+	_reach = move_toward(_reach, 1.0 if working else 0.0, delta * (3.6 if working else 2.0))
+	if working:
+		var offset := to_local(participant.global_position) * Vector3(1, 0, 1)
+		_distance = offset.length()
+		_stand.rotation.y = rotate_toward(_stand.rotation.y, atan2(offset.x, offset.z), delta * 10.7)
+	elif _reach == 0.0:
+		_stand.rotation.y = rotate_toward(_stand.rotation.y, 0.0, delta * 1.7)
 	_pulse = move_toward(_pulse, 0.0, delta * (0.95 if _station.is_filled else 1.7))
 	_motion += delta * (1.0 + _pulse * 2.4)
 	_glow.light_energy = 0.73 + sin(_motion * 3.2) * 0.064 + _pulse * 0.53
@@ -232,13 +276,27 @@ func _process(delta: float) -> void:
 		_aura.set_shader_parameter("pulse", _pulse)
 	match kind:
 		Kind.CAULDRON:
-			_boil()
+			_boil(delta)
 		Kind.GRIMOIRE:
 			_read(delta)
 		Kind.ORRERY:
-			_align()
+			_align(delta)
 
-func _boil() -> void:
+func _span(part: Node3D, anchor: Vector3, axis: Vector3) -> void:
+	var frame := Basis(Quaternion(Vector3.UP, axis.normalized()))
+	part.transform = Transform3D(frame.scaled_local(Vector3(1, axis.length(), 1)), anchor)
+
+func _boil(delta: float) -> void:
+	var grip := smoothstep(0.0, 1.0, _reach)
+	if _brewing:
+		_stir += delta * 7.3 * grip
+	var sweep := Vector3(cos(_stir), 0.0, sin(_stir))
+	var dip := Vector3(0, 1.24, 0.22) + sweep * 0.235
+	var palm := Vector3(0.26 + sweep.x * 0.19, 1.51 + sweep.z * 0.065, _distance - 0.46 + sweep.z * 0.122)
+	_knob.position = Vector3(0.47, 1.69, 0.76).lerp(palm, grip)
+	_span(_ladle, _knob.position, _knob.position - dip)
+	hand_target = _knob.global_position
+	_aura.set_shader_parameter("whirl", sweep.x * grip)
 	_needle.rotation.z = 0.36 + sin(3.1 * _motion) * 0.26 - _pulse * 1.3
 	for index in _bubbles.instance_count:
 		var phase := fposmod(_motion * (0.74 + 0.21 * (index % 4)) + index * 0.267, 1.0)
@@ -249,24 +307,55 @@ func _boil() -> void:
 		_bubbles.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), center))
 
 func _read(delta: float) -> void:
-	_book.position.y = 1.79 + sin(_motion * 1.84) * 0.047 + _pulse * 0.084
-	_book.rotation.x = 0.37 + sin(_motion) * 0.025
-	_turn = minf(1.0, _turn + delta * 2.65)
-	_page.visible = _turn < 1.0
-	_page.rotation.z = PI * smoothstep(0.0, 1.0, _turn)
-	_page.position.y = 0.079 * _turn + 0.015
+	var grip := smoothstep(0.0, 1.0, _reach)
+	var close := 1.0 - smoothstep(1.25, 1.72, _distance)
+	var reading := Vector3(0, 1.585 + close * 0.14, _distance - 1.108 + close * 0.08)
+	_book.position = Vector3(0, 1.79 + sin(_motion * 1.84) * 0.047, 0).lerp(reading, grip)
+	_book.rotation.x = lerpf(0.37 + sin(_motion) * 0.025, 0.46, grip)
+	if _pages > 0 and (_reach == 1.0 or _turn > 0.0 or not _working()):
+		if _turn == 0.0:
+			_sigils[_folio].reparent(_page, false)
+			_sigils[_folio + 1].show()
+		_turn += delta * 2.22
+		if _turn >= 1.0:
+			_sigils[_folio].hide()
+			_folio += 1
+			_turn = 0.0
+			_pages -= 1
+	_page.visible = _turn > 0.0
+	var flip := smoothstep(0.0, 1.0, _turn)
+	_page.rotation = Vector3(-0.43 * sin(PI * flip) ** 2, 0, PI * flip)
+	_page.position.y = 0.016 + 0.25 * smoothstep(0.1, 1.0, _turn)
+	var corner := Vector3(0.47, 0.129, 0.46)
+	var release := smoothstep(0.11, 0.36, _turn)
+	var return_to_margin := smoothstep(0.49, 1.0, _turn)
+	var follow := Vector3(0.22, 0.012, 0.647).lerp(corner, return_to_margin)
+	follow.z += 0.074 * sin(PI * return_to_margin)
+	hand_target = _page.to_global(corner).lerp(_book.to_global(follow), release)
 	for index in _leaves.size():
 		var side := 2 * index - 1
 		var drift := _motion * 1.48 + index * 2.43
 		_leaves[index].position = Vector3(side * (0.73 + 0.12 * cos(drift)), 2.3 + 0.115 * sin(drift), -0.46)
 		_leaves[index].rotation = Vector3(0.64 + 0.21 * cos(drift), 0.47 * sin(drift), side * 0.34)
 
-func _align() -> void:
-	_sun.rotation.y = -_motion * 0.85
-	_sun.scale = Vector3.ONE * (1.0 + 0.05 * sin(_motion * 2.1) + _pulse * 0.21)
-	_rings[0].rotation.x = 1.31 + 0.42 * sin(_motion * 0.75)
-	_rings[1].rotation = Vector3(-0.49, _motion * 0.64, -0.68)
-	_rings[2].rotation = Vector3(0.79, -_motion, 0.38)
+func _align(delta: float) -> void:
+	var grip := smoothstep(0.0, 1.0, _reach)
+	_lock = move_toward(_lock, 1.0 if _station.is_filled else 0.0, delta * 2.3)
+	var aligned := smoothstep(0.0, 1.0, _lock)
+	var cursor := _station.alignment()
+	var angle := (cursor - 0.5) * 4.6 if _station.current_amount > 0 else -2.3
+	_wheel.position = Vector3(0.19, 1.16, lerpf(0.77, _distance - 0.674, grip))
+	var turn := lerpf(angle, 0.0, aligned)
+	_wheel.basis = Basis(Vector3.BACK, turn) * Basis(Vector3.RIGHT, PI / 2.0)
+	var bearing := Vector3(0.19, 0.81, 0.431)
+	_span(_axle, bearing, _wheel.position - bearing)
+	hand_target = _wheel.to_global(Vector3(0.273, 0.173, 0))
+	var drive := turn * grip
+	_sun.basis = Basis(Vector3.RIGHT, 0.98 * aligned) * Basis(Vector3.UP, -_motion * 0.85)
+	_sun.scale = Vector3.ONE * (1.0 + 0.05 * sin(_motion * 2.1) + _pulse * 0.21 + 0.42 * sin(PI * aligned))
+	_rings[0].rotation.x = lerpf(1.31 + 0.42 * sin(_motion * 0.75) + drive * 0.45, 0.98, aligned)
+	_rings[1].basis = Basis.from_euler(Vector3(lerpf(-0.49, 0.98, aligned), _motion * 0.64 + drive, -0.68 * (1.0 - aligned)), EULER_ORDER_XZY)
+	_rings[2].basis = Basis.from_euler(Vector3(lerpf(0.79, 0.98, aligned), -_motion - drive, 0.38 * (1.0 - aligned)), EULER_ORDER_XZY)
 	if _meter.visible:
-		_gauge.set_shader_parameter("cursor", _station.alignment())
+		_gauge.set_shader_parameter("cursor", cursor)
 		_gauge.set_shader_parameter("pulse", _pulse)

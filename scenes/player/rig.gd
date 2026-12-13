@@ -13,8 +13,6 @@ class Limbs:
 	var wrist: int
 	var hand: int
 	var grip: int
-	var upper_length: float
-	var lower_length: float
 
 	func _init(rig: Skeleton3D, suffix: String, direction: float) -> void:
 		sign = direction
@@ -26,8 +24,6 @@ class Limbs:
 		wrist = rig.find_bone("wrist." + suffix)
 		hand = rig.find_bone("hand." + suffix)
 		grip = rig.find_bone("handslot." + suffix)
-		upper_length = rig.get_bone_rest(shin).origin.length()
-		lower_length = rig.get_bone_rest(foot).origin.length()
 
 var skeleton: Skeleton3D
 var hips: int
@@ -96,11 +92,24 @@ func plant(side: Limbs, ankle: Vector3, pitch := 0.0, weight := 1.0) -> void:
 		pole = upper.slide(starting_axis).normalized().lerp(pole, weight)
 		ankle = start.origin.lerp(ankle, weight)
 		sole = start.basis.get_rotation_quaternion().slerp(sole, weight)
-	var axis := (ankle - hip).normalized()
-	var length := clampf(hip.distance_to(ankle), side.upper_length - side.lower_length, side.upper_length + side.lower_length)
-	var projection := (side.upper_length ** 2 - side.lower_length ** 2 + length ** 2) / (2.0 * length)
-	var bend := sqrt(maxf(0.0, side.upper_length ** 2 - projection ** 2))
-	var knee := hip + axis * projection + pole.slide(axis).normalized() * bend
-	aim(side.thigh, knee - hip)
-	aim(side.shin, ankle - knee)
+	_bend(side.thigh, side.shin, side.foot, ankle - hip, pole, 1.0)
 	orient(side.foot, sole)
+
+func reach(limb: Limbs, wrist: Vector3, pole: Vector3, palm: Basis, weight := 1.0) -> void:
+	var shoulder := skeleton.get_bone_global_pose(limb.arm).origin
+	_bend(limb.arm, limb.forearm, limb.wrist, wrist - shoulder, pole, weight)
+	orient(limb.wrist, palm.get_rotation_quaternion(), weight)
+
+func _bend(start: int, joint: int, tip: int, offset: Vector3, pole: Vector3, weight: float) -> void:
+	var upper := skeleton.get_bone_rest(joint).origin.length()
+	var lower := skeleton.get_bone_rest(tip).origin.length()
+	var length := clampf(offset.length(), absf(upper - lower), upper + lower)
+	var axis := offset.normalized() if not offset.is_zero_approx() else -pole.normalized()
+	var projection := (upper * upper - lower * lower + length * length) / (2.0 * length)
+	var bend := sqrt(maxf(0.0, upper * upper - projection * projection))
+	var plane := pole.slide(axis)
+	if plane.is_zero_approx():
+		plane = axis.cross(Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT)
+	var hinge := axis * projection + plane.normalized() * bend
+	aim(start, hinge, weight)
+	aim(joint, axis * length - hinge, weight)

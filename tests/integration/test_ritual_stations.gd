@@ -100,16 +100,17 @@ func test_harvesting_the_last_log_clears_the_highlighted_pile_once() -> void:
 	receiver.interact(true, {})
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	player.interactions._update_target()
+	player.interactions.handle(1.0 / 60.0)
 	assert_eq(player.inventory.items[WOOD], 1)
 	assert_false(is_instance_valid(pile))
-	assert_null(player.closest_item)
+	assert_eq(typeof(player.closest_item), TYPE_NIL)
 
 func test_three_page_turns_may_be_shared_but_must_be_grounded_and_in_reach() -> void:
 	var helper := _actor(-2, -1.6)
 	var station := await _station(RitualArtwork.Kind.GRIMOIRE)
 	helper.inventory.add_item(WOOD, 3)
 	station.interact_for_player(helper, true)
+	assert_same(station.artwork.participant, helper)
 	var turn := {"ritual": true, "work": 3}
 	player.position.y = 0.6
 	station.interact(true, turn)
@@ -120,6 +121,7 @@ func test_three_page_turns_may_be_shared_but_must_be_grounded_and_in_reach() -> 
 	station.interact(true, turn)
 	player.is_stunned = false
 	station.interact(true, turn)
+	assert_same(station.artwork.participant, player)
 	station.interact(true, turn)
 	GameState._physics_process(0.31)
 	station.interact(true, turn)
@@ -176,3 +178,59 @@ func test_real_input_holds_to_brew_and_stops_when_released() -> void:
 	assert_true(station.is_filled)
 	assert_eq(player.inventory.items[WOOD], 0)
 	assert_null(player.closest_item)
+
+func test_free_hand_drives_the_ladle_and_wheel_from_opposite_sides() -> void:
+	var skeleton := player.model.get_node("Skeleton3D") as Skeleton3D
+	var grip := skeleton.find_bone("handslot.r")
+	player.inventory.add_item(WOOD, 6)
+	player.set_physics_process(true)
+	for kind: RitualArtwork.Kind in [RitualArtwork.Kind.CAULDRON, RitualArtwork.Kind.ORRERY]:
+		var station := await _station(kind)
+		var art := station.artwork
+		var stirring := kind == RitualArtwork.Kind.CAULDRON
+		player.position = Vector3(1.43 if stirring else -2.13, 0.02, 0)
+		await get_tree().physics_frame
+		station.interact(true, {})
+		await get_tree().create_timer(0.39).timeout
+		if stirring:
+			station.interact(true, {"ritual": true})
+		var path := AABB(art.hand_target, Vector3.ZERO)
+		var error := 0.0
+		for frame in 24:
+			await skeleton.skeleton_updated
+			var hand := skeleton.to_global(skeleton.get_bone_global_pose(grip).origin)
+			var handle := art._knob.global_position if stirring else art._wheel.to_global(Vector3(0.273, 0.173, 0))
+			error = maxf(error, hand.distance_to(handle))
+			path = path.expand(hand)
+			await get_tree().physics_frame
+		assert_lt(error, 0.025, station.task_name)
+		assert_gt(path.size.z if stirring else path.size.y, 0.22, station.task_name)
+		assert_gt(player.model.global_basis.z.dot(-player.position.normalized()), 0.99)
+		arena.remove_child(art)
+		await get_tree().physics_frame
+		assert_null(player.task_focus)
+		art.free()
+
+func test_rapid_taps_lift_the_page_under_the_fingers_and_reveal_each_seal() -> void:
+	var station := await _station(RitualArtwork.Kind.GRIMOIRE)
+	var art := station.artwork
+	var skeleton := player.model.get_node("Skeleton3D") as Skeleton3D
+	player.inventory.add_item(WOOD, 3)
+	player.set_physics_process(true)
+	station.interact(true, {})
+	await get_tree().create_timer(0.4).timeout
+	await skeleton.skeleton_updated
+	var palm := skeleton.get_bone_global_pose(skeleton.find_bone("handslot.r")).origin
+	var finger := skeleton.get_bone_global_pose(skeleton.find_bone("hand.r")).basis * Vector3(0, 0.125, -0.052)
+	var corner := art._book.to_global(Vector3(0.47, 0.145, 0.46))
+	assert_lt(skeleton.to_global(palm + finger).distance_to(corner), 0.025)
+	assert_false(art._page.visible)
+	for index in RitualStation.PAGES:
+		station.interact(true, {"ritual": true})
+		await get_tree().create_timer(0.335).timeout
+		assert_true(art._page.visible)
+		assert_true(art._sigils[index + 1].is_visible_in_tree())
+	await get_tree().create_timer(0.49).timeout
+	assert_false(art._page.visible)
+	assert_true(art._sigils.back().is_visible_in_tree())
+	assert_true(station.is_filled)

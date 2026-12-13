@@ -10,13 +10,21 @@ func _init(node: CharacterBody3D) -> void:
 func _ready() -> void:
 	set_physics_process(false)
 
-func focus_task(station: Node3D) -> void:
+func focus_task(station: RitualStation, skill: bool) -> void:
 	character.task_focus = station
-	_focus_until = GameState.simulation_msec + 480
+	var duration := 530 if skill else 880
+	if station.kind == RitualArtwork.Kind.ORRERY and not station.is_filled:
+		duration = RitualStation.PERIOD_MSEC
+	elif station.kind == RitualArtwork.Kind.GRIMOIRE:
+		duration = 970
+	_focus_until = GameState.simulation_msec + duration
 	set_physics_process(true)
 
 func _physics_process(_delta: float) -> void:
-	if GameState.simulation_msec >= _focus_until or character.is_dead or character.is_stunned:
+	var station := character.task_focus as RitualStation
+	if GameState.simulation_msec >= _focus_until or character.is_dead or character.is_stunned or character.item != null \
+			or not is_instance_valid(station) or not station.is_inside_tree() or station.artwork.participant != character \
+			or character.global_position.distance_squared_to(station.artwork.global_position) > (character.interact_radius + 0.75) ** 2:
 		character.task_focus = null
 		set_physics_process(false)
 
@@ -36,7 +44,8 @@ func handle(_delta: float) -> void:
 		character.rpc("play_action_animation", &"Throw")
 	elif character.closest_item != null:
 		character.cooldown_timer.start()
-		character.rpc("play_action_animation", &"Interact")
+		if not character.closest_item is RitualStation:
+			character.rpc("play_action_animation", &"Interact")
 		character.closest_item.interact(true, {"ritual": true} if ritual else {})
 
 func _update_target() -> void:
@@ -56,7 +65,7 @@ func _update_target() -> void:
 		if distance < best_distance:
 			best_distance = distance
 			next_closest_item = collider
-	if next_closest_item == character.closest_item:
+	if next_closest_item != null and next_closest_item == character.closest_item:
 		return
 	if is_instance_valid(character.closest_item):
 		character.closest_item.notice(false)

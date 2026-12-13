@@ -40,14 +40,19 @@ func get_is_static() -> bool:
 func get_hunter_can_interact() -> bool:
 	return true
 
+func _should_broadcast_interaction() -> bool:
+	return false
+
 func do_interact(_enable: bool, payload: Dictionary) -> void:
 	if not is_multiplayer_authority():
 		return
-	var player_position: Vector3 = payload.get("position", Vector3.ZERO)
+	var caller: CharacterBody3D = payload.get("caller")
+	var player_position: Vector3 = caller.global_position if caller != null else payload.get("position", Vector3.ZERO)
 	var door_position: Vector3 = body.global_transform.origin
 	var axis_value: float = (player_position.z - door_position.z) if ORIENTATION == "horizontal" else (player_position.x - door_position.x)
+	var open_sign := 1.0 if axis_value >= 0.0 else -1.0
 	var is_open := not is_equal_approx(open_target_degrees, 0.0)
-	open_target_degrees = 0.0 if is_open else signf(axis_value) * OPEN_DEGREES
+	open_target_degrees = 0.0 if is_open else open_sign * OPEN_DEGREES
 
 func _animate_to(target: float) -> void:
 	audio_player.play()

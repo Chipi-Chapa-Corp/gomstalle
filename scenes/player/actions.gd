@@ -25,12 +25,16 @@ func handle_ability() -> void:
 		is_using_ability = true
 		character.ability_cooldown_timer.start()
 		character.dash = character.dash_speed
-		character.anim_tree.set("parameters/IW/Roll_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		character.trigger_one_shot(character.OneShotAction.ROLL)
 		await character.get_tree().create_timer(0.1).timeout
+		if not is_instance_valid(character) or not character.is_inside_tree():
+			return
 		character.regular_collider.disabled = true
 		character.dash_collider.disabled = false
 		character.velocity.y = character.dash_height
 		await character.get_tree().create_timer(1.4).timeout
+		if not is_instance_valid(character) or not character.is_inside_tree():
+			return
 		character.regular_collider.disabled = false
 		character.dash_collider.disabled = true
 		is_using_ability = false
@@ -39,26 +43,31 @@ func handle_jump() -> void:
 	if not Input.is_action_just_pressed("jump") or is_jumping:
 		return
 	is_jumping = true
-	character.anim_tree.set("parameters/IW/Jump_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	character.trigger_one_shot(character.OneShotAction.JUMP)
 	await character.get_tree().create_timer(0.2).timeout
+	if not is_instance_valid(character) or not character.is_inside_tree():
+		return
 	character.velocity.y = character.jump_height
 	await character.get_tree().create_timer(1.3).timeout
+	if not is_instance_valid(character) or not character.is_inside_tree():
+		return
 	is_jumping = false
 
 func handle_attack() -> void:
 	if not character.is_hunter or not Input.is_action_just_pressed("attack"):
 		return
 	if character.attack_cooldown_timer.time_left <= 0.0:
-		character.attack_audio_player.play()
 		character.attack_cooldown_timer.start()
 		character.attack_hitbox.monitoring = true
-		character.anim_tree.set("parameters/IW/Attack_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		character.trigger_one_shot(character.OneShotAction.ATTACK)
 		await character.get_tree().create_timer(character.attack_time).timeout
+		if not is_instance_valid(character) or not character.is_inside_tree():
+			return
 		character.attack_hitbox.monitoring = false
 
 func handle_emote() -> void:
 	if Input.is_action_just_pressed("emote"):
-		character.anim_tree.set("parameters/IW/Cheer_OS/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		character.trigger_one_shot(character.OneShotAction.CHEER)
 
 func handle_rotation(delta: float) -> void:
 	if Input.is_action_pressed("aim"):
@@ -84,7 +93,7 @@ func _mouse_ground_hit() -> Vector3:
 	return hit if hit != null else Vector3.INF
 
 func handle_attacked_body(body: Node3D) -> void:
-	if character.is_dead or not character.is_hunter:
+	if not character.is_multiplayer_authority() or character.is_dead or not character.is_hunter:
 		return
 	if body is CharacterBody3D and not body.is_hunter:
 		character.request_kill(body.peer_id)

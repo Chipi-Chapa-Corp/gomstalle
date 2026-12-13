@@ -46,9 +46,23 @@ func test_do_spawn_without_before_spawn_is_safe() -> void:
 func test_set_path_updates_spawner() -> void:
 	var spawner := SpawnerScript.new()
 	_created_nodes.append(spawner)
-	spawner.SpawnerNode = MultiplayerSpawner.new()
-	_created_nodes.append(spawner.SpawnerNode)
 	add_child(spawner)
 	var path := NodePath(".")
 	spawner.set_path(path)
 	assert_eq(spawner.SpawnerNode.spawn_path, path, "set_path should update spawn_path")
+
+func test_set_path_reparents_staged_nodes() -> void:
+	var spawner := SpawnerScript.new()
+	_created_nodes.append(spawner)
+	add_child(spawner)
+	var staged := Node3D.new()
+	staged.name = "42"
+	spawner._staging_container.add_child(staged)
+	var target_container := Node.new()
+	target_container.name = "PlayersContainer"
+	add_child(target_container)
+	_created_nodes.append(target_container)
+
+	spawner.set_path(target_container.get_path())
+	assert_eq(staged.get_parent(), target_container, "Staged node should reparent into target container")
+	assert_eq(spawner._staging_container.get_child_count(), 0, "Staging container should be empty after reparent")

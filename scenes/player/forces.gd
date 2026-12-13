@@ -9,8 +9,8 @@ func _init(node: CharacterBody3D) -> void:
 func handle(delta: float) -> void:
 	character.velocity.y += -character.gravity * delta
 
-	for i in range(character.get_slide_collision_count()):
-		var collision = character.get_slide_collision(i)
+	for collision_index in range(character.get_slide_collision_count()):
+		var collision = character.get_slide_collision(collision_index)
 		var collider = collision.get_collider()
 		var normal = collision.get_normal()
 		if collider != null and collider.is_in_group("stunning") and collider.get_can_stun(character, normal):
@@ -28,3 +28,5 @@ func set_dead(state: bool) -> void:
 	else:
 		character.playback.travel("Ressurrect_A", true)
 		await character.get_tree().create_timer(0.6).timeout
+		if not is_instance_valid(character) or not character.is_inside_tree():
+			return

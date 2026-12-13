@@ -6,11 +6,14 @@ signal peer_list_changed(peers: Array[Dictionary])
 signal lobby_created(error)
 signal lobby_joined(error)
 signal lobby_match_list_updated(lobbies: Array)
+signal server_disconnected
+signal client_world_ready(peer_id: int)
 
 var connected_players_metadata: Array[Dictionary] = []
 
 var _backend: Node
 var _is_dev_mode := false
+var _ready_world_peers: Array[int] = []
 
 func _ready() -> void:
 	_is_dev_mode = OS.get_cmdline_args().has("--dev")
@@ -24,6 +27,7 @@ func _ready() -> void:
 	multiplayer_api.peer_connected.connect(_on_peer_connected)
 	multiplayer_api.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer_api.connected_to_server.connect(_on_connected_to_server)
+	multiplayer_api.server_disconnected.connect(_on_server_disconnected)
 
 func is_dev_mode() -> bool:
 	return _is_dev_mode
@@ -33,22 +37,33 @@ func is_ready() -> bool:
 
 func is_host() -> bool:
 	var multiplayer_api := get_tree().get_multiplayer()
-	return multiplayer_api.multiplayer_peer != null and multiplayer_api.is_server()
+	var peer := multiplayer_api.multiplayer_peer
+	return peer != null and not peer is OfflineMultiplayerPeer and multiplayer_api.is_server()
 
 func current_lobby_id() -> int:
 	return _backend.current_lobby_id
 
 func create_lobby() -> void:
 	connected_players_metadata.clear()
+	_ready_world_peers.clear()
 	_backend.create_lobby()
 
 func join_lobby(lobby_id: int) -> void:
 	connected_players_metadata.clear()
+	_ready_world_peers.clear()
 	_backend.join_lobby(lobby_id)
 
 func leave_lobby() -> void:
 	_backend.leave_lobby()
 	connected_players_metadata.clear()
+	_ready_world_peers.clear()
+
+func set_match_started(started: bool) -> void:
+	_backend.set_lobby_joinable(not started)
+	_backend.set_lobby_state("started" if started else "waiting")
+
+func get_peer_name(peer_id: int) -> String:
+	return _backend.get_peer_name(peer_id)
 
 func refresh_lobby_list() -> void:
 	_backend.refresh_lobby_list()
@@ -63,6 +78,29 @@ func get_connected_peer_ids() -> Array[int]:
 			peer_ids.append(player_metadata["peer_id"])
 	return peer_ids
 
+func notify_world_loaded() -> void:
+	var multiplayer_api := get_tree().get_multiplayer()
+	if multiplayer_api.multiplayer_peer == null or multiplayer_api.is_server():
+		return
+	_report_world_ready.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER)
+
+func get_ready_world_peers() -> Array[int]:
+	return _ready_world_peers.duplicate()
+
+func is_peer_world_ready(peer_id: int) -> bool:
+	return _ready_world_peers.has(peer_id)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _report_world_ready() -> void:
+	if not is_host():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id == 0:
+		return
+	if not _ready_world_peers.has(sender_id):
+		_ready_world_peers.append(sender_id)
+	client_world_ready.emit(sender_id)
+
 func _on_backend_lobby_created(error) -> void:
 	if error == null:
 		_add_player_metadata(get_tree().get_multiplayer().get_unique_id())
@@ -70,8 +108,18 @@ func _on_backend_lobby_created(error) -> void:
 	lobby_created.emit(error)
 
 func _on_connected_to_server() -> void:
-	_add_player_metadata(get_tree().get_multiplayer().get_unique_id())
+	var multiplayer_api := get_tree().get_multiplayer()
+	_add_player_metadata(multiplayer_api.get_unique_id())
+	for remote_peer_id in multiplayer_api.get_peers():
+		_add_player_metadata(remote_peer_id)
 	peer_list_changed.emit(connected_players_metadata)
+
+func _on_server_disconnected() -> void:
+	_backend.leave_lobby()
+	connected_players_metadata.clear()
+	_ready_world_peers.clear()
+	peer_list_changed.emit(connected_players_metadata)
+	server_disconnected.emit()
 
 func _on_peer_connected(peer_id: int) -> void:
 	_add_player_metadata(peer_id)
@@ -79,6 +127,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	player_joined.emit(peer_id)
 
 func _on_peer_disconnected(peer_id: int) -> void:
+	_ready_world_peers.erase(peer_id)
 	_remove_player_metadata(peer_id)
 	peer_list_changed.emit(connected_players_metadata)
 	player_left.emit(peer_id)
@@ -101,12 +150,4 @@ func _has_player_metadata(peer_id: int) -> bool:
 	return false
 
 func _build_player_metadata(peer_id: int) -> Dictionary:
-	var player_name := ""
-	if not _is_dev_mode and _backend.is_ready():
-		if peer_id == get_tree().get_multiplayer().get_unique_id():
-			player_name = Steam.getPersonaName()
-		else:
-			player_name = Steam.getFriendPersonaName(peer_id)
-	if player_name.is_empty():
-		player_name = str(peer_id)
-	return {"peer_id": peer_id, "name": player_name}
+	return {"peer_id": peer_id, "name": _backend.get_peer_name(peer_id)}

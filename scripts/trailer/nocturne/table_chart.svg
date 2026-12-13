@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="960" viewBox="0 0 1340 960">
+	<defs>
+		<radialGradient id="vellum">
+			<stop stop-color="#f9dea1"/>
+			<stop offset=".73" stop-color="#efd18e"/>
+			<stop offset="1" stop-color="#c78e52"/>
+		</radialGradient>
+		<path id="fir" d="M0-29L-15 2L-10 1L-22 19L-3 15V26H4V15L22 19L9 1L16 2Z" fill="#5a6145"/>
+		<g id="wood">
+			<use href="#fir" x="30" y="-35"/>
+			<use href="#fir" x="-14" y="-21"/>
+			<use href="#fir" x="-45" y="12"/>
+			<use href="#fir" x="58" y="19"/>
+			<use href="#fir" x="9" y="30"/>
+		</g>
+	</defs>
+	<path fill="url(#vellum)" stroke="#986734" stroke-width="6" d="M12 9L236 18L257 8L500 14L553 8L872 20L1318 6L1333 203L1320 285L1332 486L1320 678L1334 947L1040 939L902 955L756 942L629 948L606 937L353 946L95 939L11 951L19 835L9 532L19 451L8 302Z"/>
+	<g fill="none" stroke="#935637">
+		<rect x="42" y="42" width="1256" height="876" stroke-width="8"/>
+		<rect x="54" y="54" width="1232" height="852" stroke-width="3"/>
+		<path d="M54 270L1286 280M54 482L1286 487M54 694L1286 698M364 54V906M676 54V906M978 54V906M54 54L1286 906M1286 54L54 906" stroke-width="2" opacity=".3"/>
+	</g>
+	<path fill="none" stroke="#738a74" stroke-width="27" d="M63 139Q131 150 138 218T104 368Q65 503 186 540T347 671Q398 781 562 810T753 898"/>
+	<g transform="translate(710 403) rotate(14)" stroke="#825f42" fill="none">
+		<path d="M-50 361H-117L-303 220L-376 0L-304-220L-117-355H117L304-220L376 0L303 220L117 361H50" stroke-width="7"/>
+		<path d="M-41 327V391H41V327M-41 355H41M-41 369H41" stroke-width="6"/>
+	</g>
+	<g>
+		<use href="#wood" x="252" y="149"/><use href="#wood" x="413" y="797"/>
+		<use href="#wood" x="928" y="817"/><use href="#wood" x="1160" y="153"/>
+		<use href="#wood" x="1130" y="685"/><use href="#wood" x="1199" y="795"/>
+	</g>
+	<use href="#wood" x="172" y="630"/>
+	<path fill="none" stroke="#b12529" stroke-width="16" stroke-linecap="round" stroke-dasharray="23 26" d="M272 443Q235 584 366 639C441 668 454 772 533 815Q578 839 601 805"/>
+	<path d="M586 797L615 763L618 811Z" fill="#b12529"/>
+	<path fill="#b12529" d="M197 321L224 300L267 352L315 289L338 308L286 373L343 426L318 443L266 392L211 450L190 428L249 371Z"/>
+	<path fill="none" stroke="#ac2530" stroke-width="7" d="M328 277C220 218 123 362 182 434S400 473 359 337Q340 287 291 274"/>
+</svg>

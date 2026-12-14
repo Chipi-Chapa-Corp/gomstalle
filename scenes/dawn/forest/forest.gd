@@ -17,13 +17,13 @@ const MARSH := Vector2(14, -1)
 const GREENWOOD := Color("684335")
 const BEDROCK := Color("575760")
 const LICHEN := Color("66763a")
+const FUNGUS := Color("8fe8d6")
 const WIND := 0.13
 const FIELD := Clearing.LIMIT
 const PLATEAU := 4.8
 const SCARP := 2.9
 const CLIFF_STEP := 0.34
 const CLIFF_ROWS := 48
-const STRATA: Array[Color] = [Color("8b8579"), Color("9e9079"), Color("7b8089"), Color("938780"), Color("a59a85")]
 const CLIFF_CHUNK := 72
 const CLIFF_TUCK := 2.9
 const CLIFF_LIFT := 7.0
@@ -510,24 +510,36 @@ func _scarp() -> void:
 	cracks.fractal_octaves = 3
 	var faces: Array[PackedVector3Array] = []
 	var paints: Array[PackedColorArray] = []
+	var beds: Array[PackedFloat32Array] = []
+	var ledges: Array[Vector2i] = []
+	var travels := PackedFloat32Array()
 	var travel := 0.0
 	for column in feet.size():
 		travel += feet[column].distance_to(feet[column - 1]) if column > 0 else 0.0
+		travels.append(travel)
 		var foot := feet[column]
 		var normal := outward[column]
 		var crest := _height(foot.x + normal.x * CLIFF_TUCK, foot.y + normal.y * CLIFF_TUCK)
 		var layer := 0.9 + 0.55 * strata.get_noise_1d(travel * 2.0)
 		var tilt := 2.6 * strata.get_noise_1d(travel * 2.2 + 140.0) + 0.6 * strata.get_noise_1d(travel * 7.0 + 410.0)
 		var buttress := 0.55 * strata.get_noise_1d(travel * 2.6 + 300.0)
+		var slope := PackedFloat32Array()
+		for step in 33:
+			slope.append(_height(foot.x + normal.x * step * 0.1, foot.y + normal.y * step * 0.1))
+		var shelves := Vector2(crest * (0.36 + 0.07 * strata.get_noise_1d(travel * 0.7 + 520.0)), crest * (0.69 + 0.05 * strata.get_noise_1d(travel * 0.6 + 880.0)))
+		var lower := smoothstep(-0.3, 0.2, strata.get_noise_1d(travel * 0.45 + 610.0)) * maxf(0.0, _reach(slope, shelves.x) - 0.3 - 0.08 - 0.12 * shelves.x)
+		var upper := smoothstep(-0.4, 0.1, strata.get_noise_1d(travel * 0.4 + 700.0)) * maxf(0.0, _reach(slope, shelves.y) - 0.3 - 0.08 - 0.12 * shelves.y - lower)
 		var face := PackedVector3Array()
 		var paint := PackedColorArray()
+		var bedding := PackedFloat32Array()
 		for row in CLIFF_ROWS + 1:
 			var rise := float(row) / CLIFF_ROWS
 			var height := lerpf(-0.4, crest + 0.3, rise)
 			var bed := height / layer + tilt + 0.35 * sin(height * 1.7 + travel * 0.21)
 			var stratum := floorf(bed)
 			var lip := bed - stratum
-			var depth := 0.08 + (CLIFF_TUCK - 0.7) * pow(clampf(height / crest, 0.0, 1.0), 1.7)
+			var lean := 0.08 + (CLIFF_TUCK - 0.7) * pow(clampf(height / crest, 0.0, 1.0), 1.7)
+			var depth := maxf(lean, 0.08 + 0.12 * maxf(height, 0.0) + lower * smoothstep(shelves.x - 0.06, shelves.x + 0.06, height) + upper * smoothstep(shelves.y - 0.06, shelves.y + 0.06, height))
 			depth -= (0.22 + 0.3 * absf(strata.get_noise_1d(stratum * 29.0))) * lip * lip * lip
 			depth += buttress * smoothstep(0.3, 1.6, height)
 			var spacing := 1.5 + 0.7 * absf(strata.get_noise_1d(stratum * 17.0))
@@ -535,18 +547,20 @@ func _scarp() -> void:
 			var joint := 1.0 - smoothstep(0.0, 0.07, minf(seam, 1.0 - seam))
 			depth += 0.4 * smoothstep(0.3, 0.62, cracks.get_noise_2d(travel * 0.55, stratum * 4.3))
 			depth += 0.18 * joint + 0.12 * cracks.get_noise_2d(travel * 0.8 + stratum * 9.1, height * 0.4) + 0.05 * cracks.get_noise_2d(travel * 3.1, height * 2.3)
-			depth = maxf(depth, 0.03 if height < 0.8 else 0.32)
+			depth = maxf(minf(depth, _reach(slope, height) - 0.1), 0.03 if height < 0.8 else 0.32)
 			if row == CLIFF_ROWS:
 				depth = CLIFF_TUCK + 0.3
 				height = _height(foot.x + normal.x * depth, foot.y + normal.y * depth) - 0.2
 			face.append(Vector3(foot.x + normal.x * depth, height, foot.y + normal.y * depth))
-			var rock: Color = STRATA[posmod(int(stratum) * 7 + int(stratum * stratum), STRATA.size())]
 			var damp := 1.0 - 0.2 * smoothstep(0.2, 0.6, cracks.get_noise_2d(travel * 0.45, 77.0))
-			var tone := rock * damp * (0.62 + 0.5 * lip) * (1.0 - 0.45 * joint)
-			var ledge := (1.0 - smoothstep(0.08, 0.24, lip)) * smoothstep(0.3, 0.8, height) * smoothstep(-0.45, 0.2, cracks.get_noise_2d(travel * 0.9, stratum * 2.7))
-			paint.append(tone.lerp(LICHEN * 1.15, ledge * 0.9))
+			paint.append(Color.WHITE * damp * (1.0 - 0.45 * joint))
+			bedding.append(bed)
 		faces.append(face)
 		paints.append(paint)
+		beds.append(bedding)
+		var rows := Vector2i(((shelves + Vector2(0.4, 0.4)) / (crest + 0.7) * CLIFF_ROWS).ceil())
+		ledges.append(Vector2i(rows.x if lower > 0.3 else 0, rows.y if upper > 0.3 else 0))
+	var circuit := travel + feet[0].distance_to(feet[-1])
 	for first in range(0, feet.size(), CLIFF_CHUNK):
 		var last := mini(first + CLIFF_CHUNK, feet.size())
 		var cliff := Shape.new()
@@ -559,7 +573,8 @@ func _scarp() -> void:
 				var facing := upward.cross(along).normalized()
 				if facing.dot(Vector3(outward[index].x, 0.0, outward[index].y)) > 0.0:
 					facing = -facing
-				cliff.point(face[row] * Vector3(1.0, 1.0 / CLIFF_LIFT, 1.0), (facing * Vector3(1.0, CLIFF_LIFT, 1.0)).normalized(), paints[index][row], 0.5)
+				var stretch := travels[index] + (circuit if column >= feet.size() else 0.0)
+				cliff.point(face[row] * Vector3(1.0, 1.0 / CLIFF_LIFT, 1.0), (facing * Vector3(1.0, CLIFF_LIFT, 1.0)).normalized(), paints[index][row], 0.4, Vector2(stretch, beds[index][row]))
 		var count := last - first + 1
 		for row in CLIFF_ROWS:
 			cliff.strip(row * count, count)
@@ -574,15 +589,18 @@ func _scarp() -> void:
 		var foot := feet[column]
 		var normal := Vector3(outward[column].x, 0.0, outward[column].y)
 		var face := faces[column]
-		var length := _random.randf_range(1.4, 3.6)
+		var tops := [CLIFF_ROWS - 1, ledges[column].x - 1, ledges[column].y - 1].filter(func(top: int) -> bool: return top > 0)
+		var top: int = tops[_random.randi() % tops.size()]
+		var crown := top == CLIFF_ROWS - 1
+		var length := _random.randf_range(1.4, 3.6) if crown else _random.randf_range(0.5, 1.5)
 		var path: Array[Vector4] = []
 		var sway := normal.cross(Vector3.UP) * _random.randf_range(-0.5, 0.5)
 		for knot in 9:
 			var share := knot / 8.0
-			var row := int(round(lerpf(CLIFF_ROWS - 1, CLIFF_ROWS - 1 - length / face[CLIFF_ROWS].y * CLIFF_ROWS, share)))
+			var row := int(round(lerpf(top, top - length / face[CLIFF_ROWS].y * CLIFF_ROWS, share)))
 			var anchor := face[clampi(row, 0, CLIFF_ROWS)]
 			var bulge := sway * sin(share * PI) + Vector3(normal.x, 0.0, normal.z) * (-0.07 - 0.05 * sin(share * 7.0))
-			path.append(Vector4(anchor.x + bulge.x, anchor.y, anchor.z + bulge.z, lerpf(0.15, 0.03, share) * _random.randf_range(0.8, 1.2)))
+			path.append(Vector4(anchor.x + bulge.x, anchor.y, anchor.z + bulge.z, lerpf(0.15 if crown else 0.07, 0.025, share) * _random.randf_range(0.8, 1.2)))
 		roots.timber(path, GREENWOOD * _random.randf_range(0.7, 1.0), 6)
 		column += _random.randi_range(4, 11)
 	var tangle := MeshInstance3D.new()
@@ -593,6 +611,10 @@ func _scarp() -> void:
 	var bush := _bank()
 	var fronds: Array[Transform3D] = []
 	var crowns: Array[Transform3D] = []
+	var bloom := RandomNumberGenerator.new()
+	bloom.seed = 40417
+	var brackets := Shape.new()
+	var saplings: Array[Transform3D] = []
 	for index in feet.size():
 		var foot := feet[index]
 		var normal := outward[index]
@@ -604,8 +626,60 @@ func _scarp() -> void:
 			var lip := foot + normal * (CLIFF_TUCK + _random.randf_range(0.0, 0.9))
 			var size := _random.randf_range(0.8, 1.5)
 			crowns.append(_placement(Clearing.point(lip, _height(lip.x, lip.y) - 0.1), size, size * _random.randf_range(0.7, 1.1)))
+		var village := absf(foot.x - Clearing.DECK.x) < 4.0 and foot.y < -18.0
+		if bloom.randf() < 0.09 and not village:
+			var stand := foot + normal * (CLIFF_TUCK + bloom.randf_range(0.6, 2.4))
+			var size := bloom.randf_range(0.22, 0.4)
+			if not _reserved(stand, 2.14 * size) and not _under_oak(stand, size) and _valley(stand.x, stand.y) < 0.6:
+				saplings.append(_placement(Clearing.point(stand, _height(stand.x, stand.y) - 0.2), size, size * bloom.randf_range(0.9, 1.25)))
+		for row: int in [ledges[index].x, ledges[index].y]:
+			if row == 0:
+				continue
+			var brink := faces[index][row - 1]
+			var perch := faces[index][row + 1]
+			var seat := brink.lerp(perch, bloom.randf_range(0.35, 0.75))
+			seat.y = perch.y - 0.05
+			var roll := bloom.randf()
+			if roll < 0.45:
+				var size := bloom.randf_range(0.5, 0.95)
+				fronds.append(_placement(seat, size, size * bloom.randf_range(0.8, 1.3)))
+			elif roll < 0.55:
+				var size := bloom.randf_range(0.45, 0.8)
+				crowns.append(_placement(seat, size, size * bloom.randf_range(0.6, 0.9)))
+			if bloom.randf() < 0.15:
+				var deeper := Vector3(normal.x, 0.0, normal.y)
+				var drop := row - 2
+				for bracket in bloom.randi_range(5, 10):
+					if drop < 10:
+						break
+					var spot := faces[(index + bloom.randi_range(-2, 2)) % feet.size()][drop]
+					var radius := bloom.randf_range(0.08, 0.19) * (1.0 - 0.06 * bracket)
+					brackets.mound(spot + deeper * radius * 0.3, Vector3(radius, radius * 0.3, radius), FUNGUS * bloom.randf_range(0.75, 1.1), 0.9)
+					drop -= bloom.randi_range(1, 2)
+				if bloom.randf() < 0.5:
+					var lamp := OmniLight3D.new()
+					lamp.position = faces[index][maxi(row - 5, 2)] - deeper * 0.45
+					lamp.light_color = Color("5fe0d0")
+					lamp.light_energy = 0.32
+					lamp.omni_range = 1.7
+					lamp.omni_attenuation = 1.2
+					lamp.light_specular = 0.2
+					lamp.light_volumetric_fog_energy = 0.0
+					add_child(lamp)
 	_batch(fern.mesh(), fronds, false, _foliage)
 	_batch(bush.mesh(), crowns, true, _foliage)
+	_batch(_fir(1, 1), saplings, true, null)
+	var glow := MeshInstance3D.new()
+	glow.mesh = brackets.mesh()
+	glow.material_override = _material
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(glow)
+
+func _reach(slope: PackedFloat32Array, height: float) -> float:
+	for step in range(1, slope.size()):
+		if slope[step] > height:
+			return 0.1 * (step - 1 + clampf(inverse_lerp(slope[step - 1], slope[step], height), 0.0, 1.0))
+	return 0.1 * (slope.size() - 1)
 
 func _crest(toward: Vector2, setback: float) -> Vector3:
 	var near := 0.0

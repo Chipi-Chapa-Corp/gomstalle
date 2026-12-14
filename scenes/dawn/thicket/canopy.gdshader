@@ -89,8 +89,10 @@ void fragment() {
 		NORMAL = normalize(NORMAL + detail * cross(NORMAL, slope) / max(0.0000001, area + 2.0 * length(slope)));
 		light += 0.53 * tip + 0.17 * rim + 0.16 * mottle;
 	}
-	ALBEDO = pow(clamp(tint, 0.0, 1.0), vec3(2.2));
-	BACKLIGHT = sqrt(ALBEDO) * vec3(1.39, 1.11, 0.61) * light;
+	float foreground = smoothstep(0.7, 3.0, length(VERTEX));
+	tint = mix(vec3(dot(tint, vec3(0.3, 0.55, 0.15))) * vec3(0.82, 0.95, 1.08), tint, 0.6 + 0.4 * foreground);
+	ALBEDO = pow(clamp(tint, 0.0, 1.0), vec3(2.2)) * mix(0.4, 1.0, foreground);
+	BACKLIGHT = sqrt(ALBEDO) * vec3(1.39, 1.11, 0.61) * light * foreground * foreground;
 	ROUGHNESS = 0.91;
 	SPECULAR = 0.0;
 }

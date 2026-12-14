@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D faults : repeat_enable, filter_linear_mipmap;
+uniform sampler2D faults : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float wind = 0.0;
 varying vec3 world;
 varying vec3 local;
@@ -46,6 +46,32 @@ float bark_split(float line, float width) {
 	float split = smoothstep(-pixel, pixel, groove + width) - smoothstep(-pixel, pixel, groove - width);
 	float glint = 1.0 - smoothstep(0.008, 0.064 + pixel, abs(groove - width - 0.07));
 	return (1.0 - smoothstep(0.09, 0.24, pixel)) * (0.25 * glint * smoothstep(0.0, 0.08, width) - 0.54 * split);
+}
+
+float stone(sampler2D map, vec3 point, vec3 weight) {
+	return dot(weight, vec3(texture(map, point.zy).r, texture(map, point.xz).r, texture(map, point.xy).r));
+}
+
+vec4 rock_facet(vec2 point, out vec2 tilt) {
+	vec2 cell = floor(point);
+	vec2 center = fract(point);
+	vec2 nearest = vec2(8.0);
+	vec3 chosen = vec3(0.0);
+	tilt = vec2(0.0);
+	for (int row = -1; row <= 1; row++) {
+		for (int column = -1; column <= 1; column++) {
+			vec2 neighbor = vec2(float(column), float(row));
+			vec3 seed = bark_seed(cell + neighbor + 71.0);
+			vec2 offset = neighbor + 0.12 + 0.76 * seed.xy - center;
+			float distance_sq = dot(offset, offset);
+			float closer = step(distance_sq, nearest.x);
+			chosen = mix(chosen, seed, closer);
+			tilt = mix(tilt, offset, closer);
+			nearest.y = min(nearest.y, max(nearest.x, distance_sq));
+			nearest.x = min(nearest.x, distance_sq);
+		}
+	}
+	return vec4(sqrt(nearest.y) - sqrt(nearest.x), chosen);
 }
 
 #include "res://scenes/dawn/cutaway.gdshaderinc"
@@ -100,17 +126,48 @@ void fragment() {
 		NORMAL = normalize(NORMAL + detail * cross(NORMAL, slope) / max(0.0000001, area + 1.8 * length(slope)));
 		ROUGHNESS = 0.86 - 0.12 * lip * detail;
 		SPECULAR = 0.15;
+	} else if (COLOR.a < 0.45) {
+		vec3 weight = pow(abs(orientation), vec3(4.0));
+		weight /= dot(weight, vec3(1.0));
+		float detail = 1.0 - smoothstep(0.04, 0.2, length(fwidth(UV)));
+		float chip = stone(grain, world * 1.3, weight);
+		float grit = stone(faults, world * 0.83, weight);
+		float cover = stone(grain, world * 0.31, weight);
+		float sweep = texture(grain, UV * vec2(0.061, 0.17)).r - 0.5;
+		float bed = UV.y + 0.16 * sweep + 0.04 * (chip - 0.5);
+		float stratum = floor(bed);
+		float lip = fract(bed);
+		vec3 kind = bark_seed(vec2(stratum, 17.0));
+		vec2 tilt;
+		vec4 facet = rock_facet(vec2(UV.x * (0.7 + 0.5 * kind.z) + kind.x * 9.0, lip * 1.05 + stratum * 3.0), tilt);
+		float crack = (1.0 - smoothstep(0.0, 0.025 + fwidth(facet.x), facet.x)) * smoothstep(0.3, 0.7, facet.y);
+		float crease = 1.0 - smoothstep(0.0, 0.045 + fwidth(bed), lip);
+		float ledge = smoothstep(0.83, 0.99, lip);
+		float profile = smoothstep(0.0, 0.16, lip) * (1.0 - ledge) * (0.7 + 0.3 * lip);
+		vec3 tone = mix(vec3(0.44, 0.46, 0.5), vec3(0.5, 0.5, 0.46), step(0.5, kind.y)) * (0.84 + 0.26 * kind.z);
+		tone *= mix(vec3(0.55, 0.6, 0.66), vec3(1.0), smoothstep(-0.2, 3.2, world.y));
+		tone *= (0.8 + 0.3 * facet.w) * (0.72 + 0.3 * chip + 0.3 * grit);
+		tone *= (1.0 - 0.62 * crease * detail) * (1.0 - 0.4 * crack * detail) * (1.0 + 0.24 * ledge);
+		float growth = 0.62 * ledge + 0.5 * max(orientation.y, 0.0) + 1.0 * (cover - 0.5) + 0.3 * (chip - 0.5);
+		float fringe = 0.05 + fwidth(growth);
+		float moss = smoothstep(0.55 - fringe, 0.55 + fringe, growth);
+		paint *= mix(tone, vec3(0.3, 0.37, 0.15) * (0.55 + 0.7 * chip), moss);
+		float height = (0.13 * profile + 0.13 * dot(tilt, facet.yz - 0.5) - 0.022 * crack) * (1.0 - 0.7 * moss) + 0.012 * moss * chip;
+		vec3 slope = dFdx(height) * dFdy(VERTEX) - dFdy(height) * dFdx(VERTEX);
+		float area = length(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		NORMAL = normalize(NORMAL + detail * cross(NORMAL, slope) / max(0.0000001, area + length(slope)));
+		ROUGHNESS = 0.86 - 0.08 * ledge + 0.08 * moss;
+		SPECULAR = 0.1;
 	} else if (COLOR.a < 0.6) {
 		vec3 weight = orientation * orientation;
 		weight /= dot(weight, vec3(1.0));
-		float rock = dot(weight, vec3(texture(grain, world.yz * 0.21).r, texture(grain, world.xz * 0.17).r, texture(grain, world.xy * 0.21).r));
-		vec2 face = world.xz + world.y * vec2(-0.29, 0.23);
-		float chip = texture(grain, face).r;
+		float rock = stone(grain, world * vec3(0.21, 0.17, 0.21), weight);
+		float chip = stone(grain, world, weight);
 		float moss = smoothstep(0.72, 0.78, local.y + (rock - 0.5) * 1.4 + (chip - 0.5) * 0.6);
-		float seam = texture(faults, (world.xy + world.zy * 0.7) * vec2(0.11, 0.23) + rock * 0.056).r;
-		float shale = texture(grain, face * vec2(4.2, 1.7) + rock * 0.05).r;
-		float grit = texture(grain, (world.xz + world.y * vec2(0.19, -0.22)) * 14.7).r;
-		float cleft = texture(faults, face * 1.74 + 0.068 * vec2(chip, shale)).r;
+		float seam = stone(faults, world * vec3(0.11, 0.23, 0.11) + rock * 0.056, weight);
+		float shale = stone(grain, world * vec3(1.7, 4.2, 1.7) + rock * 0.05, weight);
+		float grit = stone(grain, world * 14.7, weight);
+		float cleft = stone(faults, world * 1.74 + 0.068 * vec3(chip, shale, chip), weight);
 		float core = smoothstep(0.03, 0.18, cleft + 0.24 * (grit - 0.5));
 		float vein = cleft + 0.19 * (shale - 0.5) + 0.11 * (grit - 0.5);
 		float quartz = smoothstep(0.68, 0.81, grit + 0.4 * (shale - 0.5));
@@ -132,6 +189,11 @@ void fragment() {
 		float spores = dot(weight, vec3(texture(grain, world.yz * 3.43).r, texture(grain, world.xz * 3.43).r, texture(grain, world.xy * 3.43).r));
 		float fuzz = dot(weight, vec3(texture(grain, world.yz * 14.9).r, texture(grain, world.xz * 14.9).r, texture(grain, world.xy * 14.9).r));
 		paint *= 0.46 + 0.56 * clump + 0.42 * spores + 0.29 * smoothstep(0.65, 0.69, spores) + 0.34 * (fuzz - 0.5);
+	} else if (COLOR.a < 0.95) {
+		float gills = texture(grain, world.xz * 9.1 + world.y * 3.7).r;
+		paint *= 0.55 + 0.5 * gills;
+		EMISSION = paint * paint * vec3(0.5, 1.1, 1.0) * (0.35 + 0.65 * smoothstep(0.0, -0.6, orientation.y));
+		ROUGHNESS = 0.6;
 	} else {
 		vec2 point = world.xz + world.y * vec2(0.47, 0.72);
 		float brush = texture(grain, point * 0.29).r;

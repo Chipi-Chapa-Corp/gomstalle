@@ -19,6 +19,7 @@ const BEDROCK := Color("575760")
 const LICHEN := Color("66763a")
 const FUNGUS := Color("8fe8d6")
 const EMBER := Color("ffc278")
+const NOTCHES: Array[Vector2] = [Vector2(-9.9, 22.2), Vector2(13.0, 22.0), Vector2(29.0, -11.0)]
 const SHRINES: Array[Vector2] = [Vector2(-11.5, 22.0), Vector2(22.0, 16.0), Vector2(-24.0, -13.0), Vector2(15.0, -21.5), Vector2(26.0, 8.0)]
 const WIND := 0.13
 const FIELD := Clearing.LIMIT
@@ -238,7 +239,11 @@ func _height(east: float, south: float) -> float:
 	var valley := _valley(east, south) * smoothstep(9.0, 16.0, rear)
 	var scarp := PLATEAU + 1.6 * ridge + smoothstep(3.0, 13.0, rear) * (2.2 + 5.2 * ridge - 14.0 * valley)
 	var village := 1.0 - smoothstep(12.0, 18.0, Vector2(east, south).distance_to(Vector2(Clearing.DECK.x, Clearing.DECK.z)))
-	var terrace := (LEDGE + 0.3 * ridge + 0.4 * _setback.get_noise_2d(east * 2.6, south * 2.6)) * smoothstep(0.0, BANK, margin) + 0.35 * smoothstep(BANK, recess, margin)
+	var cut := 0.0
+	for notch in NOTCHES:
+		var axis := notch.normalized()
+		cut = maxf(cut, (1.0 - smoothstep(0.35, 1.1, absf(axis.cross(Vector2(east, south))))) * float(axis.dot(Vector2(east, south)) > 0.0))
+	var terrace := (LEDGE + 0.3 * ridge + 0.4 * _setback.get_noise_2d(east * 2.6, south * 2.6)) * (1.0 - 0.36 * cut) * smoothstep(0.0, BANK, margin) + 0.35 * smoothstep(BANK, recess, margin)
 	var crest := lerpf(terrace, lerpf(scarp, PLATEAU, village), smoothstep(recess, recess + SCARP, margin))
 	return crest + smoothstep(10.0, 84.0, rear) * (22.0 + 28.0 * ridge) * (1.0 - village)
 

@@ -337,8 +337,8 @@ void fragment() {
 			relief -= groove * 0.02;
 			tint *= 1.0 - groove * 0.72;
 			float filled = smoothstep(-0.05, 0.0, mix(0.4, 1.7, wake) - point.y);
-			tint = mix(tint, mix(vec3(0.28, 0.43, 0.69), vec3(1.0, 0.43, 0.082), filled), inlay);
-			light = inlay * mix(0.23, 3.82, filled) + 0.86 * exp(-11.0 * stroke) * step(1.0, wake);
+			tint = mix(tint, mix(vec3(0.19, 0.29, 0.45), vec3(1.0, 0.43, 0.082), filled), inlay);
+			light = inlay * mix(0.11, 3.82, filled) + 0.86 * exp(-11.0 * stroke) * step(1.0, wake);
 		}
 	} else if (style == 8 || style == 9) {
 		vec2 grain_uv = vec2(137.0 * UV.x + 0.57 * broad + 0.31 * strokes, UV.y * 4.65);

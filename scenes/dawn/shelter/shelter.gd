@@ -96,6 +96,16 @@ func setup(kind: int, variant: int) -> void:
 		glow.omni_attenuation = 0.62
 		glow.visible = kind == 0
 		add_child(glow)
+	if kind == 1:
+		var bounce := OmniLight3D.new()
+		bounce.position = Vector3(0, 0.62, 0)
+		bounce.light_color = Color("ffb877")
+		bounce.light_specular = 0.0
+		bounce.light_energy = 0.3
+		bounce.omni_range = 2.3
+		bounce.omni_attenuation = 1.1
+		bounce.light_volumetric_fog_energy = 0.0
+		add_child(bounce)
 
 func activate(wake: float) -> void:
 	model.set_instance_shader_parameter(&"wake", wake)

@@ -263,11 +263,11 @@ func _log() -> void:
 	var lengths_left := PackedFloat32Array()
 	var lengths_right := PackedFloat32Array()
 	for rib in RIBS:
-		lengths_left.append(random.randf_range(-2.12, -1.77))
-		lengths_right.append(random.randf_range(1.77, 2.12))
+		lengths_left.append(random.randf_range(-2.04, -1.9))
+		lengths_right.append(random.randf_range(1.9, 2.04))
 	var splinters := PackedVector2Array()
 	for column in RIBS * FLUTES.size():
-		splinters.append(Vector2(pow(random.randf(), 2.4), pow(random.randf(), 2.4)) * 0.4)
+		splinters.append(Vector2(pow(random.randf(), 2.4), pow(random.randf(), 2.4)) * 0.12)
 	for row in 25:
 		for rib in RIBS:
 			for index in FLUTES.size():

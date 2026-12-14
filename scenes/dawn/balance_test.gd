@@ -26,6 +26,11 @@ func _init() -> void:
 	if _patrol(0) != _patrol(10):
 		_fail("The troll tracked an unseen gnome")
 	_scent()
+	for kind in kind_wins.size():
+		for start: Vector2 in [Vector2(-6, -8), Vector2(-6, 0), Vector2(0, -12)]:
+			_carry(kind, start)
+	for turn in 8:
+		_roar_flight(Vector2.from_angle(turn * TAU / 8))
 	_reachable()
 	for index in Night.Map.LOGS.size():
 		_log_abuser(index)
@@ -74,6 +79,39 @@ func _patrol(hiding_place: int) -> PackedVector2Array:
 		night.step(DELTA)
 		trace.append(troll.pos)
 	return trace
+
+func _roar_flight(direction: Vector2) -> void:
+	var night := Night.new()
+	night.kind = Night.Abilities.CRAG
+	var bots := Instinct.new(5)
+	var troll := night.actors[Night.TROLL]
+	var gnome := night.actors[0]
+	for slot in range(1, night.actors.size()):
+		night.actors[slot].bot = false
+	gnome.pos = night.paths.slide(troll.pos + direction * 6.0, Vector2.ZERO, false)
+	night.control(Night.TROLL, Vector2.ZERO, direction, Night.POWER)
+	for tick in ceili(Night.Abilities.ROAR_TIME / DELTA):
+		bots.think(night, DELTA)
+		night.step(DELTA)
+	if troll.cooldown <= 0.0 or gnome.exposed > 0.0:
+		_fail("A gnome %s of the troll stood in the roar's blast" % direction)
+
+func _carry(kind: int, start: Vector2) -> void:
+	var night := Night.new()
+	night.kind = kind
+	var bots := Instinct.new(7)
+	var troll := night.actors[Night.TROLL]
+	for slot in Night.TROLL:
+		night.actors[slot].bot = false
+	night.sack.append(0)
+	night.actors[0].captive = true
+	troll.pos = start
+	var limit := start.distance_to(Night.Map.DEN) / 4.0 + Night.STASH_TIME
+	while night.den.is_empty() and night.elapsed < limit:
+		bots.think(night, DELTA)
+		night.step(DELTA)
+	if night.den.is_empty():
+		_fail("Troll kind %d carried a gnome from %s around the pen" % [kind, start])
 
 func _scent() -> void:
 	var cap: Vector2 = Night.Map.CAPS[0]

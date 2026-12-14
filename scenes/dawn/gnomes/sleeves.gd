@@ -7,7 +7,7 @@ var _shoulders: Array[MeshInstance3D] = []
 var _elbows: Array[MeshInstance3D] = []
 var _knuckles: Array[MeshInstance3D] = []
 var _spool: MeshInstance3D
-var _variant := -1
+var _pattern: Gnome.Pattern
 var _rest := 0.0
 var _flex := 0.0
 var _swing := Vector2.ZERO
@@ -37,13 +37,12 @@ func _piece(parent: Node3D) -> MeshInstance3D:
 
 
 func _fit(hero: Gnome) -> void:
-	_variant = hero.variant
+	_pattern = hero.pattern
 	scale = hero.torso.get_parent_node_3d().scale
-	var pattern := Gnome.patterns[_variant]
 	for index in 2:
-		_shoulders[index].mesh = pattern.sleeves[index]
-		_elbows[index].mesh = pattern.cuffs[index]
-		_knuckles[index].mesh = pattern.fingers[index]
+		_shoulders[index].mesh = _pattern.sleeves[index]
+		_elbows[index].mesh = _pattern.cuffs[index]
+		_knuckles[index].mesh = _pattern.fingers[index]
 		_elbows[index].position = hero.elbows[index].position
 		_knuckles[index].position = hero.knuckles[index].position
 
@@ -55,7 +54,7 @@ func pose(hero: Gnome, action: StringName, phase: float, reach: float, delta: fl
 		_swing = Vector2.ZERO
 		hide()
 		return
-	if _variant != hero.variant:
+	if _pattern != hero.pattern:
 		_fit(hero)
 	_rest = _rest + delta if action == &"idle" else 0.0
 	_spool.visible = action == &"plant"

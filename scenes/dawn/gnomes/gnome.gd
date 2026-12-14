@@ -17,13 +17,13 @@ const EMOTES := [
 	[&"bow", &"look", &"hips", &"warm"],
 ]
 const CHEERS := [&"pump", &"leap", &"clap", &"stomp", &"salute"]
-const RESTS := [&"behind", &"hang", &"hang", &"thumbs", &"hang"]
+const RESTS := [&"hang", &"hang", &"hang", &"thumbs", &"hang"]
 const SPELLS := [7.3, 6.1, 6.7, 8.4, 7.7]
 const PIVOT := Vector3(0, 0.0, 0.13)
 
 static var cloth := ShaderMaterial.new()
 static var millinery: Dictionary[int, ArrayMesh] = {}
-static var patterns: Dictionary[int, Pattern] = {}
+static var patterns: Dictionary[Vector2i, Pattern] = {}
 
 var frame: Node3D
 var figure: Vector3
@@ -56,6 +56,8 @@ var caging := 0.0
 var dazing := 0.0
 var manner: Vector3
 var variant: int
+var outfit := Pattern.Outfit.KAFTAN
+var pattern: Pattern
 var sway := Vector3.ZERO
 var sway_speed := Vector3.ZERO
 var footing: Array[Vector3] = [Vector3.INF, Vector3.INF]
@@ -86,9 +88,10 @@ func setup(index: int) -> void:
 	manner = MANNERS[index]
 	var offset := get_index() - index
 	age = index * 2.371 + offset * 1.317
-	if not patterns.has(index):
-		patterns[index] = Pattern.new(index)
-	var pattern := patterns[index]
+	var look := Vector2i(index, outfit)
+	if not patterns.has(look):
+		patterns[look] = Pattern.new(index, outfit)
+	pattern = patterns[look]
 	frame = Node3D.new()
 	add_child(frame)
 	var breadth: float = [1.05, 1.0, 0.95, 1.13, 0.95][index]
@@ -98,8 +101,8 @@ func setup(index: int) -> void:
 	stride_scale = 1.0 / figure.z
 	stride = fposmod(index * 0.382 + offset * 0.219, 1.0)
 	torso = _dress(frame, pattern.coat)
-	if index == 0 or index == 4:
-		cape = _dress(torso, pattern.mantle, Vector3(0, 22.72, -11.4 if index == 0 else -8.86))
+	if pattern.mantle:
+		cape = _dress(torso, pattern.mantle, Vector3(0, 22.72, -8.86))
 	head = _dress(torso, pattern.face, Vector3(0, 33.4, 8.6) if index == 0 else Vector3.UP * 37.86)
 	expression = ShaderMaterial.new()
 	expression.shader = preload("expression.gdshader")
@@ -201,7 +204,7 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 		var flex := 0.54 + 0.13 * sprint - 0.22 * drive + 0.07 * shift * side
 		elbows[index].rotation = Vector3.LEFT * (0.29 + flex * moving * (1.0 - dashing) + 0.31 * sneaking + 0.16 * trapped * strain + 0.29 * reaching)
 		_step(index, side, cadence, lift, phase, delta)
-	if variant == 0 or variant == 4:
+	if cape:
 		cape.rotation = Vector3(0.33 + 0.23 * moving + 0.062 * bounce + 0.027 * glance, 0.04 * swing, 0.026 * swing)
 		cape.set_instance_shader_parameter(&"curl", Vector2(0.08 + 0.28 * moving + 0.14 * sneaking, 0.09 * shift))
 	var clock := age * manner.x
@@ -533,7 +536,7 @@ func _follow(delta: float) -> void:
 	hat.rotation += Vector3(sway.x, 0, sway.z)
 	for braid in braids:
 		braid.rotation += Vector3(1.6 * sway.x, 0, 1.3 * sway.z)
-	if variant == 0 or variant == 4:
+	if cape:
 		cape.rotation += Vector3(1.2 * sway.x, 0, 0.6 * sway.z)
 
 
@@ -746,7 +749,7 @@ func _step(index: int, side: int, cadence: float, lift: float, phase: float, del
 	roll = lerpf(roll, 0.23 - 0.26 * side, jumping)
 	var ankle := Vector3(side * (6.36 + 1.9 * sneaking), 4.04 + lift + rise, forward)
 	var grounded := (1.0 - jumping) * (1.0 - trapped) * (1.0 - reaching) * (1.0 - dazing)
-	catches[index] = maxf(0.0, catches[index] - delta / 0.24)
+	catches[index] = maxf(0.0, catches[index] - delta / (0.24 + 0.14 * sneaking))
 	var last := frame.to_local(prints[index]) if prints[index] != Vector3.INF else ankle
 	if progress < contact and catches[index] == 0.0:
 		if footing[index] == Vector3.INF:
@@ -761,7 +764,7 @@ func _step(index: int, side: int, cadence: float, lift: float, phase: float, del
 			catches[index] = 1.0
 	else:
 		footing[index] = Vector3.INF
-		slips[index] *= exp(-delta * 9.0)
+		slips[index] *= exp(-delta * (9.0 - 3.5 * sneaking))
 	ankle.y += 3.6 * sqrt(sin(PI * catches[index])) * grounded * (1.0 - 0.6 * sneaking)
 	var placed := ankle + slips[index] * grounded
 	var shift := Vector2(placed.x - last.x, placed.z - last.z)

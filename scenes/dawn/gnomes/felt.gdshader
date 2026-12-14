@@ -91,6 +91,7 @@ float sprig(vec2 point) {
 }
 
 #include "zoom.gdshaderinc"
+#include "style.gdshaderinc"
 void fragment() {
 	fade_near_camera(INV_VIEW_MATRIX[3].xyz, FRAGCOORD.xy);
 	vec3 dye = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
@@ -140,6 +141,14 @@ void fragment() {
 		relief = (yarn + slub * 0.45 + nap * 0.11) * (knit ? 0.0032 : 0.0019);
 		ROUGHNESS = 0.84 + knot * 0.15 - yarn * 0.12;
 		RIM = 0.22 + 0.14 * nap;
+		if (COLOR.a > 0.98) {
+			float mottle = smoothstep(-0.35, 0.35, wash + 0.5 * knot);
+			dye = mix(dye * vec3(0.62, 0.55, 0.42), dye * vec3(0.86, 0.79, 0.58), mottle * 0.7);
+			ROUGHNESS = 0.48 + 0.2 * mottle;
+			SPECULAR = 0.4;
+			RIM = 0.1;
+			relief -= 0.0007 * mottle;
+		}
 	} else if (COLOR.a > 0.76) {
 		float staple = grain(point * vec2(2.94, 1.06) + knot * 0.57 + wash);
 		float wool = fine * (staple * 0.72 + fuzz * 0.37) + medium * knot * 0.67;
@@ -151,21 +160,24 @@ void fragment() {
 		float strand = grain(point * vec2(3.13, 0.265) + wash * 0.47 + sin(0.29 * local_position.y));
 		float shade = smoothstep(1.0, 8.0, -local_position.z) * smoothstep(-5.3, 5.0, local_position.y);
 		dye *= 0.93 + 0.19 * wash + medium * strand * 0.53 + fine * fuzz * 0.19;
-		dye *= mix(vec3(1.0), vec3(0.52, 0.59, 0.68), shade);
+		dye *= mix(vec3(1.0), vec3(0.6, 0.5, 0.42), shade);
 		RIM = 0.26;
 		relief = (medium * strand + fine * fuzz * 0.29) * 0.00064;
 	} else if (COLOR.a > 0.38) {
 		float patina = smoothstep(-0.2, 0.49, wash + knot * 0.41);
-		float wear = fine * fuzz + medium * knot;
+		float wear = medium * knot;
 		float crease = (1.0 - smoothstep(0.01, 0.098, abs(wash + 0.16 * knot))) * medium;
-		dye *= 0.76 + 0.42 * patina + 0.29 * wear - 0.19 * crease;
-		ROUGHNESS = 0.59 + 0.19 * wash + 0.11 * wear + 0.21 * crease;
+		float burnish = smoothstep(0.15, 0.6, knot + 0.4 * wash);
+		dye *= 0.74 + 0.36 * patina + 0.2 * wear - 0.08 * crease + 0.15 * burnish;
+		ROUGHNESS = 0.42 + 0.14 * wash + 0.1 * wear + 0.3 * crease;
+		SPECULAR = 0.45;
 		relief = 0.00066 * (wear - 0.52 * crease + patina * 0.34);
 	} else if (COLOR.a > 0.25) {
 		METALLIC = 0.38;
 		ROUGHNESS = 0.57 + 0.23 * knot;
 		dye *= 0.94 + 0.43 * wash;
 	}
+	relief *= STYLE_RELIEF;
 	vec3 across = dFdx(VERTEX);
 	vec3 along = dFdy(VERTEX);
 	vec3 tangent = cross(along, NORMAL);
@@ -175,5 +187,5 @@ void fragment() {
 	NORMAL = normalize(NORMAL - sign(area) * slope / max(0.0000001, abs(area)));
 	SPECULAR *= daylight;
 	RIM *= daylight;
-	ALBEDO = dye * daylight;
+	ALBEDO = restyle(dye) * daylight;
 }

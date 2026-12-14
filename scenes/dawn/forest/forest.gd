@@ -4,6 +4,8 @@ const GROUND := preload("res://scenes/dawn/forest/soil.gdshader")
 const WOODLAND := preload("res://scenes/dawn/forest/woodland.gdshader")
 const Clearing := preload("res://scenes/dawn/clearing.gd")
 const Paths := preload("res://scenes/dawn/paths.gd")
+const Bole := preload("res://scenes/dawn/forest/bole.gd")
+const Shelter := preload("res://scenes/dawn/shelter/shelter.gd")
 const MILL_YARD := Rect2(-2.05, -2.52, 6.25, 4.1)
 const MILL_STREAM := Rect2(1.05, 1.58, 3.15, 4.74)
 const CAVE := Rect2(-29, 0.6, 10.0, 10.8)
@@ -20,10 +22,13 @@ const FIELD := Clearing.LIMIT
 const PLATEAU := 4.8
 const SCARP := 2.9
 const CLIFF_STEP := 0.34
-const CLIFF_ROWS := 26
+const CLIFF_ROWS := 48
+const STRATA: Array[Color] = [Color("8b8579"), Color("9e9079"), Color("7b8089"), Color("938780"), Color("a59a85")]
 const CLIFF_CHUNK := 72
 const CLIFF_TUCK := 2.9
 const CLIFF_LIFT := 7.0
+const LIFT := Vector2(5, -21)
+const WINDFALL := [Vector4(-6, 21, -0.08, 10.0), Vector4(9, 21, 2.95, 6.0)]
 const BRIDGE_GROVE := [
 	Vector3(-20.3, 1.91, -55), Vector3(-24.6, 1.46, -63), Vector3(-16.8, 1.86, -55),
 	Vector3(-25.5, 1.37, -69), Vector3(-19.1, 1.59, -63), Vector3(-16.3, 1.32, -63),
@@ -94,6 +99,19 @@ class Shape:
 				point(position, direction, tint * (0.92 + 1.45 * rib), 0.16, uv)
 			if index > 0:
 				strip(points.size() - 2 * (sides + 1), sides + 1)
+
+	func lobed(base: Vector3, tip: Vector3, width: float, color: Color) -> void:
+		var along := tip - base
+		var across := along.cross(Vector3.UP).normalized() * width
+		var lift := across.cross(along).normalized()
+		if lift.y < 0:
+			lift = -lift
+		var middle := points.size()
+		point(base + along * 0.5 + lift * width * 0.3, lift, color * 1.08, 1.0, Vector2(0, 0.5))
+		for corner in Bole.LEAF:
+			point(base + along * corner.y + across * corner.x, (lift + across.normalized() * corner.x * 0.3).normalized(), color * (0.72 + 0.34 * corner.y), 1.0, corner)
+		for corner in Bole.LEAF.size():
+			indices.append_array(PackedInt32Array([middle, middle + 1 + corner, middle + 1 + (corner + 1) % Bole.LEAF.size()]))
 
 	func mound(center: Vector3, size: Vector3, tint: Color, surface: float, sides := 7) -> void:
 		var phase := center.x * 32.6 + center.z * 14.3
@@ -173,6 +191,7 @@ func setup() -> void:
 	_trees()
 	_stones()
 	_scarp()
+	_landmarks()
 	_understory()
 	_old_growth()
 	_sedges()
@@ -342,8 +361,10 @@ func _instances(mesh: Mesh, transforms: Array[Transform3D], shadows: bool, mater
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = batch
 	instance.material_override = material
-	if material != _material:
+	if material in [_foliage, _duff]:
 		instance.add_to_group(&"thin")
+	else:
+		instance.set_meta(&"placements", transforms)
 	if not shadows:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
@@ -378,14 +399,19 @@ func _trees() -> void:
 					var root := Vector3(fir.x, _height(fir.x, fir.z) - 0.5, fir.z)
 					var basis := Basis(Vector3.UP, fir.x).scaled_local(Vector3(0.73, 1.0, 0.73) * fir.y)
 					trees.append(Transform3D(basis, root))
-			_batch(_fir(layer, variant), trees, layer == 0)
+			_batch(_fir(layer, variant), trees, layer == 0, null)
 
 func _fir(layer: int, variant: int) -> ArrayMesh:
 	var tree := Shape.new()
 	var lean := _random.randf_range(-0.76, 0.76)
-	tree.timber([Vector4(0, -0.5, 0, 1.08), Vector4(0.08, 1.1, 0, 0.58),
-		Vector4(lean * 0.22, 3.8, 0.11, 0.43), Vector4(lean * 0.5, 8, 0, 0.33),
-		Vector4(lean, 15.6, 0, 0.035)], GREENWOOD, 13 - layer * 4)
+	var spine: Array[Vector4] = [Vector4(0, -0.5, 0, 1.0), Vector4(0.08, 1.1, 0, 0.6),
+		Vector4(lean * 0.22, 3.8, 0.11, 0.45), Vector4(lean * 0.5, 8, 0, 0.33),
+		Vector4(lean, 15.6, 0, 0.035)]
+	var wood := Bole.new()
+	if layer == 0:
+		wood.tube(spine, 0.4, 24, PackedFloat32Array([0.6, 2.7, 4.9]))
+	else:
+		tree.timber(spine, GREENWOOD, 13 - layer * 4)
 	var tint: Color = [Color("3c6247"), Color("2a5549"), Color("314c38")][variant]
 	var branches: int = [86, 51, 35][layer]
 	for branch in branches:
@@ -404,7 +430,7 @@ func _fir(layer: int, variant: int) -> ArrayMesh:
 			elbow.y -= span * 0.086
 			tree.timber([Vector4(start.x, start.y, start.z, span * 0.042),
 				Vector4(elbow.x, elbow.y, elbow.z, span * 0.024),
-				Vector4(tip.x, tip.y, tip.z, 0.013)], GREENWOOD * 0.69, 3)
+				Vector4(tip.x, tip.y, tip.z, 0.013)], GREENWOOD * 0.69, 6)
 		else:
 			_spray(tree, start, tip, thickness * 1.28, shade, 5 - layer)
 		var sprays: int = [9, 4, 2][layer]
@@ -417,26 +443,29 @@ func _fir(layer: int, variant: int) -> ArrayMesh:
 			var end := stem + direction * width * 1.43 - Vector3.UP * width * _random.randf_range(0.33, 1.67)
 			var teeth := 1 if layer > 0 else 4 if slope < 0.42 else 2
 			_spray(tree, stem, end, width * (0.57 + layer * 0.13), shade * _random.randf_range(0.75, 1.16), teeth)
-	return tree.mesh()
+	var result := tree.mesh()
+	result.surface_set_material(0, _material)
+	if layer == 0:
+		wood.commit(result, Shelter.material)
+	return result
 
 func _spray(tree: Shape, start: Vector3, tip: Vector3, width: float, shade: Color, teeth: int) -> void:
 	var axis := tip - start
 	var across := axis.cross(Vector3.UP).normalized()
-	var middle := tree.points.size()
-	tree.point(start, Vector3.UP, shade * 0.48)
-	for tooth in teeth:
-		var along := float(tooth + 1) / teeth
+	var needles := teeth + 3
+	for needle in needles:
+		var along := float(needle) / needles
 		var ridge := start + axis * along
-		var next := tree.points.size()
-		tree.point(ridge, Vector3.UP, shade * (0.71 + along * 0.47), 1.0, Vector2(0, along))
+		var back := tree.points.size()
+		tree.point(ridge - axis * 0.3 / needles, Vector3.UP, shade * 0.6, 1.0, Vector2(0, along))
+		tree.point(ridge + axis * 1.25 / needles, Vector3.UP, shade * (0.71 + along * 0.47), 1.0, Vector2(0, along))
 		for side: float in [-1.0, 1.0]:
-			var curl := sin(start.x * 17.0 + tooth * 4.1 + side)
-			var flare := width * (1.23 - along * 0.65 + curl * 0.21)
-			var point := ridge + across * side * flare + axis * (0.57 / teeth) - Vector3.UP * flare * (0.52 + curl * 0.42)
+			var curl := sin(start.x * 17.0 + needle * 4.1 + side)
+			var flare := width * (1.3 - along * 0.8 + curl * 0.3)
+			var point := ridge + across * side * flare + axis * (1.7 / needles) - Vector3.UP * flare * (0.55 + curl * 0.3)
 			var normal := (Vector3.UP + across * side * 0.78).normalized()
 			tree.point(point, normal, shade * (0.99 + curl * 0.24), 1.0, Vector2(side, along))
-		tree.indices.append_array(PackedInt32Array([middle, next, next + 1, middle, next + 2, next]))
-		middle = next
+		tree.indices.append_array(PackedInt32Array([back, back + 1, back + 3, back, back + 2, back + 1]))
 
 func _stones() -> void:
 	for variant in 4:
@@ -487,30 +516,35 @@ func _scarp() -> void:
 		var foot := feet[column]
 		var normal := outward[column]
 		var crest := _height(foot.x + normal.x * CLIFF_TUCK, foot.y + normal.y * CLIFF_TUCK)
-		var layer := 0.95 + 0.45 * strata.get_noise_1d(travel * 2.0)
-		var tilt := 1.7 * strata.get_noise_1d(travel * 1.6 + 140.0)
+		var layer := 0.9 + 0.55 * strata.get_noise_1d(travel * 2.0)
+		var tilt := 2.6 * strata.get_noise_1d(travel * 2.2 + 140.0) + 0.6 * strata.get_noise_1d(travel * 7.0 + 410.0)
 		var buttress := 0.55 * strata.get_noise_1d(travel * 2.6 + 300.0)
 		var face := PackedVector3Array()
 		var paint := PackedColorArray()
 		for row in CLIFF_ROWS + 1:
 			var rise := float(row) / CLIFF_ROWS
 			var height := lerpf(-0.4, crest + 0.3, rise)
-			var bed := height / layer + tilt
+			var bed := height / layer + tilt + 0.35 * sin(height * 1.7 + travel * 0.21)
 			var stratum := floorf(bed)
 			var lip := bed - stratum
 			var depth := 0.08 + (CLIFF_TUCK - 0.7) * pow(clampf(height / crest, 0.0, 1.0), 1.7)
 			depth -= (0.22 + 0.3 * absf(strata.get_noise_1d(stratum * 29.0))) * lip * lip * lip
 			depth += buttress * smoothstep(0.3, 1.6, height)
+			var spacing := 1.5 + 0.7 * absf(strata.get_noise_1d(stratum * 17.0))
+			var seam := fposmod(travel / spacing + stratum * 0.37, 1.0)
+			var joint := 1.0 - smoothstep(0.0, 0.07, minf(seam, 1.0 - seam))
 			depth += 0.4 * smoothstep(0.3, 0.62, cracks.get_noise_2d(travel * 0.55, stratum * 4.3))
-			depth += 0.24 * cracks.get_noise_2d(travel * 0.8 + stratum * 9.1, height * 0.4) + 0.09 * cracks.get_noise_2d(travel * 3.1, height * 2.3)
+			depth += 0.18 * joint + 0.12 * cracks.get_noise_2d(travel * 0.8 + stratum * 9.1, height * 0.4) + 0.05 * cracks.get_noise_2d(travel * 3.1, height * 2.3)
 			depth = maxf(depth, 0.03 if height < 0.8 else 0.32)
 			if row == CLIFF_ROWS:
 				depth = CLIFF_TUCK + 0.3
 				height = _height(foot.x + normal.x * depth, foot.y + normal.y * depth) - 0.2
 			face.append(Vector3(foot.x + normal.x * depth, height, foot.y + normal.y * depth))
-			var band := 0.8 + 0.26 * strata.get_noise_1d(stratum * 37.0 + 11.0)
-			var damp := 1.0 - 0.22 * smoothstep(0.2, 0.6, cracks.get_noise_2d(travel * 0.45, 77.0))
-			paint.append(BEDROCK.lerp(Color("6c6258"), 0.5 + 0.5 * strata.get_noise_1d(stratum * 53.0)) * band * damp * (0.72 + 0.36 * lip))
+			var rock: Color = STRATA[posmod(int(stratum) * 7 + int(stratum * stratum), STRATA.size())]
+			var damp := 1.0 - 0.2 * smoothstep(0.2, 0.6, cracks.get_noise_2d(travel * 0.45, 77.0))
+			var tone := rock * damp * (0.62 + 0.5 * lip) * (1.0 - 0.45 * joint)
+			var ledge := (1.0 - smoothstep(0.08, 0.24, lip)) * smoothstep(0.3, 0.8, height) * smoothstep(-0.45, 0.2, cracks.get_noise_2d(travel * 0.9, stratum * 2.7))
+			paint.append(tone.lerp(LICHEN * 1.15, ledge * 0.9))
 		faces.append(face)
 		paints.append(paint)
 	for first in range(0, feet.size(), CLIFF_CHUNK):
@@ -525,9 +559,7 @@ func _scarp() -> void:
 				var facing := upward.cross(along).normalized()
 				if facing.dot(Vector3(outward[index].x, 0.0, outward[index].y)) > 0.0:
 					facing = -facing
-				var shelf := smoothstep(0.42, 0.72, facing.y)
-				var tint := paints[index][row].lerp(LICHEN * 0.9, shelf * 0.85)
-				cliff.point(face[row] * Vector3(1.0, 1.0 / CLIFF_LIFT, 1.0), (facing * Vector3(1.0, CLIFF_LIFT, 1.0)).normalized(), tint, 0.5)
+				cliff.point(face[row] * Vector3(1.0, 1.0 / CLIFF_LIFT, 1.0), (facing * Vector3(1.0, CLIFF_LIFT, 1.0)).normalized(), paints[index][row], 0.5)
 		var count := last - first + 1
 		for row in CLIFF_ROWS:
 			cliff.strip(row * count, count)
@@ -575,6 +607,76 @@ func _scarp() -> void:
 	_batch(fern.mesh(), fronds, false, _foliage)
 	_batch(bush.mesh(), crowns, true, _foliage)
 
+func _crest(toward: Vector2, setback: float) -> Vector3:
+	var near := 0.0
+	var far := FIELD.length()
+	for halving in 24:
+		var middle := (near + far) * 0.5
+		if Clearing.rim(toward.normalized() * middle) < 0.0:
+			near = middle
+		else:
+			far = middle
+	var ground := toward.normalized() * (near + setback)
+	return Clearing.point(ground, _height(ground.x, ground.y))
+
+func _landmarks() -> void:
+	_random.seed = 5521
+	var wood := Shape.new()
+	var post := _crest(LIFT, CLIFF_TUCK + 0.7)
+	var edge := _crest(LIFT, 0.2)
+	var reach := (edge - post) * Vector3(1, 0, 1)
+	var jib := post + Vector3.UP * 3.1 + reach * 1.05
+	var timber_tint := Color("6f4a32")
+	wood.timber([Vector4(post.x, post.y - 0.3, post.z, 0.2), Vector4(post.x, post.y + 3.3, post.z, 0.16)] as Array[Vector4], timber_tint, 8)
+	var brace := post + reach.normalized() * -1.3
+	wood.timber([Vector4(brace.x, brace.y - 0.2, brace.z, 0.12), Vector4(post.x, post.y + 2.2, post.z, 0.1)] as Array[Vector4], timber_tint, 7)
+	wood.timber([Vector4(post.x, post.y + 3.1, post.z, 0.13) - Vector4(reach.x, 0, reach.z, 0) * 0.25, Vector4(jib.x, jib.y, jib.z, 0.1)] as Array[Vector4], timber_tint, 7)
+	var basket := jib + Vector3.DOWN * 1.15
+	var rope: Array[Vector4] = []
+	for knot in 5:
+		var along := jib.lerp(basket + Vector3.UP * 0.55, knot / 4.0)
+		rope.append(Vector4(along.x, along.y, along.z, 0.025))
+	wood.timber(rope, Color("b49a6a"), 5)
+	var coil := post + reach.normalized() * -0.6 + Vector3.UP * 0.3
+	for turn in 3:
+		var loop: Array[Vector4] = []
+		for knot in 13:
+			var around := Vector3.RIGHT.rotated(Vector3.UP, knot * TAU / 12) * (0.34 - turn * 0.05)
+			loop.append(Vector4(coil.x + around.x, coil.y + turn * 0.06, coil.z + around.z, 0.03))
+		wood.timber(loop, Color("a8905f"), 5)
+	wood.mound(basket, Vector3(0.62, 0.5, 0.62), Color("8d6a3c"), 0.16, 9)
+	wood.mound(basket + Vector3.UP * 0.32, Vector3(0.66, 0.14, 0.66), Color("6f5230"), 0.16, 9)
+	for side in 4:
+		var hoop := basket + Vector3.UP * 0.4 + Vector3.RIGHT.rotated(Vector3.UP, side * PI / 2 + 0.4) * 0.6
+		wood.timber([Vector4(hoop.x, hoop.y, hoop.z, 0.018), Vector4(basket.x, basket.y + 1.0, basket.z, 0.018)] as Array[Vector4], Color("b49a6a"), 4)
+	for fallen: Vector4 in WINDFALL:
+		var foot := _crest(Vector2(fallen.x, fallen.y), CLIFF_TUCK + 0.5)
+		var heading := Vector3.RIGHT.rotated(Vector3.UP, fallen.z)
+		var trunk: Array[Vector4] = []
+		for knot in 9:
+			var share := knot / 8.0
+			var along := foot + heading * fallen.w * share
+			along.y = _height(along.x, along.z) + lerpf(1.1, 0.55, share) + 0.25 * sin(share * PI)
+			trunk.append(Vector4(along.x, along.y, along.z, lerpf(1.05, 0.5, share) * _random.randf_range(0.95, 1.05)))
+		wood.timber(trunk, Color("5b3d2c"), 14)
+		var plate := foot + Vector3.UP * 1.1 - heading * 0.35
+		wood.mound(plate - heading * 0.2, Vector3(0.7, 2.1, 2.1).rotated(Vector3.UP, fallen.z).abs(), Color("4a3a2c"), 0.5, 11)
+		for spoke in 15:
+			var angle := spoke * TAU / 15 + _random.randf_range(-0.15, 0.15)
+			var outward := heading.cross(Vector3.UP).normalized() * cos(angle) + Vector3.UP * sin(angle)
+			var length := _random.randf_range(1.9, 3.1)
+			var root: Array[Vector4] = []
+			for knot in 6:
+				var share := knot / 5.0
+				var along := plate + outward * length * share - heading * (0.4 * share + 0.5 * share * share)
+				along.y = maxf(along.y - share * share * 0.6, _height(along.x, along.z) - 0.1)
+				root.append(Vector4(along.x, along.y, along.z, lerpf(0.24, 0.035, share)))
+			wood.timber(root, Color("5a4030"), 6)
+	var props := MeshInstance3D.new()
+	props.mesh = wood.mesh()
+	props.material_override = _material
+	add_child(props)
+
 func _old_growth() -> void:
 	_random.seed = 91861
 	for sites: Array in ANCIENT_TREES:
@@ -582,56 +684,53 @@ func _old_growth() -> void:
 		for site: Vector2 in sites:
 			var root := Vector3(site.x, _height(site.x, site.y), site.y)
 			trees.append(_placement(root, _random.randf_range(0.84, 1.09), _random.randf_range(0.85, 1.13)))
-		_batch(_ancient_tree(), trees, true)
+		var oak := Bole.levels(_ancient_tree())
+		for placement in trees:
+			var tree := MeshInstance3D.new()
+			tree.mesh = oak
+			tree.transform = placement
+			add_child(tree)
 
 func _ancient_tree() -> ArrayMesh:
 	var oak := Shape.new()
+	var wood := Bole.new()
 	var bend := _random.randf_range(-1.5, 1.5)
-	var sides := 38
-	oak.timber([Vector4(0, -1.6, 0, 3.1), Vector4(0, 0.6, 0, 2.48),
-		Vector4(0.25, 2.9, 0.24, 1.89), Vector4(bend, 5.2, 0.36, 1.72),
-		Vector4(bend * 1.45, 7.7, 0, 1.61), Vector4(bend, 9.5, -0.5, 1.45),
-		Vector4(0, 12.4, -1.13, 1.32), Vector4(0.6, 17.8, -1.76, 1.04),
-		Vector4(2.46, 26.0, -2.0, 0.34)], GREENWOOD, sides)
-	for vine in 9:
-		var column := (vine * 13 + int(absf(bend) * 7.0)) % sides
+	var buttresses := PackedFloat32Array()
+	for root in 6:
+		buttresses.append(root * TAU / 6 + _random.randf_range(-0.28, 0.28))
+	var columns := 144
+	var trunk := wood.tube([Vector4(0, -1.2, 0, 2.5), Vector4(0, 0.4, 0, 1.98), Vector4(0.15, 2.4, 0.15, 1.52),
+		Vector4(bend * 0.6, 5.0, 0.25, 1.34), Vector4(bend, 8.2, -0.2, 1.17), Vector4(bend * 0.7, 12.4, -1.0, 0.99),
+		Vector4(0.6, 17.8, -1.7, 0.73), Vector4(2.4, 25.0, -2.0, 0.26)], 0.09, columns, buttresses)
+	for vine in 5:
+		var column := (vine * 37 + int(absf(bend) * 40.0)) % columns
 		var phase := vine * 4.6 + bend
-		for bud in 28:
-			var climb := bud * (0.084 + 0.042 * sin(phase)) + 1.0
-			var ring := floori(climb) * (sides + 1) + column
-			var point := oak.points[ring].lerp(oak.points[ring + sides + 1], fmod(climb, 1.0))
-			var radial := oak.normals[ring]
+		for bud in 70:
+			var here := trunk + (bud / 2 + 6) * (columns + 1) + posmod(column + roundi(5.0 * sin(bud * 0.11 + phase)), columns)
+			var radial := wood.normals[here]
 			var across := radial.cross(Vector3.UP)
-			var wave := sin(phase + climb * 6.0)
-			point += across * wave * 0.14
-			var size := 0.19 + 0.095 * sin(bud * 7.82 + phase)
-			var tip := point + (radial * 0.63 + across * (1 if bud % 2 else -1) - Vector3.UP) * size
-			oak.leaf(point - radial * 0.084, tip, size * 0.45, size * 0.57, LICHEN * (0.76 + wave * 0.24))
-	for root in 11:
-		var axis := Vector3.RIGHT.rotated(Vector3.UP, root * 2.4)
+			var size := 0.13 + 0.05 * sin(bud * 7.82 + phase)
+			var point := wood.points[here] + radial * 0.04
+			var tip := point + (radial * 0.5 + across * (1.0 if bud % 2 else -1.0) - Vector3.UP * 0.8) * size * 1.5
+			oak.lobed(point, tip, size * 0.62, LICHEN * (0.8 + 0.22 * sin(bud * 2.1 + phase)))
+	for root in buttresses.size():
+		var axis := Vector3(sin(buttresses[root]), 0, cos(buttresses[root]))
 		var side := axis.cross(Vector3.UP)
-		var path: Array[Vector4] = []
-		var reach := _random.randf_range(4.5, 7.25)
-		for step in 13:
-			var along := step / 12.0
-			var width := pow(1.0 - along, 2.2)
-			var point := axis * (0.8 + reach * along) + side * sin(along * 7.9 + root) * (0.2 + along * 0.75)
-			point = Vector3(bend * 0.42, 0, 0.24).lerp(point, smoothstep(0.0, 0.13, along))
-			point.y = (3.8 + 0.96 * sin(root * 4.1)) * pow(1.0 - along, 6.0) + 0.19 * width - 0.04 + 0.09 * sin(step * 1.13)
-			point.y -= 0.2 * smoothstep(0.63, 1.0, along)
-			var radius := (1.42 + 0.17 * cos(root * 1.24)) * (0.48 + 0.52 * smoothstep(0.0, 0.12, along))
-			path.append(Vector4(point.x, point.y, point.z, 0.034 + radius * width))
-			if step in [2, 4, 6]:
-				point.y += 1.37 * width
-				_moss(oak, point, 0.18 + width * 0.63)
-		oak.timber(path, GREENWOOD * _random.randf_range(0.75, 1.18), 13)
-		var curl: Array[Vector4] = []
-		for index in 9:
-			var point := path[index + 1]
-			var twist := side * cos(root + index * 0.6) + Vector3.UP * sin(root + index * 0.6)
-			var runner := Vector3(point.x, point.y, point.z) + twist * point.w * 0.96
-			curl.append(Vector4(runner.x, runner.y, runner.z, point.w * 0.21))
-		oak.timber(curl, GREENWOOD * 1.14, 7)
+		var reach := _random.randf_range(0.82, 1.14)
+		var sweep := _random.randf_range(-0.55, 0.55)
+		wood.tube([Vector4(axis.x * 0.9, 1.55, axis.z * 0.9, 0.66),
+			Vector4(axis.x * 2.0 * reach, 0.62, axis.z * 2.0 * reach, 0.62),
+			Vector4(axis.x * 3.0 * reach + side.x * sweep, 0.12, axis.z * 3.0 * reach + side.z * sweep, 0.44),
+			Vector4(axis.x * 3.8 * reach - side.x * sweep * 0.4, -0.2, axis.z * 3.8 * reach - side.z * sweep * 0.4, 0.3),
+			Vector4(axis.x * 4.5 * reach + side.x * sweep * 0.5, -0.6, axis.z * 4.5 * reach + side.z * sweep * 0.5, 0.17),
+			Vector4(axis.x * 5.0 * reach + side.x * sweep * 0.8, -1.1, axis.z * 5.0 * reach + side.z * sweep * 0.8, 0.04)], 0.16, 32)
+	for stub in 3:
+		var axis := Vector3.RIGHT.rotated(Vector3.UP, stub * 2.4 + bend)
+		var start := Vector3(bend * 0.2, 3.1 + stub * 0.9, 0.2)
+		var elbow := start + axis * 1.9 + Vector3.UP * 0.35
+		var tip := start + axis * 2.4 + Vector3.UP * 0.75
+		wood.tube([Vector4(start.x, start.y, start.z, 0.5), Vector4(elbow.x, elbow.y, elbow.z, 0.27), Vector4(tip.x, tip.y, tip.z, 0.16),
+			Vector4(tip.x + axis.x * 0.07, tip.y + 0.1, tip.z + axis.z * 0.07, 0.02)], 0.1, 32)
 	for branch in 10:
 		var axis := Vector3.RIGHT.rotated(Vector3.UP, branch * 2.4)
 		var side := axis.cross(Vector3.UP)
@@ -649,8 +748,11 @@ func _ancient_tree() -> ArrayMesh:
 				_moss(oak, limb + Vector3.UP * width, width)
 			if step >= 4:
 				_bough(oak, limb, axis, side)
-		oak.timber(path, GREENWOOD * 0.87, 11)
-	return oak.mesh()
+		wood.tube(path, 0.32, 28)
+	var result := oak.mesh()
+	result.surface_set_material(0, _material)
+	wood.commit(result, Shelter.material)
+	return result
 
 func _moss(shape: Shape, center: Vector3, radius: float) -> void:
 	for tuft in 4:
@@ -673,15 +775,15 @@ func _bough(shape: Shape, center: Vector3, axis: Vector3, side: Vector3) -> void
 		var fork := center + direction * width * 0.58 + Vector3.UP * (rise + 0.28)
 		var tip := fork + direction * width * 0.49 + Vector3.UP * (rise * 0.69 - 0.36)
 		shape.timber([Vector4(center.x, center.y, center.z, 0.105), Vector4(fork.x, fork.y, fork.z, 0.059),
-			Vector4(tip.x, tip.y, tip.z, 0.013)], GREENWOOD * 0.72, 3)
-		var blades := 10 if center.y < 9.5 else 6
+			Vector4(tip.x, tip.y, tip.z, 0.013)], GREENWOOD * 0.72, 6)
+		var blades := 17 if center.y < 9.5 else 9
 		for blade in blades:
 			var along := float(blade) / (blades - 1)
 			var root := fork.lerp(tip, along)
 			var reach := direction.rotated(Vector3.UP, blade * 2.4)
 			var curve := sin(blade * 1.6 + rise * 7.0)
-			var end := root + reach * (0.53 + curve * 0.15) - Vector3.UP * (0.27 + curve * 0.42)
-			shape.leaf(root, end, 0.16, 0.19 - along * 0.075, color * (0.93 + curve * 0.24))
+			var end := root + reach * (0.4 + curve * 0.11) - Vector3.UP * (0.12 + curve * 0.3)
+			shape.lobed(root + Vector3.UP * sin(blade * 4.3) * 0.2, end, 0.17 - along * 0.04, color * (0.93 + curve * 0.24))
 
 func _boulder() -> ArrayMesh:
 	var stone := Shape.new()

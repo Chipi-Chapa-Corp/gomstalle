@@ -2,6 +2,7 @@ extends RefCounted
 
 enum { PLAIN, BARK, CAP, GILLS, MOSS, SKY_LEAVES, RUNE, ROCK, IVORY, VEIL, WART, CROWN, SPORE, SHELF, FOLIAGE }
 
+const Bole := preload("res://scenes/dawn/forest/bole.gd")
 const BARK_COLOR := Color("5b392f")
 const LICHEN := Color("899543")
 const IVY: Array[Vector3] = [
@@ -33,7 +34,7 @@ func build(key: Vector2i, material: ShaderMaterial) -> ArrayMesh:
 		2: _tree()
 		3: _stone()
 	surface.generate_normals()
-	return surface.commit()
+	return Bole.levels(surface.commit())
 
 func _point(position: Vector3, color: Color, style: int = PLAIN, uv := Vector2.ZERO, light := 0.0) -> void:
 	surface.set_color(color)
@@ -504,7 +505,7 @@ func _tree() -> void:
 		center += lean * (0.87 * sin(7 * climb + 0.64) * climb)
 		trunk.append(center)
 		widths.append(1.13 + 0.13 * cos(climb * 10) - climb * climb * 0.91)
-	_limb(trunk, widths, 22, 3, true)
+	_limb(trunk, widths, 26, 6, true, Vector3.ZERO, 0.15)
 	for root in 3:
 		var rotation := Basis(Vector3.UP, root * TAU / 3)
 		var fern_side := -1 if (root + int(phase)) % 2 else 1
@@ -517,7 +518,7 @@ func _tree() -> void:
 		]
 		for step in path.size():
 			path[step] = rotation * path[step]
-		_limb(path, [0.49, 0.62, 0.57, 0.55, 0.46, 0.48, 0.38, 0.24, 0.12], 13, 4, false, rotation.z)
+		_limb(path, [0.49, 0.62, 0.57, 0.55, 0.46, 0.48, 0.38, 0.24, 0.12], 13, 6, false, rotation.z, 0.16)
 		var spur: Array[Vector3] = [
 			Vector3(0.26, 3.45, 0.46), Vector3(0.33, 2.67, 1.08),
 			Vector3(-0.24, 2.07, 1.71), Vector3(-0.78, 1.58, 1.79),
@@ -526,7 +527,7 @@ func _tree() -> void:
 		]
 		for step in spur.size():
 			spur[step] = rotation * spur[step]
-		_limb(spur, [0.38, 0.43, 0.45, 0.43, 0.46, 0.42, 0.31, 0.13], 12, 4, false, rotation.z)
+		_limb(spur, [0.38, 0.43, 0.45, 0.43, 0.46, 0.42, 0.31, 0.13], 12, 6, false, rotation.z, 0.16)
 		_limb([path[4], path[5] + rotation * Vector3(0.31, 0.14, -0.09), rotation * Vector3(1.89, 0.31, 1.78), rotation * Vector3(2.24, 0.07, 2.04), rotation * Vector3(2.87, -0.16, 2.01)], [0.25, 0.31, 0.29, 0.15, 0.07], 6, 3)
 		_limb([spur[4], rotation * Vector3(-0.95, 0.49, 2.06), rotation * Vector3(-0.82, 0.23, 2.44), rotation * Vector3(-0.93, 0.08, 2.7), rotation * Vector3(-0.78, -0.18, 3.27)], [0.25, 0.29, 0.24, 0.16, 0.08], 6, 3)
 		_limb([spur[3], rotation * Vector3(-1.21, 1.52, 1.67), rotation * Vector3(-1.49, 0.98, 1.49), rotation * Vector3(-1.24, 0.61, 1.23), rotation * Vector3(-1.18, -0.26, 1.09)], [0.25, 0.28, 0.24, 0.21, 0.11], 7, 3)
@@ -571,14 +572,14 @@ func _tree() -> void:
 		var twist := direction.cross(Vector3.UP) * random.randf_range(-1, 1)
 		var stem := origin + direction * random.randf_range(2.31, 3.32) + Vector3.UP * 2.17 + twist
 		var elbow := origin + direction * 1.45 + Vector3.UP * 0.74
-		_limb([origin, origin + direction * 0.87 + Vector3.UP * 0.28, elbow, stem - Vector3.UP * 0.98, stem], [0.58, 0.48, 0.36, 0.25, 0.13], 8)
+		_limb([origin, origin + direction * 0.87 + Vector3.UP * 0.28, elbow, stem - Vector3.UP * 0.98, stem], [0.58, 0.48, 0.36, 0.25, 0.13], 8, 4, false, Vector3.ZERO, 0.14)
 		var twig := stem - direction * 1.14 - twist + Vector3.UP * 0.76
 		_limb([elbow, twig - Vector3.UP * 0.71, twig], [0.29, 0.24, 0.12], 5)
 		_crown(stem, 1.87)
 		_crown(twig, 1.41)
 	_crown(trunk.back(), 2.18)
 
-func _limb(path: Array[Vector3], radii: Array[float], ribs: int, precision := 1, hollow := false, facing := Vector3.ZERO) -> void:
+func _limb(path: Array[Vector3], radii: Array[float], ribs: int, precision := 1, hollow := false, facing := Vector3.ZERO, carve := 0.0) -> void:
 	var axis := Vector3.BACK
 	var mantle: Array[Transform3D] = []
 	var distance := 0.0
@@ -607,14 +608,20 @@ func _limb(path: Array[Vector3], radii: Array[float], ribs: int, precision := 1,
 			var flute: float = [-0.11, 0.019, 0.051, 0.016][column % 4]
 			var radius := girth * (1 + flute + 0.058 * sin(5 * angle + 1.2 * distance) + 0.021 * cos(13 * angle - distance))
 			var cavity := smoothstep(0.25, 0.978, cos(angle * 3)) * (1.0 - smoothstep(0.84, 1.99, center.y)) if hollow else 0.0
+			var wood := Bole.relief(Vector3(sin(turn * TAU), 0, cos(turn * TAU)) * radii[0], distance) if carve > 0.0 else Vector2.ZERO
+			radius += girth * carve * wood.x
 			radius *= 1.0 - cavity * 0.68
 			var point := center + (right * sin(angle) + axis * cos(angle)) * radius
-			var shadow := 0.13 * clampf(1.1 - point.y, 0.0, 1.0) + 0.093 * sin(5 * angle) - flute * 2.61 + cavity * 0.46
+			var shadow := 0.13 * clampf(1.1 - point.y, 0.0, 1.0) + 0.093 * sin(5 * angle) - flute * 2.61 + cavity * 0.46 + wood.y * 0.3
 			var glow := cavity * (1.0 - smoothstep(-0.12, 1.02, center.y)) * 1.78
 			if not hollow and point.y < 1.54 and point.length_squared() > 1.28:
 				var radial := Vector2(point.x, point.z).length()
 				glow = (1.0 - smoothstep(0.3, 1.54, point.y)) * (1.0 - smoothstep(1.31, 2.09, radial)) * 0.68
-			_point(point, tint.darkened(shadow), BARK, Vector2(turn * ribs / 15.0, distance), glow)
+			var color := tint
+			if carve > 0.0:
+				var lichen := smoothstep(0.06, 0.2, growth.get_noise_3dv(point * 0.75)) * (1.0 - wood.y)
+				color = Bole.SHADED.lerp(Bole.BARK, clampf(wood.x + 0.45, 0.0, 1.0)).lerp(Bole.LICHEN, lichen * 0.9)
+			_point(point, color.darkened(shadow), BARK, Vector2(turn * ribs / 15.0, distance), glow)
 		if row:
 			_band(ribs * 4 + 1, false)
 	if mantle:
@@ -708,23 +715,29 @@ func _fern(base: Vector3, direction: Vector3, size: float) -> void:
 		_blade(origin, origin + (along - Vector3.UP * height) * length * 0.16, Vector3.UP, length * 0.028, tint, PINNA)
 
 func _crown(center: Vector3, size: float) -> void:
-	var color := Color("1f4937").lerp(Color("677639"), random.randf())
+	var color := Color("2c5138").lerp(Color("77813a"), random.randf())
 	var volume := Vector3(1, 0.62, 1) * size
-	_blob(center, volume, color, SKY_LEAVES)
-	for cluster in 8:
-		var direction := _radial(cluster * 2.4)
-		var tip := center + volume * (direction * 0.77 + Vector3.UP * random.randf_range(-0.62, 0.49))
-		var width := random.randf_range(0.41, 0.66) * size
-		var tilt := Basis(direction.cross(Vector3.UP), random.randf_range(-0.56, 0.36))
-		_blob(tip, Vector3(1, 0.56, 1) * width, color.darkened(random.randf() * 0.27), SKY_LEAVES, tilt)
-		for spray in 4:
-			var axis := direction.rotated(Vector3.UP, spray * 1.78 + phase)
-			var base := tip + tilt * (axis * 0.74 + Vector3.UP * random.randf_range(-0.23, 0.16)) * width
-			var shade := color.darkened(random.randf_range(-0.17, 0.16))
-			for leaf in 3:
-				var spread := axis.rotated(Vector3.UP, (leaf - 1) * 0.54)
-				var end := base + tilt * (spread * random.randf_range(0.42, 0.81) + Vector3.DOWN * random.randf_range(0.09, 0.58)) * width
-				_leaf(base, end, tilt.y, width * random.randf_range(0.13, 0.22), shade, SKY_LEAVES)
+	for cluster in roundi(size * 15.0):
+		var direction := Vector3(random.randfn(), random.randfn(), random.randfn()).normalized()
+		var heart := center + volume * direction * random.randf_range(0.45, 1.0)
+		var shade := color.darkened(random.randf_range(0.0, 0.3) - 0.14 * direction.y)
+		if random.randf() < 0.045:
+			shade = Color("9a6a2c")
+		for leaf in 9:
+			var axis := _radial(leaf * 2.4 + cluster) + Vector3.UP * random.randf_range(-0.7, 0.25) + direction * 0.5
+			var base := heart + axis * random.randf_range(0.02, 0.16)
+			_lobed(base, base + axis.normalized() * random.randf_range(0.25, 0.42), random.randf_range(0.11, 0.17), shade)
+
+func _lobed(base: Vector3, tip: Vector3, width: float, color: Color) -> void:
+	var along := tip - base
+	var across := along.cross(Vector3.UP).normalized() * width
+	var lift := across.cross(along).normalized() * width * 0.3
+	var middle := count
+	_point(base + along * 0.5 + lift, color.lightened(0.08), SKY_LEAVES)
+	for corner in Bole.LEAF:
+		_point(base + along * corner.y + across * corner.x, color.darkened(0.28 - 0.34 * corner.y), SKY_LEAVES, corner)
+	for corner in Bole.LEAF.size():
+		_triangle(middle, middle + 1 + corner, middle + 1 + (corner + 1) % Bole.LEAF.size())
 
 func _stone() -> void:
 	var tint := Color("61697d").lerp(Color("897d79"), random.randf() * 0.68)

@@ -32,12 +32,12 @@ func _ready() -> void:
 	var packed: ShaderMaterial = _weave.duplicate()
 	for index in 2:
 		var grip: Vector3 = Gnome.Pattern.HOLDERS[index] * 0.01
-		packed.set_shader_parameter(PEG[index], Transform3D(Basis.IDENTITY, grip))
+		packed.set_shader_parameter(PEG[index], Transform3D(Basis.from_scale(Vector3.ONE * 0.001), grip))
 	packed.set_shader_parameter(&"spool", Transform3D(Basis.IDENTITY, Gnome.Pattern.SPOOL * 0.01))
 	for slot in Night.TROLL:
 		var kit := MeshInstance3D.new()
 		kit.mesh = _field.mesh
-		kit.custom_aabb = AABB(Vector3(-0.3, -0.16, -0.05), Vector3(0.6, 0.54, 0.36))
+		kit.custom_aabb = AABB(Vector3(-0.3, -0.16, -0.25), Vector3(0.6, 0.54, 0.56))
 		kit.material_override = packed
 		add_child(kit)
 		kits.append(kit)
@@ -52,7 +52,7 @@ func pose(night: Night, look: Look, villagers: Array[Gnome]) -> void:
 		if kit.visible:
 			kit.layers = hero.torso.layers
 			kit.global_transform = hero.torso.global_transform.scaled_local(Vector3.ONE * 100.0)
-			kit.translate_object_local(Vector3.FORWARD * tuck * 0.132)
+			kit.translate_object_local(Vector3.BACK * tuck * 0.132)
 	var giant := night.actors[Night.TROLL]
 	var caught := giant.action == &"stoop"
 	var phase := 1.0 if caught else night.vine_phase()
@@ -123,7 +123,7 @@ func _throw(hero: Gnome, fall: float) -> void:
 			peg = _roll(index, fall)
 		else:
 			peg.origin = _field.to_local(hero.peg_position(index))
-			peg.basis = coil.basis.slerp(Basis.IDENTITY, smoothstep(0.16, release, phase))
+			peg.basis = coil.basis.slerp(Basis.IDENTITY, smoothstep(0.16, release, phase)).scaled(Vector3.ONE * maxf(0.001, smoothstep(0.13, 0.3, phase)))
 		_weave.set_shader_parameter(PEG[index], peg)
 		if index == 1:
 			_weave.set_shader_parameter(&"trailing", peg.origin - _sockets[index])

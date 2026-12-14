@@ -116,12 +116,11 @@ func _ready() -> void:
 	add_child(scent)
 	add_child(snare)
 	add_child(morning)
-	var lanterns := [Vector2(-7.6, -2.95), Vector2(1.95, 5.79), Vector2(13.9, -6.3)]
-	for index in lanterns.size():
+	for index in Map.LANTERNS.size():
 		var post := preload("beacon/beacon.gd").new()
 		add_child(post)
-		post.position = Map.point(lanterns[index])
-		post.rotation.y = -Vector2.LEFT.angle_to(Map.MILL - lanterns[index])
+		post.position = Map.point(Map.LANTERNS[index])
+		post.rotation.y = -Vector2.LEFT.angle_to(Map.MILL - Map.LANTERNS[index])
 		post.setup(index)
 		scenery.append(post)
 	for kind in 4:

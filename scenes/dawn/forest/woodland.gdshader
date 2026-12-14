@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D faults : repeat_enable, filter_linear_mipmap;
 uniform float wind = 0.0;
 varying vec3 world;
@@ -126,10 +126,12 @@ void fragment() {
 		ROUGHNESS = 0.82 + 0.15 * chip;
 		SPECULAR = 0.09;
 	} else if (COLOR.a < 0.8) {
-		vec2 tuft = world.xz + world.y * vec2(-0.74, 0.59);
-		float clump = texture(grain, tuft * 0.77).r;
-		float spores = texture(grain, tuft * 3.43).r;
-		paint *= 0.46 + 0.56 * clump + 0.42 * spores + 0.29 * smoothstep(0.65, 0.69, spores);
+		vec3 weight = orientation * orientation;
+		weight /= dot(weight, vec3(1.0));
+		float clump = dot(weight, vec3(texture(grain, world.yz * 0.77).r, texture(grain, world.xz * 0.77).r, texture(grain, world.xy * 0.77).r));
+		float spores = dot(weight, vec3(texture(grain, world.yz * 3.43).r, texture(grain, world.xz * 3.43).r, texture(grain, world.xy * 3.43).r));
+		float fuzz = dot(weight, vec3(texture(grain, world.yz * 14.9).r, texture(grain, world.xz * 14.9).r, texture(grain, world.xy * 14.9).r));
+		paint *= 0.46 + 0.56 * clump + 0.42 * spores + 0.29 * smoothstep(0.65, 0.69, spores) + 0.34 * (fuzz - 0.5);
 	} else {
 		vec2 point = world.xz + world.y * vec2(0.47, 0.72);
 		float brush = texture(grain, point * 0.29).r;

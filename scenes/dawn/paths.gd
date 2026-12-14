@@ -13,8 +13,12 @@ const MARGIN := 0.04
 const CONTACT := 0.00001
 const LOG_HALF := Vector2(2.0, 1.05)
 const OPENING := 0.73
-const SPRUCE_ROOTS := [Vector3(0.1, -0.8, 1.3), Vector3(-2.3, -0.4, 0.7), Vector3(-4.2, -0.6, 0.8), Vector3(-5.0, 1.0, 0.5),
-	Vector3(2.4, -0.2, 0.7), Vector3(4.2, -0.5, 0.8), Vector3(5.1, 1.0, 0.5), Vector3(-1.5, 1.4, 0.5), Vector3(1.8, 1.5, 0.5)]
+const POST := 0.14
+const SPRUCE_ROOTS := [Vector4(-0.25, -1.75, 1.75, 0.25), Vector4(-1.75, -1.25, 3.75, 0.25), Vector4(4.25, -1.25, 1.25, 0.25), Vector4(0.0, -0.75, 5.5, 0.25),
+	Vector4(0.0, -0.25, 5.0, 0.25), Vector4(0.25, 0.25, 4.25, 0.25), Vector4(0.0, 0.75, 5.0, 0.25), Vector4(0.0, 1.25, 6.0, 0.25), Vector4(-3.5, 1.75, 2.5, 0.25),
+	Vector4(3.25, 1.75, 2.25, 0.25), Vector4(-4.5, 2.25, 0.5, 0.25), Vector4(-2.0, 2.25, 1.0, 0.25), Vector4(3.25, 2.25, 1.75, 0.25)]
+const SPRING := Vector4(-12.0, 3.8, 1.2, 2.0)
+const HEARTH := Vector4(-1.05, -0.1, 2.95, 1.9)
 
 class Solid:
 	var center: Vector2
@@ -128,9 +132,11 @@ func _init() -> void:
 	var fixed: Array[Solid] = []
 	for stone: Vector2 in Map.STONES:
 		fixed.append(Solid.new(stone, Vector2.ZERO, 0.0, 0.72))
-	fixed.append(Solid.new(Map.DEN, Vector2.ZERO, 0.0, Map.PEN_RADIUS))
+	for post: Vector2 in Map.LANTERNS:
+		fixed.append(Solid.new(post, Vector2.ZERO, 0.0, POST))
 	fixed.append(Solid.new(Map.LAIR + Vector2(-0.5, -3.6), Vector2(3.1, 1.45)))
 	fixed.append(Solid.new(Map.LAIR + Vector2(-0.5, 3.35), Vector2(3.1, 1.45)))
+	fixed.append(Solid.new(Map.LAIR + Vector2(HEARTH.x, HEARTH.y), Vector2(HEARTH.z, HEARTH.w)))
 	fixed.append(Solid.new(Map.BURROW, Vector2.ZERO, 0.0, 2.05))
 	fixed.append(Solid.new(Map.MILL, Vector2(2.04, 1.56)))
 	fixed.append(Solid.new(Map.MILL + Vector2(2.89, 0), Vector2(0.79, 1.55)))
@@ -138,10 +144,16 @@ func _init() -> void:
 	common.append_array(fixed)
 	_troll.solids.append_array(fixed)
 	_sight.append_array(fixed)
-	for root: Vector3 in SPRUCE_ROOTS:
-		var spur := Solid.new(Map.SPRUCE + Vector2(root.x, root.y), Vector2.ZERO, 0.0, root.z)
+	var pen := Solid.new(Map.DEN, Vector2.ZERO, 0.0, Map.PEN_RADIUS)
+	common.append(pen)
+	_troll.solids.append(pen)
+	for root: Vector4 in SPRUCE_ROOTS:
+		var spur := Solid.new(Map.SPRUCE + Vector2(root.x, root.y), Vector2(root.z, root.w))
 		common.append(spur)
 		_troll.solids.append(spur)
+	var spring := Solid.new(Map.MILL + Vector2(SPRING.x, SPRING.y), Vector2(SPRING.z, SPRING.w))
+	common.append(spring)
+	_troll.solids.append(spring)
 	var wall := Vector2(LOG_HALF.x, (LOG_HALF.y - OPENING) * 0.5)
 	for index in Map.LOGS.size():
 		var center: Vector2 = Map.LOGS[index]

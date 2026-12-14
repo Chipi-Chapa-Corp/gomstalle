@@ -14,6 +14,7 @@ float ink(float edge, float smoothing) {
 }
 
 #include "zoom.gdshaderinc"
+#include "style.gdshaderinc"
 void fragment() {
 	fade_near_camera(INV_VIEW_MATRIX[3].xyz, FRAGCOORD.xy);
 	vec3 dye = COLOR.rgb;
@@ -118,7 +119,7 @@ void fragment() {
 			dye = mix(dye, vec3(1.0, 0.93, 0.78), part * ink(teeth, aa));
 		}
 	}
-	ALBEDO = pow(dye, vec3(2.2));
+	ALBEDO = restyle(pow(dye, vec3(2.2)));
 	ROUGHNESS = 0.81;
 	SPECULAR = 0.14;
 	EMISSION = vec3(0.94, 0.93, 0.89) * shine;

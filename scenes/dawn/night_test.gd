@@ -7,6 +7,7 @@ const TROLL := Night.TROLL
 const STEP := 1.0 / 60.0
 const IMPACT := 28
 const GROW_TICKS := roundi(Night.GROW_TIME / STEP)
+const ARENA := Vector2(0, -4.7)
 
 var failures := PackedStringArray()
 
@@ -189,7 +190,7 @@ func _plant() -> Night:
 	var night := Night.new()
 	var troll := night.actors[TROLL]
 	var friend := night.actors[1]
-	troll.pos = Vector2(0, -4.7)
+	troll.pos = ARENA
 	night.actors[0].pos = troll.pos + troll.face * Night.REACH
 	_expect(not night.can_plant(friend), "Planted with an empty sack")
 	_swing(night, troll.face)
@@ -265,7 +266,7 @@ func _avoid_vine() -> void:
 	night.control(TROLL, Vector2.ZERO, Vector2.DOWN, 0)
 	_expect(troll.action == &"run" and night.vine_left > 0, "Going around the outside triggered a vine")
 	_advance(night, ceili(night.vine_left / STEP) + 1)
-	troll.pos = Night.SPAWNS[TROLL]
+	troll.pos = ARENA
 	_expect(night.vine_left == 0 and not night.can_plant(friend), "Team could replant as soon as the vine expired")
 	_advance(night, ceili(night.vine_cooldown / STEP) + 1)
 	_expect(night.can_plant(friend) and night.vine_owner == -1, "Team cooldown did not restore the kit")
@@ -301,6 +302,7 @@ func _bot_rescue() -> void:
 	var helper := night.actors[1]
 	for slot in night.actors.size():
 		night.actors[slot].bot = slot == 1
+	troll.pos = ARENA
 	night.actors[0].pos = troll.pos + troll.face * Night.REACH
 	_swing(night, troll.face)
 	_advance(night, 48)
@@ -312,7 +314,7 @@ func _bot_rescue() -> void:
 		night.step(STEP)
 		if night.rescued:
 			break
-	_expect(troll.pos.distance_to(Night.SPAWNS[TROLL]) > 4 and night.rescued == 1, "Bot dropped a reachable moving knot")
+	_expect(troll.pos.distance_to(ARENA) > 4 and night.rescued == 1, "Bot dropped a reachable moving knot")
 
 func _sniff(night: Night, facing: Vector2) -> void:
 	night.control(TROLL, Vector2.ZERO, facing, Night.POWER)

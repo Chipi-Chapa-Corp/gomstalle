@@ -282,6 +282,7 @@ func _log() -> void:
 				var right := lengths_right[rib] - roughness - tooth.y
 				var radius := 0.749 + 0.01 * sin(angle * 4)
 				var distance: float
+				var flare := 0.0
 				var ring := 0.0
 				var color: Color
 				if row <= 6:
@@ -297,6 +298,7 @@ func _log() -> void:
 					distance += 0.053 * sin(angle * 13 + phase) + 0.015 * sin(angle * 9 + bevel)
 					color = Color("ae7950").darkened(0.12 * absf(bevel - 1.5) + 0.088 * sin(angle * 21))
 					ring = -1.0
+					flare = (radius - 0.749) * 2.6
 				else:
 					var length := (row - 11.0) / 9.0
 					distance = lerpf(left + 0.074, right - 0.074, length)
@@ -310,7 +312,7 @@ func _log() -> void:
 				var outside := row >= 11 and row <= 20
 				color = color.darkened(seam * (0.12 if outside else 0.44) + 0.28 * clampf(0.64 - point.y, 0, 1))
 				color.a = float(outside)
-				_point(point, color, BARK, Vector2(turn, distance), ring)
+				_point(point, color, BARK, Vector2(turn, distance + signf(distance) * flare), ring)
 		if row:
 			_band(RIBS * FLUTES.size())
 	_band(RIBS * FLUTES.size(), true, true)

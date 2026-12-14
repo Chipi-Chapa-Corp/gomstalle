@@ -18,6 +18,8 @@ const GREENWOOD := Color("684335")
 const BEDROCK := Color("575760")
 const LICHEN := Color("66763a")
 const FUNGUS := Color("8fe8d6")
+const EMBER := Color("ffc278")
+const SHRINES: Array[Vector2] = [Vector2(-11.5, 22.0), Vector2(22.0, 16.0), Vector2(-24.0, -13.0), Vector2(15.0, -21.5), Vector2(26.0, 8.0)]
 const WIND := 0.13
 const FIELD := Clearing.LIMIT
 const PLATEAU := 4.8
@@ -744,7 +746,7 @@ func _reach(slope: PackedFloat32Array, height: float) -> float:
 			return 0.1 * (step - 1 + clampf(inverse_lerp(slope[step - 1], slope[step], height), 0.0, 1.0))
 	return 0.1 * (slope.size() - 1)
 
-func _crest(toward: Vector2, setback: float) -> Vector3:
+func _foot(toward: Vector2) -> Vector2:
 	var near := 0.0
 	var far := FIELD.length()
 	for halving in 24:
@@ -753,9 +755,31 @@ func _crest(toward: Vector2, setback: float) -> Vector3:
 			near = middle
 		else:
 			far = middle
-	var foot := toward.normalized() * near
-	var ground := toward.normalized() * (near + _recess(foot) + setback)
+	return toward.normalized() * near
+
+func _crest(toward: Vector2, setback: float) -> Vector3:
+	var foot := _foot(toward)
+	var ground := foot + toward.normalized() * (_recess(foot) + setback)
 	return Clearing.point(ground, _height(ground.x, ground.y))
+
+func _lantern(wood: Shape, glass: Shape, base: Vector3, facing: Vector3, height: float, size: float, energy: float, reach: float, haze: float) -> void:
+	var top := base + Vector3.UP * height
+	var hook := top + facing * 0.36 * size
+	wood.timber([Vector4(base.x, base.y - 0.25, base.z, 0.05 * size), Vector4(top.x, top.y + 0.05 * size, top.z, 0.04 * size)] as Array[Vector4], Color("4f3526"), 6)
+	wood.timber([Vector4(top.x, top.y, top.z, 0.03 * size), Vector4(hook.x, hook.y, hook.z, 0.025 * size)] as Array[Vector4], Color("4f3526"), 5)
+	var center := hook + Vector3.DOWN * 0.2 * size
+	wood.mound(center + Vector3.UP * 0.11 * size, Vector3(0.1, 0.045, 0.1) * size, Color("3b2a24"), 0.5, 6)
+	wood.mound(center + Vector3.DOWN * 0.1 * size, Vector3(0.08, 0.03, 0.08) * size, Color("3b2a24"), 0.5, 6)
+	glass.mound(center, Vector3(0.07, 0.1, 0.07) * size, EMBER, 0.97, 6)
+	var light := OmniLight3D.new()
+	light.position = center + facing * 0.15
+	light.light_color = Color("ff9a45")
+	light.light_energy = energy
+	light.light_specular = 0.1
+	light.omni_range = reach
+	light.omni_attenuation = 1.3
+	light.light_volumetric_fog_energy = haze
+	add_child(light)
 
 func _landmarks() -> void:
 	_random.seed = 5521
@@ -814,6 +838,33 @@ func _landmarks() -> void:
 	props.mesh = wood.mesh()
 	props.material_override = _material
 	add_child(props)
+	var lamps := Shape.new()
+	var glass := Shape.new()
+	_lantern(lamps, glass, post + reach.normalized() * 0.25, reach.normalized(), 2.2, 1.6, 1.3, 6.0, 3.5)
+	_lantern(lamps, glass, jib + Vector3.DOWN * 0.9, reach.normalized(), 0.6, 1.4, 1.2, 6.0, 3.5)
+	for east in range(-4, 15, 3):
+		var toward := Vector2(east + _random.randf_range(-0.6, 0.6), -22.0)
+		var lip := _crest(toward, 0.35)
+		_lantern(lamps, glass, lip, -Vector3(toward.x, 0.0, toward.y).normalized(), _random.randf_range(1.0, 1.5), 1.5, 1.2, 6.5, 3.5)
+	for shrine in SHRINES:
+		var foot := _foot(shrine)
+		var ledge := foot + shrine.normalized() * (BANK + 0.25)
+		_lantern(lamps, glass, Clearing.point(ledge, _height(ledge.x, ledge.y)), -Vector3(shrine.x, 0.0, shrine.y).normalized(), 0.55, 1.2, 2.4, 7.5, 0.8)
+	var hearth := OmniLight3D.new()
+	hearth.position = Clearing.DECK + Vector3(0.0, 0.6, 4.5)
+	hearth.light_color = Color("ff8f3c")
+	hearth.light_energy = 1.5
+	hearth.light_specular = 0.0
+	hearth.omni_range = 9.0
+	hearth.omni_attenuation = 1.6
+	hearth.light_volumetric_fog_energy = 8.0
+	add_child(hearth)
+	for shape: Shape in [lamps, glass]:
+		var fixture := MeshInstance3D.new()
+		fixture.mesh = shape.mesh()
+		fixture.material_override = _material
+		fixture.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(fixture)
 
 func _old_growth() -> void:
 	_random.seed = 91861

@@ -194,6 +194,9 @@ void fragment() {
 		paint *= 0.55 + 0.5 * gills;
 		EMISSION = paint * paint * vec3(0.5, 1.1, 1.0) * (0.35 + 0.65 * smoothstep(0.0, -0.6, orientation.y));
 		ROUGHNESS = 0.6;
+	} else if (COLOR.a < 0.99) {
+		EMISSION = paint * paint * vec3(2.6, 1.9, 1.2);
+		ROUGHNESS = 0.3;
 	} else {
 		vec2 point = world.xz + world.y * vec2(0.47, 0.72);
 		float brush = texture(grain, point * 0.29).r;

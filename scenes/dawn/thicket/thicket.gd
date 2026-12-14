@@ -104,7 +104,7 @@ func _burdock(plant: Canopy, origin: Vector3, count: int, size: float) -> void:
 			var along := step / 6.0
 			path.append(foot.lerp(joint, along) - axis * (0.094 * size * sin(PI * along)))
 		_stem(plant, path, 0.026 * size, Color("7d8746"))
-		var age := _random.randf_range(0.55, 1.35)
+		var age := _random.randf_range(0.5, 1.05)
 		var length := (_random.randf_range(0.87, 0.99) - reach * 0.78 - tier * 0.081) * size * age
 		var breadth := length * _random.randf_range(0.46, 0.61)
 		var droop := _random.randf_range(0.08, 0.42) * size * age

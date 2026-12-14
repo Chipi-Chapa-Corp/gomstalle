@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://scenes/player/outfit.gdshader" id="1_outfit"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_paint"]
+frequency = 0.052
+fractal_octaves = 2
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_paint"]
+width = 256
+height = 256
+seamless = true
+noise = SubResource("FastNoiseLite_paint")
+
+[resource]
+shader = ExtResource("1_outfit")
+shader_parameter/brush = SubResource("NoiseTexture2D_paint")

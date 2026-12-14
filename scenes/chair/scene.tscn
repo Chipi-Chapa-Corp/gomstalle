@@ -101,7 +101,6 @@ skeleton = NodePath("")
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="."]
 delta_interval = 0.05
 replication_config = SubResource("SceneReplicationConfig_erf87")
-public_visibility = false
 
 [node name="GPUParticles3D" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0.034826398, 0.66528, 0)

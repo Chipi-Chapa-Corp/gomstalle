@@ -1,9 +1,8 @@
-[gd_scene load_steps=168 format=4 uid="uid://baia4k0qqww23"]
+[gd_scene load_steps=173 format=4 uid="uid://baia4k0qqww23"]
 
 [ext_resource type="Script" uid="uid://dgbvrsxxd666k" path="res://scenes/player/script.gd" id="2_e4tch"]
 [ext_resource type="Material" uid="uid://dv7jqwtmnjk2v" path="res://materials/pre_depth.tres" id="2_l3ro8"]
 [ext_resource type="Script" uid="uid://d2ywbpctb1mck" path="res://scenes/player/stun.gd" id="3_6ohwh"]
-[ext_resource type="FontFile" uid="uid://dutfmpe7fdhsu" path="res://assets/fonts/MedievalSharp-Regular.ttf" id="3_itrdm"]
 [ext_resource type="Texture2D" uid="uid://cbb20lu5d0rcx" path="res://assets/static/stamina-full.png" id="4_e8u37"]
 [ext_resource type="Texture2D" uid="uid://bjwmgr8cov7lu" path="res://assets/models/Skeleton_Minion_skeleton_texture.png" id="6_0niji"]
 [ext_resource type="Texture2D" uid="uid://b8cscrtr60v5t" path="res://assets/static/stamina-background.png" id="7_0niji"]
@@ -31608,7 +31607,7 @@ fadeout_time = 0.1
 [sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_ak5du"]
 
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_an80j"]
-animation = &"Lie_Down"
+animation = &"Dodge_Forward"
 
 [sub_resource type="AnimationNodeOneShot" id="AnimationNodeOneShot_fbsix"]
 fadeout_time = 0.5
@@ -31678,6 +31677,22 @@ blend_point_3/pos = Vector2(1, 0)
 blend_point_4/node = SubResource("AnimationNodeAnimation_ak5du")
 blend_point_4/pos = Vector2(0, 0)
 
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_throw"]
+animation = &"Throw"
+
+[sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_throw"]
+
+[sub_resource type="AnimationNodeOneShot" id="AnimationNodeOneShot_throw"]
+fadein_time = 0.05
+fadeout_time = 0.12
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_compact"]
+animation = &"Lie_Idle"
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_compact"]
+
+[sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_stride"]
+
 [sub_resource type="AnimationNodeBlendTree" id="AnimationNodeBlendTree_t87ks"]
 graph_offset = Vector2(-498.77948, -200.26122)
 nodes/output/position = Vector2(3180, 160)
@@ -31707,6 +31722,8 @@ nodes/Jump_OS/node = SubResource("AnimationNodeOneShot_itrdm")
 nodes/Jump_OS/position = Vector2(500, 140)
 nodes/MovementState/node = SubResource("AnimationNodeBlend2_ak5du")
 nodes/MovementState/position = Vector2(-240, 80)
+nodes/Stride/node = SubResource("AnimationNodeTimeScale_stride")
+nodes/Stride/position = Vector2(-80, 80)
 nodes/Run/node = SubResource("AnimationNodeBlendSpace2D_2hgy8")
 nodes/Run/position = Vector2(-480, 220)
 nodes/Stun_A/node = SubResource("AnimationNodeAnimation_t87ks")
@@ -31731,7 +31748,17 @@ nodes/Land_A/node = SubResource("AnimationNodeAnimation_btr41")
 nodes/Land_A/position = Vector2(1660, 280)
 nodes/Land_OS/node = SubResource("AnimationNodeOneShot_wjmf3")
 nodes/Land_OS/position = Vector2(1840, 140)
-node_connections = [&"output", 0, &"Roll_OS", &"Attack_OS", 0, &"Stun_OS", &"Attack_OS", 1, &"Attack_S", &"Attack_S", 0, &"Attack_A", &"Cheer_OS", 0, &"MovementState", &"Cheer_OS", 1, &"Cheer_A", &"Hold_B", 0, &"Interact_OS", &"Hold_B", 1, &"Hold_A", &"Interact_OS", 0, &"Jump_OS", &"Interact_OS", 1, &"Interact_S", &"Interact_S", 0, &"Interact_A", &"Jump_OS", 0, &"Cheer_OS", &"Jump_OS", 1, &"Jump_A", &"MovementState", 0, &"Walk", &"MovementState", 1, &"Run", &"Stun_OS", 0, &"Land_OS", &"Stun_OS", 1, &"Stun_S", &"Stun_S", 0, &"Stun_A", &"Roll_OS", 0, &"Attack_OS", &"Roll_OS", 1, &"TimeScale", &"TimeScale", 0, &"Roll_A", &"Falling_B", 0, &"Hold_B", &"Falling_B", 1, &"Falling_A", &"Land_OS", 0, &"Falling_B", &"Land_OS", 1, &"Land_A"]
+nodes/Throw_A/node = SubResource("AnimationNodeAnimation_throw")
+nodes/Throw_A/position = Vector2(3100, 420)
+nodes/Throw_S/node = SubResource("AnimationNodeTimeScale_throw")
+nodes/Throw_S/position = Vector2(3260, 420)
+nodes/Throw_OS/node = SubResource("AnimationNodeOneShot_throw")
+nodes/Throw_OS/position = Vector2(3420, 140)
+nodes/Compact_A/node = SubResource("AnimationNodeAnimation_compact")
+nodes/Compact_A/position = Vector2(3580, 420)
+nodes/Compact_B/node = SubResource("AnimationNodeBlend2_compact")
+nodes/Compact_B/position = Vector2(3740, 140)
+node_connections = [&"output", 0, &"Compact_B", &"Compact_B", 0, &"Throw_OS", &"Compact_B", 1, &"Compact_A", &"Throw_OS", 0, &"Roll_OS", &"Throw_OS", 1, &"Throw_S", &"Throw_S", 0, &"Throw_A", &"Attack_OS", 0, &"Stun_OS", &"Attack_OS", 1, &"Attack_S", &"Attack_S", 0, &"Attack_A", &"Cheer_OS", 0, &"Stride", &"Stride", 0, &"MovementState", &"Cheer_OS", 1, &"Cheer_A", &"Hold_B", 0, &"Interact_OS", &"Hold_B", 1, &"Hold_A", &"Interact_OS", 0, &"Jump_OS", &"Interact_OS", 1, &"Interact_S", &"Interact_S", 0, &"Interact_A", &"Jump_OS", 0, &"Cheer_OS", &"Jump_OS", 1, &"Jump_A", &"MovementState", 0, &"Walk", &"MovementState", 1, &"Run", &"Stun_OS", 0, &"Land_OS", &"Stun_OS", 1, &"Stun_S", &"Stun_S", 0, &"Stun_A", &"Roll_OS", 0, &"Attack_OS", &"Roll_OS", 1, &"TimeScale", &"TimeScale", 0, &"Roll_A", &"Falling_B", 0, &"Hold_B", &"Falling_B", 1, &"Falling_A", &"Land_OS", 0, &"Falling_B", &"Land_OS", 1, &"Land_A"]
 
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_xp1pp"]
 animation = &"Lie_StandUp"
@@ -31803,7 +31830,7 @@ properties/2/replication_mode = 2
 properties/3/path = NodePath("AnimationTree:parameters/IW/Falling_B/blend_amount")
 properties/3/spawn = true
 properties/3/replication_mode = 2
-properties/4/path = NodePath("Label:text")
+properties/4/path = NodePath("AnimationTree:parameters/IW/Compact_B/blend_amount")
 properties/4/spawn = true
 properties/4/replication_mode = 2
 properties/5/path = NodePath("Regular Collider:disabled")
@@ -31856,16 +31883,15 @@ scale_to = 0.3
 
 [node name="Label" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.56348, 0)
-offset = Vector2(0, 125)
+offset = Vector2(0, 48)
 billboard = 1
-no_depth_test = true
-outline_render_priority = 0
+render_priority = 2
+outline_render_priority = 1
 modulate = Color(0, 0, 0, 1)
-outline_modulate = Color(1, 1, 1, 1)
+outline_modulate = Color(0.075, 0.055, 0.045, 1)
 text = "Sack of Bones"
-font = ExtResource("3_itrdm")
-font_size = 85
-outline_size = 3
+font_size = 68
+outline_size = 14
 
 [node name="Rig" type="Node3D" parent="."]
 
@@ -32338,9 +32364,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 shape = SubResource("CapsuleShape3D_xvkdw")
 
 [node name="Dash Collider" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0.5, 0)
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0.38492918, 0)
 visible = false
 shape = SubResource("SphereShape3D_0niji")
+
+disabled = true
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="."]
 libraries = {
@@ -32350,6 +32378,8 @@ libraries = {
 [node name="AnimationTree" type="AnimationTree" parent="."]
 tree_root = SubResource("AnimationNodeStateMachine_xvkdw")
 anim_player = NodePath("../AnimationPlayer")
+parameters/IW/Throw_S/scale = 2.5
+parameters/IW/Compact_B/blend_amount = 0.0
 parameters/IW/Attack_OS/active = false
 parameters/IW/Attack_OS/internal_active = false
 parameters/IW/Attack_OS/request = 0
@@ -32366,6 +32396,7 @@ parameters/IW/Jump_OS/active = false
 parameters/IW/Jump_OS/internal_active = false
 parameters/IW/Jump_OS/request = 0
 parameters/IW/MovementState/blend_amount = 0.0
+parameters/IW/Stride/scale = 1.24
 parameters/IW/Run/blend_position = Vector2(0.80415, -0.716814)
 parameters/IW/Stun_OS/active = false
 parameters/IW/Stun_OS/internal_active = false
@@ -32375,15 +32406,16 @@ parameters/IW/Walk/blend_position = Vector2(0, 0.0020284653)
 parameters/IW/Roll_OS/active = false
 parameters/IW/Roll_OS/internal_active = false
 parameters/IW/Roll_OS/request = 0
-parameters/IW/TimeScale/scale = 2.0
+parameters/IW/TimeScale/scale = 0.62
 parameters/IW/Falling_B/blend_amount = 0.0
 parameters/IW/Land_OS/active = false
 parameters/IW/Land_OS/internal_active = false
 parameters/IW/Land_OS/request = 0
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.573576, 0.819152, 0, -0.819152, 0.573576, 0, 11, 7)
-fov = 65.1241
+transform = Transform3D(1, 0, 0, 0, 0.669131, 0.743145, 0, -0.743145, 0.669131, 0, 12.75, 10.75)
+fov = 39.0
+far = 68.0
 
 [node name="2D" type="CanvasLayer" parent="."]
 
@@ -32468,7 +32500,7 @@ one_shot = true
 one_shot = true
 
 [node name="Ability Cooldown" type="Timer" parent="Timers"]
-wait_time = 10.0
+wait_time = 3.0
 one_shot = true
 
 [node name="Jump Landing reset" type="Timer" parent="Timers"]

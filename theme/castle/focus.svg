@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="96" viewBox="0 0 350 48">
+	<defs>
+		<radialGradient id="aura">
+			<stop stop-color="#f8d799" stop-opacity=".46"/><stop offset="1" stop-color="#ba893f" stop-opacity="0"/>
+		</radialGradient>
+		<g id="thorn">
+			<ellipse fill="url(#aura)" cx="31" cy="24" rx="28" ry="18"/>
+			<path fill="#f3d9a1" d="M1 24 22 23 25 21 28 24 25 27 22 25Zm26 0 10-10-4 8 12 2-12 2 4 8Z"/>
+			<path fill="#fff5c3" d="m18 18 2 3 2-3-2-3Zm0 12 2 3 2-3-2-3Z"/>
+		</g>
+	</defs>
+	<use href="#thorn"/><use href="#thorn" transform="translate(350) scale(-1 1)"/>
+</svg>

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1800" height="1152" viewBox="0 0 1200 768">
+	<defs>
+		<radialGradient id="velvet" cx=".49" cy=".2" r=".83">
+			<stop stop-color="#3a2a48"/><stop offset=".46" stop-color="#241a30"/><stop offset="1" stop-color="#150f1d"/>
+		</radialGradient>
+		<linearGradient id="brass" x2=".28" y2="1">
+			<stop stop-color="#896543"/><stop offset=".18" stop-color="#f0ce8b"/><stop offset=".6" stop-color="#876143"/><stop offset=".85" stop-color="#d5aa64"/><stop offset="1" stop-color="#715039"/>
+		</linearGradient>
+		<linearGradient id="leaf" x2=".3" y2="1">
+			<stop stop-color="#f6db95"/><stop offset=".55" stop-color="#b58d50"/><stop offset="1" stop-color="#765539"/>
+		</linearGradient>
+		<g id="bud">
+			<path d="M0 0Q-1-12 25-13Q19-1 0 0Z" fill="url(#leaf)"/>
+			<path d="M0 0Q5-5 18-10" fill="none" stroke="#573e32" stroke-width="1.2"/>
+		</g>
+		<g id="sprig">
+			<path d="M0 1C24 0 61-16 102-2M37-5Q66-4 93 9M78-6Q87-14 102-14" stroke="#c19258" stroke-width="1.8" fill="none"/>
+			<use xlink:href="#bud" transform="translate(11 -1) rotate(-12)"/>
+			<use xlink:href="#bud" transform="translate(18 -1) rotate(45) scale(.8)"/>
+			<use xlink:href="#bud" transform="translate(36 -5) rotate(-7) scale(.9)"/>
+			<use xlink:href="#bud" transform="translate(45 -4) rotate(61)"/>
+			<use xlink:href="#bud" transform="translate(60 -7) rotate(-18) scale(.65)"/>
+			<use xlink:href="#bud" transform="translate(75 3) rotate(64) scale(.78)"/>
+			<use xlink:href="#bud" transform="translate(94 -4) rotate(16)"/>
+			<use xlink:href="#bud" transform="translate(107 -5) rotate(44) scale(.64)"/>
+			<g fill="#c15f3b" stroke="#f7be69">
+				<circle cx="92" cy="-14" r="3.7"/><circle cx="100" cy="-15" r="3.1"/><circle cx="91" cy="8" r="4"/>
+			</g>
+		</g>
+		<path id="star" d="M0-10L3-3L9 0L3 3L0 10L-3 3L-9 0L-3-3Z" fill="#efd292"/>
+		<g id="side">
+			<path d="M41 49Q77 24 174 51L309 55L174 55Q79 28 41 49ZM72 56Q100 43 159 56L245 59L159 59Q100 48 72 56Z" fill="#af8c53"/>
+			<use xlink:href="#sprig" transform="translate(460 56) scale(-1 1)"/>
+			<use xlink:href="#star" transform="translate(320 56) scale(.8)"/>
+			<path d="M46 410H581M412 432V632M48 655H581" fill="none" stroke="#ba9058" opacity=".6"/>
+			<path d="M412 425L416 433L412 450L408 433ZM412 639L416 631L412 614L408 631ZM47 410L57 407L81 410L57 413ZM47 655L57 652L81 655L57 658Z" fill="#d2a460"/>
+			<use xlink:href="#star" transform="translate(412 410) scale(.72)"/>
+			<use xlink:href="#sprig" transform="translate(47 706) scale(1.2)"/>
+			<path d="M179 705L210 702L279 705L210 707ZM92 725Q133 724 186 713Q152 725 92 725Z" fill="#876d49"/>
+			<use xlink:href="#star" transform="translate(214 705) scale(.72)"/>
+		</g>
+		<g id="corner">
+			<path d="M16 98L12 60Q47 11 65 14L122 16L60 23L41 40L23 60Z" fill="url(#brass)"/>
+			<path d="M21 21Q27 35 45 37Q32 37 37 49Q34 34 21 21Z" fill="#edce8f"/>
+			<use xlink:href="#star" transform="translate(40 40)"/>
+			<path d="M22 84L29 69L32 51Q36 74 22 84ZM26 105L29 86L27 142Z" fill="#af8c53"/>
+		</g>
+	</defs>
+	<path d="M49 6H1151Q1194 6 1194 49V719Q1194 762 1151 762H49Q6 762 6 719V49Q6 6 49 6Z" fill="url(#velvet)" stroke="#0a0c12" stroke-width="10"/>
+	<rect x="7" y="7" width="1186" height="754" rx="39" fill="none" stroke="url(#brass)" stroke-width="3"/>
+	<path d="M56 16H1144L1184 56V712L1144 752H56L16 712V56Z" stroke="#956c40" stroke-width="1.3" fill="none"/>
+	<use xlink:href="#corner"/>
+	<use xlink:href="#corner" transform="translate(1200 0) scale(-1 1)"/>
+	<use xlink:href="#corner" transform="translate(0 768) scale(1 -1)"/>
+	<use xlink:href="#corner" transform="translate(1200 768) scale(-1 -1)"/>
+	<use xlink:href="#side"/>
+	<use xlink:href="#side" transform="translate(1200 0) scale(-1 1)"/>
+	<use xlink:href="#star" transform="translate(600 410)"/>
+	<use xlink:href="#star" transform="translate(600 655) scale(.72)"/>
+	<path d="M600 403L605 410L600 417L595 410ZM600 650L604 655L600 660L596 655Z" fill="#c9753a"/>
+</svg>

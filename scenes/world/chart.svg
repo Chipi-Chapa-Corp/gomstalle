@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 600 600">
+	<defs>
+		<radialGradient id="glass">
+			<stop stop-color="#16303c" stop-opacity=".88"/>
+			<stop offset=".76" stop-color="#091824" stop-opacity=".91"/>
+			<stop offset="1" stop-color="#040914" stop-opacity=".98"/>
+		</radialGradient>
+		<radialGradient id="shadow">
+			<stop offset=".82" stop-color="#02030b" stop-opacity=".8"/>
+			<stop offset="1" stop-color="#02020a" stop-opacity="0"/>
+		</radialGradient>
+		<linearGradient id="bronze" x2=".42" y2="1">
+			<stop stop-color="#fff3c7"/>
+			<stop offset=".18" stop-color="#a57743"/>
+			<stop offset=".45" stop-color="#f8dba0"/>
+			<stop offset=".74" stop-color="#805a37"/>
+			<stop offset="1" stop-color="#e4bd7b"/>
+		</linearGradient>
+	</defs>
+	<circle cx="300" cy="300" r="300" fill="url(#shadow)"/>
+	<circle cx="300" cy="300" r="273" fill="url(#glass)" stroke="#0a0c12" stroke-width="5"/>
+	<g transform="translate(300 300)" fill="none">
+		<g stroke="#65818b" stroke-opacity=".22" stroke-width=".8">
+			<circle r="82"/><circle r="152"/><circle r="222"/>
+			<path d="M-250 0H250M0-250V250M-177-177L177 177M177-177L-177 177"/>
+			<path d="M-96-231L96 231M96-231L-96 231M-231-96L231 96M-231 96L231-96"/>
+			<path d="M0-250 96-231 177-177 231-96 250 0 231 96 177 177 96 231 0 250-96 231-177 177-231 96-250 0-231-96-177-177-96-231Z"/>
+			<path d="M0-250 57-57 250 0 57 57 0 250-57 57-250 0-57-57Z M-177-177 0-82 177-177 82 0 177 177 0 82-177 177-82 0Z"/>
+		</g>
+		<circle r="251" stroke="#ad8e61" stroke-width=".75"/>
+		<circle r="255" stroke="#846640" stroke-width="1.2"/>
+		<circle r="266" stroke="#d3ae73" stroke-width=".8"/>
+		<circle r="269" stroke="#3d3228" stroke-width="3"/>
+		<circle r="272" stroke="url(#bronze)" stroke-width="2.4"/>
+		<g stroke="url(#bronze)" stroke-width="1.2" fill="#121b23">
+			<path d="M0-293 14-270 0-247-14-270Z M0 293 14 270 0 247-14 270Z"/>
+			<path d="M-293 0-270-14-247 0-270 14Z M293 0 270-14 247 0 270 14Z"/>
+		</g>
+		<path fill="url(#bronze)" d="M0-285 2-272 9-270 2-268 0-255-2-268-9-270-2-272Z M0 285 2 272 9 270 2 268 0 255-2 268-9 270-2 272Z M-285 0-272-2-270-9-268-2-255 0-268 2-270 9-272 2Z M285 0 272-2 270-9 268-2 255 0 268 2 270 9 272 2Z"/>
+	</g>
+</svg>

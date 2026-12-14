@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="32" viewBox="0 0 180 16">
+	<defs>
+		<linearGradient id="taper">
+			<stop stop-color="white" stop-opacity="0"/>
+			<stop offset="1" stop-color="white"/>
+		</linearGradient>
+		<g id="wing">
+			<path fill="url(#taper)" d="M0 8 66 7.3 72 5.6 77 8 72 10.4 66 8.7Z"/>
+			<path fill="white" d="m76 8 4.5-2.7L85 8l-4.5 2.7Z"/>
+		</g>
+	</defs>
+	<use href="#wing"/>
+	<use href="#wing" transform="translate(180) scale(-1 1)"/>
+	<path fill="white" d="m90 0 2.7 5.3L97 8l-4.3 2.7L90 16l-2.7-5.3L83 8l4.3-2.7Z"/>
+</svg>

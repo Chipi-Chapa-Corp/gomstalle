@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="136" viewBox="0 0 180 68" fill="none">
+	<defs>
+		<linearGradient id="enamel" x2="0" y2="1">
+			<stop stop-color="#0b101e"/><stop offset=".62" stop-color="#202638"/><stop offset="1" stop-color="#0a1121"/>
+		</linearGradient>
+		<linearGradient id="gold">
+			<stop stop-color="#765338"/><stop offset=".15" stop-color="#fae39f"/><stop offset=".34" stop-color="#ab804a"/><stop offset=".5" stop-color="#ffebb2"/><stop offset=".66" stop-color="#ab804a"/><stop offset=".85" stop-color="#fae39f"/><stop offset="1" stop-color="#765338"/>
+		</linearGradient>
+		<path id="face" d="M12-3 19 10 26 40 36 50 77 53 90 61 103 53 144 50 154 40 161 10 168-3Z"/>
+	</defs>
+	<use href="#face" fill="#060911" stroke="#060911" stroke-width="8" opacity=".7" transform="translate(0 2)"/>
+	<use href="#face" fill="url(#enamel)" stroke="url(#gold)" stroke-width="2.4"/>
+	<path stroke="#bca479" stroke-opacity=".5" d="m18-1 5 10 7 29 8 8 40 3 12 7 12-7 40-3 8-8 7-29 5-10"/>
+	<path d="M24 7 47 0H25Zm132 0-23-7h22ZM34 37l9 6h-5Zm112 0-9 6h5Z" fill="#a68858"/>
+	<path d="m90 46 3 6 6 2-6 2-3 8-3-8-6-2 6-2Z" fill="url(#gold)" stroke="#473324"/>
+	<path d="m90 50 2 4-2 5-2-5Z" fill="#fff3ba"/>
+</svg>

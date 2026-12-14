@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="256" viewBox="0 0 384 128" fill="none" stroke="#0a0c19" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+	<defs>
+		<linearGradient id="gold" x2=".35" y2="1">
+			<stop stop-color="#fff5be"/><stop offset=".48" stop-color="#edbc6c"/><stop offset=".62" stop-color="#aa6939"/><stop offset="1" stop-color="#ffdc8d"/>
+		</linearGradient>
+		<linearGradient id="aqua" x2=".24" y2="1">
+			<stop stop-color="#fefff5"/><stop offset=".45" stop-color="#81ffed"/><stop offset="1" stop-color="#199eb6"/>
+		</linearGradient>
+		<linearGradient id="fire" x2=".32" y2="1">
+			<stop stop-color="#fff2b0"/><stop offset=".46" stop-color="#ff9867"/><stop offset="1" stop-color="#c53940"/>
+		</linearGradient>
+		<linearGradient id="steel" x2=".3" y2="1">
+			<stop stop-color="#fff7db"/><stop offset=".48" stop-color="#bed0dd"/><stop offset="1" stop-color="#697489"/>
+		</linearGradient>
+		<radialGradient id="glow"><stop stop-color="#15e7df" stop-opacity=".85"/><stop offset="1" stop-color="#077ca3" stop-opacity="0"/></radialGradient>
+		<path id="star" d="M0-10 2-2 8 0 2 2 0 10-2 2-8 0-2-2Z"/>
+	</defs>
+	<g>
+		<circle cx="32" cy="32" r="32" fill="url(#glow)" stroke="none"/>
+		<path fill="url(#gold)" d="m32 2 6 11 15 13 7 6-7 6-15 13-6 11-6-11L4 32l22-19Z"/>
+		<path fill="#102840" stroke-width="2" d="M32 9 52 32 32 55 12 32Z"/>
+		<path fill="url(#aqua)" stroke="none" d="M32 12 50 32 32 52 14 32Z"/>
+		<path fill="#037a91" stroke="none" d="M32 16 45 32 32 48 19 32Z"/>
+		<path fill="#194760" stroke="none" d="M19 32h26L32 48Z"/>
+		<use href="#star" transform="translate(32 32) scale(1.11 1.44)" fill="#d9fff6" stroke="none"/>
+		<path stroke="#fff9d8" stroke-width="1.5" d="m15 26 9-8m18 27 9-8"/>
+	</g>
+	<g transform="translate(64)">
+		<circle cx="32" cy="32" r="32" fill="url(#glow)" stroke="none"/>
+		<path fill="url(#gold)" d="M7 56v-7l5-3V27a20 20 0 0 1 40 0v19l5 3v7Z"/>
+		<path fill="#174762" d="M19 49V27a13 13 0 0 1 26 0v22Z"/>
+		<path stroke="url(#aqua)" d="M19 49V27a13 13 0 0 1 26 0v22"/>
+		<path fill="url(#aqua)" stroke-width="2" d="m23 8 9-6 9 6-9 10Z"/>
+		<use href="#star" transform="translate(32 34) scale(1.12 1.3)" fill="#bfffee" stroke="none"/>
+		<path stroke="#fff1bc" stroke-width="2" d="M8 50h48"/>
+	</g>
+	<g transform="translate(128)">
+		<path fill="url(#gold)" d="M20 30Q3 26 4 5q6 10 21 9m19 16Q61 26 60 5q-6 10-21 9"/>
+		<path fill="#4a3746" d="M11 28 17 14 32 6l15 8 6 14-5 2-3 19-9 9h-8l-9-9-3-19Z"/>
+		<path fill="url(#steel)" stroke-width="2" d="M15 27 32 16l17 11-3 15-6 2-2 9H26l-2-9-6-2Z"/>
+		<path fill="url(#fire)" d="m19 30 10 4-2 5-6-1Zm26 0-10 4 2 5 6-1Z"/>
+		<path d="m32 40-2 4h4Zm0 10v5"/>
+		<path fill="url(#fire)" stroke-width="2" d="m9 27 3-6 14-6 6-10 6 10 14 6 3 6-16-5-7 9-7-9Z"/>
+	</g>
+	<g transform="translate(192)">
+		<path fill="url(#fire)" d="M34 3C45 17 26 19 42 30Q49 25 46 17C62 33 51 51 32 53C15 53 5 35 17 21Q16 31 22 32C17 18 37 15 34 3Z"/>
+		<path fill="#fff4ba" stroke="none" d="M31 49C18 44 31 35 31 24C34 31 49 40 31 49Z"/>
+		<path fill="url(#gold)" stroke-width="2" d="M7 35Q21 49 32 45Q45 48 57 35Q54 51 39 53L32 62L25 53Q10 51 7 35Z"/>
+		<path fill="url(#aqua)" stroke-width="2" d="M32 43L37 49L32 56L27 49Z"/>
+	</g>
+	<g transform="translate(256)">
+		<path fill="url(#gold)" d="m4 15 16-8 21 8 16-7 4 40-17 8-20-8-16 8Z"/>
+		<path fill="#fff1bd" stroke="none" d="m6 16 13-6 4 36-14 7Zm36 1 13-6 4 36-14 6Z"/>
+		<path stroke="#a74733" stroke-width="3.5" d="m14 39 5-3m6-3 4-3m6-3 2-3m6-9 9 11m-10 0 11-12"/>
+		<path stroke="#ad7443" stroke-width="2" d="m12 21 4-2m-4 7 5-2m31 18 6-3m-6-2 4-2"/>
+		<use href="#star" transform="translate(24 43) scale(.8)" fill="#753331" stroke="none"/>
+	</g>
+	<g transform="translate(320)">
+		<path fill="#192034" d="M14 9h36C50 26 40 29 36 32c4 4 14 7 14 23H14c0-16 10-19 14-23-4-3-14-6-14-23Z"/>
+		<path fill="url(#gold)" stroke="none" d="M18 17h28q-2 6-14 14-12-8-14-14ZM16 51l16-12 16 12Z"/>
+		<path stroke="#ffedb9" d="M32 26v14"/>
+		<path stroke="#fff7e2" stroke-width="2" d="m15 13 2 9m-2 28 2-8"/>
+		<path fill="url(#gold)" stroke-width="2" d="M10 5h44v8H10Zm0 46h44v8H10Z"/>
+	</g>
+	<g transform="translate(0 64)">
+		<path fill="url(#steel)" d="M24 13h20L32 36l4 4 17-1 6 6-3 7H24L12 42l9-10Z"/>
+		<path fill="#634331" stroke-width="2" d="m15 40 9-9 11 5-2 5 6 2 13-2 4 5-30 2Z"/>
+		<path fill="url(#gold)" stroke-width="2" d="M17 15Q37 24 48 13L46 7Q33 16 17 9Z"/>
+		<path fill="url(#gold)" d="M28 34Q8 38 3 13q6 8 18 8 12 0 7 13Z"/>
+		<path stroke="#fff1ba" stroke-width="2" d="M10 23q4 4 12 4m15-3-4 8M25 50h30"/>
+	</g>
+	<g transform="translate(64 64)">
+		<path fill="#10182a" d="M3 32q29-36 58 0-29 36-58 0Z"/>
+		<path fill="url(#steel)" stroke="none" d="M5 32q27-32 54 0-27 31-54 0Z"/>
+		<circle cx="32" cy="32" r="12" fill="#27707a"/>
+		<circle cx="32" cy="32" r="5" fill="#102036"/>
+		<circle cx="36" cy="28" r="4" fill="white" stroke="none"/>
+		<path fill="url(#gold)" d="M10 12 15 7 55 52 50 57Z"/>
+	</g>
+	<g transform="translate(128 64)">
+		<path fill="url(#aqua)" d="m7 46 25-16-9-6L53 6l-9 18 13-3-19 20-2-9Z"/>
+		<path fill="url(#aqua)" stroke-width="2" d="M2 25h13l6 4zm7 17 9-9 6 1Zm10 8 24-7-6 6Z"/>
+		<path fill="#f3ffef" stroke="none" d="m30 23 19-13-15 15Z"/>
+		<use href="#star" transform="translate(16 15) scale(.72)" fill="#fff5b4" stroke="none"/>
+		<use href="#star" transform="translate(49 47)" fill="#fff5b4" stroke="none"/>
+	</g>
+	<g transform="translate(192 64)">
+		<circle cx="32" cy="32" r="21" fill="url(#gold)"/>
+		<circle cx="32" cy="32" r="15" fill="#2b2132"/>
+		<circle cx="32" cy="32" r="6" fill="url(#fire)" stroke-width="2"/>
+		<path fill="url(#steel)" stroke-width="2" d="M29 4h6l-3 16Zm0 56h6l-3-16ZM4 29v6l16-3Zm56 0v6l-16-3Z"/>
+	</g>
+	<g transform="translate(256 64)">
+		<path fill="#ae6032" d="M5 53 48 10l6 6-43 43-6-1Z"/>
+		<path fill="url(#gold)" stroke-width="2" d="m8 45 11 10-6 6L2 51Zm16-12 8 8-5 5-8-8Zm14-15 9-9 8 8-9 9Z"/>
+		<path fill="url(#steel)" d="m19 9 16-5 11 12-10 11-6-8-16 2Z"/>
+		<path fill="url(#fire)" d="m29 23 12-13 9 13 9-1Q56 42 39 47l2-11Z"/>
+		<path fill="#ffefc2" stroke="none" d="M57 24Q52 39 41 44l4-7 7-11Z"/>
+		<use href="#star" transform="translate(40 23) scale(.7)" fill="#fff5c3" stroke="none"/>
+	</g>
+	<g transform="translate(320 64)">
+		<path fill="url(#fire)" d="M2 32q30-38 60 0-30 38-60 0Z"/>
+		<circle cx="32" cy="32" r="12" fill="#761b2a" stroke-width="2"/>
+		<path fill="#fff6bb" stroke="none" d="M32 22q10 9 0 20-10-11 0-20Z"/>
+		<path stroke="#ffb57d" stroke-width="4" d="M32 4v5m-17 0 3 4m31-4-3 4"/>
+	</g>
+</svg>

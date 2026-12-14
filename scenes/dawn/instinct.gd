@@ -1,0 +1,299 @@
+extends RefCounted
+
+const Night := preload("night.gd")
+const Map := preload("clearing.gd")
+const Paths := preload("paths.gd")
+const Abilities := preload("troll/abilities.gd")
+const TROLL := Night.TROLL
+const GUARD := 0.4
+const TRAIL := [Vector2(-19, 4), Vector2(-18, -10), Vector2(-6, -14), Vector2(6, -13), Vector2(18, -11), Vector2(20, 1), Vector2(19, 14), Vector2(5, 14), Vector2(-9, 15), Vector2(-3, 2)]
+
+enum Task { SEEK, HIDE, RUNE, FREE, CHASE, PATROL, SCENT, CARRY, SLAP, UNPEN }
+
+class Plan:
+	var delay := 0.0
+	var task := Task.SEEK
+	var goal := Vector2.ZERO
+	var last_seen := Vector2.ZERO
+	var heard_steps := false
+	var focus := -1
+	var until := 0.0
+	var move := Vector2.ZERO
+	var aim := Vector2.ZERO
+	var flags := 0
+
+var _random := RandomNumberGenerator.new()
+var _plans: Array[Plan] = []
+var _waypoint: int
+var _turn: int
+var _wake: Array[float] = []
+
+func _init(seed_value: int) -> void:
+	_random.seed = seed_value
+	_waypoint = _random.randi_range(0, TRAIL.size() - 1)
+	_turn = 1 if _random.randf() > 0.5 else -1
+	_wake.resize(Map.STONES.size())
+	for slot in TROLL + 1:
+		var plan := Plan.new()
+		plan.delay = _random.randf_range(0.06, 0.37)
+		_plans.append(plan)
+
+func think(night: Night, delta: float) -> void:
+	for slot in night.actors.size():
+		var actor := night.actors[slot]
+		if not actor.bot:
+			continue
+		var plan := _plans[slot]
+		plan.delay -= delta
+		if plan.delay <= 0.0:
+			plan.delay += _random.randf_range(0.11, 0.19)
+			plan.flags = 0
+			plan.move = Vector2.ZERO
+			plan.aim = actor.face
+			if slot == TROLL:
+				_hunt(night, plan)
+			elif actor.captive or actor.caged:
+				plan.task = Task.SEEK
+				if actor.cooldown <= 0.0 and _random.randf() < 0.12:
+					plan.flags = Night.POWER
+			else:
+				_evade(night, slot, plan)
+		night.control(slot, plan.move, plan.aim, plan.flags)
+		plan.flags &= Night.RUN | Night.USE | Night.DUCK
+
+func _hunt(night: Night, plan: Plan) -> void:
+	var troll := night.actors[TROLL]
+	var chime := -1
+	for index in night.wake.size():
+		if night.wake[index] > _wake[index] and night.wake[index] < 1.0:
+			chime = index
+	_wake = night.wake.duplicate()
+	if not night.sack.is_empty():
+		plan.task = Task.CARRY
+		plan.focus = -1
+		plan.move = night.paths.path(troll.pos, Map.DEN, true)
+		plan.aim = plan.move
+		return
+	var target := -1
+	var best := INF
+	var footsteps := false
+	for slot in TROLL:
+		var gnome := night.actors[slot]
+		if gnome.captive or gnome.caged or gnome.immune > 0.0 or gnome.hidden:
+			continue
+		var offset := gnome.pos - troll.pos
+		var distance := offset.length()
+		var behind := distance > 1.3 and troll.face.dot(offset) < -0.15 * distance
+		if gnome.exposed <= 0.0 and (distance > 19.0 or behind):
+			if distance < 7 and gnome.action == &"run" and gnome.velocity.length() > 0.1 and night.paths.clear(troll.pos, gnome.pos):
+				footsteps = true
+			continue
+		var cost := distance - (2.1 if slot == plan.focus else 0.0)
+		if cost < best and night.paths.clear(troll.pos, gnome.pos):
+			target = slot
+			best = cost
+	var turn := footsteps and plan.heard_steps
+	plan.heard_steps = footsteps
+	if target >= 0:
+		var prey := night.actors[target]
+		plan.task = Task.CHASE
+		plan.focus = target
+		plan.last_seen = prey.pos
+		plan.goal = prey.pos + prey.velocity * 0.41
+		plan.until = night.elapsed + 2.45
+		plan.aim = troll.pos.direction_to(plan.goal)
+		var reach := troll.pos.distance_to(plan.goal)
+		if Abilities.lunge(night, troll, plan.goal):
+			plan.flags = Night.POWER
+			return
+		if reach < 0.93:
+			plan.move = -plan.aim if plan.aim else -troll.face
+			return
+		if reach < 2.85:
+			plan.flags = Night.GRAB
+	else:
+		if plan.task == Task.CHASE:
+			plan.goal = plan.last_seen
+			if night.actors[plan.focus].captive:
+				plan.until = night.elapsed
+			elif _log_at(plan.last_seen, 0.9) >= 0:
+				_slap(night, plan, _log_at(plan.last_seen, 0.9))
+		if night.sniff > Night.SCENT_DURATION:
+			return
+		if turn:
+			plan.aim = -troll.face
+			return
+		if night.bearing and plan.task not in [Task.SCENT, Task.SLAP]:
+			plan.task = Task.SCENT
+			var guess := (1.0 - night.bearing.length()) * 12.0 + 1.5
+			plan.goal = troll.pos + night.bearing.normalized() * guess
+			plan.until = night.elapsed + night.sniff + 3.0
+			for step in range(2, ceili(guess) + 2):
+				var hollow := _log_at(troll.pos + night.bearing.normalized() * step, 0.3)
+				if hollow >= 0:
+					_slap(night, plan, hollow)
+					break
+		if chime >= 0 and plan.task == Task.PATROL and troll.pos.distance_to(Map.STONES[chime]) < 24.0:
+			plan.task = Task.SCENT
+			plan.goal = Map.STONES[chime]
+			plan.until = night.elapsed + 6.0
+		if plan.task == Task.SLAP and night.elapsed < plan.until:
+			if troll.action == &"grab":
+				plan.until = night.elapsed
+			elif troll.pos.distance_to(plan.goal) < 0.9:
+				plan.flags = Night.GRAB
+				plan.aim = troll.pos.direction_to(Map.LOGS[plan.focus])
+				return
+		if plan.task in [Task.CHASE, Task.SCENT] and night.elapsed < plan.until and troll.pos.distance_to(plan.goal) < 3.0:
+			plan.flags = Night.GRAB
+			plan.aim = troll.pos.direction_to(plan.goal)
+			return
+		if night.elapsed >= plan.until or troll.pos.distance_to(plan.goal) < 0.86:
+			plan.task = Task.PATROL
+			plan.focus = -1
+			plan.goal = TRAIL[_waypoint]
+			_waypoint = posmod(_waypoint + _turn, TRAIL.size())
+			plan.until = night.elapsed + 5.8
+			if not night.den.is_empty() and _random.randf() < GUARD:
+				plan.goal = Map.DEN + Vector2.from_angle(_random.randf_range(-1.2, 1.2)) * _random.randf_range(4.0, 7.0)
+		var whiff := night.kind == Abilities.ELDER and plan.task != Task.SLAP and night.scented()
+		if (plan.task == Task.PATROL or whiff) and troll.cooldown <= 0.0 and night.elapsed > Night.SCENT_AGE and troll.remaining <= 0 and night.kind != Abilities.BOG:
+			plan.flags = Night.POWER
+			return
+	plan.move = night.paths.path(troll.pos, plan.goal, true)
+	if target < 0:
+		plan.aim = plan.move
+
+func _log_at(point: Vector2, margin: float) -> int:
+	for index in Map.LOGS.size():
+		var local: Vector2 = (point - Map.LOGS[index]).rotated(Map.ANGLES[index])
+		if absf(local.x) <= Paths.LOG_HALF.x + margin and absf(local.y) <= Paths.LOG_HALF.y + margin:
+			return index
+	return -1
+
+func _slap(night: Night, plan: Plan, hollow: int) -> void:
+	var center: Vector2 = Map.LOGS[hollow]
+	var side := Vector2.DOWN.rotated(-Map.ANGLES[hollow])
+	if side.dot(night.actors[TROLL].pos - center) < 0.0:
+		side = -side
+	plan.task = Task.SLAP
+	plan.focus = hollow
+	plan.goal = center + side * (Paths.LOG_HALF.y + Paths.TROLL + 0.35)
+	plan.until = night.elapsed + 7.0
+
+func _evade(night: Night, slot: int, plan: Plan) -> void:
+	var actor := night.actors[slot]
+	var troll := night.actors[TROLL]
+	if actor.target == Night.RESCUE and actor.immune <= 0.0:
+		plan.flags = Night.USE | Night.RUN
+		plan.move = (troll.velocity + (night.bag_position() - actor.pos) * 3.0) / Night.RUN_SPEED
+		plan.aim = actor.pos.direction_to(troll.pos)
+		return
+	var distance := actor.pos.distance_to(troll.pos)
+	var danger := distance < 8.5 and night.paths.clear(actor.pos, troll.pos)
+	if actor.action == &"plant":
+		return
+	if not actor.hidden and not night.sack.is_empty() and night.vine_cooldown <= 0:
+		var approach := actor.pos.direction_to(troll.pos)
+		var closing := -troll.velocity.dot(approach)
+		var gap := distance - closing * Night.GROW_TIME
+		if closing > 3.2 and gap > 3.5 and gap < 5.0 \
+				and night.paths.clear(actor.pos, troll.pos) and night.can_plant(actor, approach):
+			plan.move = approach
+			plan.flags = Night.PLANT
+			return
+	var behind := danger and (actor.pos - troll.pos).dot(troll.face) < -0.44 * distance
+	var tangled := danger and troll.action == &"stoop"
+	if plan.task == Task.FREE and (night.sack.is_empty() or actor.immune > 0.0 or not (behind or tangled)):
+		plan.task = Task.SEEK
+	if plan.task == Task.RUNE and night.wake[plan.focus] == 1.0:
+		plan.task = Task.SEEK
+	if plan.task == Task.UNPEN and (night.den.is_empty() or danger):
+		plan.task = Task.SEEK
+	var watched := troll.pos.distance_to(Map.DEN) < 12.0
+	if not night.den.is_empty() and not danger and not watched and actor.pos.distance_to(Map.DEN) < 22.0:
+		plan.task = Task.UNPEN
+		plan.goal = Map.DEN + Map.DEN.direction_to(actor.pos) * (Map.PEN_RADIUS + 0.35)
+		plan.aim = actor.pos.direction_to(Map.DEN)
+		if actor.pos.distance_to(Map.DEN) < Night.PEN_REACH - 0.1:
+			plan.flags = Night.USE
+		else:
+			plan.move = night.paths.path(actor.pos, plan.goal, false)
+			plan.flags = Night.RUN
+		return
+	if plan.task == Task.HIDE and plan.focus >= 0 and not night.thicket_intact(plan.focus):
+		plan.task = Task.SEEK
+	if (behind or tangled) and not night.sack.is_empty() and actor.immune <= 0.0 and distance < 6.0:
+		if plan.task != Task.FREE and (tangled or _random.randf() < 0.48):
+			plan.task = Task.FREE
+			plan.until = night.elapsed + 3.6
+	if plan.task == Task.FREE and night.elapsed < plan.until:
+		plan.goal = night.bag_position()
+		if actor.pos.distance_to(plan.goal) <= 2.0:
+			plan.flags |= Night.USE
+		if actor.pos.distance_to(plan.goal) > 0.49:
+			plan.move = night.paths.path(actor.pos, plan.goal, false)
+			plan.flags |= Night.RUN
+			if distance > 3.7 and actor.cooldown <= 0.0:
+				plan.flags |= Night.POWER
+		plan.aim = actor.pos.direction_to(troll.pos)
+		return
+	var approaching := plan.task != Task.HIDE or (plan.goal - actor.pos).dot(troll.pos - actor.pos) > 0.0
+	if danger and distance < 5.4 and not actor.hidden and approaching:
+		_cover(night, actor.pos, plan, troll.pos.direction_to(actor.pos))
+	elif plan.task == Task.SEEK or night.elapsed >= plan.until:
+		if danger or not _rune(night, actor.pos, plan):
+			_cover(night, actor.pos, plan, troll.pos.direction_to(actor.pos) if danger else Vector2.ZERO)
+	if plan.task == Task.RUNE and actor.pos.distance_to(plan.goal) < 1.55:
+		plan.flags = Night.USE
+		return
+	if plan.task == Task.HIDE and actor.pos.distance_to(plan.goal) < 0.56:
+		plan.flags = Night.DUCK
+		return
+	plan.move = night.paths.path(actor.pos, plan.goal, false)
+	plan.aim = plan.move
+	if danger and distance < 5.4:
+		plan.flags = Night.RUN
+		if distance < 2.6 and actor.cooldown <= 0.0 and _random.randf() < 0.21:
+			plan.flags |= Night.POWER
+
+func _rune(night: Night, at: Vector2, plan: Plan) -> bool:
+	var best := 30.0
+	var focus := -1
+	for index in Map.STONES.size():
+		if night.wake[index] == 1.0:
+			continue
+		var cost := at.distance_to(Map.STONES[index])
+		for other in _plans:
+			if other.task == Task.RUNE and other.focus == index:
+				cost += 4.0
+		if cost < best:
+			best = cost
+			focus = index
+	if focus < 0:
+		return false
+	plan.task = Task.RUNE
+	plan.focus = focus
+	plan.goal = Map.STONES[focus]
+	plan.until = night.elapsed + 18.0
+	return true
+
+func _cover(night: Night, at: Vector2, plan: Plan, away: Vector2) -> void:
+	var best := INF
+	for group: Array in [Map.CAPS, Map.ROOTS, Map.LOGS, Map.THICKETS]:
+		var plants := group == Map.THICKETS
+		for index in group.size():
+			if plants and not night.thicket_intact(index):
+				continue
+			var site: Vector2 = group[index]
+			var distance := at.distance_to(site)
+			if distance < 2.0:
+				continue
+			var cost := distance - 5.6 * at.direction_to(site).dot(away) + _random.randf_range(0.0, 4.0)
+			if cost < best:
+				best = cost
+				plan.focus = index if plants else -1
+				var radius := 1.02 if group == Map.CAPS else 1.59 if group == Map.ROOTS else 0.0
+				plan.goal = site + site.direction_to(at) * radius
+	plan.task = Task.HIDE
+	plan.until = night.elapsed + _random.randf_range(5.5, 11.0)

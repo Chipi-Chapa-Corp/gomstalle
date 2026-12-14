@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="192" viewBox="0 0 360 96">
+  <defs>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#253144"/><stop offset="1" stop-color="#0b101e"/>
+    </linearGradient>
+    <linearGradient id="green" x2="0" y2="1">
+      <stop stop-color="#186363"/><stop offset=".6" stop-color="#114649"/><stop offset="1" stop-color="#20827a"/>
+    </linearGradient>
+    <linearGradient id="red" x2="0" y2="1">
+      <stop stop-color="#91333b"/><stop offset=".6" stop-color="#5a1d30"/><stop offset="1" stop-color="#a4353d"/>
+    </linearGradient>
+    <path id="frame" d="M179.5 4H21L3 24l18 20h158.5Z"/>
+    <path id="inlay" d="M175 7H23L8 24l15 17h152" fill="none" stroke-width=".65"/>
+    <path id="mark" d="M22 18l4 6-4 6-4-6ZM164 18l4 6-4 6-4-6Z"/>
+  </defs>
+  <g stroke="#826c51" fill="url(#glass)">
+    <use href="#frame"/><use href="#frame" transform="translate(360) scale(-1 1)"/>
+  </g>
+  <g transform="translate(0 48)">
+    <use href="#frame" stroke="#90eedb" stroke-width="1.5" fill="url(#green)"/>
+    <use href="#inlay" stroke="#97cfbc"/>
+    <use href="#mark" fill="#9dffea"/>
+    <g transform="translate(360) scale(-1 1)">
+      <use href="#frame" stroke="#ff9d87" stroke-width="1.5" fill="url(#red)"/>
+      <use href="#inlay" stroke="#d59c88"/>
+      <use href="#mark" fill="#ffb098"/>
+    </g>
+  </g>
+</svg>

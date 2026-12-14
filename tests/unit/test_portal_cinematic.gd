@@ -57,7 +57,7 @@ var _created_nodes: Array[Node] = []
 func after_each() -> void:
 	for node in _created_nodes:
 		if is_instance_valid(node):
-			node.queue_free()
+			node.free()
 	_created_nodes.clear()
 	GameState.portal_active = false
 	GameState.portal_cinematic_active = false
@@ -72,9 +72,18 @@ func test_start_portal_camera_cinematic_uses_camera_utils() -> void:
 	var player := TestPlayer.new()
 	player.camera_utils = CameraUtilsStub.new()
 	world.player_container.add_child(player)
-	portal_utils._start_portal_camera_cinematic(player, Vector3(1.0, 2.0, 3.0), Vector3i.ZERO)
+	portal_utils._start_portal_camera_cinematic(player, Vector3(46, 0, 42))
+	assert_eq(player.camera_utils.last_direction, Vector3(-1, 0, -1).normalized(), "Look from inside the kitchen, clear of the treasury sign")
 	assert_true(player.camera_utils.set_override_called, "Portal cinematic should set camera override.")
 	assert_true(GameState.portal_cinematic_active, "Portal cinematic should be active when starting.")
+
+func test_reveal_camera_approaches_every_corner_from_inside_its_room() -> void:
+	for bounds in CastleDressing.ROOM_BOUNDS:
+		for x in [bounds.position.x + 2, bounds.end.x - 2]:
+			for z in [bounds.position.y + 2, bounds.end.y - 2]:
+				var portal := Vector3(x, 0, z)
+				var camera := portal + WorldPortalUtils._interior_direction(portal) * 6.0
+				assert_true(bounds.has_point(Vector2(camera.x, camera.z)))
 
 func test_finish_portal_camera_cinematic_uses_camera_utils() -> void:
 	var world := TestWorld.new()

@@ -1,0 +1,245 @@
+{
+  "purpose": "Gomstalle castle furnishing assets",
+  "original_castle_props": {
+    "files": [
+      "brazier.gltf",
+      "clock.gltf",
+      "lectern.gltf",
+      "mirror.gltf",
+      "sarcophagus.gltf",
+      "soul_cage.gltf"
+    ],
+    "source_project": "gomstalle_castle_props/output/game",
+    "style": "Original low-poly shapes using the existing KayKit dungeon palette",
+    "triangles": {
+      "brazier": 688,
+      "clock": 792,
+      "lectern": 678,
+      "mirror": 477,
+      "sarcophagus": 616,
+      "soul_cage": 628
+    }
+  },
+  "original_alchemy_assemblies": {
+    "files": [
+      "alembic.glb",
+      "preparation.glb",
+      "herb_rack.glb",
+      "wash_station.glb"
+    ],
+    "source_project": "gomstalle_widows_salt/export/widows_salt.glb",
+    "processing": "Selected functional assemblies; removed room architecture; recentered at ground level; reduced meshes; joined meshes; embedded original materials",
+    "alembic_triangles": 22513
+  },
+  "portrait_compositions": {
+    "files": [
+      "portrait_knight.png",
+      "portrait_skeleton_minion.png"
+    ],
+    "source_models": [
+      "assets/models/Knight.glb",
+      "assets/models/Skeleton_Minion.glb"
+    ],
+    "processing": "Rendered directly in Godot from existing licensed character models; original framing and studio lighting",
+    "source_license": "KayKit CC0"
+  },
+  "procedural_furnishings": {
+    "source": "scenes/world/castle_dressing.gd",
+    "original_designs": [
+      "bookcases and colored book rows",
+      "book stacks",
+      "framed ancestral portraits",
+      "candle chandeliers",
+      "heraldic rugs",
+      "alchemy ward rings",
+      "astronomical orrery",
+      "parlor game board"
+    ]
+  },
+  "license_notice": "KayKit-derived textures and models retain their source CC0 license; see KayKit-License.txt. New original compositions and assemblies were created for the Gomstalle project.",
+  "interrupted_midnight_feast": {
+    "files": [
+      "feast_hearth.glb",
+      "feast_preparation.glb",
+      "feast_table_full.glb",
+      "feast_table_spilled.glb",
+      "feast_sideboard.glb",
+      "feast_pantry.glb",
+      "feast_wash.glb",
+      "feast_dais.glb",
+      "feast_serving_hatch.glb",
+      "feast_cookware.glb",
+      "feast_grain_station.glb",
+      "feast_banquet_architecture.glb",
+      "feast_cook_station.glb"
+    ],
+    "source": "scripts/art/build_feast.py",
+    "design": "Original kitchen workflow from pantry and grain milling through food preparation, roasting, washing, and service; banquet tables with distinct full and interrupted settings, silver display, and royal dais.",
+    "processing": "Joined material meshes, applied transforms, sRGB palette converted to linear shader values, separate non-overlapping lightmap UVs.",
+    "triangles": {
+      "feast_hearth": 2296,
+      "feast_preparation": 3336,
+      "feast_table_full": 7376,
+      "feast_table_spilled": 6424,
+      "feast_sideboard": 4164,
+      "feast_pantry": 6012,
+      "feast_wash": 3172,
+      "feast_dais": 2532,
+      "feast_serving_hatch": 4136,
+      "feast_cookware": 1336,
+      "feast_grain_station": 1252,
+      "feast_banquet_architecture": 9072,
+      "feast_cook_station": 2516
+    }
+  },
+  "midnight_library": {
+    "files": [
+      "library/reading_gallery.glb"
+    ],
+    "source": "scripts/art/build_library.py",
+    "design": "Original two-level reading gallery with fitted bookcases, oak balustrades, bound books, card catalogue, binding press, illuminated reading tables, and celestial globe.",
+    "processing": "Spatial and material mesh batches, softened edges, weighted normals, linear shader colors, and simplified collision surfaces.",
+    "triangles": 196180
+  },
+  "castle_halls_and_wine_cellar": {
+    "files": [
+      "hall_arrival.glb",
+      "hall_grand.glb",
+      "cellar_working.glb"
+    ],
+    "sources": [
+      "scripts/art/build_halls.py",
+      "scripts/art/build_cellar.py",
+      "scripts/art/castle_interior.py",
+      "scripts/art/castle_mesh.py"
+    ],
+    "design": "Original gatehouse reception with sealed outer gate, castle model, notices and luggage; raised audience court and organ gallery connected by four walkable stairways; working wine cellar with staved barrels, timber cradles, decanting and corking bench, bottle racks and transport trolley.",
+    "processing": "Joined material meshes with non-overlapping lightmap UVs, applied bevels and linear shader colors; explicit collision surfaces with continuous stair slopes.",
+    "triangles": {
+      "hall_arrival": 10648,
+      "hall_grand": 20260,
+      "cellar_working": 31948
+    }
+  },
+  "scholarly_wing": {
+    "files": [
+      "scholars/scriptorium.glb",
+      "scholars/archives.glb",
+      "scholars/observatory.glb"
+    ],
+    "sources": [
+      "scripts/art/build_scholars.py",
+      "scripts/art/build_observatory.py",
+      "scripts/art/workshop_geometry.py"
+    ],
+    "design": "Original manuscript illumination and printing workshop with a map of the actual castle; indexed scroll archive and document dispatch; astronomical terrace telescope, mechanical orrery, star charts and surveying tools.",
+    "processing": "Material and spatial mesh batches, linked source geometry for repeated scrolls, softened edges, weighted normals, linear shader colors, imported lightmap UVs and simple collision proxies.",
+    "triangles": {
+      "scriptorium": 113104,
+      "observatory": 53928,
+      "archives": 296540
+    }
+  },
+  "castle_foley": {
+    "directory": "assets/sounds/castle",
+    "render": "python scripts/audio/foley.py CACHE (NumPy, SciPy, SoundFile, 7z)",
+    "processing": "Edited mono contacts, independent equipment layers, timed cloth and impact transients. Stone, wood and textile have separate banks. Harp, cello and bass drum follow the score's D minor palette. Early reflections and diffuse tails are printed into the cues. Spatial placement is performed by Godot.",
+    "source_license": "CC0 1.0, including the CC0 option for dual-licensed recordings",
+    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "recordings": [
+      {
+        "credit": "Fantozzi, edited by qubodup",
+        "source": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+        "file": "Fantozzi-footsteps.7z",
+        "sha256": "415d360e0911c1c1c5355ee94023b772e6f4044f59b9b580610e7dbffd1840fd"
+      },
+      {
+        "credit": "TinyWorlds, edited from pdsounds.org",
+        "source": "https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud",
+        "file": "%5Bkdd%5DDifferentSteps_0.zip",
+        "sha256": "987d072b7deaa65177e005ddd8185f2351be7c9a76cd7575dea560549c39b33b"
+      },
+      {
+        "credit": "HaelDB",
+        "source": "https://opengameart.org/content/footsteps-leather-cloth-armor",
+        "file": "footsteps.zip",
+        "sha256": "94b5155d119d9378315c2b4457c00098d78a36f2a2c436d5145687d1d3bad257"
+      },
+      {
+        "credit": "OwlishMedia",
+        "source": "https://opengameart.org/content/creepy-incoherent-chanting",
+        "file": "Creepychanting.zip",
+        "sha256": "63cae7536b2a8667b6aec077a02465496dcfaa10ae8c45ec9d2ee92c6aa1d960"
+      },
+      {
+        "credit": "OwlishMedia",
+        "source": "https://opengameart.org/content/202-more-sound-effects",
+        "file": "MoreSounds.zip",
+        "sha256": "9428c1437137d9ea06ba94e13da12488d4c57990a1c32d83db9e7707e69fb3af"
+      },
+      {
+        "credit": "artisticdude",
+        "source": "https://opengameart.org/content/swishes-sound-pack",
+        "file": "swishes.zip",
+        "sha256": "7980215241b739a787dcf26f660ce510bb237900968789395a86911619795693"
+      },
+      {
+        "credit": "rubberduck",
+        "source": "https://opengameart.org/content/100-cc0-metal-and-wood-sfx",
+        "file": "100-CC0-wood-metal-SFX.zip",
+        "sha256": "be6eba63b03409ac0c77787a956b1503a7c186403d04aef9725c52644a4b7878"
+      },
+      {
+        "credit": "rubberduck",
+        "source": "https://opengameart.org/content/100-cc0-sfx",
+        "file": "100-CC0-SFX_0.zip",
+        "sha256": "a5c135878c132f1c59cca54e60061c296cd0ac27ad031ca2c41b8cd5cab3c706"
+      },
+      {
+        "credit": "AntumDeluge",
+        "source": "https://opengameart.org/content/fire-crackling",
+        "file": "fire-1.wav",
+        "sha256": "26702de8a195bcbafeae72034861d875a1b7917168a25106f4e1957ecdddf7e5"
+      },
+      {
+        "credit": "mikeask",
+        "source": "https://opengameart.org/content/breathing-tired",
+        "file": "breathing%20tired.wav",
+        "sha256": "08d9c9e15426f0cd889b63867a3bc68bafd985e8d39fd57f805d4372b23aeeca"
+      },
+      {
+        "credit": "Scorcher24",
+        "source": "https://opengameart.org/content/scorchers-foley-sounds",
+        "file": "paper_rustling.wav",
+        "sha256": "d4dd16dae7adecf4b9b871dfaf938d57c45579bdd0f03b0af13e874d4bd5598c"
+      }
+    ],
+    "instruments": {
+      "credit": "Versilian Studios Chamber Orchestra 2 Community Edition",
+      "source": "https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e",
+      "files": [
+        "Strings/Harp/KSHarp_D4_mf.wav",
+        "Strings/Harp/KSHarp_F4_mf.wav",
+        "Strings/Harp/KSHarp_A4_mf.wav",
+        "Strings/Cello Section/pizzT/pizzT_D2_v1_RR1.wav",
+        "Strings/Cello Section/susvib/susvib_D2_v1_1.wav",
+        "Strings/Cello Section/susvib/susvib_D4_v1_1.wav",
+        "Percussion/BDrumNewhit_v2_rr1_Sum.wav"
+      ]
+    }
+  },
+  "original_castle_audio": {
+    "directory": "assets/sounds/castle",
+    "sources": [
+      "scripts/audio/generate.py",
+      "scripts/audio/chamber.py",
+      "scripts/audio/score.py",
+      "scripts/audio/trailer_score.py"
+    ],
+    "design": "Original D minor chamber score in 6/8 for the menu, hiding and pursuit. A five-note theme passes between upright piano, clarinet, violin, harp and flute. Sixty-four bars share a tempo map across the two gameplay layers. The round, shrine and portal cues use the same ensemble.",
+    "processing": "Offline NumPy/SciPy rendering with stereo instrument samples, phrasing, room reflections and wrapped tails. The game uses 44.1 kHz Vorbis loops and PCM cues. The air bed and trailer score use synthesis.",
+    "samples": "https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e",
+    "source_license": "Original compositions for Gomstalle. Individual instrument recordings from Versilian Studios Chamber Orchestra 2 Community Edition, CC0 1.0.",
+    "license_url": "https://versilian-studios.com/vsco-community/"
+  }
+}

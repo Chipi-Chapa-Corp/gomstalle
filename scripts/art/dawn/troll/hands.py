@@ -3,7 +3,7 @@ from math import cos, sin, tau
 import numpy as np
 
 from kin import PLANS
-from palette import BOG, NAIL, SKIN, SKIN_TONE
+from palette import BOG, ELDER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, rgb, rounded, unit
 
 
@@ -57,11 +57,15 @@ def thumb(hand, side, grip, carrying):
     nail(hand, points[7], axis[7], normals[7], 0.102, 0.079)
 
 
+def hand_scale(kind):
+    return np.prod([PLANS[kind][joint] for joint in ("Body", "Arm", "Fore", "Hand")], axis=0)
+
+
 def fingers(hand, side, grip, kind):
     knotted = kind != BOG
     carrying = knotted and side < 0 and grip == 2
     if carrying:
-        scale = np.prod([PLANS[kind][joint] for joint in ("Body", "Arm", "Fore", "Hand")], axis=0)
+        scale = hand_scale(kind)
     sections = np.array(
         [
             (0.247, 0.016, 0.018, -0.003),
@@ -145,6 +149,9 @@ def fingers(hand, side, grip, kind):
         tone[5, 2:5, :3] *= 1.148
         tone[7, 2:5, :3] *= 0.8
     thumb(hand, side, grip, carrying)
+    if carrying:
+        for vertices, _, _ in hand.parts[-2:]:
+            vertices *= hand_scale(ELDER) / scale
 
 
 def sculpt_hand(tag, forearm, side, kind):

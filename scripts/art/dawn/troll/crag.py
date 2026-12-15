@@ -14,7 +14,7 @@ def strata(side):
         line = angle + side * (0.32 * progress - 0.11 * np.sin(y * 6))
         ridge = 0.052 * np.cos(line * 5 + y) + 0.021 * np.sin(line * 9 + 1.3)
         muscle = np.maximum(0, side * np.cos(angle)) ** 3
-        lift = np.sin(progress * np.pi) * (ridge + 0.093 * muscle)
+        lift = np.sin(progress * np.pi) * (0.66 * ridge + 0.052 * muscle)
         x += lift * np.cos(angle)
         z += lift * np.sin(angle)
         y += 0.033 * np.sin(3 * line + side) * np.sin(progress * np.pi)
@@ -36,10 +36,10 @@ def jerkin(body):
         (1.238, 1.24, 0.962, -0.02),
         (1.69, 1.308, 1.034, -0.018),
         (2.03, 1.291, 0.978, -0.004),
-        (2.26, 1.132, 0.829, -0.015),
-        (2.423, 0.881, 0.718, -0.19),
-        (2.602, 0.706, 0.568, -0.356),
-        (2.738, 0.407, 0.381, -0.421),
+        (2.26, 1.132, 0.885, -0.105),
+        (2.423, 0.951, 0.781, -0.182),
+        (2.602, 0.706, 0.583, -0.302),
+        (2.738, 0.407, 0.334, -0.403),
         (2.79, 0.048, 0.069, -0.482),
     ]
     height, width, depth, center = sample(stations, 4, False).T[:, :, None]
@@ -49,8 +49,8 @@ def jerkin(body):
     line = angle + 0.061 * np.sin(angle * 3 + height) + 0.053 * height
     taper = np.clip(2 * (2.78 - height), 0, 1)
     crease = 0.037 * np.sin(9 * line + 0.46) + 0.023 * np.cos(14 * line - height * 2)
-    gather = np.exp(-((height - 0.65) ** 2) * 6) * np.cos(17 * height + 4 * line)
-    fold = (crease * (0.54 + 1.31 * hem) + 0.034 * gather) * taper
+    gather = np.exp(-((height - 0.47) ** 2) * 8) * np.cos(17 * height + 4 * line + np.sin(6 * line))
+    fold = (crease * (0.54 + 1.31 * hem) + 0.022 * gather) * taper
     level = height + hem * (0.155 * front + 0.076 * np.cos(5 * line) - 0.043 * np.sin(9 * line))
     vertices = np.stack(((width + fold) * rounded(np.cos(angle), 0.78), level, center + (depth + fold) * rounded(front, 0.78)), axis=2)
     shade = 0.94 + fold * 1.9
@@ -71,6 +71,11 @@ def underbite(head):
         (0.061, 0.309, 0.198, 0.142),
     ]
     jaw.form("65716b", profile, 40, 4, SKIN, shape=0.63, warp=heartwood(1), caps=(0, -1))
+    throat = [(-0.177, 0.36, 0.21, 0.318), (-0.064, 0.434, 0.231, 0.304), (0.014, 0.394, 0.12, 0.188),
+              (0.097, 0.362, 0.084, 0.108), (0.24, 0.272, 0.07, 0.029)]
+    jaw.form("462532", throat, 28, 3, SKIN, shape=0.72, caps=(0, -1))
+    grain(jaw, "934f52", [(-0.021, -0.078, 0.165), (0, -0.037, 0.354), (0.021, -0.046, 0.488), (0.01, -0.091, 0.588)],
+          [0.131, 0.269, 0.222, 0.098], (0, 1, 0), 0.24, SKIN, 20)
     lip = np.array([(-0.56, -0.176, 0.39), (-0.411, -0.127, 0.614), (-0.12, -0.106, 0.705), (0.147, -0.098, 0.7), (0.392, -0.111, 0.626), (0.569, -0.17, 0.42)])
     grain(jaw, "352229", lip + [0, 0.054, -0.048], [0.018, 0.067, 0.069, 0.07, 0.061, 0.014], (0, 0, 1), 0.81, SKIN)
     grain(jaw, "886962", lip, [0.021, 0.056, 0.064, 0.061, 0.049, 0.012], (0, 0, 1), 0.83, SKIN)
@@ -79,8 +84,12 @@ def underbite(head):
                          (0.502, 0.221, 0.745), (0.437, 0.325 + side * 0.053, 0.669)])
         grain(jaw, tint("dfbd8e", 1 + side * 0.046), fang * [side, 1, 1], [0.068, 0.112, 0.119, 0.089, 0.05, 0.006], (0, 0, 1), 0.91, BONE, 18)
     braid = Joint("Braid", jaw, (0, -0.374, 0.53))
-    grain(braid, "272433", [(0, 0.16, -0.128), (0, 0.039, 0.046), (-0.038, -0.121, 0.086), (-0.029, -0.312, 0.062), (0.039, -0.43, 0.012)],
-          [0.091, 0.216, 0.169, 0.114, 0.006], (0, 0, 1), 0.6)
+    for lane in range(-4, 5):
+        x = lane * 0.084
+        fall = 0.46 - 1.6 * x**2 + 0.042 * np.sin(17 * x)
+        flow = [(x, 0.19, -0.11), (x, 0.024, 0.107 - x**2), (x * 0.83, -0.117, 0.14 - x**2),
+                (x * 0.58, -0.63 * fall, 0.095), (x * 0.46 + 0.053, -fall, 0.017)]
+        grain(braid, tint("3b3541", 1 + x * 0.52), flow, [0.053, 0.099, 0.091, 0.064, 0.002], (x, 0, 1), 0.74)
 
 
 def crag(body, breeches):

@@ -66,7 +66,9 @@ def skirts(thigh, side):
         base, normal = radial(fit, angle, height)
         sweep = 0.11 + 0.08 * t**2 - 0.155 * np.exp(-t * 13) + 0.021 * np.sin(u * 4 - t + side * i)
         panel = base + normal * sweep[..., None]
-        panel[:, :, 1] -= t**4 * (0.111 + 0.049 * np.cos(2 * u))
+        panel[:, :, 1] -= t**4 * (0.071 + 0.032 * np.cos(2 * u))
+        if i == 0:
+            panel[:, :, 0] += 0.087 * side * t * np.maximum(0, -side * u)
         hide(thigh, panel, normal, tint("6f402e", 0.94 + 0.14 * sin(i * 3 + side)))
         for column in (1, 7):
             fasten(thigh, panel[2, column], normal[2, column], 0.034)
@@ -76,9 +78,14 @@ def apron(body):
     t = np.linspace(0, 1, 21)[:, None]
     u = np.linspace(-1, 1, 11)
     for side in (-1, 1):
-        x = side * (u * (0.309 - 0.119 * t + 0.024 * np.sin(6 * t)) + 0.033 * np.sin(4 * t + side))
+        x = side * (u * (0.256 - 0.071 * t + 0.016 * np.sin(6 * t)) + 0.017 * np.sin(4 * t + side))
         y = 0.326 - t * (1.121 + 0.032 * np.sin(3 * u - side) - 0.038 * u**4)
-        depth = 0.764 + 0.132 * np.sin(2.72 * t) - 0.034 * u**2 + 0.019 * np.sin(u * 6 + t * 1.3 + side)
+        if side < 0:
+            x -= 0.299 + 0.138 * np.sin(t * 2.67)
+            depth = 0.681 + 0.147 * np.sin(t * 2.33) - 0.044 * u
+        else:
+            depth = 0.973 + 0.085 * (1 - np.exp(-18 * t)) - 0.167 * t**4
+        depth = depth + 0.013 * np.sin(u * 6 + t * 1.3 + side)
         normal = np.array([0, 0, side])
         panel = np.stack((x, y, depth * side), axis=-1)
         hide(body, panel, normal, "73402e" if side > 0 else "593124")
@@ -124,12 +131,15 @@ def braces(body, fit):
 def waist(body, fit):
     a = np.arange(72) * tau / 72
     y = 0.307 + 0.017 * np.sin(a * 3)
-    level, offset = np.array([(0.177, -0.024), (0.157, 0.069), (0.121, 0.078), (-0.093, 0.082), (-0.139, 0.071), (-0.151, -0.043)]).T
+    level, offset = np.array([(0.302, -0.024), (0.184, 0.031), (0.124, 0.072), (0.107, 0.078), (-0.093, 0.082), (-0.139, 0.071), (-0.151, -0.043)]).T
     base, normal = radial(fit, a, y + level[:, None])
+    ease = np.maximum(0, np.cos(a) + 0.17) ** 0.5 * (0.166 + 0.13 * np.sin(2 * a) ** 2)
+    base += normal * (ease * np.array([0, 0.85, 1, 1, 1.06, 1.11, 0.71])[:, None])[..., None]
     belt = base + normal * offset[:, None, None]
-    body.strips(belt, "472724", LEATHER, shade=np.array([0.53, 1.29, 0.82, 0.79, 1.36, 0.42])[:, None])
+    body.strips(belt, "472724", LEATHER, shade=np.array([0.48, 0.69, 1.29, 0.82, 0.79, 1.36, 0.42])[:, None])
     line, direction = radial(fit, a, y)
-    body.rope(CORD, line + 0.116 * direction, 0.048, 22, (0, 1, 0), True)
+    line += direction * (0.116 + ease[:, None])
+    body.rope(CORD, line, 0.048, 22, (0, 1, 0), True)
     frame = [
         (-0.21, 0.192, 0.867),
         (-0.254, 0.24, 0.867),
@@ -140,26 +150,26 @@ def waist(body, fit):
         (0.187, 0.229, 0.887),
         (0.149, 0.185, 0.887),
     ]
-    body.path(TARNISH, frame, 0.034, 9, 3, METAL, True, shape=0.71)
-    body.path(BRONZE, [(0.188, 0.31, 0.869), (0.094, 0.32, 0.913), (-0.093, 0.311, 0.946), (-0.24, 0.301, 0.898)], [0.035, 0.028, 0.024, 0.013], 9, 3, METAL)
+    body.path(TARNISH, np.array(frame) + [0, 0, 0.216], 0.034, 9, 3, METAL, True, shape=0.71)
+    body.path(BRONZE, [(0.188, 0.355, 1.09), (0.094, 0.33, 1.107), (-0.093, 0.28, 1.138), (-0.24, 0.252, 1.113)], [0.035, 0.028, 0.024, 0.013], 9, 3, METAL)
     for loop in range(2):
         fall = -0.352 + 0.155 * loop
         body.rope(
             "c18c54",
             [
-                (0.571, 0.341, 0.743),
-                (0.439, 0.169, 0.834 + 0.046 * loop),
-                (0.455, fall, 0.891),
-                (0.694, fall + 0.042, 0.819),
-                (0.824, 0.104, 0.626 + 0.071 * loop),
-                (0.749, 0.369, 0.565),
-                (0.609, 0.369, 0.693),
+                (0.539, 0.406, 0.986),
+                (0.432, 0.259, 1.044 + 0.014 * loop),
+                (0.413, fall, 1.093),
+                (0.678, fall + 0.042, 1.07),
+                (0.771, 0.197, 1.033 + 0.018 * loop),
+                (0.722, 0.387, 0.941),
+                (0.609, 0.369, 0.966),
             ],
             0.04,
             12,
             loop=True,
         )
-    strap = [(0.567, 0.49, 0.602), (0.619, 0.431, 0.784), (0.641, 0.305, 0.809), (0.644, 0.202, 0.743), (0.575, 0.143, 0.531)]
+    strap = [(0.567, 0.49, 0.798), (0.619, 0.431, 1.069), (0.641, 0.305, 1.116), (0.644, 0.202, 1.045), (0.575, 0.161, 0.864)]
     body.path("77412b", strap, 0.083, 10, 4, LEATHER, up=(0.6, 0, 0.8), aspect=0.39, shape=0.48)
     fasten(body, np.array(strap[2]), np.array([0.6, 0, 0.8]), 0.047)
     hitch = [(0.509, 0.432, -0.662), (0.523, 0.421, -0.832), (0.538, 0.301, -0.903), (0.548, 0.169, -0.809), (0.491, 0.164, -0.657)]

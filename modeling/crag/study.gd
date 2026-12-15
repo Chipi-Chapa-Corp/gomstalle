@@ -63,10 +63,19 @@ void fragment() {
 	await _view("throat", troll._jaw.global_position, Vector3(0.7, -0.55, 1), 2.7)
 	troll.animate(0, 0, &"grab", 0.55)
 	await _view("knees", Vector3(0, 0.69, 0), Vector3(-1, -0.38, 1), 3.8)
-	for part: Node3D in [troll._head, west.arm, east.arm]:
+	var upper := [troll._head, west.arm, east.arm]
+	for part: Node3D in upper:
 		part.hide()
-	await _view("flex", west.foot.global_position + Vector3.UP * 0.29, Vector3(0.13, 0.26, 1), 1.9)
-	for part: Node3D in [troll._head, west.arm, east.arm]:
+	sun.shadow_enabled = false
+	await _view("flex", west.foot.global_position + Vector3.UP * 0.29, Vector3(-0.74, 0.04, 1), 1.9)
+	var thigh := west.thigh as MeshInstance3D
+	var trousers := thigh.mesh
+	thigh.mesh = null
+	await _view("calf", west.foot.global_position + Vector3.UP * 0.29, Vector3(-0.74, 0.04, 1), 1.9)
+	thigh.mesh = trousers
+	await _view("bend", east.foot.global_position + Vector3.UP * 0.29, Vector3(0.54, 0.04, 1), 1.9)
+	sun.shadow_enabled = true
+	for part: Node3D in upper:
 		part.show()
 	troll.animate(0, 0, &"idle", 0)
 	await _view("brow", troll._head.global_position + Vector3.UP * 0.24, Vector3(0.37, 0.43, 1), 1.96)

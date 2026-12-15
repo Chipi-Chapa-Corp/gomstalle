@@ -2,7 +2,7 @@ from math import cos, sin, tau
 
 import numpy as np
 from kin import PLANS
-from palette import BOG, ELDER, NAIL, SKIN, SKIN_TONE
+from palette import BOG, CRAG, ELDER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, rgb, rounded, unit
 
 
@@ -94,6 +94,15 @@ def fingers(hand, side, grip, kind):
         forward = 0.023 + 0.031 * lane * lane + depth * (1 if index <= 16 else -1)
         web.append([0.404 * side * lane, height, forward])
     web = np.array(web)
+    if carrying and kind == CRAG:
+        for index, bend in enumerate((0.23, 0.62, 1)):
+            edge = palm[index - 3]
+            edge[:, 0] *= 1 - 0.194 * bend
+            edge[:, 1] += 0.062 * bend
+            edge[:, 2] -= 0.093 * bend
+        web[:, 0] *= 0.333 / (0.404 * scale[0])
+        web[:, 1] = -0.371 / scale[1] + (web[:, 1] + 0.458) * 0.34
+        web[:, 2] = -0.118 / scale[2] + (web[:, 2] - 0.033) * 0.64
     palm.append(web)
     hand.strips(np.array(palm), SKIN_TONE, SKIN, reverse=side > 0)
     for digit in range(4):

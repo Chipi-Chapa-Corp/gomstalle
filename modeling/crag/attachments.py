@@ -1,0 +1,59 @@
+import random
+import sys
+from pathlib import Path
+
+import numpy as np
+from embreex.mesh_construction import TriangleMesh
+from embreex.rtcore_scene import EmbreeScene
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/art/dawn/troll"))
+from build import CRAG, Joint, nodes, proportion, torso
+
+
+class Patch:
+    def __init__(self, part):
+        points, triangles, colors = part
+        self.tag = round(colors[0, 3] * 100)
+        self.center = points.mean(axis=0).round(3).tolist()
+        self.low = points.min(axis=0)
+        self.high = points.max(axis=0)
+        self.scene = EmbreeScene()
+        TriangleMesh(self.scene, points.astype("f"), triangles.astype("i"))
+        start = triangles.flatten()
+        end = np.roll(triangles, 1, axis=1).flatten()
+        self.edges = (points[end] - points[start]).astype("f")
+        self.origins = points[start].astype("f") - 0.0001 * self.edges
+
+    def touches(self, other):
+        if np.any(self.high < other.low) or np.any(other.high < self.low):
+            return False
+        for src, dst in ((self, other), (other, self)):
+            distance = dst.scene.run(src.origins, src.edges, query="DISTANCE")
+            if np.any((distance >= 0) & (distance < 1.0002)):
+                return True
+        return False
+
+
+def groups(parts):
+    remaining = set(range(len(parts)))
+    while remaining:
+        group = {min(remaining)}
+        remaining -= group
+        stack = list(group)
+        while stack:
+            part = parts[stack.pop()]
+            linked = {i for i in remaining if part.touches(parts[i])}
+            stack.extend(linked)
+            remaining -= linked
+            group |= linked
+        yield sorted(group)
+
+
+random.seed(31)
+torso(Joint("Body", Joint("Elder"), (0, 1.58, 0)), CRAG)
+proportion(nodes, CRAG)
+for node in nodes:
+    parts = [Patch(part) for part in node.parts]
+    for group in groups(parts):
+        first = parts[group[0]]
+        print(node.name, len(group), group[0], first.tag, first.center)

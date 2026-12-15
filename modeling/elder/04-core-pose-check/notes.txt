@@ -1,0 +1,1 @@
+Camera setup diagnostic only. The first attempt to hide the loaded sack used a path missing the instantiated scene root. This left the sack and lantern visible. See the saved pose.gd.txt. Same mesh and lighting as 04-core. Use the typed rig reference instead.

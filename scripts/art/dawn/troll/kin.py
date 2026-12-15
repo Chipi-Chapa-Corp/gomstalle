@@ -3,13 +3,13 @@ from random import uniform
 
 import numpy as np
 
-from palette import BARK, BONE, CORD, CRYSTAL, ELDER, EMBER, FANG, FUR, HEARTWOOD, METAL, MOSS, OLD_OAK, PELT, SKIN, TARNISH
+from palette import BARK, BONE, CORD, CRYSTAL, ELDER, EMBER, FANG, FUR, HEARTWOOD, METAL, OLD_OAK, PELT, SKIN, TARNISH
 from sculpt import tint, unit
 from visage import tuft
 
 NAMES = ("elder", "crag", "bog")
-SKIN_SHIFT = ((1.04, 0.93, 0.86), (0.92, 0.96, 1.1), (0.86, 0.94, 0.64))
-PELT_SHIFT = ((1.05, 1.0, 0.86), (1.0, 1.0, 1.0), (0.92, 1.12, 0.78))
+SKIN_SHIFT = ((0.92, 0.99, 0.96), (0.92, 0.96, 1.1), (0.86, 0.94, 0.64))
+PELT_SHIFT = ((0.99, 1.0, 0.98), (1.0, 1.0, 1.0), (0.92, 1.12, 0.78))
 PLANS = (
     {
         "Body": (0.9, 1.06, 0.9),
@@ -18,7 +18,7 @@ PLANS = (
         "Fore": (1.0, 1.08, 1.0),
         "Hand": (1.0, 1.04, 1.0),
         "Thigh": (0.95, 1.0, 0.95),
-        "Foot": (1.05, 1.0, 1.05),
+        "Foot": (1.05, 1 / 1.06, 1.05),
     },
     {
         "Body": (1.2, 1.04, 1.12),
@@ -51,7 +51,7 @@ def recolor(nodes, kind):
             colors[skin, :3] *= SKIN_SHIFT[kind]
             colors[pelt, :3] *= PELT_SHIFT[kind]
             if kind == ELDER and node.name.startswith(("Arm", "Fore", "Hand")):
-                colors[skin, :3] *= (0.97, 0.84, 0.7)
+                colors[skin, :3] *= (1.04, 0.79, 0.64)
                 colors[skin, 3] = HEARTWOOD
 
 
@@ -83,51 +83,6 @@ def crystal(joint, color, base, direction, length, radius):
     axis /= np.linalg.norm(axis)
     points = [base - axis * radius, base + axis * length * 0.72, base + axis * length]
     joint.path(color, points, [radius * 0.92, radius, 0.001], 6, 1, CRYSTAL, up=(0.31, 0.17, 0.93))
-
-
-def elder_crown(head):
-    for side in (-1, 1):
-        head.path(
-            OLD_OAK,
-            mirror(side, [(0.27, 0.45, 0.31), (0.5, 0.68, 0.34), (0.76, 0.84, 0.31), (0.93, 1.1, 0.36), (0.98, 1.42, 0.3), (0.87, 1.72, 0.18), (0.93, 1.98, 0.05)]),
-            [0.15, 0.13, 0.108, 0.088, 0.066, 0.04, 0.005],
-            9,
-            3,
-            BARK,
-            shape=0.78,
-        )
-        for base, tip, end, width in (
-            ((0.95, 1.2, 0.34), (1.22, 1.38, 0.43), (1.41, 1.62, 0.38), 0.05),
-            ((0.88, 1.66, 0.2), (0.66, 1.86, 0.25), (0.58, 2.06, 0.14), 0.036),
-            ((0.97, 1.44, 0.29), (1.12, 1.62, 0.1), (1.18, 1.86, -0.06), 0.04),
-        ):
-            head.path(OLD_OAK, mirror(side, [base, tip, end]), [width, width * 0.66, 0.004], 7, 2, BARK)
-        head.path(OLD_OAK, mirror(side, [(0.83, 0.79, 0.37), (0.99, 0.8, 0.55), (1.15, 0.88, 0.67)]), [0.05, 0.034, 0.004], 7, 2, BARK)
-        head.path(OLD_OAK, mirror(side, [(1.04, 1.12, 0.4), (1.24, 1.24, 0.31), (1.33, 1.41, 0.21)]), [0.04, 0.027, 0.003], 7, 2, BARK)
-        for strand in range(5):
-            start = np.array(mirror(side, [(0.62 + 0.11 * strand, 0.72 + 0.06 * strand, 0.36)])[0])
-            sway = uniform(-0.05, 0.05)
-            fall = uniform(0.42, 0.74)
-            points = [start, start + (side * 0.02, -0.18 * fall, sway), start + (side * 0.04, -0.52 * fall, sway * 2), start + (side * 0.03, -fall, sway * 2.6)]
-            tuft(head, tint("98a284", uniform(0.78, 1.12)), points, [0.022, 0.034, 0.026, 0.001], normal=(0, 0, 1), aspect=0.5, mark=MOSS)
-
-
-def entwine(joint, side, profile, count):
-    profile = np.array(profile, float)
-    stations = np.linspace(0, len(profile) - 1, 11)
-    span = np.arange(len(profile))
-    centers, levels, girths = (np.interp(stations, span, profile[:, column]) for column in range(3))
-    for strand in range(count):
-        start = strand * tau / count + uniform(-0.35, 0.35)
-        turn = side * uniform(0.45, 0.8) * tau
-        angles = start + turn * np.linspace(0, 1, len(stations))
-        swell = girths + uniform(0.025, 0.04)
-        points = np.column_stack([centers + swell * np.sin(angles), levels, swell * np.cos(angles)])
-        thickness = np.array([0.012, 0.038, 0.05, 0.042, 0.055, 0.044, 0.04, 0.05, 0.036, 0.028, 0.004]) * uniform(0.85, 1.2)
-        joint.path(tint(OLD_OAK, uniform(0.8, 1.25)), points, thickness, 7, 2, BARK, up=(0, 1, 0), shape=0.8)
-        fork = 3 + strand % 4
-        twig = points[fork] + np.array([sin(angles[fork]), -0.12, cos(angles[fork])]) * 0.16
-        joint.path(tint(OLD_OAK, 0.9), [points[fork], (points[fork] + twig) * 0.5 + [0, 0.03, 0], twig], [0.03, 0.022, 0.003], 6, 2, BARK)
 
 
 def crag_crown(head):

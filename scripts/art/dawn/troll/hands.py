@@ -108,10 +108,10 @@ def fingers(hand, side, grip, knotted, claw):
             last = progress
             if index == 8:
                 nail(hand, center + axis * length * 0.012, axis, normal, radius, length * 0.145 * claw)
-            if knotted and index in (1, 5):
-                hand.oval(
-                    "4f4436", center + normal * radius * 0.38 + lateral * radius * 0.12 * (digit - 1.5), (radius * 0.84, radius * 0.8, radius * 0.84), 10, 6, mark=SKIN, shape=0.82
-                )
+            if knotted:
+                ridge = np.maximum(0, np.sin(phase)) ** 3
+                swelling = 0.27 if index in (1, 5) else 0.07
+                rows[-1] += normal * radius * ridge * (swelling + 0.06 * np.sin(phase * 5 + digit + side))
         hand.strips(np.array(rows), SKIN_TONE, SKIN, reverse=side > 0, shade=np.array([1.0, 1, 0.96, 0.89, 0.961, 1.086, 0.99, 0.943, 1.0, 0.946, 0.91, 0.9, 0.893])[:, None])
         tone = hand.parts[-1][2].reshape((-1, 12, 4))
         tone[1, 2:5, :3] *= 1.16

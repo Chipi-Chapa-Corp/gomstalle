@@ -35,37 +35,6 @@ def outward(angle):
     return np.array((sin(angle), 0.0, cos(angle)))
 
 
-def fur_skirt(body):
-    for ring in range(2):
-        for index in range(22):
-            theta = (index + ring * 0.5) * tau / 22
-            front, side = cos(theta), sin(theta)
-            fall = uniform(0.319, 0.616) - ring * 0.165
-            shade = tint("402b28" if ring else "342529", uniform(0.788, 1.263))
-            bulge = 1 + ring * 0.066
-            points = [
-                (side * 0.907, 0.34, front * 0.723),
-                (side * 0.935 * bulge, 0.128, front * 0.753 * bulge),
-                (side * 0.994 * bulge, -0.095, front * 0.803 * bulge),
-                (side * 1.071 * bulge, -fall + 0.161, front * 0.849 * bulge),
-                (side * 1.168 * bulge - 0.061, -fall, front * 0.91 * bulge),
-            ]
-            tuft(body, shade, points, [0.14, 0.229, 0.203, 0.125, 0.001], normal=(side, 0, front), aspect=0.26, mark=LEATHER)
-
-
-def charms(body):
-    for angle, drop in ((-0.95, 0.52), (-0.5, 0.38), (0.42, 0.46), (0.88, 0.34), (2.6, 0.44), (-2.5, 0.5)):
-        knot = surface(0.32, angle, 0.07)
-        hang = knot + outward(angle) * 0.05 + (0, -drop, 0)
-        body.path(CORD, [knot, knot + outward(angle) * 0.04 + (0, -drop * 0.5, 0), hang], 0.013, 5, 2, HEMP)
-        wood = tint("7a5a3e", uniform(0.85, 1.15))
-        body.oval(wood, hang + (0, -0.12, 0), (0.085, 0.13, 0.03), 10, 6, mark=BARK, shape=0.55, yaw=angle)
-        face = hang + (0, -0.12, 0) + outward(angle) * 0.03
-        across = np.array((cos(angle), 0.0, -sin(angle)))
-        body.path("2e2119", [face + across * 0.04 + (0, 0.06, 0), face + (0, -0.02, 0), face - across * 0.04 + (0, 0.06, 0)], 0.011, 5, 1, BARK)
-        body.path("2e2119", [face + (0, -0.05, 0), face + (0, -0.09, 0)], 0.01, 5, 1, BARK)
-
-
 def hide_skirt(body):
     for index in range(9):
         angle = (index + uniform(-0.15, 0.15)) * tau / 9

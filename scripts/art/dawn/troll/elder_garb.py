@@ -1,0 +1,211 @@
+import numpy as np
+
+from garb import TORSO, TORSO_SHAPE
+from palette import BRONZE, CORD, FUR, HEMP, LEATHER, METAL
+from sculpt import Joint
+
+
+def heartwood(side):
+	def twist(points, angle, progress):
+		sweep = angle + side * (0.41 * progress + 0.09 * np.sin(7 * progress))
+		swelling = np.sin(progress * np.pi) * (0.033 * np.cos(7 * sweep) + 0.016 * np.sin(11 * sweep + 0.9))
+		points[:, :, 0] += swelling * np.cos(angle)
+		points[:, :, 2] += swelling * np.sin(angle)
+		points[:, :, 1] += 0.028 * np.sin(3 * sweep + side * progress)
+
+	return twist
+
+
+def cuff(fore, side):
+	def wrap(points, angle, progress):
+		points[:, :, 1] += side * 0.058 * np.cos(angle) + 0.016 * np.sin(angle * 4 + 3 * progress)
+		points[:, :, 2] += 0.022 * np.sin(3 * angle + side * progress)
+
+	fore.form(
+		"4f3027",
+		[(-0.998, 0.249, 0.242), (-0.935, 0.337, 0.349), (-0.772, 0.397, 0.408), (-0.542, 0.459, 0.476), (-0.449, 0.492, 0.485), (-0.408, 0.413, 0.408)],
+		27,
+		3,
+		LEATHER,
+		shape=0.81,
+		warp=wrap,
+	)
+	sleeve = fore.parts[-1][0].reshape(-1, 27, 3)
+	for index in (4, 8, 11):
+		line = sleeve[index]
+		fore.path("805038", line, 0.044, 7, 1, LEATHER, True, (0, 1, 0), 1.45, shape=0.59)
+		fore.path("bc8a54", line * [1.084, 1, 1.084] + [0, 0.047, 0], 0.014, 5, 1, HEMP, True, (0, 1, 0))
+	for across, depth in [(0.131, 0.439), (0.214, 0.401)]:
+		fore.path(
+			CORD,
+			[
+				(side * across, -0.431, depth - 0.041),
+				(side * across, -0.519, depth + 0.056),
+				(side * (0.344 - across), -0.658, depth + 0.035),
+				(side * across, -0.788, depth - 0.041),
+				(side * (0.344 - across), -0.918, depth - 0.126),
+			],
+			[0.019, 0.026, 0.021, 0.023, 0.009],
+			6,
+			2,
+			HEMP,
+		)
+
+
+def coat(body, breeches):
+	breeches.form("443639", [(-0.31, 0.27, 0.26), (-0.14, 0.82, 0.51), (0.03, 0.878, 0.558), (0.18, 0.787, 0.467)], 28, 2, FUR, shape=0.73, warp=heartwood(1))
+
+	def pleat(points, angle, progress):
+		height = points[:, :, 1]
+		flap = np.clip((0.26 - height) * 1.57, 0, 1)
+		wave = angle + 0.087 * np.sin(4 * angle - height) + 0.058 * height
+		ridge = 0.048 * np.sin(11 * wave) + 0.023 * np.cos(17 * wave + 2.4 * height)
+		fold = ridge * (0.52 + flap) + 0.034 * np.cos(14 * height + 5 * wave)
+		points[:, :, 0] += fold * np.cos(angle)
+		points[:, :, 2] += fold * np.sin(angle)
+		height += flap * (0.117 * np.sin(angle) + 0.069 * np.cos(5 * wave) + 0.04 * np.sin(13 * angle))
+
+	hem = [(-0.28, 0.987, 0.767, 0), (-0.361, 1.079, 0.85, 0), (-0.337, 1.121, 0.885, 0), (-0.121, 1.019, 0.809, 0), (0.242, 0.899, 0.69, 0)]
+	body.form("42514b", [*hem, *TORSO[2:]], 72, 3, HEMP, shape=TORSO_SHAPE, warp=pleat)
+	tones = body.parts[-1][2].reshape(-1, 72, 4)
+	tones[:4, :, :3] *= 0.55
+	tones[4:6, :, :3] *= [1.73, 1.22, 0.79]
+
+
+def harness(body):
+	body.form(
+		"513127",
+		[(0.113, 0.914, 0.71), (0.155, 1.017, 0.821), (0.247, 1.01, 0.797), (0.423, 1.016, 0.819), (0.469, 0.939, 0.708)],
+		40,
+		2,
+		LEATHER,
+		shape=0.78,
+		warp=pleat,
+	)
+	belt = body.parts[-1][0].reshape(-1, 40, 3)
+	for seam in (belt[2], belt[6]):
+		body.path("b16e41", seam, 0.021, 6, 1, LEATHER, True, (0, 1, 0))
+	strap = np.array(
+		[
+			(0.689, 0.222, 0.619),
+			(0.621, 0.361, 0.758),
+			(0.552, 0.592, 0.786),
+			(0.314, 0.919, 0.903),
+			(0.033, 1.217, 0.991),
+			(-0.463, 1.593, 1.025),
+			(-0.836, 1.905, 0.816),
+			(-0.944, 2.081, 0.49),
+		]
+	)
+	body.path("6c3925", strap, [0.077, 0.121, 0.14, 0.16, 0.157, 0.163, 0.168, 0.116], 12, 4, LEATHER, aspect=0.46, shape=0.58)
+	for direction in (-1, 1):
+		body.path("bd8650", strap + [0.084 * direction, 0.049 * direction, 0.056 - 0.034 * direction], 0.013, 5, 4, HEMP)
+	buckle = [
+		(-0.211, 0.294, 0.846),
+		(-0.172, 0.418, 0.849),
+		(-0.011, 0.493, 0.853),
+		(0.198, 0.429, 0.838),
+		(0.244, 0.31, 0.829),
+		(0.077, 0.149, 0.85),
+		(-0.062, 0.103, 0.856),
+	]
+	body.path(BRONZE, buckle, [0.037, 0.042, 0.048, 0.032, 0.052, 0.041, 0.044], 8, 3, METAL, True)
+	body.path("dba15a", [(-0.167, 0.393, 0.841), (-0.047, 0.321, 0.896), (0.123, 0.31, 0.895), (0.249, 0.307, 0.85)], [0.023, 0.032, 0.025, 0.008], 7, 2, METAL)
+	body.path(
+		"714333",
+		[(0.552, 0.142, -0.602), (0.549, 0.179, -0.78), (0.536, 0.326, -0.822), (0.52, 0.512, -0.748), (0.485, 0.534, -0.616)],
+		[0.079, 0.093, 0.091, 0.083, 0.064],
+		9,
+		2,
+		LEATHER,
+		aspect=0.49,
+	)
+
+
+def boot(shin, tag, side):
+	def wrinkle(points, angle, progress):
+		height = points[:, :, 1]
+		fold = 0.027 * np.sin(5 * angle + 4 * progress) + 0.014 * np.cos(8 * angle - 12 * progress)
+		height += 0.043 * np.cos(3 * angle + side * 4 * progress) + side * 0.034 * np.sin(angle)
+		points[:, :, 0] += fold * np.cos(angle)
+		points[:, :, 2] += fold * np.sin(angle)
+
+	shin.form(
+		"563a30",
+		[
+			(-0.627, 0.262, 0.265),
+			(-0.535, 0.36, 0.337),
+			(-0.482, 0.358, 0.344),
+			(-0.442, 0.328, 0.322),
+			(-0.332, 0.398, 0.373),
+			(-0.221, 0.384, 0.364),
+			(-0.089, 0.399, 0.376),
+			(0.039, 0.369, 0.351),
+			(0.16, 0.281, 0.278),
+		],
+		28,
+		2,
+		LEATHER,
+		warp=wrinkle,
+	)
+	shin.form(
+		"81543a", [(-0.244, 0.374, 0.362), (-0.236, 0.44, 0.42), (-0.179, 0.467, 0.442), (-0.042, 0.439, 0.41), (-0.023, 0.378, 0.36)], 28, 2, LEATHER, warp=wrinkle
+	)
+
+	def last(points, angle, progress):
+		across, height, forward = points.transpose(2, 0, 1)
+		across += 0.055 * side * forward**2 + 0.009 * np.sin(5 * angle + side)
+		ball = np.exp(-(((forward - 0.379 - across * side * 0.133) / 0.046) ** 2))
+		height -= 0.047 * ball * np.clip(4 * progress - 1, 0, 1)
+		height += 0.058 * np.maximum(0, forward - 0.546) ** 2 * 12
+
+	foot = Joint("Foot" + tag, shin, (0, -0.593, 0))
+	foot.form(
+		"684334",
+		[
+			(-0.189, 0.422, 0.59, 0.153),
+			(-0.094, 0.459, 0.641, 0.152),
+			(0.012, 0.436, 0.618, 0.158),
+			(0.083, 0.393, 0.56, 0.143),
+			(0.131, 0.329, 0.432, 0.082),
+			(0.205, 0.318, 0.331, 0.009),
+			(0.249, 0.241, 0.237, 0),
+		],
+		36,
+		3,
+		LEATHER,
+		shape=0.687,
+		warp=last,
+	)
+	foot.form(
+		"342328",
+		[
+			(-0.261, 0.003, 0.004, 0.134),
+			(-0.261, 0.414, 0.599, 0.159),
+			(-0.217, 0.469, 0.653, 0.151),
+			(-0.151, 0.481, 0.662, 0.155),
+			(-0.123, 0.469, 0.651, 0.15),
+			(-0.113, 0.42, 0.572, 0.136),
+		],
+		36,
+		1,
+		LEATHER,
+		shape=0.624,
+		warp=last,
+	)
+	foot.parts[-1][2].reshape(-1, 36, 4)[3:5, :, :3] *= [2.28, 2.25, 1.58]
+	welt = foot.parts[0][0].reshape(-1, 36, 3)[4]
+	foot.path("9b643e", welt, 0.022, 5, 1, LEATHER, True, (0, 1, 0))
+	line = np.array(
+		[
+			(-0.414, -0.108, 0.206),
+			(-0.413, 0.059, 0.22),
+			(-0.304, 0.129, 0.238),
+			(-0.097, 0.166, 0.271),
+			(0.171, 0.149, 0.29),
+			(0.353, 0.122, 0.266),
+			(0.423, 0.036, 0.244),
+			(0.432, -0.123, 0.235),
+		]
+	)
+	foot.path("422c26", line * [side, 1, 1], [0.051, 0.076, 0.082, 0.079, 0.073, 0.082, 0.087, 0.047], 8, 2, LEATHER, up=(0, 1, 0.13), aspect=0.53, shape=0.68)

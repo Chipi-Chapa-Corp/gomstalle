@@ -4,14 +4,15 @@ from pathlib import Path
 
 import numpy as np
 
-from garb import TORSO, TORSO_SHAPE, bog_garb, charms, crag_garb, fur_skirt
+from elder import elder_head
+from elder_garb import boot, coat, heartwood
+from garb import TORSO, TORSO_SHAPE, bog_garb, crag_garb
 from gear import bandolier, belt, lantern, sack_on_belt, trophies
 from hands import sculpt_hand
-from kin import NAMES, bog_crown, entwine, crag_back, crag_crown, elder_crown, proportion, recolor
-from mantle import lichen, mantle
+from kin import NAMES, bog_crown, crag_back, crag_crown, proportion, recolor
 from palette import BARK, BOG, BONE, BRONZE, CORD, CRAG, ELDER, FANG, FUR, HEMP, LEATHER, METAL, NAIL, SKIN, SKIN_TONE, TARNISH
 from sculpt import Joint, export, nodes, oval, tint
-from visage import sculpt_head, tuft
+from visage import sculpt_head
 
 
 def sleeve(fore, side, kind):
@@ -25,37 +26,17 @@ def sleeve(fore, side, kind):
                     tint(FANG, random.uniform(0.85, 1.1)), [(0.4 * sin(angle), -0.86, 0.4 * cos(angle)), (0.46 * sin(angle), -0.94, 0.46 * cos(angle))], [0.03, 0.012], 6, 1, BONE
                 )
         return
-    fore.form("392727" if kind == ELDER else "2f2826", [(-0.914, 0.261, 0.289), (-0.877, 0.313, 0.32), (-0.576, 0.404, 0.421), (-0.48, 0.404, 0.416)], 13, 1, LEATHER)
+    if kind == ELDER:
+        return
+    fore.form("2f2826", [(-0.914, 0.261, 0.289), (-0.877, 0.313, 0.32), (-0.576, 0.404, 0.421), (-0.48, 0.404, 0.416)], 13, 1, LEATHER)
     for index in range(3):
         level = -0.507 - 0.174 * index
         width = 0.424 - 0.054 * index
         band = oval((0, level, 0), (width, width + 0.012), 18)
         band[:, 1] += 0.083 * np.sin(np.arange(18) * tau / 18 + index * 2.174)
-        if kind == ELDER:
-            fore.path(("5b382d", "764937", "58352c")[index], band, 0.067, 8, 1, LEATHER, True, (0, 1, 0), 1.386, shape=0.618)
-            fore.path("90603e", band + [0, -0.063, 0], 0.035, 6, 1, LEATHER, True, (0, 1, 0))
-        else:
-            fore.path(tint(TARNISH if index % 2 else "4a4440", random.uniform(0.85, 1.1)), band, 0.07, 8, 1, METAL, True, (0, 1, 0), 0.6, shape=0.5)
-    if kind == CRAG:
-        fore.oval(tint("5d6470", 1.05), (side * 0.12, -0.66, 0.42), (0.26, 0.36, 0.09), 12, 6, mark=BARK, shape=0.4, yaw=side * 0.35)
-        fore.rope(CORD, oval((0, -0.66, 0.03), (0.47, 0.5), 20), 0.03, 10, (0, 1, 0), True)
-    elif side > 0:
-        fore.rope(CORD, oval((0, -0.719, 0), (0.438, 0.458), 22), 0.044, 12, (0, 1, 0), True)
-        lichen(fore, np.array([0.282, -0.286, 0.377]), np.array([0.77, 0, -0.533]), np.array([0.59, 0, 0.79]), 0.321, 0.384, 7)
-    else:
-        for index in range(4):
-            sideward = -0.329 + index * 0.128
-            fore.path(
-                "6d5036",
-                [(sideward, -0.479, 0.419 + sideward * 0.245), (sideward, -0.625, 0.436 + sideward * 0.25), (sideward, -0.873, 0.369 + sideward * 0.423)],
-                [0.049, 0.058, 0.037],
-                7,
-                1,
-                BARK,
-                aspect=0.65,
-                shape=0.538,
-            )
-            fore.oval("4a3426", (sideward, -0.603, 0.471 + sideward * 0.274), (0.033, 0.031, 0.023), 7, 4, mark=BARK)
+        fore.path(tint(TARNISH if index % 2 else "4a4440", random.uniform(0.85, 1.1)), band, 0.07, 8, 1, METAL, True, (0, 1, 0), 0.6, shape=0.5)
+    fore.oval(tint("5d6470", 1.05), (side * 0.12, -0.66, 0.42), (0.26, 0.36, 0.09), 12, 6, mark=BARK, shape=0.4, yaw=side * 0.35)
+    fore.rope(CORD, oval((0, -0.66, 0.03), (0.47, 0.5), 20), 0.03, 10, (0, 1, 0), True)
 
 
 def arms(body, tag, side, kind):
@@ -73,19 +54,12 @@ def arms(body, tag, side, kind):
             (0.237, 0.37, 0.359),
             (0.363, 0.019, 0.02),
         ],
-        13,
+        32 if kind == ELDER else 13,
         2,
         SKIN,
         shape=0.799,
+        warp=heartwood(side) if kind == ELDER else None,
     )
-    for index in range(7 if kind == ELDER else 0):
-        angle = index * 0.61 - 0.95
-        outward = np.array([side * sin(angle), 0, cos(angle)])
-        points = (
-            np.array([[0.032 * side, 0.072, 0], [0.093 * side, -0.219, 0], [0.192 * side, -0.562, 0], [0.238 * side, -0.834, 0], [0.24 * side, -0.977, 0]])
-            + np.array([0.395, 0.451, 0.452, 0.368, 0.343])[:, None] * outward
-        )
-        tuft(arm, tint("726f58", random.uniform(0.794, 1.069)), points, [0.04, 0.132, 0.099, 0.071, 0.003], normal=outward, aspect=0.583, mark=SKIN)
     fore = Joint("Fore" + tag, arm, (side * 0.236, -0.969, 0))
     fore.form(
         SKIN_TONE,
@@ -102,20 +76,13 @@ def arms(body, tag, side, kind):
             (0.19, 0.272, 0.256),
             (0.257, 0.024, 0.021),
         ],
-        14,
+        32 if kind == ELDER else 14,
         2,
         SKIN,
         shape=0.749,
+        warp=heartwood(-side) if kind == ELDER else None,
     )
-    for index in range(7 if kind == ELDER else 0):
-        angle = index * 0.584 - 1.024
-        outward = np.array([side * sin(angle), 0, cos(angle)])
-        points = np.array([outward * 0.346 + [0, 0.02, 0], outward * 0.449 + [0, -0.224, 0], outward * 0.421 + [0, -0.393, 0], outward * 0.31 + [0, -0.689, 0]])
-        tuft(fore, tint("615c48", random.uniform(0.783, 1.19)), points, [0.019, 0.089, 0.092, 0.002], normal=outward, aspect=0.628, mark=SKIN)
     sleeve(fore, side, kind)
-    if kind == ELDER:
-        entwine(arm, side, [(side * 0.02, 0.18, 0.46), (side * 0.07, -0.25, 0.53), (side * 0.15, -0.7, 0.52), (side * 0.22, -1.0, 0.4)], 4)
-        entwine(fore, side, [(0, 0.2, 0.41), (0, -0.25, 0.5), (0, -0.62, 0.5), (0, -0.9, 0.44), (0, -1.06, 0.24)], 3)
     sculpt_hand(tag, fore, side, kind == ELDER, 2.6 if kind == CRAG else 1.0)
 
 
@@ -140,6 +107,9 @@ def legs(body, tag, side, kind):
         shape=0.713,
     )
     shin = Joint("Shin" + tag, thigh, (0, -0.731, 0))
+    if kind == ELDER:
+        boot(shin, tag, side)
+        return
     bare = kind == BOG
     shin.form(
         SKIN_TONE if bare else "3f3333",
@@ -209,26 +179,27 @@ def legs(body, tag, side, kind):
 
 def torso(body, kind):
     breeches = Joint("Breeches", body)
-    breeches.oval(("323039", "4a3a2c", "4d4a30")[kind], (0, 0.001, -0.094), (0.887, 0.29, 0.469), 20, 10, mark=(FUR, LEATHER, HEMP)[kind], shape=0.691)
-    breeches.path("624435", oval((0, 0.124, -0.047), (0.789, 0.414), 20), 0.078, 8, 2, LEATHER, True, (0, 1, 0), shape=0.617)
-    breeches.path(CORD, oval((0, 0.177, -0.047), (0.778, 0.411), 20), 0.019, 6, 2, LEATHER, True, (0, 1, 0))
-    body.form(("442e2e", "3b3330", SKIN_TONE)[kind], TORSO, 21, 2, (LEATHER, LEATHER, SKIN)[kind], shape=TORSO_SHAPE)
-    belt(body)
+    if kind == ELDER:
+        coat(body, breeches)
+    else:
+        breeches.oval(("323039", "4a3a2c", "4d4a30")[kind], (0, 0.001, -0.094), (0.887, 0.29, 0.469), 20, 10, mark=(FUR, LEATHER, HEMP)[kind], shape=0.691)
+        breeches.path("624435", oval((0, 0.124, -0.047), (0.789, 0.414), 20), 0.078, 8, 2, LEATHER, True, (0, 1, 0), shape=0.617)
+        breeches.path(CORD, oval((0, 0.177, -0.047), (0.778, 0.411), 20), 0.019, 6, 2, LEATHER, True, (0, 1, 0))
+        body.form(("442e2e", "3b3330", SKIN_TONE)[kind], TORSO, 21, 2, (LEATHER, LEATHER, SKIN)[kind], shape=TORSO_SHAPE)
+        belt(body)
     lantern(body)
     sack_on_belt(body)
     if kind == ELDER:
-        bandolier(body)
-        fur_skirt(body)
-        mantle(body)
-        charms(body)
+        elder_head(body)
     elif kind == CRAG:
         bandolier(body)
         trophies(body)
         crag_garb(body)
         crag_back(body)
+        crag_crown(sculpt_head(body, kind))
     else:
         bog_garb(body)
-    (elder_crown, crag_crown, bog_crown)[kind](sculpt_head(body, kind))
+        bog_crown(sculpt_head(body, kind))
     for side, tag in ((-1, "West"), (1, "East")):
         arms(body, tag, side, kind)
         legs(body, tag, side, kind)

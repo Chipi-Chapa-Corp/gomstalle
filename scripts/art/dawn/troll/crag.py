@@ -24,6 +24,11 @@ def greave(shin, tag, side):
         (-0.198, 0.354, 0.358), (-0.09, 0.389, 0.367), (-0.041, 0.412, 0.403), (-0.014, 0.396, 0.378), (-0.051, 0.318, 0.315),
     ]
     shin.form("4f3227", calf, 32, 3, LEATHER, shape=0.76, warp=heartwood(side), caps=(0, -1))
+    x, y, z = shin.parts[0][0].T
+    ankle = np.clip((-y - 0.31) / 0.29, 0, 1)
+    x *= 1 - 0.28 * ankle
+    y += 0.087 * ankle
+    z -= (0.53 * z - 0.24 * side * x + 0.077) * np.clip((z + 0.34) / 0.45, 0, 1)
     foot = shoe(shin, tag, side)
     for points, _, colors in foot.parts:
         x, y, z = points.T

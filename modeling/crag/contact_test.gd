@@ -42,12 +42,17 @@ func _run() -> void:
 		var leather: PackedVector3Array = shin.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		for action in [&"idle", &"run", &"roar", &"grab", &"stoop"]:
 			var low := INF
+			var worst := Vector3.ZERO
+			var phase := 0
 			for tick in 61:
 				troll.animate(1.0 / 60.0, 3.3 if action == &"run" else 0.0, action, tick / 60.0)
 				var local := side.foot.transform.affine_inverse() * leather
-				for point in local:
-					low = minf(low, point.y)
-			print(shin.name, " ", action, " lowest quarter ", low)
+				for index in local.size():
+					if local[index].y < low:
+						low = local[index].y
+						worst = leather[index]
+						phase = tick
+			print(shin.name, " ", action, " lowest quarter ", low, " at ", worst, " tick ", phase)
 			_expect(low > -0.21, "Shaft under arch in " + str(action))
 	for failure in failures:
 		push_error(failure)

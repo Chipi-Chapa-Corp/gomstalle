@@ -1,0 +1,17 @@
+Work list — FW/FM/FE and M1–M4 open. Unlabeled 3-way shelf comparison settled: keep 3 shelves (opt3) over 2 (opt1) or 0 (opt2).
+
+Lead visual read (12-dressing):
+- d1–d4: Outward winding fixed; warm cinnamon/apricot caps and cream undersides read cleanly, but side profiles are too wafer-thin, outer rims are over-bright white, all three caps share one conical-peak template with a tiny rear V-keel dark pinch (d2), and the bottom bracket sits separated by a large vertical gap.
+- d5–d6: Deep olive color improved dramatically and central perch is cleanly bare, but cushion borders end abruptly like thick rounded pads, M2 shows a right-edge C-bite (d5), M3 shows a V-notch and slight underside lip (d3/d4/d6), and M4 is a tiny stray bean on the lower root flank without a close-up.
+- opt1/opt2/opt3: opt3 (3 shelves) preserves the warm scale cue and descending stair rhythm of sentinel.png best.
+
+Independent Dressing Art Review (12-dressing, 4c602090):
+- Comparison verdict: Keep opt3 (3 shelves) as baseline to iterate; reject opt2 (loses core feature) and opt1 (two lone peg-like fins).
+- Verdict: OPEN FINDINGS — (1) Patch C V-notch and undercut lip; (2) Patches A & B thick Play-Doh borders & Patch A crease; (3) Patch D tiny unaccounted root dot with no close-up; (4) Cloned bracket profile with central top peak, rear V-keel pinch dots, pale grey bleed on middle bracket; (5) Razor-thin horizontal wafer profile, overly bright white rims, orphaned bottom bracket spacing.
+
+Independent Dressing Construction Review (12-dressing, 884b4dbd):
+- Confirmed clean: bare central perch clearance (d5, front, top) and inter-bracket clearance (d1–d4).
+- Verdict: OPEN FINDINGS — (1) Dark pinch slit on reverse heel closure (d2); (2) Lit bark strip / V-pinched heel contact under upper/middle brackets (d4); (3) Patch C right-edge V-split and overhanging lip (d3/d4/d6); (4) Patch B right C-bite, Patch A fold crease, missing rear-perch close-up; (5) Patch D uninspected stray speck.
+
+Decision:
+- FW/FM/FE (keep 3 shelves) & M1–M4: open. Rebuild in 13-dressing with 3 distinct rounded-lip woody polypores (no top peak, no rear pole pinch, broad deep heels, warm toned-down rims, tighter descending stair) and smooth-tapered low-profile feathered moss mats (no V-notch/C-bite/Play-Doh wall, M4 tucked cleanly in root cleft) plus full rear/grazing/cleft close-up coverage.

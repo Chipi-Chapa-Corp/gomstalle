@@ -49,7 +49,6 @@ vec3 bark(vec3 base, vec3 point, vec2 flow) {
 	float fine = fleck(point * vec3(165.0, 22.0, 165.0)) - 0.5;
 	float micro = fleck(point * 220.0) - 0.5;
 
-	// Linear-space dark cool crevices vs warm weathered ridges
 	vec3 crevice_col = base * vec3(0.24, 0.22, 0.32);
 	vec3 ridge_col = base * (vec3(1.18, 1.12, 1.02) + 0.34 * ridge + 0.22 * fine + 0.10 * micro);
 	vec3 outer = mix(ridge_col, crevice_col, crack * 0.86);
@@ -58,11 +57,32 @@ vec3 bark(vec3 base, vec3 point, vec2 flow) {
 	vec3 sole_col = base * (0.62 + 0.18 * (fleck(point * 42.0) - 0.5) + 0.08 * micro);
 	outer = mix(outer, sole_col, sole_mask);
 
-	// Crisp directional torn wood fibers
 	float f_t = fleck(wp * vec3(145.0, 14.0, 145.0)) * 0.58 + fleck(wp * vec3(280.0, 30.0, 280.0)) * 0.42;
 	float f_b = fleck(wp * vec3(14.0, 145.0, 130.0)) * 0.58 + fleck(wp * vec3(30.0, 280.0, 240.0)) * 0.42;
 	float fib = mix(f_t, f_b, limb);
 	float splinter = smoothstep(0.28, 0.74, fib);
 	vec3 heart = base * (0.74 + 0.42 * splinter + 0.10 * micro);
 	return mix(outer, heart, torn);
+}
+
+vec3 moss_shade(vec3 base, vec3 point) {
+	float n1 = fleck(point * 72.0);
+	float n2 = fleck(point * 175.0 + vec3(3.1, 7.4, 2.2));
+	float n3 = fleck(point * 360.0 + vec3(11.3, 1.9, 6.7));
+	float nap = n1 * 0.34 + n2 * 0.40 + n3 * 0.26;
+	float pit = 1.0 - smoothstep(0.24, 0.50, nap);
+	float tip = smoothstep(0.58, 0.84, nap);
+	vec3 deep = base * vec3(0.32, 0.38, 0.26);
+	vec3 tuft = base * (vec3(1.02, 1.08, 0.84) + 0.28 * tip);
+	return mix(tuft, deep, pit * 0.84);
+}
+
+vec3 bracket_shade(vec3 base, vec3 point, vec2 uv) {
+	float top_mask = smoothstep(-0.15, 0.15, uv.y);
+	float rings = 0.5 + 0.5 * sin(uv.x * 26.0 + fleck(point * 36.0) * 3.2);
+	float fine_top = fleck(point * 150.0) - 0.5;
+	vec3 cap = base * (0.86 + 0.20 * rings + 0.10 * fine_top);
+	float pores = fleck(point * 290.0) * 0.65 + fleck(point * 540.0) * 0.35;
+	vec3 under = base * (0.84 + 0.26 * (pores - 0.5));
+	return mix(under, cap, top_mask);
 }

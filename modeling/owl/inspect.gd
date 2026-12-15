@@ -57,3 +57,21 @@ func trunk() -> void:
 	await shot("a6", Vector3(.02,1.16,.14), .55, Vector3(.8,.85,1), tree)
 	await shot("a7", Vector3(.34,2.00,.04), .32, Vector3(1,.82,.39), tree)
 	await shot("a7w", Vector3(.34,2.00,.04), .32, Vector3(1,.82,.39), tree, "wire")
+
+func dressing() -> void:
+	var tree := [&"Rowan"]
+	await shot("d3", Vector3(-.34,1.22,.12), .88, Vector3(-.65,.22,1), tree)
+	await shot("d4", Vector3(-.34,1.18,.12), .82, Vector3(-.72,-.58,1), tree)
+	await shot("d5", Vector3(-.02,1.94,.02), .68, Vector3(.15,.48,1), tree)
+	await shot("d6", Vector3(-.08,.75,.12), 1.25, Vector3(.45,.32,1), tree)
+
+func brackets_isolated() -> void:
+	var tree := [&"Rowan"]
+	await shot("d1", Vector3(-.38,1.18,.12), .82, Vector3(-.65,.35,1), tree)
+	await shot("d2", Vector3(-.38,1.18,.12), .82, Vector3(.65,-.45,-1), tree)
+
+func compare_shot() -> void:
+	var tree := [&"Rowan", &"Breast", &"Head"]
+	var tag := OS.get_cmdline_user_args()[3]
+	await shot(tag + "_front", Vector3(-.15,1.28,0), 2.95, Vector3.BACK, tree)
+	await shot(tag + "_fl", Vector3(-.15,1.28,0), 2.95, Vector3(-.72,.15,1), tree)

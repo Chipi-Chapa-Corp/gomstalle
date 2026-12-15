@@ -1,0 +1,18 @@
+Work list — R, R1–R6, P, S, K open (3 polish items remaining for bare wood acceptance). Dressing and bird parts still unseen.
+
+Lead visual read (06-wood):
+- a3.webp, a3w.webp, a5.webp, a6.webp, a7.webp, a7w.webp, crotch.png: Pinched slits and rolled clay lips are gone; wireframe caps are watertight and clean. However, faint radial spokes appear around the cap centers (from sin(11*angle) tint and slightly non-coplanar inner rings) and torn interiors read a bit smooth.
+- front.webp, right.webp, back.webp, left.webp: 3D S-curve and out-of-plane S (+Z) and K (-Z) transform the side views completely; monotonic upward taper holds. Bark texture removed the maze loops but became too soft/airbrushed compared to sentinel.png's crisp lengthwise splits.
+- a4.webp: Perch P underside collar still bends tightly (~90-95°) against R and shows a lengthwise groove along P's front face.
+- sole.png: Clean watertight 4-buttress root footprint; dorsal root ridges in front/side views could be more distinctly sculpted.
+
+Independent Construction Review (06-wood, ccd11708):
+- Resolved: 5 of 6 (fracture caps & wireframes, perch alignment, 3D branching, monotonic taper & stub collars, 4-buttress watertight root base).
+- Open (1): Finding 2 — P→R underside collar still turns tightly (~90-95°) and a horizontal shadow trough runs along P's front face in a4.webp.
+
+Independent Art Review (06-wood, 879f57d4):
+- Resolved: Stub differentiation S vs K; 3D orbit branching; pinched slits & maze noise gone; 4-root footprint.
+- Open: (1) Bark too smooth/waxy — needs crisp high-contrast lengthwise split grain (cool dark crevices vs warm weathered ridges); (2) Radial citrus-slice shading on broken cap poles + wood-fiber grain inside breaks; (3) Thicker/sweeping P collar, slightly more organic front S-curve between S and P, sharper dorsal buttress ridges on roots.
+
+Decision:
+- R, R1–R6, P, S, K: open. Fix all 3 remaining items in 07-wood and re-verify with both reviewers.

@@ -17,33 +17,38 @@ float fleck(vec3 p) {
 	);
 }
 
-float bark_pattern(vec3 p, vec3 scale) {
+float fiber_fbm(vec3 p, vec3 scale) {
 	float f1 = fleck(p * scale);
-	float f2 = fleck(p * scale * 2.2 + vec3(4.1, 1.7, 8.3));
-	float f3 = fleck(p * scale * 4.5 + vec3(9.2, 3.4, 2.1));
-	float crack1 = 1.0 - smoothstep(0.0, 0.13, abs(f1 - 0.5));
-	float crack2 = 1.0 - smoothstep(0.0, 0.16, abs(f2 - 0.5));
-	return 0.90 + 0.18 * (f1 - 0.5) + 0.22 * (f2 - 0.5) + 0.16 * (f3 - 0.5) - 0.34 * crack1 - 0.18 * crack2;
+	float f2 = fleck(p * scale * 2.15 + vec3(4.1, 1.7, 8.3));
+	float f3 = fleck(p * scale * 4.4 + vec3(9.2, 3.4, 2.1));
+	float v = f1 * 0.48 + f2 * 0.34 + f3 * 0.18;
+	float fissure = smoothstep(0.26, 0.42, v);
+	float plate = smoothstep(0.55, 0.82, v);
+	return 0.62 + 0.36 * fissure + 0.18 * plate;
 }
 
 vec3 bark(vec3 base, vec3 point, vec2 flow) {
 	float limb = clamp(flow.x, 0.0, 1.0);
 	float torn = clamp(flow.y, 0.0, 1.0);
 	vec3 warp = vec3(
-		fleck(point * 3.8),
-		fleck(point * 3.4 + vec3(7.3, 1.9, 4.1)),
-		fleck(point * 3.9 + vec3(13.7, 5.2, 2.8))
+		fleck(point * 4.2),
+		fleck(point * 3.8 + vec3(7.3, 1.9, 4.1)),
+		fleck(point * 4.4 + vec3(13.7, 5.2, 2.8))
 	) - 0.5;
-	vec3 wp = point + warp * 0.045;
-	float bt = bark_pattern(wp, vec3(38.0, 4.4, 38.0));
-	float bb = bark_pattern(wp, vec3(5.2, 38.0, 34.0));
-	float fine = fleck(point * 128.0) - 0.5;
-	vec3 outer = base * clamp(mix(bt, bb, limb) + 0.14 * fine, 0.28, 1.35);
+	vec3 wp = point + warp * 0.032;
 
-	float ft = fleck(wp * vec3(115.0, 13.0, 115.0));
-	float fb = fleck(wp * vec3(13.0, 115.0, 96.0));
+	float bt = fiber_fbm(wp, vec3(44.0, 5.5, 44.0));
+	float bb = fiber_fbm(wp, vec3(6.2, 44.0, 38.0));
+	float fine = fleck(point * 135.0) - 0.5;
+	float bark_val = mix(bt, bb, limb) + 0.12 * fine;
+
+	float sole_mask = smoothstep(-0.095, -0.112, point.y);
+	float sole_val = 0.78 + 0.16 * (fleck(point * 38.0) - 0.5) + 0.10 * fine;
+	vec3 outer = base * clamp(mix(bark_val, sole_val, sole_mask), 0.34, 1.28);
+
+	float ft = fleck(wp * vec3(120.0, 14.0, 120.0)) * 0.6 + fleck(wp * vec3(220.0, 28.0, 220.0)) * 0.4;
+	float fb = fleck(wp * vec3(14.0, 120.0, 105.0)) * 0.6 + fleck(wp * vec3(28.0, 220.0, 190.0)) * 0.4;
 	float fib = mix(ft, fb, limb);
-	float ridge = 1.0 - smoothstep(0.0, 0.15, abs(fib - 0.5));
-	vec3 heart = base * (0.88 + 0.26 * (fib - 0.5) - 0.12 * ridge + 0.08 * fine);
+	vec3 heart = base * (0.86 + 0.28 * (fib - 0.5) + 0.08 * fine);
 	return mix(outer, heart, torn);
 }

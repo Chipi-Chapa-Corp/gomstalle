@@ -39,6 +39,9 @@ def skull(head):
 		nostril = fold(0.142, -0.203, 0.041, 0.027)
 		sneer = fold(0.23 - 0.58 * (level + 0.14), -0.22, 0.027, 0.134)
 		wrinkle = np.zeros_like(height)
+		frown = 0.058 + 0.31 * (level - 0.27) + 0.009 * np.sin(19 * height + 3 * across)
+		wrinkle += fold(frown, 0.357, 0.023, 0.133)
+		forward += 0.048 * fold(frown + 0.052, 0.341, 0.049, 0.119)
 		for index, level_base in enumerate((0.433, 0.532, 0.608)):
 			line = level_base + 0.033 * np.sin(8 * distance + 0.6 * index) + 0.009 * np.sin(24 * across + index)
 			wrinkle += fold(0.135, line, 0.219, 0.016)
@@ -96,7 +99,7 @@ def expression(head, side, tag):
 		(0.001, 0.001, 0.071, "171213"),
 	]:
 		across = width * np.cos(phase) - 0.015 * side
-		level = height * 0.84 * np.sin(phase) * (1 - 0.28 * np.cos(phase) ** 2) + 0.245 * side * across
+		level = height * 0.72 * np.sin(phase) * (1 - 0.36 * np.cos(phase) ** 2) + 0.32 * side * across
 		rows.append(np.stack((across, level, depth - side * 0.32 * across), axis=1))
 		tones.append(rgb(pigment) * (0.92 - 0.26 * np.sin(phase[:, None])))
 	eye.strips(np.array(rows), "ffffff", EYE, reverse=True, caps=(-1,))
@@ -106,7 +109,7 @@ def expression(head, side, tag):
 	brow = Joint("Brow" + tag, head, (side * 0.297, 0.26, 0.545))
 	arch = np.array([(-0.27, 0.054, 0.022), (-0.185, -0.011, 0.143), (-0.061, 0.025, 0.154), (0.148, 0.093, 0.074), (0.311, 0.128, -0.042), (0.397, 0.194, -0.185)])
 	arch[:, 0] *= side
-	arch[:, 1] += 0.014 + side * 0.007
+	arch[:, 1] += np.array([-0.011, -0.035, -0.027, 0.009, 0.036, 0.042]) + side * 0.007
 	grain(brow, "778370", arch, [0.041, 0.087, 0.108, 0.116, 0.091, 0.005], (0, 0, 1), 0.89, SKIN, 16)
 	for strand in range(12):
 		rise = strand * 0.012

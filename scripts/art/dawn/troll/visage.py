@@ -8,7 +8,6 @@ from palette import (
     BOG,
     BONE,
     BRONZE,
-    CRAG,
     EYE,
     FANG,
     FUR,
@@ -164,9 +163,8 @@ def beard(head, kind):
     )
     if kind == BOG:
         return barbels(jaw)
-    fall = 0.45 if kind == CRAG else 1.0
-    if kind == CRAG:
-        tusks(jaw)
+    fall = 0.45
+    tusks(jaw)
     jaw.form(
         BEARD,
         [

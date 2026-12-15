@@ -76,14 +76,16 @@ def mantle(body):
 		start = lane * 0.081 - 0.99 + uniform(-0.035, 0.035)
 		sweep = 0.22 * sin(4 * start + 1.6) + uniform(-0.14, 0.14)
 		rise = uniform(-0.048, 0.079) - 0.28 * start**2
-		spine = np.array([
-			(start * 0.79, 2.43 + rise, 0.231),
-			(start * 0.89 - 0.101, 2.779 + rise, 0.063),
-			(start, 2.877 + rise, -0.237),
-			(start + sweep, 2.812 + rise, -0.625),
-			(start + sweep * 1.33, 2.633 + rise, -0.879),
-			(start + sweep * 1.52, 2.292 + rise + uniform(-0.247, 0.181), -1.104 + 0.23 * start**2),
-		])
+		spine = np.array(
+			[
+				(start * 0.79, 2.43 + rise, 0.231),
+				(start * 0.89 - 0.101, 2.779 + rise, 0.063),
+				(start, 2.877 + rise, -0.237),
+				(start + sweep, 2.812 + rise, -0.625),
+				(start + sweep * 1.33, 2.633 + rise, -0.879),
+				(start + sweep * 1.52, 2.292 + rise + uniform(-0.247, 0.181), -1.104 + 0.23 * start**2),
+			]
+		)
 		width = uniform(0.083, 0.172)
 		blade(body, spine, width * np.array([0.24, 0.74, 1, 0.94, 0.6, 0.01]), [0, 1, -0.41], tint("424e31", uniform(0.71, 1.19)), MOSS)
 	for row, count in enumerate((36, 34, 30, 26)):

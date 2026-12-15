@@ -72,9 +72,7 @@ def skull(head):
 	]
 	angle = tau * np.r_[np.arange(56) / 112, 0.5 + np.arange(16) / 32]
 	height, width, depth, center = sample(sections, 8, False).T[:, :, None]
-	points = np.stack(
-		[width * rounded(np.cos(angle), 0.87), np.broadcast_to(height, (len(height), len(angle))), center + depth * rounded(np.sin(angle), 0.87)], axis=2
-	)
+	points = np.stack([width * rounded(np.cos(angle), 0.87), np.broadcast_to(height, (len(height), len(angle))), center + depth * rounded(np.sin(angle), 0.87)], axis=2)
 	dark, flush = sculpt(points, angle)
 	head.strips(points, "849180", SKIN, caps=(0, -1))
 	colors = head.parts[-1][2]
@@ -121,9 +119,7 @@ def expression(head, side, tag):
 		flow[2:, 2] += uniform(-0.015, 0.036)
 		grain(brow, tint("9ea192", uniform(0.58, 1.17)), flow, [0.009, 0.028, 0.037, 0.029, 0.015, 0.001], (0, 0, 1), 0.69)
 		if strand % 3 == 0:
-			feather = flow[1:] + np.array(
-				[(0, 0, 0), (0, 0.008, 0.021), (-side * 0.035, 0.036, 0.034), (-side * 0.087, 0.056, 0.04), (-side * 0.117, 0.097, 0.066)]
-			)
+			feather = flow[1:] + np.array([(0, 0, 0), (0, 0.008, 0.021), (-side * 0.035, 0.036, 0.034), (-side * 0.087, 0.056, 0.04), (-side * 0.117, 0.097, 0.066)])
 			grain(brow, "cec9ad", feather, [0.012, 0.019, 0.014, 0.009, 0.001], (0, 0, 1), 0.74)
 	ear = Joint("Ear" + tag, head, (side * 0.589, 0.087, 0.24))
 	contour = sample(

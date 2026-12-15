@@ -54,7 +54,9 @@ def coat(body, breeches):
 		SKIN,
 		warp=heartwood(-1),
 	)
-	breeches.form("443639", [(-0.34, 0.001, 0.001), (-0.31, 0.27, 0.26), (-0.14, 0.82, 0.51), (0.03, 0.878, 0.558), (0.18, 0.787, 0.467)], 28, 2, FUR, shape=0.73, warp=heartwood(1))
+	breeches.form(
+		"443639", [(-0.34, 0.001, 0.001), (-0.31, 0.27, 0.26), (-0.14, 0.82, 0.51), (0.03, 0.878, 0.558), (0.18, 0.787, 0.467)], 28, 2, FUR, shape=0.73, warp=heartwood(1)
+	)
 
 	def pleat(points, angle, progress):
 		height = points[:, :, 1]
@@ -167,9 +169,7 @@ def boot(shin, tag, side):
 		LEATHER,
 		warp=wrinkle,
 	)
-	shin.form(
-		"81543a", [(-0.244, 0.374, 0.362), (-0.236, 0.44, 0.42), (-0.179, 0.467, 0.442), (-0.042, 0.439, 0.41), (-0.023, 0.378, 0.36)], 28, 2, LEATHER, warp=wrinkle
-	)
+	shin.form("81543a", [(-0.244, 0.374, 0.362), (-0.236, 0.44, 0.42), (-0.179, 0.467, 0.442), (-0.042, 0.439, 0.41), (-0.023, 0.378, 0.36)], 28, 2, LEATHER, warp=wrinkle)
 
 	def last(points, angle, progress):
 		across, height, forward = points.transpose(2, 0, 1)
@@ -214,22 +214,20 @@ def boot(shin, tag, side):
 	sole, triangles, pigment = foot.parts[-1]
 	pigment.reshape(-1, 36, 4)[2:4, :, :3] *= [2.28, 2.25, 1.58]
 	across, height, forward = sole.T
-	instep = np.exp(-((forward + 0.018 + side * across * 0.076) / 0.142) ** 2)
+	instep = np.exp(-(((forward + 0.018 + side * across * 0.076) / 0.142) ** 2))
 	arch = instep * np.clip(1 - side * across, 0, 1.5)
 	height += 0.055 * arch * np.clip((-height - 0.125) * 8, 0, 1)
 	across -= 0.096 * arch * across
 	pigment[:, :3] *= 1 - 0.34 * arch[:, None]
-	edge = np.arange(36)
-	left = edge[10:27]
+	left = np.arange(10, 27)
 	right = (18 - left) % 36
 	cap = [(9, left[0], right[0]), (left[-1], 27, right[-1])]
 	for index in range(len(left) - 1):
 		cap.append((left[index], left[index + 1], right[index]))
 		cap.append((right[index], left[index + 1], right[index + 1]))
 	foot.parts[-1] = sole, np.vstack((triangles, cap)), pigment
-	welt = foot.parts[0][0].reshape(-1, 36, 3)[4]
-	foot.path("9b643e", welt, 0.022, 5, 1, LEATHER, True, (0, 1, 0))
 	upper = foot.parts[0][0].reshape(-1, 36, 3)
+	foot.path("9b643e", upper[4], 0.022, 5, 1, LEATHER, True, (0, 1, 0))
 	strap = upper[2:, :19]
 	sections = []
 	for row in strap:

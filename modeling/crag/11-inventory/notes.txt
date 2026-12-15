@@ -1,0 +1,15 @@
+Second workflow, step 1. Starting point 6c740d1 is the rejected first pass. Restored playable GLB and grip from f2cd614dfc9dfa2259a9d1cea8937ed1cfd1df91. That revision under scripts/art/dawn/troll holds the original source, run build.py with its requirements. Use the committed GLB to reproduce these pictures since the archived generator differs. Same twelve views as 00-baseline, no changed pixels over the inspection threshold. Numbers below in generator space unless noted. Front faces +Z.
+A Small low head at 0,1.969,1.136. Olive cheeks, grooved forehead, asymmetric long rose bridge ending in a heavy bulb a full unit forward. Dark wing recesses and three cheek folds. Cold leathery highlights, pink ridge.
+B Deep yellow slits each about .2 wide. Broad green stone brow wedges nearly meet over nose. Thin red scar on east cheek. Pointed folded shell ears reach x ±1.48. Tarnished pierced hoop in east lobe.
+C Square chin on pivot y −.282. Dark sagging lip line, two outward tusks about .45 tall, smaller snags inside. Short ash beard in three shingled rows, tied plait left of center, two bright bronze lips. Tongue and palate when open.
+D Deep indigo cap, hanging temple locks and high rounded pelt across the nape, trailing ragged fringe. Five small icy crown growths and low light grey shelves at x ±1, y 2.4 with outward blue shards and ochre ties. Keep the purple mass below the crystals.
+E Forward neck, massive shoulders, cool grey cracked upper arm, thick rounded elbow, short forearms. Short worn nails on four fingers and thumb, left of picture holds working light, free hand reaches.
+F Dark brown hide torso, fitted underlayer about 2.6 wide and 2 high. Red brown vertical cape panels over spine, separate riveted broad skirt tabs from waist to knees, dark gathered trousers. Visible worn edges.
+G Crossed chest braces. A dark scooped line of ivory tooth trophies below beard, copper rivets and angled chest leather. Around waist a narrow dark buckle on twisted line with doubled spare bight at east hip.
+H Blocky grey mineral wrist guards along forearm, each over dark wrapped leather with honey colored binding. Scuffed brown blunt boots with dark soles, crossover straps, oxidized shin guards.
+I Thin crooked branch from lower spine toward west above mane. Amber cage with dark rim, upright ribs and short hanger. Larger amber lantern in hand with grip, hinge, cap, glass and crossed metal bars.
+J Coarse tan sack behind belt on east, side stitches, patched tear, rope at rim, open mouth and active drawcord.
+Read all ten groups against the original front, right, back and underside. Keep these functions and costume, eliminate the loose lines, duplicate tusk layers, unnecessary scraps and dangling fasteners. Earlier rework code still present until step 4.
+detail.png from front 1230x950+715+658
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

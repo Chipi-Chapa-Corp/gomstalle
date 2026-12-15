@@ -188,7 +188,6 @@ def boot(shin, tag, side):
 	foot.form(
 		"342328",
 		[
-			(-0.261, 0.003, 0.004, 0.134),
 			(-0.261, 0.414, 0.599, 0.159),
 			(-0.217, 0.469, 0.653, 0.151),
 			(-0.151, 0.481, 0.662, 0.155),
@@ -201,19 +200,37 @@ def boot(shin, tag, side):
 		shape=0.624,
 		warp=last,
 	)
-	foot.parts[-1][2].reshape(-1, 36, 4)[3:5, :, :3] *= [2.28, 2.25, 1.58]
+	sole, triangles, pigment = foot.parts[-1]
+	pigment.reshape(-1, 36, 4)[2:4, :, :3] *= [2.28, 2.25, 1.58]
+	across, height, forward = sole.T
+	instep = np.exp(-((forward + 0.018 + side * across * 0.076) / 0.142) ** 2)
+	arch = instep * np.clip(1 - side * across, 0, 1.5)
+	height += 0.055 * arch * np.clip((-height - 0.125) * 8, 0, 1)
+	across -= 0.096 * arch * across
+	pigment[:, :3] *= 1 - 0.34 * arch[:, None]
+	edge = np.arange(36)
+	left = edge[10:27]
+	right = (18 - left) % 36
+	cap = [(9, left[0], right[0]), (left[-1], 27, right[-1])]
+	for index in range(len(left) - 1):
+		cap.append((left[index], left[index + 1], right[index]))
+		cap.append((right[index], left[index + 1], right[index + 1]))
+	foot.parts[-1] = sole, np.vstack((triangles, cap)), pigment
 	welt = foot.parts[0][0].reshape(-1, 36, 3)[4]
 	foot.path("9b643e", welt, 0.022, 5, 1, LEATHER, True, (0, 1, 0))
-	line = np.array(
-		[
-			(-0.414, -0.108, 0.206),
-			(-0.413, 0.059, 0.22),
-			(-0.304, 0.129, 0.238),
-			(-0.097, 0.166, 0.271),
-			(0.171, 0.149, 0.29),
-			(0.353, 0.122, 0.266),
-			(0.423, 0.036, 0.244),
-			(0.432, -0.123, 0.235),
-		]
-	)
-	foot.path("422c26", line * [side, 1, 1], [0.051, 0.076, 0.082, 0.079, 0.073, 0.082, 0.087, 0.047], 8, 2, LEATHER, up=(0, 1, 0.13), aspect=0.53, shape=0.68)
+	upper = foot.parts[0][0].reshape(-1, 36, 3)
+	strap = upper[3:16, :19]
+	sections = []
+	for row in strap:
+		depth = 0.255 + side * row[:, 0] * 0.106
+		offset = row[:, 2] - depth
+		ends = np.flatnonzero(np.diff(np.signbit(offset)))
+		if len(ends) < 2:
+			break
+		weight = offset[ends] / (offset[ends] - offset[ends + 1])
+		sections.append(row[ends] + weight[:, None] * (row[ends + 1] - row[ends]))
+	outside, inside = np.array(sections).transpose(1, 0, 2)
+	line = np.vstack((outside, inside[::-1]))
+	line[:, 0] *= 1.047
+	line[:, 1] += 0.026 * np.sin(np.linspace(0, np.pi, len(line)))
+	foot.path("422c26", line, 0.069, 9, 2, LEATHER, up=(0, 0, 1), aspect=1.38, shape=0.62)

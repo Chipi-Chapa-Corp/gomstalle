@@ -36,6 +36,11 @@ func _run() -> void:
 	troll._sack.hide()
 	await _view("curl", west.hand.to_global(Lamp.GRIP), -lamp.global_basis.z + Vector3.DOWN * 0.64 - lamp.global_basis.x, 1.65)
 	await _view("clay", Vector3(0, 2.45, 0.3), Vector3(1, 0.23, 2), 6.5)
+	var east := troll._sides[1]
+	await _view("ankle", east.foot.global_position + Vector3.UP * 0.41, Vector3(1, 0.05, 0.46), 1.94)
+	east.foot.hide()
+	await _view("quarter", east.foot.global_position + Vector3.UP * 0.41, Vector3(1, -0.3, 0.68), 1.94)
+	east.foot.show()
 	troll.animate(0, 0, &"roar", 0.56)
 	await _view("throat", troll._jaw.global_position, Vector3(0.7, -0.55, 1), 2.7)
 	troll.animate(0, 0, &"grab", 0.55)

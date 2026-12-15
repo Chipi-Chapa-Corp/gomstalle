@@ -1,0 +1,5 @@
+F, H Round and close the gathered trouser ends, form a padded front tongue on the moving vamp. Flex at grab .55 now shows continuous trouser leather. Calf reveals the space behind tongue that allows it to turn. Bend shows the opposite side compressing into the boot, with the turned split at its front. Contact failures 0, 284 distinct patches, no disconnected groups. Other angles retain cheek, silhouette and underlayer. Check leg straps on dress.
+detail.png from front 1290x670+720+1700
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

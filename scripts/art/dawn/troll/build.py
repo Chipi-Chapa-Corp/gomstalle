@@ -83,7 +83,7 @@ def legs(body, tag, side, kind):
     thigh.form(
         ("323039", "4a3a2c", SKIN_TONE)[kind],
         [
-            (-0.928, 0.157, 0.171),
+            *(((-0.931, 0.041, 0.048), (-0.896, 0.152, 0.168)) if kind == CRAG else ((-0.928, 0.157, 0.171),)),
             (-0.814, 0.293, 0.309),
             (-0.677, 0.367, 0.384),
             (-0.515, 0.398, 0.424),
@@ -98,6 +98,7 @@ def legs(body, tag, side, kind):
         (FUR, LEATHER, SKIN)[kind],
         shape=0.713,
         warp=heartwood(side) if kind == CRAG else None,
+        caps=(0, -1) if kind == CRAG else (),
     )
     shin = Joint("Shin" + tag, thigh, (0, -0.731, 0))
     if kind == ELDER:

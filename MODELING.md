@@ -11,19 +11,23 @@ Use `modeling/<model>/` for the whole history. Give each step and each iteration
 - **At every step, including every validation and correction**, call the capture script below on the current model. Save the descriptions, findings, decisions, changes and current result in that step’s `notes.txt` alongside the images. Keep the exact model and sources recoverable at each step with a scoped local Git commit or a snapshot in that directory. Include the pose, capture settings and any extra close-ups. If no geometry exists yet, persist the descriptions and reference material, then begin captures as soon as there is geometry.
 - **Send the user the description and current result at each step before moving on.** Show the overview, link the full views and notes, and show close-ups of the relevant details. During a review, point to each defect in a named view. After correcting it, show the same view and explain what changed. Do this for every iteration, including the final inspection. Do not batch the history into a final report.
 
+## Browse the history
+
+Run `python3 scripts/art/gallery.py` from the repository root and open [the local gallery](http://127.0.0.1:8765/). Refresh to pick up new models and steps. Select an iteration, use the arrow keys to change views, or choose **Compare with** to see two iterations from the same angle. Click an image for full resolution.
+
 ## Repeatable captures
 
-Use [capture_model.gd](scripts/art/capture_model.gd) in an imported Godot project with a rendering display. For agent-owned Linux captures, run the command through the isolated-gui helper on its private display. Use the same engine, renderer, pose, seed and history directory throughout. For example, the Elder’s [pose script](scripts/art/dawn/elder_pose.gd) sets up the game materials, hand and lantern together.
+Use [capture_model.gd](scripts/art/capture_model.gd) in an imported Godot project with a rendering display. For agent-owned Linux captures, run the command through the isolated-gui helper on its private display. Use the same engine, renderer, pose, seed and history directory throughout.
 
 ```sh
 godot --path . --audio-driver Dummy --resolution 64x64 --fixed-fps 60 \
 	--script res://scripts/art/capture_model.gd -- \
-	res://scripts/art/dawn/elder_pose.gd res://modeling/elder 01-elements
+	"$model_path" "res://modeling/$model_name" "$step_name"
 ```
 
-The three arguments are the model, history directory and a fresh step name such as `00-baseline`, `05-core-01-review`, `06-core-01-fix` or `09-detail-04-fix`. Use a `.glb` or `.tscn` with a 3D root, or a `Node3D` pose script that assembles the actual model synchronously in `_ready()`. Persist the pose script. Orient the front toward +Z with +Y up. Rebuild and reimport changed assets before capturing.
+Set the model resource path, model name and a fresh numbered step name before running the command. Use a `.glb` or `.tscn` with a 3D root, or a `Node3D` pose script that assembles the actual model synchronously in `_ready()`. Persist the pose script. Orient the front toward +Z with +Y up. Rebuild and reimport changed assets before capturing.
 
-The first capture locks the center, orthographic scale and crop in `frame.cfg`. Keep that file. The same three lights follow the camera. Each step produces individual WebP views and an `overview.png` in this order.
+The first capture locks the center, orthographic scale and crop in `frame.cfg`. Keep that file. The same three lights follow the camera. Each view renders at 3840 × 3840 before cropping to WebP. The 3840 × 2880 `overview.png` combines the views in this order.
 
 | First | Second | Third | Fourth |
 | --- | --- | --- | --- |
@@ -35,20 +39,22 @@ Inspect every full-size view. Check hidden attachments with additional close-ups
 
 ## Workflow
 
-1. **Describe every single tiny element.** Give its purpose, exact position, shape, size, construction, texture and how light should reflect off it. Think through what lies beneath the surface. Do not merely build the shell or bloat the model with elements.
-2. **Describe how the elements combine.** Explain how each part is connected, how it cannot be connected and what actually makes sense. Trace every connection from end to end. What bears the weight? What keeps it in place? Where does it bend, fasten or terminate? For example, show how a strap is secured at both ends and how it passes through its hardware. Mesh contact alone proves nothing about construction. Nothing may float unless airborne. Allow only intentional, explained intersections. Every connection must look good and be absolutely meaningful.
+1. **List every element.** Break each part down to its smallest meaningful details, including hidden ones. Describe each element’s purpose, exact position, shape, size, construction, texture and response to light.
+2. **List every relationship.** Work through how the model forms or is assembled, used and taken apart where applicable. Trace each connection end to end. Explain what supports each part, what holds it in place and how it moves. Add anything missing to the inventory.
 3. **Describe the materials and light maps.** For each material specify its real rigidity, metallic response, roughness, wear, reflections, baked shading and response to moving light. Softness, hardness, stiffness and feel must be clear by looking at it.
 4. **Build the core model.** Establish the base, silhouette, proportions, structure and points of contact without additional accessories or decorations.
-5. **Validate.** Is this what we asked for? Which rules or descriptions from steps 1–3 does it break? What looks odd, artificial or like kid art? Ask “Why would anybody build it this way?”, “Why is it so perfect?” and “Why does this thing go this awkwardly?” Inspect every element and connection from every side, including the underside and normally hidden areas. There is never a perfect model on the first try. Record concrete findings, however small.
+5. **Review every element and relationship.** Before reading earlier notes, list everything again from scratch. Inspect the bare geometry and finished surfaces from all sides. Isolate parts and use close-ups, sections and different poses to expose hidden construction and actual contact. Compare inventories and account for every discrepancy. Question the design itself even when it matches the plan.
+
+   Write a short review for each entry in `notes.txt`. State what the geometry shows, whether the construction, function and appearance make sense, and which view or measurement proves it. Record every defect. Missing or inconclusive evidence leaves the entry unverified.
 6. **Solve every issue found in step 5.** Correct the underlying construction or material. Rebuild, capture, and check each fix against its description and the previous images. Check for regressions from other angles and in use.
-7. **Review the core at least 3 times, and repeat until there’s not a single nitpick.** Each iteration is a complete pass through steps 5–6. Never accept “nothing more to change” as a reason to skip a pass. Inspect the corrected core again before proceeding.
+7. **Complete at least three passes through steps 5–6 on the core.** Continue until no new entries emerge and every core entry passes. Reinspect the corrected core before proceeding.
 8. **Refine the details.** Build the accessories, fastenings, tiny parts, surface layers and wear. Apply steps 1–3 to any new elements and check how they attach to the core.
-9. **Review the refined model at least 3 times, and repeat until there’s not a single nitpick.** Repeat steps 5–6 independently of the core passes. Inspect how the final assembly behaves in the game. If any issue remains, fix it and inspect again.
+9. **Repeat the full review loop in step 7 on the assembled model.** Start a fresh count. Check every detail and observe each interaction in the game.
 10. **Verify and save the final model.** Go over every explicit and implicit rule, compare the result with the request and all references, and verify it in context. If you find anything, return to the relevant review loop. Capture the finished model and save a representative image next to the model for easy reference. Keep the full history in the repo.
 
 ## Hard rules
 
-- Never use primitive geometric shapes to build finished objects. The model must never look like “a bunch of primitive geometry glued together”. Nothing in the world is perfect. Perfect spheres, lines, rectangles, planes or stems look like kid art. Shape each component around its construction, load, growth and wear.
-- Surfaces must look like their real materials. Avoid glossy plastic with a texture. Grass is ground covered with many small stems and leaves across the whole surface. A flat green surface with a few stems fails this test.
-- Never take shortcuts. Finishes, surfaces and environments consist of multiple layers of tiny details. Filling the floor with yellow does not make sand. Game instances may reuse a model, but within a single model never copy-paste identical elements. Build distinct, unique ones.
-- Always ask “Does my model look like it would look in the real world, or am I taking shortcuts?” Recognizing the subject is only the beginning.
+- Never build finished objects from geometric primitives. Shape each component around its construction, load, growth and wear.
+- Build the layers and fine structure that give each material its real appearance. Game instances may reuse a model. Never copy identical elements within one model.
+- Nothing may float unless airborne. Allow only intentional, explained intersections. Mesh contact alone proves nothing about construction.
+- Judge the geometry that exists. Never assume a missing part or infer more than a check proves. Any failed or unverified entry blocks approval.

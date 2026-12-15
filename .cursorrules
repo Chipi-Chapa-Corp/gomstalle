@@ -1,40 +1,18 @@
+Read the global instructions in `~/.codex/AGENTS.md` first, then follow these project-specific rules.
+
 PROJECT DESCRIPTION
 - Godot 4.5.1
 - Steam multiplayer
 - Hide & Seek game
 
-STRICTLY FOLLOW THESE INSTRUCTIONS:
-- Always use latest Godot syntax
-- Always use a single tab for indentation
-- Always do minimal changes to the codebase to achieve the task
-- Always write production-grade code
-- Always only write what is needed right now. Keep all your edits as minimal and
-  concise as possible to perform a task. Always start by a small research and
-  implementation plan, proceed only after confirmation
-- Never write your plan when requested to do something, do it right away
-- Never use `cond ? expr : else-expr` syntax. Godot uses Python-like `expr if cond else else-expr` syntax
-- Never write any comments
-- Never create .md files unless explicitly requested to
-- Never bloat README with too many technical details, keep it concise and simple
-- Never use single-letter variables, instead use only descriptive names. This applies to all variables including lambda arguments
-- Never create relay/empty functions
-- Never write "just in case" code which is not necessary (such as extra nullifying)
-- Do not create or edit Godot UIDs by hand; generate them only via Godot import
-- Avoid defensive null checks on critical objects; if something essential is missing, fail fast instead of hiding the issue
+GODOT
+- Use the latest GDScript syntax supported by the project's Godot version.
+- Indent GDScript with one tab per level.
+- Use `expr if cond else else_expr` for conditional expressions.
+- Generate UIDs only through Godot import. Never create or edit them by hand.
 
 MODELING
 For every new model or rework, strictly follow [MODELING.md](MODELING.md).
 
 ANIMATION
-When animating a model, strictly follow this workflow:
-1. Before animating anything, precisely describe how every part of the model moves throughout the action. Where does it start and end? What path does it follow? Around which joint or pivot does it turn, in which direction, and how far? When does it speed up, slow down, or come to rest? What stays planted or fixed in place?
-2. Describe how these movements work together. What initiates the action? Which parts lead and which follow? How does a creature shift its weight to turn, reach for an object, take its weight, and set it down? What keeps the object in place until the creature has a firm grip, and what supports it after release?
-3. Animate the main action first. Establish the timing, balance, and points of contact before refining smaller movements and how each part settles.
-4. Play the entire animation at normal speed, then inspect turns, changes of direction, and moments of contact frame by frame. Compare the motion with the descriptions in steps 1-2. Where does it look awkward? What moves without a believable cause?
-5. Correct every issue found in step 4 and replay the entire animation to verify the fixes.
-
-When animating models, also strictly follow these hard rules:
-- Every movement must make sense in the real world. Respect the creature's anatomy, the object's construction, and the effects of gravity, weight, and momentum.
-- Keep every point of contact consistent with the action. A planted foot must never drift across the ground. A handle must never slide through a closed grip. A hinged part must turn around its actual hinge.
-
-When you are finished, watch the full animation in context. Verify that every movement looks natural, makes physical sense, and matches the request.
+When animating a model, strictly follow [ANIMATION.md](ANIMATION.md).

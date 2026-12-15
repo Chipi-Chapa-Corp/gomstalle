@@ -1,7 +1,7 @@
 extends SceneTree
 
-const SIZE := 1280
-const TILE := 320
+const SIZE := 3840
+const TILE := SIZE / 4
 const VIEWS := {
 	"front": Vector3.BACK, "right": Vector3.RIGHT, "back": Vector3.FORWARD, "left": Vector3.LEFT,
 	"front-right": Vector3(1, 0, 1), "back-right": Vector3(1, 0, -1),
@@ -107,6 +107,7 @@ func _capture(history: String, output: String, bounds: AABB) -> Error:
 	if first:
 		frame.set_value("camera", "center", bounds.get_center())
 		frame.set_value("camera", "size", bounds.size.length() * 1.12)
+		frame.set_value("camera", "resolution", SIZE)
 	else:
 		result = frame.load(path)
 		if result != OK:
@@ -135,7 +136,9 @@ func _capture(history: String, output: String, bounds: AABB) -> Error:
 		var margin := mini(occupied.position.x, occupied.position.y)
 		margin = mini(margin, SIZE - maxi(occupied.end.x, occupied.end.y))
 		frame.set_value("camera", "margin", maxi(0, margin - SIZE / 16))
-	var crop := canvas.grow(-int(frame.get_value("camera", "margin")))
+	var resolution: int = frame.get_value("camera", "resolution", 1280)
+	var crop_margin := roundi(float(frame.get_value("camera", "margin")) * SIZE / resolution)
+	var crop := canvas.grow(-crop_margin)
 	if not crop.grow(-1).encloses(occupied):
 		push_error("Model exceeds the locked frame. Capture a wider comparison series")
 		return ERR_INVALID_DATA

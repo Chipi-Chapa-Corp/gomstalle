@@ -11,9 +11,9 @@ torso(Joint("Body", Joint("Elder"), (0, 1.58, 0)), ELDER)
 proportion(nodes, ELDER)
 parts = {node.name: node for node in nodes}
 head = parts["Head"]
-head.assemble()
+skin, skull_faces, _ = head.parts[0]
 skull = EmbreeScene()
-TriangleMesh(skull, head.verts.astype("f"), head.triangles.astype("i"))
+TriangleMesh(skull, skin.astype("f"), skull_faces.astype("i"))
 
 
 def attached(vertices, faces):
@@ -31,7 +31,7 @@ for tag, side in (("West", -1), ("East", 1)):
 	for pose, tilt, lift, opening in [("rest", 0.014, 0, 1), ("blink", 0.014, 0, 0.05), ("bellow", 0.254, 0, 1), ("shock", -0.25, 0.08, 1.15)]:
 		arch = Rotation.from_euler("z", side * tilt).apply(brow.verts) + brow.offset + [0, lift, 0]
 		iris = eye.verts * [1, opening, 1] + eye.offset
-		assert attached(arch, brow.triangles) and attached(iris, eye.triangles), (tag, pose)
+		assert attached(arch, brow.parts[0][1]) and attached(iris, eye.triangles), (tag, pose)
 		scene = EmbreeScene()
 		TriangleMesh(scene, arch.astype("f"), brow.triangles.astype("i"))
 		pupil = iris[-64:]

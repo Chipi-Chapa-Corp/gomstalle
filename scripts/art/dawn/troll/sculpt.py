@@ -73,6 +73,7 @@ class Joint:
         self.world = self.offset.copy()
         self.children = []
         self.parts = []
+        self.uv = []
         self.poses = {}
         if parent:
             parent.children.append(len(nodes))
@@ -175,8 +176,7 @@ class Joint:
         self.parts = baseline
 
 
-def occlude(quality):
-    meshes = [node for node in nodes if node.parts]
+def occlude(quality, meshes, reach):
     scene = rtcore_scene.EmbreeScene()
     vertices = []
     normals = []
@@ -187,7 +187,7 @@ def occlude(quality):
         normals.append(node.normals)
     vertices = np.concatenate(vertices)
     normals = np.concatenate(normals).astype("f")
-    offset = vertices + normals * 0.008
+    offset = vertices + normals * (reach * (0.008 / 0.17))
     total = np.zeros(len(vertices))
     for index in range(quality):
         height = 2 * (index + 0.5) / quality - 1
@@ -196,7 +196,7 @@ def occlude(quality):
         direction = np.array([horizontal * cos(angle), height, horizontal * sin(angle)], dtype="f")
         rays = unit(normals + direction)
         distance = scene.run(offset, rays, query="DISTANCE")
-        total += np.exp(-np.maximum(0, distance) / 0.17)
+        total += np.exp(-np.maximum(0, distance) / reach)
     index = 0
     for node in meshes:
         count = len(node.verts)
@@ -206,7 +206,7 @@ def occlude(quality):
         node.colors[:, :3] *= 1 - (occlusion * strength)[:, None] * [0.85, 0.94, 1.0]
 
 
-def export(path, quality=64):
+def export(path, quality=64, *, separate=False, reach=0.17):
     doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [], "meshes": [], "buffers": [], "bufferViews": [], "accessors": []}
     binary = bytearray()
 
@@ -235,7 +235,9 @@ def export(path, quality=64):
         if node.parts:
             node.assemble()
     print("Triangles", sum(len(node.triangles) for node in nodes if node.parts))
-    occlude(quality)
+    meshes = [node for node in nodes if node.parts]
+    for group in ([[node] for node in meshes] if separate else [meshes]):
+        occlude(quality, group, reach)
     for node in nodes:
         entry = {"name": node.name, "translation": node.offset.tolist()}
         if node.children:
@@ -250,6 +252,10 @@ def export(path, quality=64):
                 "indices": data(node.triangles.ravel(), "H"),
             }
             mesh = {"name": node.name, "primitives": [primitive]}
+            if node.uv:
+                uv = np.vstack(node.uv)
+                assert uv.shape == (len(node.verts), 2)
+                primitive["attributes"]["TEXCOORD_0"] = data(uv, "f")
             if node.poses:
                 uv = node.verts[:, :2] + node.verts[:, 2, None] * [0.31, 0.43]
                 primitive["attributes"]["TEXCOORD_0"] = data(uv, "f")

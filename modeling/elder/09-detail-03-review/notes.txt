@@ -1,0 +1,3 @@
+Back-left shows a bark diamond midway down the lantern cuff. Low shows the same spot under the wrist. The cuff and seven-ridged forearm were lofted with different cross sections and opposite warp directions. Their radii alone cannot guarantee clearance. Fit the outer cuff at each longitude to the underlying wood at its actual height, leaving clearance for hide and turning the ends underneath. Confirm no breach on either arm and keep the laces seated.
+
+Unchanged model from the preceding capture. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

@@ -3,7 +3,7 @@ from math import cos, sin, tau
 from pathlib import Path
 
 import numpy as np
-from crag import crag, fit_boot, strata
+from crag import crag, greave, strata
 from elder import elder_head
 from elder_garb import boot, coat, cuff, heartwood
 from garb import TORSO, TORSO_SHAPE, bog_garb
@@ -11,7 +11,6 @@ from gear import belt, lantern, sack_on_belt
 from hands import sculpt_hand
 from kin import NAMES, bog_crown, proportion, recolor
 from mantle import mantle
-from outcrop import splints
 from palette import BOG, BONE, CORD, CRAG, ELDER, FANG, FUR, HEMP, LEATHER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, export, nodes, oval, tint
 from visage import sculpt_head
@@ -28,9 +27,8 @@ def sleeve(fore, side, kind):
                     tint(FANG, random.uniform(0.85, 1.1)), [(0.4 * sin(angle), -0.86, 0.4 * cos(angle)), (0.46 * sin(angle), -0.94, 0.46 * cos(angle))], [0.03, 0.012], 6, 1, BONE
                 )
         return
-    wrap = cuff(fore, side)
-    if kind == CRAG:
-        splints(fore, wrap, side)
+    if kind == ELDER:
+        cuff(fore, side)
 
 
 def arms(body, tag, side, kind):
@@ -102,10 +100,11 @@ def legs(body, tag, side, kind):
         warp=heartwood(side) if kind == CRAG else None,
     )
     shin = Joint("Shin" + tag, thigh, (0, -0.731, 0))
-    if kind != BOG:
+    if kind == ELDER:
         boot(shin, tag, side)
-        if kind == CRAG:
-            fit_boot(shin, side)
+        return
+    if kind == CRAG:
+        greave(shin, tag, side)
         return
     shin.form(
         SKIN_TONE,

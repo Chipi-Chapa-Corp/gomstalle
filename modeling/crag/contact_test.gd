@@ -2,7 +2,7 @@ extends "res://modeling/elder/grip_test.gd"
 
 func _run() -> void:
 	var troll := preload("res://scenes/dawn/troll/troll.gd").new()
-	troll.kind = 1
+	troll.kind = troll.Abilities.CRAG
 	root.add_child(troll)
 	troll.setup()
 	troll.add_child(lantern)

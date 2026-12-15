@@ -2,6 +2,7 @@ from math import tau
 from random import uniform
 
 import numpy as np
+
 from mantle import antler_growth
 from palette import BARK, BONE, BRONZE, EYE, FUR, METAL, SKIN
 from sculpt import Joint, path_axes, rgb, rounded, sample, tint
@@ -82,7 +83,7 @@ def skull(head):
 	colors[:, :3] *= np.maximum(0.16, 1 - 0.59 * dark.reshape(-1, 1))
 
 
-def expression(head, side, tag, dark=False):
+def expression(head, side, tag):
 	eye = Joint("Eye" + tag, head, (side * 0.307, 0.127, 0.616))
 	phase = np.arange(32) * tau / 32
 	rows = []
@@ -109,7 +110,7 @@ def expression(head, side, tag, dark=False):
 	arch = np.array([(-0.27, 0.054, 0.022), (-0.185, -0.011, 0.143), (-0.061, 0.025, 0.154), (0.148, 0.093, 0.074), (0.311, 0.128, -0.042), (0.397, 0.194, -0.185)])
 	arch[:, 0] *= side
 	arch[:, 1] += np.array([-0.006, -0.029, -0.021, 0.013, 0.036, 0.042]) + side * 0.003
-	grain(brow, "453945" if dark else "778370", arch, [0.041, 0.087, 0.108, 0.116, 0.091, 0.005], (0, 0, 1), 0.89, SKIN, 16)
+	grain(brow, "778370", arch, [0.041, 0.087, 0.108, 0.116, 0.091, 0.005], (0, 0, 1), 0.89, SKIN, 16)
 	for strand in range(12):
 		rise = strand * 0.012
 		flow = arch.copy()
@@ -119,10 +120,10 @@ def expression(head, side, tag, dark=False):
 		flow[2:, 1] += np.array([0.022, 0.031, 0.121, 0.195]) * uniform(-0.15, 1.04)
 		flow[3:, 0] += side * uniform(-0.123, 0.044)
 		flow[2:, 2] += uniform(-0.015, 0.036)
-		grain(brow, tint("34303c" if dark else "9ea192", uniform(0.58, 1.17)), flow, [0.009, 0.028, 0.037, 0.029, 0.015, 0.001], (0, 0, 1), 0.69)
+		grain(brow, tint("9ea192", uniform(0.58, 1.17)), flow, [0.009, 0.028, 0.037, 0.029, 0.015, 0.001], (0, 0, 1), 0.69)
 		if strand % 3 == 0:
 			feather = flow[1:] + np.array([(0, 0, 0), (0, 0.008, 0.021), (-side * 0.035, 0.036, 0.034), (-side * 0.087, 0.056, 0.04), (-side * 0.117, 0.097, 0.066)])
-			grain(brow, "574956" if dark else "cec9ad", feather, [0.012, 0.019, 0.014, 0.009, 0.001], (0, 0, 1), 0.74)
+			grain(brow, "cec9ad", feather, [0.012, 0.019, 0.014, 0.009, 0.001], (0, 0, 1), 0.74)
 	ear = Joint("Ear" + tag, head, (side * 0.589, 0.087, 0.24))
 	contour = sample(
 		[

@@ -1,0 +1,4 @@
+Step 4, continuing the same asset. Preserve the rebuilt arms and Hook blend, neck, seat, shared grip, lamp, sack and articulated sole. Return to Crag's own original face construction with single outer tusks, jaw lining and tongue. Fit the undercoat for a separate apron and cape. Recut the toes to a short broad box, remove Elder laced shafts. Identical rig, sack and hand lamp hidden for core. Front now has the original nose, eyes, ears, beard and crimp. Tests flagged the new quarters below the arch at grab, roar and run. Head has an isolated fold. Test diagnostics in attachments.py print all repeated and loose sets through review. No approval yet.
+detail.png from front 1200x960+745+680
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

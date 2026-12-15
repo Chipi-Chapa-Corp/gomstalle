@@ -2,7 +2,7 @@ extends Node3D
 
 func _ready() -> void:
 	var troll := preload("res://scenes/dawn/troll/troll.gd").new()
-	troll.kind = 1
+	troll.kind = troll.Abilities.CRAG
 	add_child(troll)
 	troll.setup()
 	var lamp := preload("res://scenes/dawn/troll/lantern.gd").new()

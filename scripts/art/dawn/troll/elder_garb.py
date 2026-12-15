@@ -1,4 +1,5 @@
 import numpy as np
+
 from garb import TORSO, TORSO_SHAPE
 from palette import BRONZE, CORD, FUR, HEMP, LEATHER, METAL, SKIN
 from sculpt import Joint, path_axes, sample
@@ -42,7 +43,6 @@ def cuff(fore, side):
 				lace.append(sleeve[row + 1, seam] + [0, 0, 0.072 + edge * 0.018])
 			edge = -edge
 		fore.path(CORD, lace, 0.016, 7, 2, HEMP, up=(1, 0, 0))
-	return sleeve
 
 
 def coat(body, breeches):
@@ -83,10 +83,6 @@ def coat(body, breeches):
 	tones[:7, :, :3] *= 0.55
 	tones[7:9, :, :3] *= [1.73, 1.22, 0.79]
 	belt(body)
-	harness(body)
-
-
-def harness(body, fit=None):
 	strap = np.array(
 		[
 			(0.689, 0.263, 0.472),
@@ -110,8 +106,6 @@ def harness(body, fit=None):
 	across, outward = path_axes(center, False, (center - [0, 1.4, 0]) * [0.35, 0.65, 1])
 	section = np.array([(0.15, 0), (0.13, 0.052), (0.082, 0.067), (-0.08, 0.063), (-0.131, 0.047), (-0.15, 0), (-0.122, -0.055), (0.128, -0.052)])
 	leather = center[:, None] + across[:, None] * section[:, :1] + outward[:, None] * section[:, 1:]
-	if fit:
-		fit(leather, section)
 	body.strips(leather, "6c3925", LEATHER)
 	for edge in (1, 4):
 		body.path("bd8650", leather[:, edge], 0.013, 5, 1, HEMP)
@@ -127,7 +121,7 @@ def harness(body, fit=None):
 	)
 
 
-def belt(body, tension=0.0):
+def belt(body):
 	angle = np.linspace(0.30, np.pi * 2 - 0.29, 68)
 	center = np.column_stack((1.023 * np.sin(angle), 0.31 + 0.034 * np.sin(2 * angle), 0.834 * np.cos(angle)))
 	center[:, 0] *= 1 + 0.128 * np.cos(angle) ** 2
@@ -137,7 +131,6 @@ def belt(body, tension=0.0):
 	for side in (-1, 1):
 		level = 0.30 + side * 0.081
 		fold = [(0.335, level, 0.807), (0.201, level, 0.837), (0.153, level, 0.89), (0.181, level, 0.943), (0.268, level, 0.931), (0.39, level, 0.821)]
-		fold[3] = (0.181 - side * tension, level + side * tension, 0.943)
 		body.path("6a3d2c", fold, 0.024, 10, 4, LEATHER, up=(0, 1, 0), aspect=1.88, shape=0.52)
 	frame = [
 		(0.21, 0.3, 0.89),
@@ -167,8 +160,7 @@ def belt(body, tension=0.0):
 	)
 	body.path("805236", keeper, 0.018, 10, 4, LEATHER, True, (1, 0, -0.46), aspect=1.98, shape=0.48)
 	for level in (0.194, 0.242, 0.36, 0.407):
-		pull = tension * (level - 0.3) * 10
-		body.path(CORD, [(0.311, level, 0.86), (0.333, level + pull, 0.912), (0.359, level, 0.885), (0.358, level, 0.80)], 0.009, 6, 3, HEMP, up=(0, 1, 0))
+		body.path(CORD, [(0.311, level, 0.86), (0.333, level, 0.912), (0.359, level, 0.885), (0.358, level, 0.80)], 0.009, 6, 3, HEMP, up=(0, 1, 0))
 
 
 def belt_end(body, band):
@@ -193,7 +185,7 @@ def belt_end(body, band):
 		body.path("96603b", strip[:, 1], 0.009, 6, 1, LEATHER, up=(0, 1, 0))
 
 
-def boot(shin, tag, side):
+def shoe(shin, tag, side):
 	foot = Joint("Foot" + tag, shin, (0, -0.593, 0))
 	stations = [
 		(-0.443, 0.051, -0.024, -0.243),
@@ -249,6 +241,11 @@ def boot(shin, tag, side):
 	cup = np.stack(layers, axis=1)
 	foot.strips(cup, "533125", LEATHER, caps=(0, -1))
 	foot.path("885136", cup[:, 3], 0.012, 7, 1, LEATHER, up=(0, 1, 0))
+	return foot
+
+
+def boot(shin, tag, side):
+	shoe(shin, tag, side)
 
 	height, breadth, length, gap = sample(
 		[

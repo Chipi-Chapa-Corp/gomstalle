@@ -31,7 +31,7 @@ func _run() -> void:
 	troll._flame.hide()
 	lamp._beam.hide()
 	var west := troll._sides[0]
-	if folder.contains("09-") or folder.contains("10-"):
+	if folder.contains("09-") or folder.contains("10-") or folder.contains("19-") or folder.contains("20-"):
 		var cutaway := ShaderMaterial.new()
 		cutaway.shader = Shader.new()
 		cutaway.shader.code = """

@@ -79,7 +79,7 @@ func _carry(lift: float, tuck: float) -> Transform3D:
 	_arm.arm.basis = _elder._body.basis.transposed() * upper
 	_arm.forearm.basis = upper.transposed() * lower
 	_arm.hand.basis = Basis.IDENTITY
-	_arm.grip(1.0 if _elder.kind == 0 else 1.55)
+	_arm.grip(1.55 if _elder.kind == Elder.Abilities.BOG else 1.0)
 	return _elder._body.transform * _arm.arm.transform * _arm.forearm.transform * _arm.hand.transform
 
 func pose(delta: float, lift := 0.0, tuck := 0.0) -> void:

@@ -126,8 +126,71 @@ def belt(body):
 	center = np.column_stack((1.023 * np.sin(angle), 0.31 + 0.034 * np.sin(2 * angle), 0.834 * np.cos(angle)))
 	center[:, 0] *= 1 + 0.128 * np.cos(angle) ** 2
 	center[:, 2] *= 1 + 0.139 * np.sin(angle) ** 2
-	center = np.vstack(([[0.21, 0.31, 0.878]], center, [[-0.21, 0.302, 0.869], [0.09, 0.3, 0.932], [0.34, 0.31, 0.959], [0.62, 0.322, 0.816]]))
-	body.path("57352b", center, 0.038, 12, 2, LEATHER, up=(0, 1, 0), aspect=3.45, shape=0.43)
+	center = np.vstack(([[0.271, 0.30, 0.831]], center, [[-0.252, 0.30, 0.847]]))
+	body.path("57352b", center, 0.032, 12, 2, LEATHER, up=(0, 1, 0), aspect=3.97, shape=0.43)
+	for side in (-1, 1):
+		level = 0.30 + side * 0.081
+		fold = [(0.335, level, 0.807), (0.201, level, 0.837), (0.153, level, 0.89), (0.181, level, 0.943), (0.268, level, 0.931), (0.39, level, 0.821)]
+		body.path("6a3d2c", fold, 0.024, 10, 4, LEATHER, up=(0, 1, 0), aspect=1.88, shape=0.52)
+	frame = [
+		(0.21, 0.3, 0.89),
+		(0.21, 0.469, 0.89),
+		(0.156, 0.503, 0.895),
+		(-0.173, 0.503, 0.933),
+		(-0.267, 0.451, 0.939),
+		(-0.286, 0.3, 0.94),
+		(-0.261, 0.148, 0.939),
+		(-0.171, 0.105, 0.93),
+		(0.155, 0.105, 0.897),
+		(0.21, 0.143, 0.89),
+	]
+	body.path(BRONZE, frame, [0.029, 0.036, 0.039, 0.037, 0.044, 0.041, 0.042, 0.034, 0.037, 0.033], 12, 5, METAL, True, shape=0.77)
+	body.hoop(BRONZE, (0.21, 0.3, 0.89), (0.05, 0.05), 0.021, METAL)
+	body.path(
+		BRONZE,
+		[(0.17, 0.30, 0.899), (0.054, 0.30, 0.91), (-0.059, 0.30, 0.956), (-0.161, 0.30, 1.005), (-0.283, 0.3, 1.0), (-0.321, 0.30, 0.985)],
+		[0.025, 0.022, 0.019, 0.023, 0.022, 0.004],
+		10,
+		4,
+		METAL,
+		up=(0, 1, 0),
+	)
+	belt_end(body)
+	body.path(
+		"805236",
+		[(0.431, 0.30, 0.749), (0.425, 0.456, 0.779), (0.426, 0.461, 0.951), (0.428, 0.404, 0.98), (0.435, 0.186, 0.975), (0.433, 0.161, 0.906), (0.432, 0.162, 0.78)],
+		0.02,
+		10,
+		4,
+		LEATHER,
+		True,
+		(1, 0, 0),
+		aspect=2.21,
+		shape=0.48,
+	)
+
+
+def belt_end(body):
+	holes = [(-0.058, 0.053), (0.121, 0.033), (0.309, 0.03)]
+	x = np.concatenate(([-0.286, -0.212, -0.153], *[center + radius * np.linspace(-1, 1, 9) for center, radius in holes], [0.395, 0.459, 0.531, 0.582, 0.606]))
+	depth = np.interp(x, [-0.286, -0.16, -0.058, 0.067, 0.221, 0.342, 0.46, 0.606], [0.836, 0.875, 0.956, 1.003, 1.012, 0.976, 0.914, 0.833])
+	height = 0.30 + 0.025 * np.maximum(0, x)
+	width = np.interp(x, [0.39, 0.46, 0.531, 0.582, 0.606], [0.124, 0.119, 0.098, 0.055, 0.012])
+	opening = np.maximum.reduce([0.032 * np.sqrt(np.clip(1 - ((x - center) / radius) ** 2, 0, 1)) for center, radius in holes])
+	for side in (-1, 1):
+		strip = np.stack(
+			[
+				np.column_stack((x, height + side * edge, depth + dz))
+				for edge, dz in [(opening, 0.023), (width - 0.009, 0.023), (width, 0.014), (width, -0.015), (width - 0.009, -0.023), (opening, -0.023)]
+			],
+			axis=1,
+		)
+		body.strips(strip, "69402d", LEATHER, reverse=side < 0, caps=(0, -1))
+		vertices, faces, colors = body.parts[-1]
+		keep = np.ones(len(faces), dtype=bool)
+		keep[10:-8:12] = keep[11:-8:12] = (opening[1:] + opening[:-1]) > 0.001
+		body.parts[-1] = vertices, faces[keep], colors
+		body.path("ae7242", strip[:, 1], 0.009, 6, 1, LEATHER)
 
 
 def boot(shin, tag, side):
@@ -149,7 +212,7 @@ def boot(shin, tag, side):
 	]
 	depth, width, crest, ground = sample(stations, 3, False).T
 	ground = ground.clip(min=-0.261)
-	offset = side * (0.048 * np.exp(-((depth - 0.05) / 0.2) ** 2) - 0.071 * depth**3)
+	offset = side * (0.048 * np.exp(-(((depth - 0.05) / 0.2) ** 2)) - 0.071 * depth**3)
 	seat = ground + 0.107
 	angle = np.arange(32) * np.pi / 16
 	across = np.sign(np.cos(angle)) * np.abs(np.cos(angle)) ** 0.69
@@ -158,17 +221,37 @@ def boot(shin, tag, side):
 	upper[:, :, 0] = offset[:, None] + width[:, None] * across
 	upper[:, :, 1] = seat[:, None] - 0.017 + (crest - seat)[:, None] * rise
 	upper[:, :, 2] = depth[:, None]
+	for crease in (0.328 + side * 0.021, 0.407 + side * 0.015):
+		upper[:, :, 1] -= 0.023 * rise * np.exp(-(((depth[:, None] - crease + across * side * 0.052) / 0.033) ** 2))
 	foot.strips(upper, "724431", LEATHER, reverse=True, caps=(0, -1))
 	sole = upper.copy()
 	sole[:, :, 0] += 0.026 * np.sign(across) * np.abs(across) ** 0.3
 	sole[:, :, 1] = ground[:, None] + 0.055 * (1 + np.sign(np.sin(angle)) * np.abs(np.sin(angle)) ** 0.29)
 	foot.strips(sole, "352326", LEATHER, reverse=True, caps=(0, -1))
+	welt = np.vstack((sole[:, 0], sole[::-1, 16]))
+	welt[:, 1] += 0.048
+	foot.path("9d633e", welt, 0.024, 8, 2, LEATHER, True, (0, 1, 0), shape=0.68)
+	counter = upper[:15, :17].copy()
+	counter[:, :, 0] += 0.014 * across[:17]
+	counter[:, :, 1] += 0.01 * rise[:17]
+	counter[:, :, 2] -= 0.012
+	for edge in (0, 16):
+		path = counter[:, edge].copy()
+		path[:, 1] += np.linspace(0.1, 0.008, len(path))
+		foot.path("533125", path, 0.031, 9, 2, LEATHER, up=(0, 1, 0), aspect=2.24, shape=0.53)
 
-	height, breadth, length, gap = sample([
-		(-0.694, 0.302, 0.338, 0.11), (-0.545, 0.354, 0.398, 0.166),
-		(-0.37, 0.351, 0.369, 0.248), (-0.288, 0.364, 0.375, 0.24),
-		(-0.109, 0.407, 0.409, 0.28), (-0.027, 0.427, 0.435, 0.32)
-	], 3, False).T[:, :, None]
+	height, breadth, length, gap = sample(
+		[
+			(-0.694, 0.302, 0.338, 0.11),
+			(-0.545, 0.354, 0.398, 0.166),
+			(-0.37, 0.351, 0.369, 0.248),
+			(-0.288, 0.364, 0.375, 0.24),
+			(-0.109, 0.407, 0.409, 0.28),
+			(-0.027, 0.427, 0.435, 0.32),
+		],
+		3,
+		False,
+	).T[:, :, None]
 
 	def panel(color, angle, inset, lift):
 		direction = np.stack((np.sin(angle), np.zeros_like(angle), np.cos(angle)), axis=2)
@@ -192,3 +275,37 @@ def boot(shin, tag, side):
 	panel("885436", twist + (gap + 0.175) * tongue, 0.049, 0.049 * (1 - tongue**2))
 	for seam in (0, -1):
 		shin.path("946141", quarters[:, seam], 0.019, 7, 1, LEATHER, up=(1, 0, 0))
+	shin.path("986444", quarters[-1], 0.027, 9, 1, LEATHER, up=(0, 1, 0), aspect=1.28)
+	lacing(shin, quarters, side)
+
+
+def lacing(shin, quarters, side):
+	anchors = []
+	for row in (6, 9, 12, 14):
+		pair = []
+		for sign, edge in ((1, 0), (-1, -1)):
+			root = quarters[row, edge]
+			tip = root + [-sign * 0.009, 0, 0.049]
+			shin.path(
+				"39201a",
+				[root + [sign * 0.058, -0.021, -0.045], tip + [sign * 0.024, 0, 0.005], tip + [-sign * 0.027, 0, 0.006], root + [-sign * 0.014, 0, -0.022]],
+				0.016,
+				8,
+				3,
+				LEATHER,
+				up=(0, 1, 0),
+				aspect=1.61,
+			)
+			pair.append(tip - [0, 0, 0.019])
+		anchors.append(pair)
+	knot = np.mean(anchors[-1], axis=0) + [side * 0.024, 0.012, 0.067]
+	for index in (0, 1):
+		sign = 1 - index * 2
+		line = [np.mean(anchors[0], axis=0)]
+		for row, pair in enumerate(anchors):
+			eye = pair[(index + row) % 2]
+			line.append(eye)
+			if row < len(anchors) - 1:
+				line.append((eye + anchors[row + 1][(index + row + 1) % 2]) * 0.5 + [0, 0, 0.029 + index * 0.033])
+		line.extend([knot + [0, 0.022 * sign, 0], knot + [sign * 0.034, 0, 0.033], knot + [sign * 0.081, -0.048, 0.017], knot + [sign * 0.094, -0.121 + side * sign * 0.03, 0.028]])
+		shin.rope(CORD, line, 0.018, 7 + index)

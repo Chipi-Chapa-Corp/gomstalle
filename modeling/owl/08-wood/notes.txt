@@ -1,0 +1,14 @@
+Work list — R, R1–R6, S, K accepted by Art & Construction; P→R underside collar has 1 small localized tuck crease left for Construction acceptance.
+
+Lead visual read (08-wood):
+- front.webp, right.webp, back.webp, overview.png, crotch.png: Linear-space dark cool bark cracks vs warm weathered ridges completely restored dry split-grain rowan wood read. All four broken caps (a3, a5, a6, a7) clean with fibrous grain and zero citrus spokes.
+- a3.webp (lower-left), a4.webp (upper-right): Gaussian gusset hump peaked slightly outside the graft rim, leaving a small tucked crease on the back underside and a tiny step in the clay silhouette.
+
+Independent Art Review (08-wood, 879f57d4):
+- Explicit verdict: ACCEPT for all bare wood (R, R1–R6, P, S, K).
+
+Independent Construction Review (08-wood, ccd11708):
+- Explicit verdict: OPEN FINDINGS — 1 localized seam issue on Finding 2 (pinched underside tuck fold in a3.webp lower-left and matching corner step in a4.webp upper-right where P exits the flared collar, plus faint clay front ridge on P). All other findings (R, R1–R6, S, K, perch seat/tip) resolved with zero regressions.
+
+Decision:
+- Replace Gaussian gusset hump with monotonic concave arch into R, calm P's front flute ridge, add P→R underside wireframe (a4w), and re-verify in 09-wood.

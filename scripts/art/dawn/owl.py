@@ -19,7 +19,7 @@ def skin(node, points, colors, style, u, v, reverse=False, caps=(0, -1)):
     node.uv.append(np.stack(np.broadcast_arrays(u, v), -1).reshape(-1, 2))
 
 
-def wood(node, path, break_fn, split, phase, faces, trunk=False, flare=0.0, trim_len=0.0):
+def wood(node, path, break_fn, split, phase, faces, trunk=False, flare=0.0, trim_len=0.0, gusset=0.0):
     stations = sample(path, 5, False)
     center = stations[:, :3]
     radius = stations[:, 3:4]
@@ -32,66 +32,73 @@ def wood(node, path, break_fn, split, phase, faces, trunk=False, flare=0.0, trim
 
     length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(center, axis=0), axis=1))][:, None]
     angle = np.arange(faces)[None] * tau / faces
-    twist = angle + phase + 0.18 * sin(3.1 * length + phase) + 0.07 * sin(6.5 * length - 2 * angle)
+    twist = angle + phase + 0.17 * sin(3.0 * length + phase) + 0.07 * sin(6.3 * length - 2 * angle)
 
-    flutes = 10 if trunk else 6
-    interrupt = 0.45 + 0.55 * sin(length * 3.8 + 2.0 * angle + phase) * cos(length * 1.9 - angle + 0.5)
-    ridge = np.abs(sin(0.5 * flutes * twist + 0.45 * sin(2 * twist)))
-    seam = ((1.0 - ridge) ** 2.6) * (0.40 + 0.60 * interrupt)
+    flutes = 11 if trunk else 6
+    interrupt = 0.45 + 0.55 * sin(length * 3.9 + 2.0 * angle + phase) * cos(length * 1.9 - angle + 0.5)
+    ridge = np.abs(sin(0.5 * flutes * twist + 0.42 * sin(2 * twist)))
+    seam = ((1.0 - ridge) ** 2.8) * (0.42 + 0.58 * interrupt)
     furrow = (
-        0.032 * sin(4 * twist + 0.5) * interrupt
-        + 0.020 * sin(7 * twist - length * 4.8)
-        - 0.095 * seam
-        + 0.014 * sin(17 * angle + 0.8 * sin(length * 9 + sin(angle * 3)) + length * 2.2)
+        0.036 * sin(4 * twist + 0.5) * interrupt
+        + 0.022 * sin(7 * twist - length * 4.8)
+        - 0.105 * seam
+        + 0.015 * sin(19 * angle + 0.8 * sin(length * 10 + sin(angle * 3)) + length * 2.2)
     )
 
     strength = np.ones_like(radius)
     if trunk:
         y = center[:, 1:2]
         taper_in = 1.0 - 0.07 * np.clip((-0.04 - y) / 0.08, 0.0, 1.0) ** 1.5
-        # 4 strongly asymmetric curving buttress roots with broad organic webbing (no 5-spoke starfish)
+        # 4 strongly asymmetric, curved, muscular buttress roots
         roots = [
-            (2.08, 0.42, 0.42, -0.62),
-            (0.32, 0.46, 0.36, 0.46),
-            (-2.18, 0.44, 0.48, 0.54),
-            (-0.78, 0.50, 0.22, -0.38),
+            (2.06, 0.35, 0.44, -0.78),
+            (0.30, 0.38, 0.38, 0.62),
+            (-2.16, 0.36, 0.50, 0.68),
+            (-0.76, 0.40, 0.25, -0.52),
         ]
         root_sum = np.zeros((len(center), faces))
         for heading, spread, reach, sweep in roots:
-            w_ang = spread * (0.62 + 0.48 * np.clip(y + 0.02, 0.0, 0.7))
-            lobe = exp((cos(angle - heading - sweep * np.maximum(y, -0.02)) - 1.0) / np.maximum(w_ang, 0.18) ** 2)
-            spine = 0.18 * (lobe ** 2.4)
-            height_env = exp(-np.maximum(y + 0.035, 0.0) * (3.9 + abs(sweep) * 1.6))
+            w_ang = spread * (0.56 + 0.50 * np.clip(y + 0.02, 0.0, 0.7))
+            lobe = exp((cos(angle - heading - sweep * np.maximum(y, -0.02)) - 1.0) / np.maximum(w_ang, 0.16) ** 2)
+            spine = 0.28 * (lobe ** 2.8)
+            height_env = exp(-np.maximum(y + 0.035, 0.0) * (3.7 + abs(sweep) * 1.4))
             arch = 1.0 - 0.18 * np.clip((-0.03 - y) / 0.09, 0.0, 1.0) ** 1.4
             root_sum += reach * (lobe + spine) * height_env * arch
         radius = radius * taper_in + root_sum
-        strength = 0.72 + 0.28 * np.clip((y + 0.04) / 0.28, 0.0, 1.0)
+        strength = 0.78 + 0.22 * np.clip((y + 0.04) / 0.26, 0.0, 1.0)
     else:
         if phase == 0:
-            strength = np.clip((abs(center[:, :1]) - 0.095) / 0.10, 0.22, 1.0)
+            # Smooth front perch span without a deep horizontal groove
+            strength = 0.16 + 0.36 * np.clip((abs(center[:, :1]) - 0.13) / 0.16, 0.0, 1.0)
         if flare > 0.0:
-            near = exp(-np.maximum(length - trim_len, 0.0) / 0.14)
+            near = exp(-np.maximum(length - trim_len, 0.0) / 0.15)
             radial_unit = right * cos(angle)[..., None] + normal * sin(angle)[..., None]
-            down = np.clip(-radial_unit[..., 1], 0.0, 1.0) ** 1.2
-            radius = radius * (1.0 + flare * near * (0.20 + 1.35 * down))
+            down = np.clip(-radial_unit[..., 1], 0.0, 1.0) ** 1.15
+            radius = radius * (1.0 + flare * near * (0.20 + 1.45 * down))
 
     radial = right * cos(angle)[..., None] + normal * sin(angle)[..., None]
     size = radius * (1.0 + strength * furrow)
     shell = center[:, None] + size[..., None] * radial
+
+    if gusset > 0.0 and not trunk:
+        down = np.clip(-radial[..., 1], 0.0, 1.0) ** 1.15
+        arch_env = exp(-((center[:, 0:1] + 0.135) / 0.085) ** 2)
+        shell[..., 1] -= gusset * arch_env * down
 
     tear = break_fn(angle)
     axis = (center[-1] - center[-2]) / np.linalg.norm(center[-1] - center[-2])
     tip_blend = np.clip(1.0 - (length[-1] - length) / max(split * 2.2, 0.08), 0.0, 1.0) ** 2
     shell = shell + (split * tear * tip_blend)[..., None] * axis
 
-    pigment = blend("432e36", "8d593e", 0.48 + 0.25 * sin(5 * twist + 0.4) + 0.20 * cos(2 * twist + length * 3.8))
-    pigment *= (1.0 - 0.36 * seam + 0.06 * sin(twist * (flutes * 2) + length * 2.2))[..., None]
+    # Cool dark crevices, warm weathered rowan ridges
+    pigment = blend("3d2934", "966041", 0.48 + 0.26 * sin(5 * twist + 0.4) + 0.20 * cos(2 * twist + length * 3.8))
+    pigment *= (1.0 - 0.42 * seam + 0.07 * sin(twist * (flutes * 2) + length * 2.2))[..., None]
     if trunk:
         pigment *= (0.64 + 0.36 * np.clip((y + 0.02) * 2.4, 0.0, 1.0))[..., None]
     else:
         pigment *= (0.91 + 0.09 * np.clip(length / 0.25, 0.0, 1.0))[..., None]
 
-    # Crisp bark-rimmed flat-stepped oblique wood shear cap (closed to clean single center vertex in graft)
+    # Crisp bark-rimmed flat oblique wood shear cap (strictly coplanar inner rings -> zero radial citrus spokes)
     peak_idx = int(np.argmax(tear[0]))
     peak_ang = float(angle[0, peak_idx])
     shard_dir = right[-1] * cos(peak_ang) + normal[-1] * sin(peak_ang)
@@ -100,28 +107,29 @@ def wood(node, path, break_fn, split, phase, faces, trunk=False, flare=0.0, trim
     t_mid = float(np.percentile(tear[0], 78))
     plane_h = t_min + (t_mid - t_min) * 0.5 * (proj_s + 1.0)
 
-    scales = np.array([0.965, 0.92, 0.66, 0.36, 0.14])
-    edge_w = np.array([0.98, 0.82, 0.24, 0.06, 0.0])
-    drop = np.array([0.002, 0.016, 0.024, 0.026, 0.027])
+    scales = np.array([0.965, 0.91, 0.66, 0.36, 0.14])
+    edge_w = np.array([0.98, 0.80, 0.0, 0.0, 0.0])
+    drop = np.array([0.002, 0.015, 0.022, 0.022, 0.022])
 
     cap_rings = []
     for sc, ew, dp in zip(scales, edge_w, drop):
         pt_ring = center[-1] + radial[-1] * (size[-1, :, None] * sc)
-        h_val = tear[0] * ew + plane_h * (1.0 - ew)
-        step = 0.035 * np.tanh(3.0 * sin(proj_s * 9.0 + phase)) * (1.0 - ew) * sc
-        pt_ring = pt_ring + axis * (split * (h_val - dp + step))[:, None]
+        h_val = tear[0] * ew + (plane_h - dp) * (1.0 - ew)
+        pt_ring = pt_ring + axis * (split * h_val)[:, None]
         cap_rings.append(pt_ring)
     grain = np.stack(cap_rings, axis=0)
 
-    end_palette = ["6c4432", "e0a962", "c8874b", "a36139", "83492f"]
+    # Planar sapwood-to-heartwood gradient (no radial sin(k*angle) stripes!)
+    end_palette = ["6a4331", "e4ae65", "cc8b4e", "a6633a", "8c4f32"]
     end_colors = np.array([rgb(c) for c in end_palette])[:, None]
-    end_colors = end_colors * (0.95 + 0.07 * sin(11 * angle + phase))[..., None]
+    planar_var = 0.96 + 0.05 * sin(proj_s * 5.0 + phase)[None, :, None]
+    end_colors = end_colors * planar_var
 
     limb_u = 0.0 if trunk else 1.0
     u_shell = np.full((len(center), faces), limb_u)
     v_shell = np.zeros((len(center), faces))
     u_cap = np.full((len(scales), faces), limb_u)
-    v_cap = np.array([0.28, 0.92, 1.0, 1.0, 1.0])[:, None] * np.ones((1, faces))
+    v_cap = np.array([0.28, 0.94, 1.0, 1.0, 1.0])[:, None] * np.ones((1, faces))
 
     all_pts = np.vstack((shell, grain))
     all_cols = np.vstack((pigment, end_colors))
@@ -148,7 +156,6 @@ def graft(node):
     points, faces, colors = trunk
     uv = node.uv[0]
 
-    # Close trunk bottom cleanly with center fan
     base = np.arange(96)
     center_base = np.array([points[:96, 0].mean(), -0.118, points[:96, 2].mean()])
     cap = np.column_stack((base, np.roll(base, -1), np.full(96, len(points))))
@@ -157,12 +164,11 @@ def graft(node):
     colors = np.vstack((colors, colors[:96].mean(axis=0)))
     uv = np.vstack((uv, [0.0, 0.0]))
 
-    # Close trunk top fracture cap cleanly with single center vertex
     trunk_top_ring = np.arange(len(points) - 1 - 96, len(points) - 1)
     points, faces, colors, uv = close_top_ring(points, faces, colors, uv, trunk_top_ring)
 
     configs = [
-        (41, 2, 6, 6, 1, 9),
+        (41, 2, 5, 7, 1, 9),
         (25, 11, 2, 8, 1, 7),
         (33, 55, 2, 6, -1, 7),
     ]
@@ -189,7 +195,6 @@ def graft(node):
         colors = np.vstack((colors, tint[start:]))
         uv = np.vstack((uv, coords[start:]))
 
-        # Close branch tip fracture cap cleanly with single center vertex
         tip_ring = np.arange(len(points) - perimeter, len(points))
         points, faces, colors, uv = close_top_ring(points, faces, colors, uv, tip_ring)
 
@@ -198,7 +203,7 @@ def graft(node):
         smooth_pos = np.unique(np.r_[rim, ring1, end, end + perimeter, end + 2 * perimeter])
         smooth_uv = np.unique(np.r_[rim, ring1, end, end + perimeter, end + 2 * perimeter, end + 3 * perimeter])
 
-        for subset, passes, weight in ((smooth_pos, 9, 0.56), (smooth_uv, 10, 0.6)):
+        for subset, passes, weight in ((smooth_pos, 10, 0.56), (smooth_uv, 10, 0.6)):
             a, b = edges[np.isin(edges[:, 0], subset)].T
             deg = np.bincount(a, minlength=len(points))
             targets = (points, colors) if subset is smooth_pos else (uv,)
@@ -237,46 +242,46 @@ def rowan(node):
         slope = 0.28 * cos(a + 1.8) + 0.07 * sin(4 * a - 0.5)
         return np.clip(shard + slope + 0.03, -0.12, 1.24)
 
-    # Monotonic upward taper and gentle 3D S-curve in X and Z (no straight vertical wall or lower waist)
+    # Organic wind-bent 3D S-curve with monotonic upward taper (breaks straight right wall between S and P)
     wood(node, [
-        (-0.18, -0.115, -0.055, 0.262),
+        (-0.18, -0.115, -0.055, 0.264),
         (-0.18, -0.025, -0.052, 0.258),
-        (-0.17, 0.12, -0.032, 0.232),
-        (-0.155, 0.42, 0.022, 0.196),
-        (-0.195, 0.72, 0.052, 0.176),
-        (-0.255, 1.02, 0.045, 0.165),
-        (-0.285, 1.25, 0.022, 0.155),
-        (-0.285, 1.50, -0.008, 0.146),
-        (-0.302, 1.74, -0.022, 0.138),
-        (-0.338, 1.92, -0.024, 0.126),
+        (-0.165, 0.12, -0.030, 0.232),
+        (-0.150, 0.42, 0.024, 0.198),
+        (-0.205, 0.72, 0.054, 0.178),
+        (-0.275, 1.02, 0.046, 0.166),
+        (-0.312, 1.28, 0.020, 0.155),
+        (-0.282, 1.54, -0.008, 0.145),
+        (-0.292, 1.75, -0.020, 0.138),
+        (-0.335, 1.92, -0.024, 0.126),
         (-0.382, 2.04, -0.030, 0.110),
         (-0.415, 2.12, -0.038, 0.098),
     ], r6_break, 0.145, 1.92, 96, trunk=True)
 
-    # Perch P with sweeping lower gusset collar, exact y=2.00 seat at x in [-0.085, 0.085], forward 3D tip sweep
+    # Sturdy Perch P with sweeping arched underside collar and smooth level seat (top=2.00)
     wood(node, [
         (-0.315, 1.66, -0.020, 0.138),
-        (-0.225, 1.815, -0.012, 0.112),
-        (-0.148, 1.908, -0.004, 0.078),
-        (-0.088, 1.94, 0.0, 0.060),
-        (-0.040, 1.94, 0.0, 0.060),
-        (0.040, 1.94, 0.0, 0.060),
-        (0.088, 1.94, 0.0, 0.060),
-        (0.175, 1.948, 0.014, 0.058),
-        (0.305, 1.982, 0.046, 0.042),
-        (0.420, 2.042, 0.042, 0.026),
-    ], p_break, 0.052, 0.0, 48, flare=0.42, trim_len=0.14)
+        (-0.225, 1.80, -0.012, 0.114),
+        (-0.148, 1.895, -0.004, 0.084),
+        (-0.082, 1.936, 0.0, 0.066),
+        (-0.035, 1.936, 0.0, 0.064),
+        (0.045, 1.936, 0.0, 0.064),
+        (0.110, 1.942, 0.005, 0.064),
+        (0.205, 1.958, 0.022, 0.055),
+        (0.315, 1.992, 0.048, 0.041),
+        (0.415, 2.045, 0.042, 0.028),
+    ], p_break, 0.052, 0.0, 48, flare=0.44, trim_len=0.14, gusset=0.062)
 
-    # Lower east-front sweeping limb S (stronger forward +Z 3D presence)
+    # Lower east-front sweeping limb S (+Z depth)
     wood(node, [
-        (-0.255, 0.94, 0.040, 0.104),
-        (-0.125, 1.06, 0.085, 0.082),
-        (-0.005, 1.125, 0.142, 0.060),
+        (-0.275, 0.94, 0.040, 0.104),
+        (-0.135, 1.06, 0.085, 0.082),
+        (-0.010, 1.125, 0.142, 0.060),
         (0.105, 1.185, 0.205, 0.046),
         (0.195, 1.265, 0.245, 0.032),
     ], s_break, 0.040, 2.35, 40, flare=0.22, trim_len=0.12)
 
-    # Shorter, thinner back-west opposing snag K (stronger -Z depth, distinct scale from S)
+    # Shorter, thinner back-west opposing snag K (-Z depth)
     wood(node, [
         (-0.295, 1.40, -0.015, 0.078),
         (-0.395, 1.475, -0.085, 0.062),

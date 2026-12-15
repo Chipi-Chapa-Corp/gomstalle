@@ -1,146 +1,128 @@
 from math import cos, sin, tau
-from random import uniform
+from random import choice, uniform
 
 import numpy as np
 
-from palette import (
-    BARK,
-    FUR,
-    LEAF,
-    LEATHER,
-    METAL,
-    MOSS,
-    OLD_OAK,
-    PELT,
-    TARNISH,
-    WORN_HIDE,
-)
-from sculpt import tint
-from visage import tuft
+from palette import BARK, MOSS
+from sculpt import path_axes, sample, tint, unit
 
 
-def lichen(joint, base, across, outward, length, width, count):
-    down = np.array([0, -1, 0])
-    for index in range(count):
-        scale = uniform(0.42, 1.3)
-        edge = length * scale
-        wander = uniform(-0.131, 0.097)
-        tip = base + across * (index / (count - 1) - 0.5) * width
-        points = [
-            tip - outward * 0.086,
-            tip + outward * 0.026 + down * 0.042,
-            tip + outward * 0.078 + down * (edge * 0.45) + across * wander * 0.41,
-            tip + down * (edge * 0.73) + outward * 0.075 + across * wander,
-            tip + down * edge + across * wander + outward * 0.073,
-        ]
-        tuft(joint, tint(LEAF, uniform(0.65, 1.381)), points, [0.063, 0.093, 0.076, 0.059, 0.002], normal=outward, aspect=0.537, mark=MOSS)
-        if index % 2:
-            tuft(
-                joint,
-                tint("758344", uniform(0.713, 1.156)),
-                [points[1], points[2] + outward * 0.053, points[3] + across * 0.023 + outward * 0.044, points[-1] + across * 0.031 + down * 0.064],
-                [0.005, 0.046, 0.026, 0.001],
-                normal=outward,
-                mark=MOSS,
-            )
+def blade(joint, line, widths, normal, color, mark):
+	center = np.asarray(line)
+	across, outward = path_axes(center, False, normal)
+	fold = np.array([1, 0.47, 0, -0.55, -1, -0.38, 0.44])
+	rib = np.array([-0.04, 0.113, 0.363, 0.07, 0.14, -0.19, -0.24])
+	curl = np.linspace(-0.15, uniform(-0.6, 0.58), len(center))[:, None]
+	offset = across[:, None] * fold[:, None] + outward[:, None] * (rib + curl * fold)[:, :, None]
+	vertices = center[:, None] + np.asarray(widths)[:, None, None] * offset
+	value = np.linspace(0.65, 1.15, len(center))[:, None] * [0.83, 1.01, 1.24, 0.93, 0.84, 0.72, 0.81]
+	joint.strips(vertices, color, mark, shade=value)
+
+
+def frond(joint, root, direction, normal, length, tones):
+	reach = unit(np.array(direction))
+	across = unit(np.cross(normal, reach))
+	phase = np.linspace(0, 1, 7)[:, None]
+	stem = root + length * (phase * reach + np.sin(phase * 3.4) * across * uniform(-0.19, 0.19) + phase**2 * [0, -0.27, 0])
+	joint.path("726139", stem, np.linspace(0.015, 0.002, 7), 5, 1, BARK, up=normal)
+	for index in range(1, len(stem)):
+		root = stem[index]
+		spread = (1 - 0.16 * index) * (-1 if index % 2 else 1)
+		tip = root + length * uniform(0.3, 0.48) * (reach + 1.55 * spread * across)
+		width = length * uniform(0.064, 0.113)
+		line = [root, root * 0.68 + tip * 0.32 + normal * width * 0.34, root * 0.31 + tip * 0.69 + normal * width * 0.74, tip]
+		blade(joint, line, [0.003, width, width * 0.76, 0.001], normal, choice(tones), MOSS)
+
+
+def antler_growth(head, beam, side):
+	for index in range(1, 4):
+		root = beam[index]
+		normal = unit(np.array([side * 0.27, 0.21, 1]))
+		hanging = index != 3
+		tones = ("7e903e", "b6a344", "677e3d") if hanging else ("d77c30", "edac42", "b95624")
+		direction = [side * uniform(0.16, 0.64), -1 if hanging else 0.8, 0.37]
+		frond(head, root + normal * (0.17 - 0.027 * index), direction, normal, uniform(0.34, 0.51), tones)
+		if hanging:
+			for strand in range(5):
+				length = uniform(0.22, 0.62)
+				start = root + [side * strand * 0.026, 0.027 * strand, 0.062]
+				points = [start, start + [0.01, -0.084, 0.099], start + [0.056, -0.54 * length, 0.146], start + [uniform(-0.084, 0.035), -length, 0.111]]
+				blade(head, points, [0.016, 0.038, 0.024, 0.001], normal, tint("939949", uniform(0.77, 1.18)), MOSS)
 
 
 def mantle(body):
-    body.form(
-        PELT,
-        [
-            (1.153, 1.041, 0.782),
-            (1.489, 1.273, 0.948, -0.024),
-            (1.996, 1.427, 1.054, -0.031),
-            (2.221, 1.312, 0.981, -0.102),
-            (2.518, 0.863, 0.769, -0.209),
-            (2.714, 0.469, 0.558, -0.26),
-            (2.798, 0.01, 0.01, -0.36),
-        ],
-        20,
-        2,
-        FUR,
-        shape=0.739,
-    )
-    for row, count in enumerate((33, 27, 22, 18)):
-        for index in range(count):
-            angle = (index + 0.433 * row + uniform(-0.19, 0.175)) * tau / count
-            side, front = sin(angle), cos(angle)
-            across = np.array([front, 0, -side])
-            outward = np.array([side, 0, front])
-            shade = tint(("25232e", "33303a", "3f3b3d", "49423a")[row], uniform(0.676, 1.287))
-            top = 2.74 + uniform(0.013, 0.146)
-            shoulder = 1.818 + row * 0.188 + uniform(-0.081, 0.066) + 0.172 * abs(front)
-            hem = 0.815 + 0.311 * row + 0.326 * front + 0.169 * abs(side) + uniform(-0.283, 0.165)
-            if front > 0.33:
-                hem += 0.142
-            width = 1.695 + 0.047 * row - 0.389 * max(0, row - 2) - 0.112 * front
-            depth = 1.249 + 0.015 * row - 0.151 * max(0, row - 2)
-            roll = uniform(-0.124, 0.197)
-            points = np.array(
-                [
-                    (0.163 * side, top, 0.248 * front - 0.362),
-                    (0.652 * side, top - 0.136, 0.653 * front - 0.25),
-                    (width * 0.74 * side, shoulder * 0.571 + top * 0.429, depth * 0.739 * front - 0.128),
-                    (width * 0.952 * side, shoulder, depth * 0.969 * front - 0.053),
-                    (width * side, shoulder * 0.533 + hem * 0.467, depth * front - 0.14),
-                    ((width + uniform(-0.117, 0.104)) * side, hem, (depth + 0.069) * front - 0.256),
-                ]
-            )
-            points += across * np.linspace(0, roll, len(points))[:, None]
-            scale = uniform(0.78, 1.177)
-            tuft(body, shade, points, np.array([0.146, 0.212, 0.274, 0.257, 0.174, 0.001]) * scale, normal=outward, aspect=0.302)
-            if index % 2 == row % 2:
-                tuft(
-                    body,
-                    tint(shade, 1.08),
-                    [points[2], points[3] + outward * 0.064, points[4] + across * 0.12 + outward * 0.085, points[-1] + across * 0.221 + [0, 0.174, 0]],
-                    [0.118, 0.168, 0.1, 0.001],
-                    normal=outward,
-                    aspect=0.32,
-                )
-    for angle, width, base, height, length in (
-        (1.281, 0.71, 1.55, 2.278, 0.435),
-        (1.889, 0.643, 1.548, 2.173, 0.462),
-        (2.297, 0.483, 1.513, 2.074, 0.656),
-        (2.804, 0.333, 1.19, 2.513, 0.418),
-        (3.487, 0.79, 1.216, 2.416, 0.696),
-        (3.94, 0.496, 1.424, 2.174, 0.581),
-        (4.847, 0.916, 1.627, 2.228, 0.564),
-        (5.329, 0.499, 1.443, 2.127, 0.371),
-        (0.705, 0.417, 1.276, 2.364, 0.217),
-    ):
-        across = np.array([cos(angle), 0, -sin(angle)])
-        outward = np.array([sin(angle), 0, cos(angle)])
-        lichen(body, outward * base + [0, height, -0.134], across, outward, length, width, 8)
-    for side in (-1, 1):
-        base = np.array([side * 0.691, 2.237, -0.638])
-        for index in range(3):
-            color = tint(OLD_OAK, uniform(0.76, 1.32))
-            edge = np.array([side * uniform(0.347, 0.769), uniform(0.377, 0.794), uniform(-0.51, -0.115)])
-            elbow = base + edge * 0.77 + [0, -0.071, 0.036]
-            points = [base, base + edge * 0.45, elbow, base + edge, base + edge + [side * 0.092, 0.118, -0.048]]
-            body.path(color, points, [0.223, 0.191, 0.157, 0.111, 0.051], 7, 1, BARK, shape=0.746)
-            body.path(color, [elbow, elbow + [side * 0.182, 0.044, 0.032], elbow + [side * 0.29, 0.16, -0.106]], [0.11, 0.064, 0.011], 7, 1, BARK)
-            base += np.array([-side * 0.239, 0.078, -0.027])
-    body.path(
-        "524131",
-        [(0.461, 2.118, -1.018), (0.633, 2.397, -1.218), (0.769, 2.702, -1.346), (0.682, 2.955, -1.368), (0.744, 3.126, -1.354)],
-        [0.146, 0.117, 0.091, 0.063, 0.001],
-        7,
-        1,
-        BARK,
-    )
-    body.path("594132", [(0.714, 2.59, -1.278), (0.989, 2.72, -1.343), (1.217, 2.704, -1.354), (1.359, 2.844, -1.317)], [0.099, 0.056, 0.034, 0.001], 6, 1, BARK)
-    body.rope("886443", [(0.468, 2.398, -1.053), (0.72, 2.432, -1.196), (0.901, 2.491, -1.03), (0.721, 2.511, -0.915), (0.59, 2.408, -1.036)], 0.052, 6, loop=True)
-    body.path(
-        WORN_HIDE,
-        [(-0.687, 2.632, -0.933), (-0.767, 2.114, -1.22), (-0.709, 1.717, -1.371), (-0.583, 1.319, -1.332), (-0.487, 0.917, -0.811)],
-        [0.119, 0.155, 0.163, 0.158, 0.107],
-        9,
-        2,
-        LEATHER,
-        aspect=0.427,
-        shape=0.47,
-    )
-    body.hoop(TARNISH, (-0.704, 1.572, -1.398), (0.141, 0.174), 0.026, METAL, "xy", 18)
+	def nap(points, angle, progress):
+		points[:, :, 1] += 0.063 * np.cos(angle * 5 + progress) + 0.071 * np.sin(angle * 2)
+		points[:, :, 2] += 0.067 * np.sin(angle * 7 - progress) * (1 - progress)
+
+	body.form(
+		"35493a",
+		[
+			(1.36, 1.165, 0.84),
+			(1.72, 1.524, 1.08, -0.062),
+			(2.09, 1.516, 1.08, -0.092),
+			(2.429, 1.227, 0.967, -0.158),
+			(2.651, 0.836, 0.681, -0.231),
+			(2.753, 0.363, 0.296, -0.26),
+			(2.764, 0.008, 0.007, -0.262),
+		],
+		36,
+		2,
+		MOSS,
+		warp=nap,
+		caps=(-1,)
+	)
+	for row, count in enumerate((36, 34, 30, 26)):
+		for index in range(count):
+			angle = tau * (index + uniform(-0.27, 0.27) + row * 0.51) / count
+			side, front = sin(angle), cos(angle)
+			if front > 0.71 and row < 3:
+				continue
+			normal = np.array([side, 0.16, front])
+			across = np.array([front, 0, -side])
+			shrug = 0.128 * side + 0.08 * sin(5 * angle)
+			slope = 0.24 * row + uniform(-0.11, 0.13)
+			reach = 1.57 + 0.051 * row
+			spill = uniform(-0.14, 0.19)
+			hem = 0.581 + slope + 0.51 * abs(side) + 0.26 * max(front, 0) + shrug + uniform(-0.156, 0.13)
+			line = np.array(
+				[
+					((0.42 + 0.094 * row) * side, 2.49 + 0.08 * front, 0.343 * front - 0.203),
+					(0.69 * side, 2.597 + slope * 0.204, 0.635 * front - 0.155),
+					(1.256 * side, 2.24 + slope * 0.398, 0.939 * front - 0.075),
+					(reach * side, 1.934 + slope * 0.45 + shrug * 0.54, 1.197 * front - 0.036),
+					((reach + 0.057) * side, 0.96 + slope * 0.224 + hem * 0.5, 1.212 * front - 0.096),
+					((reach + spill) * side, hem, (1.031 + spill) * front - 0.082),
+				]
+			)
+			line += across * np.linspace(0, uniform(-0.36, 0.32), len(line))[:, None]
+			widths = np.array([0.081, 0.194, 0.253, 0.229, 0.172, 0.002]) * uniform(0.79, 1.23)
+			if front > 0.71:
+				line[2:] -= [0, 0, 0.35]
+				line[3:, 1] -= [0.061, 0.143, 0.27]
+			tone = tint(("1f3031", "2e463e", "45583d", "5e6d3e")[row], uniform(0.73, 1.21))
+			curve = sample(np.column_stack((line, widths)), 2 if row >= 2 else 1, False)
+			blade(body, curve[:, :3], curve[:, 3], normal + [0, 0.72, 0], tone, MOSS)
+			if row == 3:
+				for offset in (-0.083, 0.058):
+					root = line[0] + across * offset
+					tip = line[2] + across * uniform(-0.18, 0.17) + [0, 0.127, 0]
+					tuft = [root, line[1] + across * offset + [0, 0.106, 0], tip, tip + normal * 0.204 - [0, uniform(0.15, 0.37), 0]]
+					blade(body, tuft, [0.044, 0.126, 0.108, 0.001], normal + [0, 1.22, 0], tint(tone, uniform(0.84, 1.31)), MOSS)
+			if row >= 2:
+				for offset in (-1, 1):
+					start = line[2] + across * 0.068 * offset
+					tip = line[4] + across * uniform(0.04, 0.23) * offset + normal * 0.123
+					spine = [start, line[3] + normal * 0.046 + across * 0.089 * offset, tip, tip + [0, -uniform(0.13, 0.46), 0]]
+					blade(body, spine, [0.03, 0.093, 0.065, 0.001], normal, tint(tone, uniform(0.84, 1.33)), MOSS)
+				if index % 3 == row - 2:
+					frond(
+						body,
+						line[2],
+						normal * 0.87 + [0, uniform(-0.47, 0.97), 0],
+						unit(normal + [0, 0.52, 0]),
+						uniform(0.36, 0.67),
+						("89913c", "a88f32", "b4622b"),
+					)
+				elif row == 3:
+					frond(body, line[3], across * uniform(-0.96, 0.92) + normal * 0.37 + [0, -1, 0], normal, uniform(0.37, 0.76), ("abb84a", "667b35", "8b9939"))

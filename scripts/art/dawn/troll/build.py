@@ -5,11 +5,12 @@ from pathlib import Path
 import numpy as np
 
 from elder import elder_head
-from elder_garb import boot, coat, heartwood
+from elder_garb import boot, coat, cuff, heartwood
 from garb import TORSO, TORSO_SHAPE, bog_garb, crag_garb
 from gear import bandolier, belt, lantern, sack_on_belt, trophies
 from hands import sculpt_hand
 from kin import NAMES, bog_crown, crag_back, crag_crown, proportion, recolor
+from mantle import mantle
 from palette import BARK, BOG, BONE, BRONZE, CORD, CRAG, ELDER, FANG, FUR, HEMP, LEATHER, METAL, NAIL, SKIN, SKIN_TONE, TARNISH
 from sculpt import Joint, export, nodes, oval, tint
 from visage import sculpt_head
@@ -27,6 +28,7 @@ def sleeve(fore, side, kind):
                 )
         return
     if kind == ELDER:
+        cuff(fore, side)
         return
     fore.form("2f2826", [(-0.914, 0.261, 0.289), (-0.877, 0.313, 0.32), (-0.576, 0.404, 0.421), (-0.48, 0.404, 0.416)], 13, 1, LEATHER)
     for index in range(3):
@@ -191,6 +193,7 @@ def torso(body, kind):
     sack_on_belt(body, kind)
     if kind == ELDER:
         elder_head(body)
+        mantle(body)
     elif kind == CRAG:
         bandolier(body)
         trophies(body)

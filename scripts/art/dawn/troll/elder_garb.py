@@ -2,7 +2,7 @@ import numpy as np
 
 from garb import TORSO, TORSO_SHAPE
 from palette import BRONZE, CORD, FUR, HEMP, LEATHER, METAL, SKIN
-from sculpt import Joint
+from sculpt import Joint, path_axes, sample
 
 
 def heartwood(side):
@@ -87,9 +87,6 @@ def coat(body, breeches):
 	tones = body.parts[-1][2].reshape(-1, 72, 4)
 	tones[:7, :, :3] *= 0.55
 	tones[7:9, :, :3] *= [1.73, 1.22, 0.79]
-
-
-def harness(body):
 	body.form(
 		"513127",
 		[(0.113, 0.914, 0.71), (0.155, 1.017, 0.821), (0.247, 1.01, 0.797), (0.423, 1.016, 0.819), (0.469, 0.939, 0.708)],
@@ -111,12 +108,23 @@ def harness(body):
 			(0.033, 1.217, 0.991),
 			(-0.463, 1.593, 1.025),
 			(-0.836, 1.905, 0.816),
-			(-0.944, 2.081, 0.49),
+			(-0.911, 2.267, 0.566),
+			(-0.872, 2.379, 0.093),
+			(-0.834, 2.258, -0.488),
+			(-0.631, 1.94, -0.788),
+			(-0.212, 1.429, -0.935),
+			(0.152, 1.014, -0.878),
+			(0.426, 0.627, -0.756),
+			(0.527, 0.354, -0.718),
 		]
 	)
-	body.path("6c3925", strap, [0.077, 0.121, 0.14, 0.16, 0.157, 0.163, 0.168, 0.116], 12, 4, LEATHER, aspect=0.46, shape=0.58)
-	for direction in (-1, 1):
-		body.path("bd8650", strap + [0.084 * direction, 0.049 * direction, 0.056 - 0.034 * direction], 0.013, 5, 4, HEMP)
+	center = sample(strap, 4, False)
+	across, outward = path_axes(center, False, (center - [0, 1.4, 0]) * [0.35, 0.65, 1])
+	section = np.array([(0.15, 0), (0.13, 0.052), (0.082, 0.067), (-0.08, 0.063), (-0.131, 0.047), (-0.15, 0), (-0.122, -0.055), (0.128, -0.052)])
+	leather = center[:, None] + across[:, None] * section[:, :1] + outward[:, None] * section[:, 1:]
+	body.strips(leather, "6c3925", LEATHER)
+	for edge in (1, 4):
+		body.path("bd8650", leather[:, edge], 0.013, 5, 1, HEMP)
 	buckle = [
 		(-0.211, 0.294, 0.846),
 		(-0.172, 0.418, 0.849),
@@ -128,6 +136,7 @@ def harness(body):
 	]
 	body.path(BRONZE, buckle, [0.037, 0.042, 0.048, 0.032, 0.052, 0.041, 0.044], 8, 3, METAL, True)
 	body.path("dba15a", [(-0.167, 0.393, 0.841), (-0.047, 0.321, 0.896), (0.123, 0.31, 0.895), (0.249, 0.307, 0.85)], [0.023, 0.032, 0.025, 0.008], 7, 2, METAL)
+	body.path(BRONZE, [(0.533, 0.392, -0.764), (0.561, 0.332, -0.946), (0.539, 0.19, -0.898), (0.524, 0.214, -0.747)], 0.034, 9, 4, METAL, True, (1, 0, 0))
 	body.path(
 		"714333",
 		[(0.552, 0.142, -0.602), (0.549, 0.179, -0.78), (0.536, 0.326, -0.822), (0.52, 0.512, -0.748), (0.485, 0.534, -0.616)],

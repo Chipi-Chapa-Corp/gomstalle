@@ -3,6 +3,7 @@ from random import uniform
 
 import numpy as np
 
+from mantle import antler_growth
 from palette import BARK, BONE, BRONZE, EYE, FUR, METAL, SKIN
 from sculpt import Joint, path_axes, rgb, rounded, sample, tint
 
@@ -289,6 +290,7 @@ def crown(head):
 		]:
 			span = np.array(offsets) * [side, uniform(0.68, 1.13), uniform(0.55, 1.21)]
 			grain(head, "896345", beam[index] + np.vstack(([0, 0, 0], span)), [width, 0.64 * width, 0.37 * width, 0.003], (0, 0, 1), 0.87, BARK)
+		antler_growth(head, beam, side)
 
 
 def elder_head(body):
@@ -296,5 +298,5 @@ def elder_head(body):
 	skull(head)
 	for side, tag in ((-1, "West"), (1, "East")):
 		expression(head, side, tag)
-	chin(head)
+	plait(chin(head))
 	crown(head)

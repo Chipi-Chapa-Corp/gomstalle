@@ -1,0 +1,56 @@
+extends "res://scripts/art/capture_model.gd"
+
+var model: Node3D
+var output: String
+var materials: Dictionary[MeshInstance3D, Material]
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	output = args[0]
+	_setup_studio()
+	studio.size = Vector2i(832, 720)
+	studio.transparent_bg = false
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.background_color = Color("26323c")
+	seed(31)
+	model = load(args[1]).new()
+	studio.add_child(model)
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		materials[part] = part.material_override
+	await call(args[2])
+	await root.get_node("CastleAudio").shutdown()
+	quit()
+
+func shot(label: String, center: Vector3, size: float, direction: Vector3, meshes: Array, mode := "", cut := "") -> void:
+	for part in materials:
+		part.visible = part.name in meshes or part.name == &"Breast" and &"Head" in meshes
+		part.layers = 1 if part.name in meshes else 2
+		part.material_override = materials[part]
+		if mode or cut:
+			var surface := ShaderMaterial.new()
+			surface.shader = Shader.new()
+			surface.shader.code = "shader_type spatial; render_mode cull_disabled%s; varying vec3 p; void vertex(){p = VERTEX;} void fragment(){%s ALBEDO=%s;}" % [
+				",wireframe,unshaded" if mode == "wire" else "", cut, "vec3(0.65)" if mode else "COLOR.rgb"]
+			part.material_override = surface
+	camera.cull_mask = 1
+	camera.size = size
+	camera.near = size * .01
+	camera.far = size * 10
+	var up := Vector3.FORWARD if direction.abs() == Vector3.UP else Vector3.UP
+	camera.look_at_from_position(center + direction.normalized() * size * 4, center, up)
+	studio.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	var path := output.path_join(label + ".webp")
+	assert(not FileAccess.file_exists(path))
+	assert(studio.get_texture().get_image().save_webp(path, true, 0.96) == OK)
+
+func trunk() -> void:
+	var base := Vector3(-.2,0,-.045)
+	var tree := [&"Rowan"]
+	await shot("a1", base, 1.49, Vector3.DOWN, tree, "wire")
+	await shot("a2", base, 1.49, Vector3.UP, tree, "clay", "if(p.y>.42) discard;")
+	await shot("a3", Vector3(-.34,1.98,0), .63, Vector3(.66,1,-1), tree)
+	await shot("a4", Vector3(-.21,1.49,0), 1.21, Vector3.BACK, tree, "clay", "if(p.z>0.) discard;")
+	await shot("a5", Vector3(-.35,1.52,-.1), .55, Vector3(-.35,.8,-1), tree)
+	await shot("a6", Vector3(-.03,1.16,.08), .55, Vector3(.8,.85,1), tree)
+	await shot("a7", Vector3(.31,1.99,0), .34, Vector3(1,.82,.39), tree)

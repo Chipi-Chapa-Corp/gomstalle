@@ -4,6 +4,7 @@ from pathlib import Path
 
 import numpy as np
 from crag import crag, greave, strata
+from crag_hide import guard, skirts
 from elder import elder_head
 from elder_garb import boot, coat, cuff, heartwood
 from garb import TORSO, TORSO_SHAPE, bog_garb
@@ -29,6 +30,8 @@ def sleeve(fore, side, kind):
         return
     if kind == ELDER:
         cuff(fore, side)
+    else:
+        guard(fore, side)
 
 
 def arms(body, tag, side, kind):
@@ -105,6 +108,7 @@ def legs(body, tag, side, kind):
         boot(shin, tag, side)
         return
     if kind == CRAG:
+        skirts(thigh, side)
         greave(shin, tag, side)
         return
     shin.form(

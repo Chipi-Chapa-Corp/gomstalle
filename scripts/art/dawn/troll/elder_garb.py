@@ -1,5 +1,4 @@
 import numpy as np
-
 from garb import TORSO, TORSO_SHAPE
 from palette import BRONZE, CORD, FUR, HEMP, LEATHER, METAL, SKIN
 from sculpt import Joint, path_axes, sample

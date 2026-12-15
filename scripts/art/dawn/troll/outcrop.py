@@ -44,7 +44,7 @@ def cleavage(joint, base, vector, breadth, depth, crystal=False):
     rings = [root + np.outer(level + slant * size, axis) + rim * size for level, size, _ in sections]
     tone = np.array([shade for _, _, shade in sections])
     glint = np.repeat([uniform(0.73, 1.12) for _ in angle], 2)
-    joint.strips(np.array(rings), "62d3e6" if crystal else "484b63", CRYSTAL if crystal else SKIN, shade=np.outer(tone, glint), caps=(0, -1))
+    joint.strips(np.array(rings), "82d9e7" if crystal else "777981", CRYSTAL if crystal else SKIN, shade=np.outer(tone, glint), caps=(0, -1))
     if crystal:
         color = joint.parts[-1][2].reshape(len(rings), -1, 4)
         color[:3, :, :3] *= [0.41, 0.72, 1.13]
@@ -58,24 +58,13 @@ def crest(head):
         fall = (1 - max(z, 0) ** 2) * uniform(0.69, 1.08)
         points = [
             (0.235 * x, 0.682, 0.238 * z - 0.051),
-            (0.447 * x, 0.731, 0.456 * z - 0.034),
-            (0.643 * x, 0.577, 0.623 * z),
+            (0.447 * x, 0.842, 0.456 * z - 0.034),
+            (0.643 * x, 0.655, 0.623 * z),
             (0.736 * x, 0.437 - 0.36 * fall, 0.687 * z),
             (x * uniform(0.734, 0.878) + 0.106, 0.351 - fall + uniform(-0.094, 0.086), 0.709 * z - 0.331 * fall),
         ]
         grain(head, tint(("292338", "3e3442", "373141")[index % 3], uniform(0.8, 1.27)), points, [0.059, 0.144, 0.157, 0.108, 0.002], (x, 0.47, z), 0.57)
-    for side in (-1, 1):
-        for i in range(11):
-            x = side * (0.37 + 0.025 * i)
-            drop = uniform(0.48, 0.79)
-            flow = [
-                (x, -0.084, 0.405),
-                (x + side * 0.111, -0.154, 0.561 - i * 0.017),
-                (x + side * 0.17, -0.309, 0.566 - i * 0.012),
-                (x + side * 0.126, -drop, 0.35 - i * 0.013),
-            ]
-            grain(head, tint("363042", uniform(0.75, 1.42)), flow, [0.044, 0.089, 0.072, 0.003], (side, 0, 0.87), 0.71)
-    cleavage(head, (0, 0.691, 0.015), (-0.041, 0.239, -0.023), 0.354, 0.453)
+    cleavage(head, (0, 0.694, 0.015), (-0.041, 0.153, -0.023), 0.213, 0.289)
     for x, z, height, lean in [
         (-0.164, 0.12, 0.32, -0.14),
         (0.015, 0.074, 0.531, -0.036),
@@ -83,7 +72,7 @@ def crest(head):
         (-0.023, -0.19, 0.401, 0.1),
         (0.039, 0.251, 0.198, 0.033),
     ]:
-        cleavage(head, (x, 0.847, z), (lean, height, -0.109 + z * 0.52), 0.057 + height * 0.102, 0.107, True)
+        cleavage(head, (x * 0.71, 0.812, z * 0.74), (lean * 0.58, height * 0.78, -0.109 + z * 0.52), 0.031 + height * 0.092, 0.067, True)
 
 
 def mantle(body):
@@ -124,23 +113,8 @@ def mantle(body):
             (0.194, 0.206, 0.287, 0.169, 0.078),
             (0.125, -0.311, 0.242, 0.277, 0.106),
         ]:
-            axis = (side * reach, height * uniform(0.85, 1.13), z * 0.65 - 0.096)
-            cleavage(body, ((1.021 + offset) * side, 2.434 - abs(offset) * 0.67, z), axis, width, width * 0.937, True)
-
-
-def splints(fore, wrap, side):
-    for i, column in enumerate((2, 5, 12, 15)):
-        base = wrap[6 + (i % 2), column]
-        radial = unit(base * [1, 0, 1])
-        axis = radial * 0.119 + [side * 0.018, 0.044, 0]
-        start = len(fore.parts)
-        cleavage(fore, base - radial * 0.038, axis, 0.149, 0.239)
-        cap = base + axis * 0.78
-        grain(fore, BRONZE, [base - radial * 0.08, cap, cap + radial * 0.031, cap + radial * 0.043], [0.019, 0.042, 0.034, 0.006], (0, 1, 0), 0.86, METAL, 10)
-        for points, _, _ in fore.parts[start:]:
-            delta = points - base
-            width = delta @ np.cross(radial, [0, 1, 0])
-            points += np.outer(0.36 * delta[:, 1] - 0.91 * width**2, radial)
+            axis = (side * reach, height * uniform(0.68, 0.88), z * 0.65 - 0.096)
+            cleavage(body, ((1.021 + offset) * side, 2.434 - abs(offset) * 0.67, z), axis, width * 0.68, width * 0.651, True)
 
 
 def lantern_tree(body):
@@ -222,6 +196,6 @@ def lantern_tree(body):
     for index in range(6):
         angle = tau * index / 6
         direction = np.array([cos(angle), 0, sin(angle)])
-        points = [pin + [0, y, 0] + direction * r for y, r in [(-0.189, 0.107), (-0.231, 0.142), (-0.385, 0.159), (-0.484, 0.106)]]
-        grain(body, "463337", points, [0.017, 0.014, 0.018, 0.021], direction, 0.86, METAL)
-    grain(body, "ffad43", pin + [[0, -0.189, 0], [0, -0.287, 0], [0, -0.391, 0], [0, -0.493, 0]], [0.074, 0.102, 0.124, 0.078], (0, 0, 1), 0.94, EMBER, 12)
+        points = [pin + [0, y, 0] + direction * r for y, r in [(-0.181, 0.081), (-0.254, 0.157), (-0.385, 0.159), (-0.464, 0.127), (-0.508, 0.074)]]
+        grain(body, "463337", points, [0.017, 0.014, 0.018, 0.019, 0.021], direction, 0.86, METAL)
+    grain(body, "ffad43", pin + [[0, -0.17, 0], [0, -0.287, 0], [0, -0.391, 0], [0, -0.52, 0]], [0.048, 0.099, 0.104, 0.055], (0, 0, 1), 0.94, EMBER, 12)

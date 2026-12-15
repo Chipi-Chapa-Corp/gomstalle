@@ -7,6 +7,20 @@ func _run() -> void:
 	troll.setup()
 	troll.add_child(lantern)
 	lantern.setup(troll, troll._sides[0].hand)
+	var dressed := preload("res://scenes/dawn/troll/troll.gd").new()
+	root.add_child(dressed)
+	dressed.setup()
+	var carried := preload("res://scenes/dawn/troll/lantern.gd").new()
+	dressed.add_child(carried)
+	carried.setup(dressed, dressed._sides[0].hand)
+	dressed.dress(troll.kind)
+	carried.pose(0.0)
+	var direct := troll._lantern as MeshInstance3D
+	var switched := dressed._lantern as MeshInstance3D
+	print("Lamp direct ", direct.get_aabb().size, " dressed ", switched.get_aabb().size)
+	_expect(direct.get_aabb().is_equal_approx(switched.get_aabb()), "Lamp changes size on dressing")
+	_expect(lantern.global_transform.is_equal_approx(carried.global_transform), "Handle changes position on dressing")
+	dressed.free()
 	for side in troll._sides:
 		var boot := side.foot as MeshInstance3D
 		var heel := 0

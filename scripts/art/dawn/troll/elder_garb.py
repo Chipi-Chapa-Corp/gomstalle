@@ -226,16 +226,21 @@ def boot(shin, tag, side):
 	for index in range(1, len(welt) - 1, 2):
 		start, end = welt[index : index + 2]
 		middle = (start + end) * 0.5
-		foot.path("ce985e", [start, middle + [0, 0.029, 0], end], 0.007, 5, 3, HEMP, up=(0, 1, 0))
+		foot.path("b38050", [start, middle + [0, 0.023, 0], end], 0.006, 5, 3, HEMP, up=(0, 1, 0))
 	heel = np.vstack((welt[14::-1], welt[:-16:-1]))
 	turn = np.linspace(-1, 1, len(heel))
 	outer, _ = path_axes(heel, False, (0, 1, 0))
-	high = 0.023 + 0.183 * (1 - turn**2) + 0.021 * np.sin(turn * 5 + side)
-	cup = np.stack(
-		[heel + outer * shift + np.outer(high * portion, [0, 1, 0]) for shift, portion in [(-0.027, 0), (-0.018, 0.83), (-0.006, 1), (0.045, 0.98), (0.067, 0.06)]], axis=1
-	)
+	profile = np.vstack((upper[14::-1, :9], upper[:15, 16:7:-1]))
+	limit = 0.042 + 0.169 * (1 - turn**2) + 0.017 * np.sin(turn * 5 + side)
+	limit = np.minimum(limit, profile[:, -1, 1] - profile[:, 0, 1] - 0.015)
+	layers = []
+	for shift, portion in [(0.019, 0), (0.023, 0.43), (0.022, 0.81), (0.017, 1), (-0.016, 1), (-0.025, 0)]:
+		level = profile[:, 0, 1] + limit * portion
+		line = np.array([[np.interp(y, section[:, 1], axis) for axis in section.T] for y, section in zip(level, profile)])
+		layers.append(line + outer * shift)
+	cup = np.stack(layers, axis=1)
 	foot.strips(cup, "533125", LEATHER, caps=(0, -1))
-	foot.path("885136", cup[:, 2], 0.013, 7, 1, LEATHER, up=(0, 1, 0))
+	foot.path("885136", cup[:, 3], 0.012, 7, 1, LEATHER, up=(0, 1, 0))
 
 	height, breadth, length, gap = sample(
 		[

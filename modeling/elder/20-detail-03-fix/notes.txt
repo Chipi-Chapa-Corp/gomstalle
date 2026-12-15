@@ -1,0 +1,3 @@
+Rear and right show a solid heel counter following the upper at six sampled layers, dipping where the rear seam meets the low heel. Edge returns inside the upper. No exposed side cuts. Lowered the stitches to sit against the welt. Both feet still form single connected groups. Front tongue, cords, plait, pin, keeper and lamp grip retain the prior alignment. A separate complete generator run reproduced Elder byte for byte and matched both prior sibling builds.
+
+GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

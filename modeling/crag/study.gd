@@ -59,6 +59,9 @@ void fragment() {
 		troll.animate(0.8, 0, &"idle", 0)
 		troll.animate(0, 0, &"stoop", 0.55)
 		await _view("bow", troll._sack.global_position, Vector3(0.69, 0.07, -1), 3.78)
+		troll._body.material_override = troll._surface
+		await _view("lead", troll._sack.global_position, Vector3(0.36, 0.41, -1), 1.94)
+		troll._body.material_override = clay
 		troll.animate(0.8, 0, &"idle", 0)
 		lamp.pose(0.0)
 	await _view("palm", lamp.global_position, -lamp.global_basis.z + Vector3.DOWN * 0.64 - lamp.global_basis.x, 1.65)

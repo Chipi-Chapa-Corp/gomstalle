@@ -20,6 +20,15 @@ func _run() -> void:
 	print("Lamp direct ", direct.get_aabb().size, " dressed ", switched.get_aabb().size)
 	_expect(direct.get_aabb().is_equal_approx(switched.get_aabb()), "Lamp changes size on dressing")
 	_expect(lantern.global_transform.is_equal_approx(carried.global_transform), "Handle changes position on dressing")
+	var anchor := dressed._sack.position
+	for load_count in [0, 3]:
+		dressed.set_captives(load_count)
+		dressed.animate(0.8, 0, &"idle", 0)
+		for tick in 61:
+			dressed.animate(1.0 / 60.0, 0, &"stoop", tick / 60.0)
+			var travel: Vector3 = dressed._surface.get_shader_parameter(&"sack_travel")
+			_expect((anchor + travel).is_equal_approx(dressed._sack.position), "Sack tab separates during stoop")
+		_expect(dressed._sack.position.is_equal_approx(anchor), "Sack does not return to guide")
 	dressed.free()
 	for side in troll._sides:
 		var boot := side.foot as MeshInstance3D

@@ -24,14 +24,16 @@ class Patch:
         self.edges = (points[end] - points[start]).astype("f")
         self.origins = points[start].astype("f") - 0.0001 * self.edges
 
+    def crosses(self, origins, edges):
+        if np.any(origins.max(axis=0) < self.low) or np.any(origins.min(axis=0) > self.high):
+            return False
+        distance = self.scene.run(origins.astype("f", copy=False), edges.astype("f", copy=False), query="DISTANCE")
+        return np.any((distance >= 0) & (distance < 1.0002))
+
     def touches(self, other):
         if np.any(self.high < other.low) or np.any(other.high < self.low):
             return False
-        for src, dst in ((self, other), (other, self)):
-            distance = dst.scene.run(src.origins, src.edges, query="DISTANCE")
-            if np.any((distance >= 0) & (distance < 1.0002)):
-                return True
-        return False
+        return self.crosses(other.origins, other.edges) or other.crosses(self.origins, self.edges)
 
 
 def groups(parts):

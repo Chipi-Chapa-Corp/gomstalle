@@ -34,11 +34,8 @@ def combined(parts):
 
 def crosses(target, moving, pose):
     basis, offset = pose[:3], pose[3]
-    origins = moving.origins @ basis + offset
-    if np.any(origins.max(axis=0) < target.low) or np.any(origins.min(axis=0) > target.high):
-        return False
-    distances = target.scene.run(origins.astype("f"), (moving.edges @ basis).astype("f"), query="DISTANCE")
-    return np.any((distances >= 0) & (distances < 1.0002))
+    inverse = np.linalg.inv(basis)
+    return target.crosses(moving.origins @ basis + offset, moving.edges @ basis) or moving.crosses((target.origins - offset) @ inverse, target.edges @ inverse)
 
 
 samples = {}

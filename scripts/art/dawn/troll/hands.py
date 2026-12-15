@@ -115,16 +115,16 @@ def fingers(hand, side, grip, knotted, claw):
             center += axis * length * (progress - last)
             radius = width * sizes[index]
             if carrying:
-                angle = (0.25, 0.58, 0.91, 1.23, 1.54, 1.88, 2.21, 2.54, 2.81, 3.04, 3.19, 3.33)[index]
-                angle += (0.0, 0.13, 0.21, 0.09)[digit] * progress
+                angle = (-0.08, 0.31, 0.72, 1.11, 1.54, 1.98, 2.42, 2.91, 3.37, 3.81, 4.12, 4.32)[index]
+                angle += (-0.09, 0.11, -0.07, -0.29)[digit] * progress
                 normal = np.array([0, -sin(angle) / 1.238, cos(angle) / 0.828])
                 axis = np.array([0, -cos(angle), -sin(angle)])
-                center = np.array([(digit - 1.5) * 0.201, -0.461 / 1.238, -0.267 / 0.828]) + normal * (0.067 + width * min(1.0, sizes[index]))
+                center = np.array([(digit - 1.5) * 0.201, -0.461 / 1.238, -0.267 / 0.828]) + normal * (0.069 + radius)
                 lateral = np.array([side, 0, 0])
             ring = lateral * rounded(np.cos(phase), 0.71) * 0.931 + normal * rounded(np.sin(phase), 0.685)
             rows.append(center + ring * radius)
             last = progress
-            if index == 8:
+            if index == (9 if carrying else 8):
                 nail(hand, center + axis * length * 0.012, axis, normal, radius, length * 0.145 * claw)
             if knotted:
                 ridge = np.maximum(0, np.sin(phase)) ** 3

@@ -187,8 +187,8 @@ def torso(body, kind):
         breeches.path(CORD, oval((0, 0.177, -0.047), (0.778, 0.411), 20), 0.019, 6, 2, LEATHER, True, (0, 1, 0))
         body.form(("442e2e", "3b3330", SKIN_TONE)[kind], TORSO, 21, 2, (LEATHER, LEATHER, SKIN)[kind], shape=TORSO_SHAPE)
         belt(body)
-    lantern(body)
-    sack_on_belt(body)
+    lantern(body, kind)
+    sack_on_belt(body, kind)
     if kind == ELDER:
         elder_head(body)
     elif kind == CRAG:

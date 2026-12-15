@@ -6,6 +6,7 @@ from palette import (
     BONE,
     BRONZE,
     CORD,
+    ELDER,
     FANG,
     FIRE,
     HEMP,
@@ -108,7 +109,7 @@ def burlap(points, angle, progress):
     points[:, :, 1] += progress * 0.073 * np.cos(angle * 2.0) + 0.017 * np.cos(angle * 7 + 0.354)
 
 
-def sack_on_belt(body):
+def sack_on_belt(body, kind):
     sack = Joint("Sack", body, (0.538, 0.283, -0.836))
     sack.form(
         "94693f",
@@ -136,7 +137,8 @@ def sack_on_belt(body):
     top[13:16, :, :3] *= 1.168
     top[17:, :, :3] *= 0.513
     sack.rope("bb8953", oval((0, -0.247, -0.347), (0.469, 0.417), 32), 0.053, 15, (0, 1, 0), True)
-    body.hoop(BRONZE, (0.514, 0.266, -0.739), (0.146, 0.163), 0.036, METAL, "xy")
+    if kind != ELDER:
+        body.hoop(BRONZE, (0.514, 0.266, -0.739), (0.146, 0.163), 0.036, METAL, "xy")
     for side in (-1, 1):
         sack.rope(CORD, [(0, 0.035, 0.01), (0.068 * side, 0.027, -0.066), (0.279 * side, -0.043, -0.19), (0.404 * side, -0.149, -0.325), (0.451 * side, -0.249, -0.376)], 0.049, 6)
         sack.hoop("a67547", (0.442 * side, -0.239, -0.371), (0.082, 0.083), 0.027, plane="xy", count=12)
@@ -162,17 +164,37 @@ def sack_on_belt(body):
             7,
             2,
         )
-    sack.oval("553027", (-0.185, -0.73, -0.806), (0.186, 0.169, 0.034), 16, 8, tilt=-0.258, mark=LEATHER, shape=0.54, yaw=0.369)
+    if kind == ELDER:
+        patch = sample([(-0.355, -0.623), (-0.269, -0.551), (-0.062, -0.593), (0.003, -0.652), (-0.056, -0.861), (-0.129, -0.919), (-0.308, -0.872), (-0.374, -0.811)], 3, True)
+        across, level = patch.T
+        depth = -0.863 + 0.79 * across**2 + 0.48 * (level + 0.65) ** 2
+        edge = np.column_stack((across, level, depth))
+        center = np.array([-0.183, -0.732, -0.847])
+        sack.strips(np.array([edge + [0, 0, 0.051], edge, edge * 0.79 + center * 0.21 - [0, 0, 0.011], center + (edge - center) * 0.01]), "673526", LEATHER, reverse=True)
+    else:
+        sack.oval("553027", (-0.185, -0.73, -0.806), (0.186, 0.169, 0.034), 16, 8, tilt=-0.258, mark=LEATHER, shape=0.54, yaw=0.369)
     for direction in (-1, 1):
         sack.path("c99355", [(-0.269, -0.73 + direction * 0.087, -0.796), (-0.181, -0.733, -0.849), (-0.095, -0.73 - direction * 0.095, -0.857)], [0.013, 0.018, 0.013], 7, 3)
 
 
-def lantern(body):
+def lantern(body, kind):
     iron = "302329"
     lamp = Joint("Lantern", body, (-0.623, 0.368, 0.694))
-    lamp.hoop(BRONZE, (0, -0.126, 0), (0.104, 0.152), 0.026, METAL, "xy")
-    body.oval(WORN_HIDE, (-0.581, 0.356, 0.66), (0.097, 0.174, 0.071), 13, 7, mark=LEATHER, shape=0.617)
-    body.oval(BRONZE, (-0.614, 0.37, 0.721), (0.041, 0.042, 0.042), 10, 6, mark=METAL)
+    if kind == ELDER:
+        hinge = [
+            (-0.036, 0.009, 0),
+            (-0.089, -0.042, 0.003),
+            (-0.082, -0.128, 0.006),
+            (-0.047, -0.238, 0.004),
+            (0.038, -0.245, 0),
+            (0.094, -0.101, -0.008),
+            (0.071, -0.019, -0.006),
+        ]
+        lamp.path(BRONZE, hinge, [0.025, 0.023, 0.019, 0.028, 0.032, 0.021, 0.026], 8, 3, METAL, True)
+    else:
+        lamp.hoop(BRONZE, (0, -0.126, 0), (0.104, 0.152), 0.026, METAL, "xy")
+        body.oval(WORN_HIDE, (-0.581, 0.356, 0.66), (0.097, 0.174, 0.071), 13, 7, mark=LEATHER, shape=0.617)
+        body.oval(BRONZE, (-0.614, 0.37, 0.721), (0.041, 0.042, 0.042), 10, 6, mark=METAL)
     lamp.form(iron, [(-0.436, 0.193, 0.193), (-0.384, 0.267, 0.267), (-0.328, 0.264, 0.264), (-0.294, 0.158, 0.158), (-0.214, 0.062, 0.062), (-0.21, 0.01, 0.01)], 8, mark=METAL)
     lamp.form("ffc549", [(-0.826, 0.195, 0.195), (-0.661, 0.193, 0.193), (-0.421, 0.19, 0.19)], 8, mark=FIRE)
     lamp.form(iron, [(-0.934, 0.01, 0.01), (-0.894, 0.203, 0.203), (-0.858, 0.251, 0.251), (-0.812, 0.245, 0.245), (-0.785, 0.194, 0.194)], 8, mark=METAL)
@@ -182,3 +204,11 @@ def lantern(body):
         for direction in (-1, 1):
             lamp.path(iron, [(side * 0.14, -0.834, direction * 0.14), (side * 0.14, -0.348, direction * 0.14)], 0.026, 6, 1, METAL)
             lamp.path(iron, [(side * 0.14, -0.814, direction * 0.14), (0, -0.611, direction * 0.196), (-side * 0.14, -0.39, direction * 0.14)], 0.014, 6, 3, METAL)
+    if kind == ELDER:
+        for points, _, _ in lamp.parts:
+            across, height, depth = points.T
+            angle = np.arctan2(depth, across)
+            bulge = 1 + 0.096 * np.exp(-(((height + 0.629) / 0.132) ** 2)) + 0.022 * np.sin(angle * 3 + height)
+            across *= bulge
+            depth *= bulge
+            height += 0.008 * np.cos(angle * 5 + height * 8)

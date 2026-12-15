@@ -53,7 +53,7 @@ def cuff(fore, side):
 
 
 def coat(body, breeches):
-	breeches.form("443639", [(-0.31, 0.27, 0.26), (-0.14, 0.82, 0.51), (0.03, 0.878, 0.558), (0.18, 0.787, 0.467)], 28, 2, FUR, shape=0.73, warp=heartwood(1))
+	breeches.form("443639", [(-0.34, 0.001, 0.001), (-0.31, 0.27, 0.26), (-0.14, 0.82, 0.51), (0.03, 0.878, 0.558), (0.18, 0.787, 0.467)], 28, 2, FUR, shape=0.73, warp=heartwood(1))
 
 	def pleat(points, angle, progress):
 		height = points[:, :, 1]
@@ -65,11 +65,19 @@ def coat(body, breeches):
 		points[:, :, 2] += fold * np.sin(angle)
 		height += flap * (0.117 * np.sin(angle) + 0.069 * np.cos(5 * wave) + 0.04 * np.sin(13 * angle))
 
-	hem = [(-0.28, 0.987, 0.767, 0), (-0.361, 1.079, 0.85, 0), (-0.337, 1.121, 0.885, 0), (-0.121, 1.019, 0.809, 0), (0.242, 0.899, 0.69, 0)]
+	hem = [
+		(0.083, 0.741, 0.429),
+		(-0.28, 1.103, 0.768),
+		(-0.361, 1.178, 0.85),
+		(-0.337, 1.201, 0.885),
+		(-0.121, 1.153, 0.83),
+		(0.092, 1.036, 0.762),
+		(0.242, 0.899, 0.69),
+	]
 	body.form("42514b", [*hem, *TORSO[2:]], 72, 3, HEMP, shape=TORSO_SHAPE, warp=pleat)
 	tones = body.parts[-1][2].reshape(-1, 72, 4)
-	tones[:4, :, :3] *= 0.55
-	tones[4:6, :, :3] *= [1.73, 1.22, 0.79]
+	tones[:7, :, :3] *= 0.55
+	tones[7:9, :, :3] *= [1.73, 1.22, 0.79]
 
 
 def harness(body):

@@ -61,6 +61,10 @@ void fragment() {
 		await _view("bow", troll._sack.global_position, Vector3(0.69, 0.07, -1), 3.78)
 		troll._body.material_override = troll._surface
 		await _view("lead", troll._sack.global_position, Vector3(0.36, 0.41, -1), 1.94)
+		troll.set_captives(3)
+		troll.animate(0.8, 0, &"stoop", 0.55)
+		await _view("loaded", troll._sack.global_position, Vector3(0.36, 0.41, -1), 1.94)
+		troll.set_captives(0)
 		troll._body.material_override = clay
 		troll.animate(0.8, 0, &"idle", 0)
 		lamp.pose(0.0)

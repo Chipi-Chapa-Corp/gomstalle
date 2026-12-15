@@ -4,7 +4,7 @@ import numpy as np
 from elder import grain
 from embreex.mesh_construction import TriangleMesh
 from embreex.rtcore_scene import EmbreeScene
-from palette import APRON, BONE, BRONZE, COIL, CORD, FANG, HEMP, LEATHER, METAL, SKIN, TARNISH
+from palette import APRON, BONE, BRONZE, COIL, CORD, FANG, HEMP, LEAD, LEATHER, METAL, SKIN, TARNISH
 from sculpt import tint, unit
 
 
@@ -52,7 +52,7 @@ def cape(body, fit):
         angle = pi + 0.289 * i + u * (0.157 + 0.007 * np.cos(i)) + 0.037 * np.sin(t * 4 + i)
         height = 2.367 - t * (1.916 + 0.053 * np.sin(i * 5) + 0.029 * u + 0.051 * np.cos(u * 3 + i))
         base, normal = radial(fit, angle, height)
-        billow = 0.061 + 0.028 * u + 0.019 * np.cos(3 * u + t * 5 + i) - 0.096 * np.exp(-t * 15) - 0.124 * t**15
+        billow = 0.061 + 0.028 * u + 0.019 * np.cos(3 * u + t * 5 + i) - 0.096 * np.exp(-t * 15) - 0.041 * t**9
         hide(body, base + normal * billow[..., None], normal, tint("70412d", 0.96 + 0.117 * sin(i * 2.9)))
 
 
@@ -136,6 +136,8 @@ def waist(body, fit):
     y = 0.307 + 0.017 * np.sin(a * 3)
     level, offset = np.array([(0.302, -0.024), (0.184, 0.031), (0.124, 0.072), (0.107, 0.078), (-0.093, 0.082), (-0.139, 0.071), (-0.151, -0.043)]).T
     base, normal = radial(fit, a, y + level[:, None])
+    back = np.clip(-np.cos(a) * 2.4, 0, 1)
+    base += normal * (back * np.array([0, 0.047, 0.022, 0.015, 0, 0, 0])[:, None])[..., None]
     ease = np.maximum(0, np.cos(a) + 0.17) ** 0.5 * (0.166 + 0.13 * np.sin(2 * a) ** 2)
     ease += 0.086 * np.exp(-((np.cos(a) - 0.484) / 0.237) ** 2)
     base += normal * (ease * np.array([0, 0.42, 0.82, 0.91, 1.06, 1.11, 0.71])[:, None])[..., None]
@@ -180,7 +182,12 @@ def waist(body, fit):
     fasten(body, np.array(strap[2]), np.array([0.6, 0, 0.8]), 0.047)
     hitch = [(0.509, 0.432, -0.662), (0.523, 0.421, -0.832), (0.538, 0.301, -0.903), (0.548, 0.169, -0.809), (0.491, 0.164, -0.657)]
     body.path("633727", hitch, 0.067, 10, 4, LEATHER, up=(0.5, 0, -1), aspect=0.49, shape=0.54)
-    body.hoop(BRONZE, (0.536, 0.273, -0.851), (0.111, 0.133), 0.032, METAL, "yz", 19)
+    body.hoop(BRONZE, (0.536, 0.398, -0.881), (0.098, 0.069), 0.022, METAL, "xz", 19)
+    lead = [
+        (0.526, 0.467, -0.804), (0.532, 0.396, -0.816), (0.54, 0.304, -0.785), (0.536, 0.256, -0.802),
+        (0.538, 0.239, -0.841), (0.541, 0.263, -0.908), (0.535, 0.335, -0.922), (0.529, 0.413, -0.908), (0.52, 0.43, -0.857),
+    ]
+    body.path("a05e38", lead, 0.048, 10, 4, LEAD, up=(1, 0, 0), aspect=0.83, shape=0.59)
 
 
 def dress(body):
@@ -206,15 +213,16 @@ def guard(fore, side):
     t = np.linspace(-1, 1, 15)[:, None]
     u = np.linspace(-1, 1, 13)
     center = side * 0.55
-    angle = center + u * (0.553 - 0.111 * t**6) + 0.074 * t
+    chip = 0.112 * np.exp(-((t - side * 0.59) / 0.17) ** 2)
+    angle = center + u * (0.514 - 0.125 * t**6) + 0.069 * t + chip * np.maximum(0, -u)
     height = -0.647 - t * (0.293 - 0.036 * u**4) + 0.022 * np.sin(4 * u + side)
     seat, outer = radial(fit, angle, height)
-    relief = 0.159 - 0.043 * (u**6 + t**6) + 0.009 * np.cos(u * 7 - t * 5 + side)
-    hide(fore, seat + outer * relief[..., None], outer, "777b80", 0.131, SKIN)
+    relief = 0.142 - 0.048 * (u**6 + t**6) + 0.009 * np.cos(u * 7 - t * 5 + side)
+    hide(fore, seat + outer * relief[..., None], outer, "777b80", 0.108, SKIN)
     a = np.arange(72) * tau / 72
     line, outward = radial(fit, a, -0.641 + 0.016 * np.sin(2 * a + side))
     distance = np.arccos(np.cos(a - center))
-    binding = 0.073 + 0.112 * np.clip((0.89 - distance) / 0.471, 0, 1)
+    binding = 0.073 + 0.103 * np.clip((0.744 - distance) / 0.318, 0, 1)
     fore.rope(CORD, line + binding[:, None] * outward, 0.037, 15, (0, 1, 0), True)
 
 
@@ -233,7 +241,7 @@ def instep(foot, side):
     )
     strap[:, 0] *= side
     strap[:, 2] += side * 0.014
-    foot.path("855034", strap, 0.087, 9, 3, LEATHER, up=(0, 0, 1), aspect=1.1, shape=0.61)
+    foot.path("855034", strap, 0.054, 10, 3, LEATHER, up=(0, 0, 1), aspect=1.79, shape=0.48)
     shield = [
         (0.131, 0.122, 0.069, 0.283),
         (0.17, 0.212, 0.083, 0.315),

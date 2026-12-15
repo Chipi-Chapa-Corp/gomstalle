@@ -280,6 +280,8 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_sack.scale = Vector3(0.79 + _load * 0.102, 0.81 + _load * 0.057, 0.77 + _load * 0.12)
 	var lowered := Vector3(0.71, 0.12 + _sack.scale.y * 1.16, -1.02)
 	_sack.position = _strap.lerp(_body.transform.affine_inverse() * lowered, bow)
+	if kind == Abilities.CRAG:
+		_surface.set_shader_parameter(&"sack_travel", _sack.position - _strap)
 	_sack.rotation = Vector3(
 		0.11 + 0.115 * lag + 0.016 * breath - 0.34 * reach,
 		0.13 * sway,

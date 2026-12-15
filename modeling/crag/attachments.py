@@ -58,11 +58,11 @@ for node in nodes:
         pattern = (vertices - vertices.mean(axis=0)).round(5)
         pattern[pattern == 0] = 0
         key = pattern.tobytes()
-        if key in patterns:
-            print("Repeated", node.name, index, patterns[key])
+        assert key not in patterns, (node.name, index, patterns[key])
         patterns[key] = (node.name, index)
     parts = [Patch(part) for part in node.parts]
     components = list(groups(parts))
     for group in components[1:]:
         print(node.name, group, parts[group[0]].tag, parts[group[0]].center)
+    assert len(components) <= 1, node.name
 print(len(patterns), "distinct patches")

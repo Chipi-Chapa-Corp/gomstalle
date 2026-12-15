@@ -2,6 +2,7 @@ shader_type spatial;
 
 uniform float stone;
 uniform float ground;
+uniform vec3 sack_travel;
 uniform float charge;
 uniform int kin;
 varying vec3 local;
@@ -10,6 +11,7 @@ varying vec3 world;
 const int SKIN = 7;
 const int LEATHER = 13;
 const int APRON = 15;
+const int LEAD = 16;
 const int COIL = 25;
 const int BARK = 17;
 const int HEMP = 23;
@@ -92,6 +94,9 @@ void vertex() {
 		VERTEX.z = mix(VERTEX.z, -0.78, tuck);
 	}
 	local = VERTEX;
+	if (material == LEAD) {
+		VERTEX += (1.0 - smoothstep(0.31, 0.43, VERTEX.y)) * sack_travel;
+	}
 	if (material == APRON || material == COIL) {
 		vec2 up = vec2(MODEL_MATRIX[1].y, MODEL_MATRIX[2].y);
 		vec2 forward = vec2(-up.y, up.x);
@@ -153,7 +158,7 @@ void fragment() {
 				surface *= mix(vec3(1.06, 1.04, 0.92), vec3(0.46, 0.5, 0.32), blotch);
 				roughness = 0.3 + 0.16 * hide.z;
 			}
-		} else if (material == LEATHER || material == APRON) {
+		} else if (material == LEATHER || material == APRON || material == LEAD) {
 			float crease = 1.0 - smoothstep(0.0, 0.038, abs(hide.x + tooth.y * 0.12 - 0.65));
 			float wear = smoothstep(0.55, 0.94, 0.52 * stain.z + 0.23 * hide.z + 0.38 * tooth.z);
 			surface *= 0.72 + 0.56 * hide.y - 0.36 * crease;

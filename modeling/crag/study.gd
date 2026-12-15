@@ -63,7 +63,9 @@ void fragment() {
 	await _view("throat", troll._jaw.global_position, Vector3(0.7, -0.55, 1), 2.7)
 	troll.animate(0, 0, &"grab", 0.55)
 	await _view("knees", Vector3(0, 0.69, 0), Vector3(-1, -0.38, 1), 3.8)
+	await _view("flex", west.foot.global_position + Vector3.UP * 0.29, Vector3(0.13, 0.26, 1), 1.9)
 	troll.animate(0, 0, &"idle", 0)
+	await _view("brow", troll._head.global_position + Vector3.UP * 0.24, Vector3(0.37, 0.43, 1), 1.96)
 	for part: Node3D in troll._body.get_children():
 		part.hide()
 	await _view("shell", troll._body.to_global(Vector3(0, 1.15, 0)), Vector3(1, 0.1, -1.6), 4.85)

@@ -82,18 +82,7 @@ def coat(body, breeches):
 	tones = body.parts[-1][2].reshape(-1, 72, 4)
 	tones[:7, :, :3] *= 0.55
 	tones[7:9, :, :3] *= [1.73, 1.22, 0.79]
-	body.form(
-		"513127",
-		[(0.113, 0.914, 0.71), (0.155, 1.017, 0.821), (0.247, 1.01, 0.797), (0.423, 1.016, 0.819), (0.469, 0.939, 0.708)],
-		40,
-		2,
-		LEATHER,
-		shape=0.78,
-		warp=pleat,
-	)
-	belt = body.parts[-1][0].reshape(-1, 40, 3)
-	for seam in (belt[2], belt[6]):
-		body.path("b16e41", seam, 0.021, 6, 1, LEATHER, True, (0, 1, 0))
+	belt(body)
 	strap = np.array(
 		[
 			(0.689, 0.222, 0.619),
@@ -120,17 +109,6 @@ def coat(body, breeches):
 	body.strips(leather, "6c3925", LEATHER)
 	for edge in (1, 4):
 		body.path("bd8650", leather[:, edge], 0.013, 5, 1, HEMP)
-	buckle = [
-		(-0.211, 0.294, 0.846),
-		(-0.172, 0.418, 0.849),
-		(-0.011, 0.493, 0.853),
-		(0.198, 0.429, 0.838),
-		(0.244, 0.31, 0.829),
-		(0.077, 0.149, 0.85),
-		(-0.062, 0.103, 0.856),
-	]
-	body.path(BRONZE, buckle, [0.037, 0.042, 0.048, 0.032, 0.052, 0.041, 0.044], 8, 3, METAL, True)
-	body.path("dba15a", [(-0.167, 0.393, 0.841), (-0.047, 0.321, 0.896), (0.123, 0.31, 0.895), (0.249, 0.307, 0.85)], [0.023, 0.032, 0.025, 0.008], 7, 2, METAL)
 	body.path(BRONZE, [(0.533, 0.392, -0.764), (0.561, 0.332, -0.946), (0.539, 0.19, -0.898), (0.524, 0.214, -0.747)], 0.034, 9, 4, METAL, True, (1, 0, 0))
 	body.path(
 		"714333",
@@ -143,103 +121,56 @@ def coat(body, breeches):
 	)
 
 
+def belt(body):
+	angle = np.linspace(0.30, np.pi * 2 - 0.29, 68)
+	center = np.column_stack((1.023 * np.sin(angle), 0.31 + 0.034 * np.sin(2 * angle), 0.834 * np.cos(angle)))
+	center[:, 0] *= 1 + 0.128 * np.cos(angle) ** 2
+	center[:, 2] *= 1 + 0.139 * np.sin(angle) ** 2
+	center = np.vstack(([[0.21, 0.31, 0.878]], center, [[-0.21, 0.302, 0.869], [0.09, 0.3, 0.932], [0.34, 0.31, 0.959], [0.62, 0.322, 0.816]]))
+	body.path("57352b", center, 0.038, 12, 2, LEATHER, up=(0, 1, 0), aspect=3.45, shape=0.43)
+
+
 def boot(shin, tag, side):
-	def wrinkle(points, angle, progress):
-		height = points[:, :, 1]
-		fold = 0.027 * np.sin(5 * angle + 4 * progress) + 0.014 * np.cos(8 * angle - 12 * progress)
-		height += 0.043 * np.cos(3 * angle + side * 4 * progress) + side * 0.034 * np.sin(angle)
-		points[:, :, 0] += fold * np.cos(angle)
-		points[:, :, 2] += fold * np.sin(angle)
+	foot = Joint("Foot" + tag, shin, (0, -0.593, 0))
+	stations = [
+		(-0.49, 0.071, 0.204, -0.238),
+		(-0.455, 0.231, 0.281, -0.261),
+		(-0.313, 0.333, 0.355, -0.261),
+		(-0.161, 0.341, 0.381, -0.261),
+		(0.033, 0.319, 0.378, -0.212),
+		(0.172, 0.354, 0.316, -0.248),
+		(0.302, 0.406, 0.179, -0.261),
+		(0.405, 0.437, 0.109, -0.261),
+		(0.491, 0.439, 0.086, -0.261),
+		(0.627, 0.414, 0.081, -0.252),
+		(0.757, 0.319, 0.057, -0.214),
+		(0.831, 0.165, 0.017, -0.176),
+		(0.854, 0.032, -0.019, -0.158),
+	]
+	depth, width, crest, ground = sample(stations, 3, False).T
+	ground = ground.clip(min=-0.261)
+	offset = side * (0.048 * np.exp(-((depth - 0.05) / 0.2) ** 2) - 0.071 * depth**3)
+	seat = ground + 0.107
+	angle = np.arange(32) * np.pi / 16
+	across = np.sign(np.cos(angle)) * np.abs(np.cos(angle)) ** 0.69
+	rise = np.maximum(0, np.sin(angle)) ** 0.81
+	upper = np.empty((len(depth), 32, 3))
+	upper[:, :, 0] = offset[:, None] + width[:, None] * across
+	upper[:, :, 1] = seat[:, None] - 0.017 + (crest - seat)[:, None] * rise
+	upper[:, :, 2] = depth[:, None]
+	foot.strips(upper, "724431", LEATHER, reverse=True, caps=(0, -1))
+	sole = upper.copy()
+	sole[:, :, 0] += 0.026 * np.sign(across) * np.abs(across) ** 0.3
+	sole[:, :, 1] = ground[:, None] + 0.055 * (1 + np.sign(np.sin(angle)) * np.abs(np.sin(angle)) ** 0.29)
+	foot.strips(sole, "352326", LEATHER, reverse=True, caps=(0, -1))
+
+	def fold(points, angle, progress):
+		points[:, :, 1] += 0.038 * np.sin(2 * angle + side) * (1 - progress)
+		points[:, :, 0] += 0.022 * side * np.sin(9 * progress + angle)
 
 	shin.form(
-		"563a30",
-		[
-			(-0.627, 0.262, 0.265),
-			(-0.535, 0.36, 0.337),
-			(-0.482, 0.358, 0.344),
-			(-0.442, 0.328, 0.322),
-			(-0.332, 0.398, 0.373),
-			(-0.221, 0.384, 0.364),
-			(-0.089, 0.399, 0.376),
-			(0.039, 0.369, 0.351),
-			(0.16, 0.281, 0.278),
-		],
-		28,
-		2,
-		LEATHER,
-		warp=wrinkle,
+		"54352a",
+		[(-0.59, 0.281, 0.279), (-0.43, 0.332, 0.354), (-0.314, 0.346, 0.355),
+		 (-0.25, 0.377, 0.381), (-0.143, 0.398, 0.402), (-0.026, 0.421, 0.423), (0.012, 0.359, 0.353)],
+		36, 3, LEATHER, warp=fold,
 	)
-	shin.form("81543a", [(-0.244, 0.374, 0.362), (-0.236, 0.44, 0.42), (-0.179, 0.467, 0.442), (-0.042, 0.439, 0.41), (-0.023, 0.378, 0.36)], 28, 2, LEATHER, warp=wrinkle)
-
-	def last(points, angle, progress):
-		across, height, forward = points.transpose(2, 0, 1)
-		across += 0.055 * side * forward**2 + 0.009 * np.sin(5 * angle + side)
-		ball = np.exp(-(((forward - 0.379 - across * side * 0.133) / 0.046) ** 2))
-		height -= 0.047 * ball * np.clip(4 * progress - 1, 0, 1)
-		height += 0.058 * np.maximum(0, forward - 0.546) ** 2 * 12
-
-	foot = Joint("Foot" + tag, shin, (0, -0.593, 0))
-	foot.form(
-		"684334",
-		[
-			(-0.189, 0.422, 0.59, 0.153),
-			(-0.094, 0.459, 0.641, 0.152),
-			(0.012, 0.436, 0.618, 0.158),
-			(0.083, 0.393, 0.56, 0.143),
-			(0.131, 0.329, 0.432, 0.082),
-			(0.205, 0.318, 0.331, 0.009),
-			(0.249, 0.241, 0.237, 0),
-		],
-		36,
-		3,
-		LEATHER,
-		shape=0.687,
-		warp=last,
-	)
-	foot.form(
-		"342328",
-		[
-			(-0.261, 0.414, 0.599, 0.159),
-			(-0.217, 0.469, 0.653, 0.151),
-			(-0.151, 0.481, 0.662, 0.155),
-			(-0.123, 0.469, 0.651, 0.15),
-			(-0.113, 0.42, 0.572, 0.136),
-		],
-		36,
-		1,
-		LEATHER,
-		shape=0.624,
-		warp=last,
-	)
-	sole, triangles, pigment = foot.parts[-1]
-	pigment.reshape(-1, 36, 4)[2:4, :, :3] *= [2.28, 2.25, 1.58]
-	across, height, forward = sole.T
-	instep = np.exp(-(((forward + 0.018 + side * across * 0.076) / 0.142) ** 2))
-	arch = instep * np.clip(1 - side * across, 0, 1.5)
-	height += 0.055 * arch * np.clip((-height - 0.125) * 8, 0, 1)
-	across -= 0.096 * arch * across
-	pigment[:, :3] *= 1 - 0.34 * arch[:, None]
-	left = np.arange(10, 27)
-	right = (18 - left) % 36
-	cap = [(9, left[0], right[0]), (left[-1], 27, right[-1])]
-	for index in range(len(left) - 1):
-		cap.append((left[index], left[index + 1], right[index]))
-		cap.append((right[index], left[index + 1], right[index + 1]))
-	foot.parts[-1] = sole, np.vstack((triangles, cap)), pigment
-	upper = foot.parts[0][0].reshape(-1, 36, 3)
-	foot.path("9b643e", upper[4], 0.022, 5, 1, LEATHER, True, (0, 1, 0))
-	strap = upper[2:, :19]
-	sections = []
-	for row in strap:
-		depth = 0.417 + side * row[:, 0] * 0.053
-		offset = row[:, 2] - depth
-		ends = np.flatnonzero(np.diff(np.signbit(offset)))
-		if len(ends) < 2:
-			break
-		weight = offset[ends] / (offset[ends] - offset[ends + 1])
-		sections.append(row[ends] + weight[:, None] * (row[ends + 1] - row[ends]))
-	outside, inside = np.array(sections).transpose(1, 0, 2)
-	line = np.vstack((outside, inside[::-1]))
-	line[[0, -1], 0] *= 0.94
-	line[:, 1] += 0.009 * np.sin(np.linspace(0, np.pi, len(line)))
-	foot.path("422c26", line, 0.032, 10, 2, LEATHER, up=(0, 0, 1), aspect=2.63, shape=0.62)

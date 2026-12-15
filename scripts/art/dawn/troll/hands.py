@@ -17,7 +17,7 @@ def nail(hand, center, axis, outward, radius, length):
     colors[2:4, 2:5, :3] = rgb("c3ad89")
 
 
-def thumb(hand, side, grip, claw):
+def thumb(hand, side, grip, claw, carrying):
     turn = grip / 3
     points = np.array(
         [
@@ -33,6 +33,16 @@ def thumb(hand, side, grip, claw):
             (-0.424 + 0.447 * turn, -0.578, -0.218),
         ]
     )
+    if carrying:
+        points[3:] = [
+            (-0.388, -0.212, -0.213),
+            (-0.352, -0.201, -0.312),
+            (-0.29, -0.224, -0.384),
+            (-0.201, -0.244, -0.398),
+            (-0.12, -0.241, -0.407),
+            (-0.058, -0.239, -0.411),
+            (-0.02, -0.241, -0.418),
+        ]
     points[:, 0] *= side
     width = np.array([0.136, 0.174, 0.159, 0.119, 0.122, 0.103, 0.112, 0.101, 0.082, 0.021])
     axis = unit(np.gradient(points, axis=0))
@@ -46,6 +56,7 @@ def thumb(hand, side, grip, claw):
 
 
 def fingers(hand, side, grip, knotted, claw):
+    carrying = knotted and side < 0 and grip == 2
     sections = np.array(
         [
             (0.247, 0.016, 0.018, -0.003),
@@ -103,6 +114,13 @@ def fingers(hand, side, grip, knotted, claw):
             normal = down * sin(angle) + np.array([0, 0, cos(angle)])
             center += axis * length * (progress - last)
             radius = width * sizes[index]
+            if carrying:
+                angle = (0.25, 0.58, 0.91, 1.23, 1.54, 1.88, 2.21, 2.54, 2.81, 3.04, 3.19, 3.33)[index]
+                angle += (0.0, 0.13, 0.21, 0.09)[digit] * progress
+                normal = np.array([0, -sin(angle) / 1.238, cos(angle) / 0.828])
+                axis = np.array([0, -cos(angle), -sin(angle)])
+                center = np.array([(digit - 1.5) * 0.201, -0.461 / 1.238, -0.267 / 0.828]) + normal * (0.067 + width * min(1.0, sizes[index]))
+                lateral = np.array([side, 0, 0])
             ring = lateral * rounded(np.cos(phase), 0.71) * 0.931 + normal * rounded(np.sin(phase), 0.685)
             rows.append(center + ring * radius)
             last = progress
@@ -118,7 +136,7 @@ def fingers(hand, side, grip, knotted, claw):
         tone[4, 2:5, :3] *= 0.786
         tone[5, 2:5, :3] *= 1.148
         tone[7, 2:5, :3] *= 0.8
-    thumb(hand, side, grip, claw)
+    thumb(hand, side, grip, claw, carrying)
 
 
 def sculpt_hand(tag, forearm, side, knotted, claw):

@@ -88,11 +88,14 @@ func feet() -> void:
 	await shot("f4_left", center, .34, Vector3(-1.0, 0.14, 0.12), all_n)
 	await shot("f5_low", center, .36, Vector3(0.18, -0.58, 1.0), all_n)
 	await shot("f6_rear_low", center, .36, Vector3(-0.18, -0.58, -1.0), all_n)
-	# Max breathing stretch pose check (_breast.scale.y = 1.041)
+	await shot("f6b_rear_west", Vector3(-0.06, 1.97, -0.02), .28, Vector3(0.72, -0.18, -1.0), all_n)
+	# Max breathing stretch pose check (_breast.scale.y = 1.041) from matching front, back, and side angles
 	var breast := model.find_child("Breast", true, false) as Node3D
 	if breast:
 		breast.scale.y = 1.041
-	await shot("f7_breath", center, .36, Vector3(0.25, 0.15, 1.0), all_n)
+	await shot("f7_breath_front", center, .36, Vector3(0.0, 0.22, 1.0), all_n)
+	await shot("f7_breath_back", center, .36, Vector3(0.0, 0.22, -1.0), all_n)
+	await shot("f7_breath_side", center, .34, Vector3(1.0, 0.14, 0.12), all_n)
 
 func feet_isolated() -> void:
 	var isolated := [&"Rowan", &"Shanks"]

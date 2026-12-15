@@ -133,12 +133,12 @@ def belt(body):
 def boot(shin, tag, side):
 	foot = Joint("Foot" + tag, shin, (0, -0.593, 0))
 	stations = [
-		(-0.49, 0.071, 0.204, -0.238),
-		(-0.455, 0.231, 0.281, -0.261),
-		(-0.313, 0.333, 0.355, -0.261),
-		(-0.161, 0.341, 0.381, -0.261),
-		(0.033, 0.319, 0.378, -0.212),
-		(0.172, 0.354, 0.316, -0.248),
+		(-0.443, 0.051, -0.024, -0.243),
+		(-0.417, 0.204, 0.041, -0.261),
+		(-0.313, 0.333, 0.146, -0.261),
+		(-0.161, 0.351, 0.235, -0.261),
+		(0.033, 0.334, 0.305, -0.212),
+		(0.172, 0.354, 0.27, -0.248),
 		(0.302, 0.406, 0.179, -0.261),
 		(0.405, 0.437, 0.109, -0.261),
 		(0.491, 0.439, 0.086, -0.261),
@@ -164,13 +164,31 @@ def boot(shin, tag, side):
 	sole[:, :, 1] = ground[:, None] + 0.055 * (1 + np.sign(np.sin(angle)) * np.abs(np.sin(angle)) ** 0.29)
 	foot.strips(sole, "352326", LEATHER, reverse=True, caps=(0, -1))
 
-	def fold(points, angle, progress):
-		points[:, :, 1] += 0.038 * np.sin(2 * angle + side) * (1 - progress)
-		points[:, :, 0] += 0.022 * side * np.sin(9 * progress + angle)
+	height, breadth, length, gap = sample([
+		(-0.694, 0.302, 0.338, 0.11), (-0.545, 0.354, 0.398, 0.166),
+		(-0.37, 0.351, 0.369, 0.248), (-0.288, 0.364, 0.375, 0.24),
+		(-0.109, 0.407, 0.409, 0.28), (-0.027, 0.427, 0.435, 0.32)
+	], 3, False).T[:, :, None]
 
-	shin.form(
-		"54352a",
-		[(-0.59, 0.281, 0.279), (-0.43, 0.332, 0.354), (-0.314, 0.346, 0.355),
-		 (-0.25, 0.377, 0.381), (-0.143, 0.398, 0.402), (-0.026, 0.421, 0.423), (0.012, 0.359, 0.353)],
-		36, 3, LEATHER, warp=fold,
-	)
+	def panel(color, angle, inset, lift):
+		direction = np.stack((np.sin(angle), np.zeros_like(angle), np.cos(angle)), axis=2)
+		surface = direction.copy()
+		surface[:, :, 0] *= breadth
+		surface[:, :, 2] *= length
+		surface[:, :, 1] = height + lift + 0.037 * np.sin(angle * 2 + side) + 0.013 * np.cos(angle * 5 + height * 8)
+		surface += direction * (0.012 * np.sin(angle * 4 + height * 24 + side) - inset)[:, :, None]
+		inner = surface - direction * 0.046
+		shin.strips(np.concatenate((surface, inner[:, ::-1]), axis=1), color, LEATHER, reverse=True)
+		vertices, faces, colors = shin.parts[-1]
+		count = angle.shape[1]
+		edge = np.arange(count - 1)
+		lip = np.stack((edge, edge + 1, 2 * count - 1 - edge, edge + 1, 2 * count - 2 - edge, 2 * count - 1 - edge), axis=1).reshape(-1, 3)
+		shin.parts[-1] = vertices, np.vstack((faces, lip, lip[:, ::-1] + len(vertices) - 2 * count)), colors
+		return surface
+
+	twist = 0.086 * side * (height + 0.72)
+	quarters = panel("54352a", twist + gap + (2 * np.pi - 2 * gap) * np.linspace(0, 1, 39), 0, 0)
+	tongue = np.linspace(-1, 1, 13)
+	panel("885436", twist + (gap + 0.175) * tongue, 0.049, 0.049 * (1 - tongue**2))
+	for seam in (0, -1):
+		shin.path("946141", quarters[:, seam], 0.019, 7, 1, LEATHER, up=(1, 0, 0))

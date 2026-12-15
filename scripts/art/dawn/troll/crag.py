@@ -22,6 +22,16 @@ def strata(side):
     return warp
 
 
+def fit_boot(shin, side):
+    for vertices, _, _ in shin.parts:
+        x, y, z = vertices.T
+        ankle = np.clip((-y - 0.258) / 0.419, 0, 1)
+        x *= 1 - 0.32 * ankle
+        y += 0.124 * ankle**2
+        z *= 1 - 0.39 * ankle
+        z -= (0.57 * z - 0.17 * side * x + 0.058) * np.clip((z + 0.33) / 0.45, 0, 1)
+
+
 def jerkin(body):
     stations = [
         (0.13, 0.78, 0.47, 0),

@@ -23,6 +23,23 @@ func _run() -> void:
 	for pose: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE]:
 		lantern.pose(1.0, pose.x, pose.y)
 		_check_carry(troll._sides[0].hand)
+	for side in troll._sides:
+		var shin := side.shin as MeshInstance3D
+		var leather: PackedVector3Array = shin.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for action in [&"idle", &"run", &"roar", &"grab", &"stoop"]:
+			var low := INF
+			var source := Vector3.ZERO
+			var normal := Vector3.ZERO
+			for tick in 61:
+				troll.animate(1.0 / 60.0, 3.3 if action == &"run" else 0.0, action, tick / 60.0)
+				var local := side.foot.transform.affine_inverse() * leather
+				for point in local:
+					if point.y < low:
+						low = point.y
+						source = side.foot.transform * point
+						normal = side.foot.basis.y
+			print(shin.name, " ", action, " lowest quarter ", low, " ", source, " ", normal)
+			_expect(low > -0.21, "Shaft under arch in " + str(action))
 	for failure in failures:
 		push_error(failure)
 	print("Crag contact failures ", failures.size())

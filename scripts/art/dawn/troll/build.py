@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from crag import crag, strata
+from crag import crag, fit_boot, strata
 from elder import elder_head
 from elder_garb import boot, coat, cuff, heartwood
 from garb import TORSO, TORSO_SHAPE, bog_garb
@@ -104,6 +104,8 @@ def legs(body, tag, side, kind):
     shin = Joint("Shin" + tag, thigh, (0, -0.731, 0))
     if kind != BOG:
         boot(shin, tag, side)
+        if kind == CRAG:
+            fit_boot(shin, side)
         return
     shin.form(
         SKIN_TONE,

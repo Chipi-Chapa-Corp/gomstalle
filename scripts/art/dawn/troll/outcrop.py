@@ -43,7 +43,7 @@ def crest(head):
         fall = (1 - max(z, 0) ** 2) * uniform(0.69, 1.08)
         points = [(0.235 * x, 0.682, 0.238 * z - 0.051), (0.447 * x, 0.731, 0.456 * z - 0.034),
                   (0.643 * x, 0.577, 0.623 * z), (0.736 * x, 0.437 - 0.36 * fall, 0.687 * z),
-                  (x * uniform(0.734, 0.878), 0.369 - fall, 0.638 * z - 0.331 * fall)]
+                  (x * uniform(0.734, 0.878) + 0.106, 0.351 - fall + uniform(-0.094, 0.086), 0.709 * z - 0.331 * fall)]
         grain(head, tint(("292338", "3e3442", "373141")[index % 3], uniform(0.8, 1.27)), points,
               [0.059, 0.144, 0.157, 0.108, 0.002], (x, 0.47, z), 0.57)
     for side in (-1, 1):
@@ -64,11 +64,19 @@ def mantle(body):
         angle = (index + uniform(-0.29, 0.29)) * tau / 52
         x, z = sin(angle), cos(angle)
         fall = uniform(0.51, 0.96) * (1.0 - 0.4 * abs(x))
-        ridge = [(0.206 * x, 2.658, 0.204 * z - 0.4), (0.414 * x, 2.85, 0.347 * z - 0.378),
+        ridge = [(0.088 * x, 2.655, 0.068 * z - 0.4), (0.361 * x, 2.85 + uniform(-0.044, 0.069), 0.276 * z - 0.378),
                  (0.711 * x, 2.688, 0.58 * z - 0.422), (0.86 * x, 2.494 - 0.27 * fall, 0.716 * z - 0.413),
                  (x + uniform(-0.086, 0.091), 2.46 - fall, 0.826 * z - 0.37)]
         grain(body, tint(("352938", "282435", "4b3944")[index % 3], uniform(0.71, 1.3)), ridge,
               [0.06, 0.149, 0.184, 0.128, 0.002], (x, 0.53, z), 0.74)
+    for index in range(25):
+        x = (index - 12) / 15
+        sway = uniform(-0.19, 0.156)
+        height = 3.014 - 0.591 * x**2 + uniform(-0.04, 0.051)
+        ridge = [(x * 0.61, height - 0.53, -0.02), (x * 0.78, height - 0.105, -0.19),
+                 (x + 0.086, height, -0.478), (x + sway, height - 0.114, -0.864 + 0.2 * x**2),
+                 (x - 0.068, height - 0.42, -1.181 + 0.283 * x**2), (x + sway, height - uniform(0.68, 1.06), -1.241 + 0.292 * x**2)]
+        grain(body, tint("3d3040", uniform(0.78, 1.29)), ridge, [0.049, 0.096, 0.122, 0.104, 0.077, 0.002], (x, 1, -0.7), 0.76)
     for side in (-1, 1):
         for layer in range(3):
             center = (side * (1.146 - 0.105 * layer), 2.083 + 0.149 * layer, -0.059 + layer * 0.065)
@@ -84,23 +92,37 @@ def splints(fore, wrap, side):
     for i, column in enumerate((2, 5, 12, 15)):
         base = wrap[6 + (i % 2), column]
         radial = unit(base * [1, 0, 1])
-        axis = radial * 0.119 + [side * 0.018, 0.067, 0]
-        cleavage(fore, base - radial * 0.038, axis, 0.163, 0.216)
+        axis = radial * 0.119 + [side * 0.018, 0.044, 0]
+        start = len(fore.parts)
+        cleavage(fore, base - radial * 0.038, axis, 0.149, 0.239)
         cap = base + axis * 0.78
         grain(fore, BRONZE, [base - radial * 0.08, cap, cap + radial * 0.031, cap + radial * 0.043],
               [0.019, 0.042, 0.034, 0.006], (0, 1, 0), 0.86, METAL, 10)
+        for points, _, _ in fore.parts[start:]:
+            delta = points - base
+            width = delta @ np.cross(radial, [0, 1, 0])
+            points += np.outer(0.36 * delta[:, 1] - 0.91 * width**2, radial)
 
 
 def lantern_tree(body):
     branch = [(0.332, 0.687, -1.032), (0.286, 1.001, -1.078), (0.162, 1.419, -1.186), (0.052, 1.867, -1.301),
-              (-0.052, 2.385, -1.389), (-0.182, 2.921, -1.42), (-0.341, 3.397, -1.311), (-0.661, 3.59, -1.142),
-              (-0.988, 3.533, -0.906), (-1.143, 3.331, -0.743)]
+              (-0.052, 2.385, -1.389), (-0.119, 2.921, -1.42), (-0.179, 3.507, -1.301), (-0.451, 3.814, -1.152),
+              (-0.812, 3.811, -0.994), (-0.944, 3.677, -0.873)]
     grain(body, "67412b", branch, [0.091, 0.097, 0.083, 0.107, 0.087, 0.078, 0.081, 0.094, 0.068, 0.044], (0, 0, 1), 0.87, BARK, 16)
     shoe = [(0.335, 0.58, -0.865), (0.321, 0.622, -0.975), (0.308, 0.717, -0.991), (0.288, 0.939, -1.027), (0.253, 1.054, -1.044)]
     grain(body, "743e2b", shoe, [0.082, 0.129, 0.185, 0.174, 0.163], (0, 0, 1), 1.09, LEATHER, 16)
     for index, depth in [(1, 0.31), (3, 0.413)]:
         pivot = np.array(branch[index])
         toward = unit(np.subtract(branch[index + 1], branch[index - 1]))
+        for side in (-1, 1):
+            anchor = pivot + [0.174 * side, 0, depth - 0.093]
+            pad = [anchor - toward * 0.264 + [0, 0, 0.115], anchor - toward * 0.139,
+                   pivot + [side * 0.128, 0, 0.083], anchor + toward * 0.158, anchor + toward * 0.268 + [0, 0, 0.081]]
+            grain(body, "572e27", pad, [0.087, 0.126, 0.089, 0.111, 0.063], (0, 0, -1), 0.64, LEATHER, 12)
+            for step in (1, 3):
+                edge = pad[step]
+                body.path(CORD, [edge + [0.061, 0, 0.064], edge + [0.053, 0, -0.067],
+                                 edge + [-0.054, 0, -0.087], edge + [-0.071, 0, 0.049]], 0.014, 7, 3, LEATHER)
         for loop in range(2):
             center = pivot + toward * (loop * 0.073 - 0.032)
             anchor = center + [0, 0, depth]

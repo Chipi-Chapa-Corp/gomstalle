@@ -3,7 +3,7 @@ from random import uniform
 
 import numpy as np
 
-from palette import BARK, ELDER, FUR, HEARTWOOD, SKIN
+from palette import BARK, CRAG, ELDER, FUR, HEARTWOOD, SKIN
 from sculpt import tint, unit
 from visage import tuft
 
@@ -67,6 +67,8 @@ def proportion(nodes, kind):
         node.offset = node.offset * inherited
         node.world = node.offset + (0 if parent is None else nodes[parent].world)
         scale = inherited * own
+        if kind == CRAG and node.name == "Lantern":
+            scale = np.array(PLANS[ELDER]["Body"])
         scales.append(scale)
         for verts, _, _ in node.parts:
             verts *= scale

@@ -79,7 +79,7 @@ class Joint:
             self.world += parent.world
         nodes.append(self)
 
-    def strips(self, verts, color, mark=0, loop=False, reverse=False, shade=1):
+    def strips(self, verts, color, mark=0, loop=False, reverse=False, shade=1, caps=()):
         length, width = verts.shape[:2]
         ids = np.arange(length * width).reshape((length, width))
         above = np.roll(ids, -1, axis=0)
@@ -89,6 +89,10 @@ class Joint:
         if not loop:
             tris = tris[:-1]
         tris = tris.reshape((-1, 3))
+        for end in caps:
+            ring = ids[end, ::1 if end == 0 else -1]
+            cap = np.column_stack((np.full(width - 2, ring[0]), ring[1:-1], ring[2:]))
+            tris = np.vstack((tris, cap))
         if reverse:
             tris = tris[:, ::-1]
         cols = np.zeros((length, width, 4))
@@ -96,7 +100,7 @@ class Joint:
         cols[:, :, 3] = mark
         self.parts.append((verts.reshape((-1, 3)), tris, cols.reshape((-1, 4))))
 
-    def form(self, color, sections, faces=20, steps=1, mark=0, shape=1, warp=None):
+    def form(self, color, sections, faces=20, steps=1, mark=0, shape=1, warp=None, caps=()):
         data = sample([tuple(row) + (0,) * (5 - len(row)) for row in sections], steps, False)
         height, width, depth, forward, side = data.T[:, :, None]
         theta = np.arange(faces)[None, :] * tau / faces
@@ -110,7 +114,7 @@ class Joint:
         )
         if warp:
             warp(verts, theta, np.linspace(0, 1, len(data))[:, None])
-        self.strips(verts, color, mark)
+        self.strips(verts, color, mark, caps=caps)
 
     def oval(self, color, center, size, faces=14, rings=8, tilt=0, mark=0, shape=1, yaw=0):
         elevation = np.linspace(-pi / 2, pi / 2, rings + 1)[:, None]

@@ -83,7 +83,7 @@ def coat(body, breeches):
 		(0.092, 1.036, 0.762),
 		(0.242, 0.899, 0.69),
 	]
-	body.form("42514b", [*hem, *TORSO[2:]], 72, 3, HEMP, shape=TORSO_SHAPE, warp=pleat)
+	body.form("42514b", [*hem, *TORSO[2:]], 72, 3, HEMP, shape=TORSO_SHAPE, warp=pleat, caps=(-1,))
 	tones = body.parts[-1][2].reshape(-1, 72, 4)
 	tones[:7, :, :3] *= 0.55
 	tones[7:9, :, :3] *= [1.73, 1.22, 0.79]

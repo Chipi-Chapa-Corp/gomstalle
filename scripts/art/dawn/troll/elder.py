@@ -75,7 +75,7 @@ def skull(head):
 		[width * rounded(np.cos(angle), 0.87), np.broadcast_to(height, (len(height), len(angle))), center + depth * rounded(np.sin(angle), 0.87)], axis=2
 	)
 	dark, flush = sculpt(points, angle)
-	head.strips(points, "849180", SKIN)
+	head.strips(points, "849180", SKIN, caps=(0, -1))
 	colors = head.parts[-1][2]
 	colors[:, :3] += flush.reshape(-1, 1) * [0.092, -0.023, -0.035]
 	colors[:, :3] *= np.maximum(0.16, 1 - 0.59 * dark.reshape(-1, 1))
@@ -100,7 +100,7 @@ def expression(head, side, tag):
 		level = height * 0.84 * np.sin(phase) * (1 - 0.28 * np.cos(phase) ** 2) + 0.245 * side * across
 		rows.append(np.stack((across, level, depth - side * 0.32 * across), axis=1))
 		tones.append(rgb(pigment) * (0.92 - 0.26 * np.sin(phase[:, None])))
-	eye.strips(np.array(rows), "ffffff", EYE, reverse=True)
+	eye.strips(np.array(rows), "ffffff", EYE, reverse=True, caps=(-1,))
 	eye.parts[-1][2][:, :3] = np.vstack(tones)
 	rim = np.array([(0.134, 0.12, 0.608), (0.196, 0.044, 0.647), (0.321, 0.032, 0.638), (0.466, 0.096, 0.547), (0.553, 0.174, 0.44)])
 	grain(head, "7a7963", rim * [side, 1, 1], [0.009, 0.033, 0.039, 0.032, 0.004], (0, 0, 1), 0.91, SKIN)
@@ -144,7 +144,7 @@ def expression(head, side, tag):
 	for reach, depth in [(0.01, -0.149), (0.69, -0.087), (1, 0.038), (0.94, 0.1), (0.81, 0.117), (0.67, 0.064), (0.42, 0.012), (0.01, 0.023)]:
 		across, height = ((contour - [0.206, 0.028]) * reach + [0.206, 0.028]).T
 		rings.append(np.stack([across * side, height, depth - across * 0.27 + height * 0.18 + 0.04 * np.sin(12 * across + side)], axis=1))
-	ear.strips(np.array(rings), "7d8974", SKIN, reverse=side < 0)
+	ear.strips(np.array(rings), "7d8974", SKIN, reverse=side < 0, caps=(0, -1))
 	ear.parts[-1][2].reshape(len(rings), -1, 4)[4:, :, :3] = np.array([rgb(tone) for tone in ("a99d79", "af7858", "885545", "553b34")])[:, None]
 	if side > 0:
 		hoop = [

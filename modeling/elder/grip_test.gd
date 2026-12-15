@@ -12,7 +12,7 @@ func _run() -> void:
 	elder.setup()
 	elder.add_child(lantern)
 	lantern.setup(elder, elder._sides[0].hand)
-	for pose: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.UP]:
+	for pose: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE]:
 		lantern.pose(1.0, pose.x, pose.y)
 		_check_carry(elder._sides[0].hand)
 	for failure in failures:

@@ -1,0 +1,4 @@
+New continuous returning leather shell with front lift, gathered waist, shoulder and nape mass. Bent muscular neck, flared lower cheeks and warm nose, lower jaw, uneven planted tusks and short beard root. The bare model uses common troll socket, ear, knuckle and boot construction. Boot stitching and laces are integral to the existing closed boot design. No decorative gear yet. Render core_pose.gd to isolate it while keeping the hand in the playable carry and the rig slots intact. Generate with build.py and reimport as at baseline. Crag's exact ankle scale compensates the shorter shin. contact_test.gd reports 7 heel and 7 ball contacts per foot. Two missing grip sectors remain. The high back has an odd shelf in right profile.
+detail.png from front 1000x760+810+806
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

@@ -3,7 +3,7 @@ from random import uniform
 
 import numpy as np
 
-from palette import BARK, BONE, BRONZE, CORD, FANG, HEMP, LEATHER, METAL, SKIN, SKIN_TONE, TARNISH, WORN_HIDE
+from palette import BONE, CORD, FANG, HEMP, SKIN, SKIN_TONE
 from sculpt import rounded, tint
 from visage import tuft
 
@@ -35,18 +35,6 @@ def outward(angle):
     return np.array((sin(angle), 0.0, cos(angle)))
 
 
-def hide_skirt(body):
-    for index in range(9):
-        angle = (index + uniform(-0.15, 0.15)) * tau / 9
-        normal = outward(angle)
-        length = uniform(0.7, 0.95) - 0.15 * max(0.0, cos(angle))
-        points = [surface(0.36, angle, 0.04), surface(0.1, angle, 0.1), surface(-0.1, angle, 0.14) + (0, -length * 0.3, 0), surface(-0.1, angle, 0.18) + (0, -length, 0)]
-        tuft(body, tint(WORN_HIDE, uniform(0.8, 1.15)), points, [0.26, 0.31, 0.3, 0.22], normal=normal, aspect=0.12, mark=LEATHER)
-        for level in (0.2, 0.55):
-            stud = points[1] * (1 - level) + points[3] * level + normal * 0.035
-            body.oval(TARNISH, stud, (0.035, 0.035, 0.022), 7, 4, mark=METAL, yaw=angle)
-
-
 def reed_skirt(body):
     for index in range(54):
         angle = (index + uniform(-0.3, 0.3)) * tau / 54
@@ -56,56 +44,6 @@ def reed_skirt(body):
         points = [top, top + normal * 0.1 + (0, -0.2, 0), top + normal * 0.2 + (0, -fall * 0.6, 0), top + normal * (0.24 + uniform(0, 0.08)) + (uniform(-0.05, 0.05), -fall, 0)]
         tuft(body, tint(REED[index % 4], uniform(0.8, 1.2)), points, [0.035, 0.05, 0.042, 0.004], normal=normal, aspect=0.3, mark=HEMP)
     body.rope("6b5f44", [surface(0.3, angle, 0.09) for angle in np.arange(24) * tau / 24], 0.04, 14, up=(0, 1, 0), loop=True)
-
-
-def cape(body):
-    for index in range(7):
-        angle = pi + (index - 3) * 0.33 + uniform(-0.05, 0.05)
-        normal = outward(angle)
-        hem = uniform(0.25, 0.55)
-        points = [surface(2.42, angle, 0.05), surface(2.1, angle, 0.12), surface(1.5, angle, 0.14), surface(0.9, angle, 0.16), surface(hem, angle, 0.2)]
-        tuft(body, tint(WORN_HIDE, uniform(0.78, 1.18)), points, [0.26, 0.36, 0.38, 0.36, 0.3], normal=normal, aspect=0.1, mark=LEATHER)
-        body.path("2a1d18", [point + normal * 0.03 for point in points[1:4]], 0.012, 5, 2, HEMP)
-    for index in range(30):
-        angle = (index + uniform(-0.3, 0.3)) * tau / 30
-        if cos(angle) > 0.55:
-            continue
-        normal = outward(angle)
-        root = surface(2.4, angle, 0.06)
-        points = [root, root + normal * 0.16 + (0, 0.04, 0), root + normal * 0.3 + (0, -0.12, 0), root + normal * 0.34 + (0, -uniform(0.28, 0.42), 0)]
-        tuft(body, tint("9a9384", uniform(0.75, 1.15)), points, [0.08, 0.13, 0.11, 0.002], normal=normal, aspect=0.4)
-
-
-def pauldrons(body):
-    for side in (-1, 1):
-        for layer in range(3):
-            center = (side * (0.98 + 0.13 * layer), 2.36 - 0.13 * layer, 0.02 - 0.03 * layer)
-            body.oval(tint(SLATE, uniform(0.85, 1.12)), center, (0.44 - 0.05 * layer, 0.085, 0.5 - 0.06 * layer), 12, 6, tilt=-side * (0.32 + 0.16 * layer), mark=BARK, shape=0.42)
-        body.rope(CORD, [(side * 0.86, 2.47, 0.42), (side * 1.06, 2.36, 0.52), (side * 1.24, 2.16, 0.46)], 0.035, 6)
-        body.rope(CORD, [(side * 0.86, 2.47, -0.42), (side * 1.06, 2.36, -0.5), (side * 1.24, 2.16, -0.44)], 0.035, 6)
-    for side in (-1, 1):
-        body.path(
-            WORN_HIDE,
-            [surface(2.3, side * 0.55, 0.06), surface(1.6, side * 0.1, 0.1), surface(0.9, -side * 0.45, 0.09), surface(0.5, -side * 0.85, 0.08)],
-            0.11,
-            8,
-            3,
-            LEATHER,
-            up=(0, 0, 1),
-            aspect=0.3,
-        )
-
-
-def scrap_plates(body):
-    for height, angle, size in ((1.72, -0.32, (0.3, 0.26)), (1.66, 0.3, (0.27, 0.3)), (1.25, -0.1, (0.34, 0.24)), (1.2, 0.48, (0.24, 0.26)), (0.95, -0.55, (0.26, 0.2))):
-        center = surface(height, angle, 0.07)
-        body.oval(
-            tint(TARNISH if angle > 0 else "4a4440", uniform(0.85, 1.15)), center, (size[0], size[1], 0.05), 12, 6, tilt=uniform(-0.2, 0.2), mark=METAL, shape=0.35, yaw=angle
-        )
-        across = np.array((cos(angle), 0.0, -sin(angle)))
-        for corner in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
-            rivet = center + across * corner[0] * size[0] * 0.75 + (0, corner[1] * size[1] * 0.7, 0) + outward(angle) * 0.045
-            body.oval(BRONZE, rivet, (0.028, 0.028, 0.02), 7, 4, mark=METAL, yaw=angle)
 
 
 def potbelly(body):
@@ -152,13 +90,6 @@ def bone_necklace(body):
     for index, bead in enumerate(beads[1:-1]):
         length = 0.16 if index == 4 else 0.09
         body.path(tint(FANG, uniform(0.9, 1.1)), [bead, bead + (0, -length * 0.6, 0.03), bead + (0, -length, 0.01)], [0.03, 0.026, 0.004], 6, 2, BONE)
-
-
-def crag_garb(body):
-    cape(body)
-    pauldrons(body)
-    scrap_plates(body)
-    hide_skirt(body)
 
 
 def bog_garb(body):

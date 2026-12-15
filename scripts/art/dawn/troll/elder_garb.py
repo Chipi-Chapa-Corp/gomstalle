@@ -1,7 +1,7 @@
 import numpy as np
 
 from garb import TORSO, TORSO_SHAPE
-from palette import BRONZE, CORD, FUR, HEMP, LEATHER, METAL
+from palette import BRONZE, CORD, FUR, HEMP, LEATHER, METAL, SKIN
 from sculpt import Joint
 
 
@@ -53,6 +53,14 @@ def cuff(fore, side):
 
 
 def coat(body, breeches):
+	body.form(
+		"737e69",
+		[(1.36, 0.293, 0.328, 0.639), (1.564, 0.472, 0.476, 0.798), (1.792, 0.507, 0.522, 0.864), (2.108, 0.408, 0.394, 0.835), (2.271, 0.173, 0.162, 0.697)],
+		32,
+		3,
+		SKIN,
+		warp=heartwood(-1),
+	)
 	breeches.form("443639", [(-0.34, 0.001, 0.001), (-0.31, 0.27, 0.26), (-0.14, 0.82, 0.51), (0.03, 0.878, 0.558), (0.18, 0.787, 0.467)], 28, 2, FUR, shape=0.73, warp=heartwood(1))
 
 	def pleat(points, angle, progress):
@@ -61,6 +69,7 @@ def coat(body, breeches):
 		wave = angle + 0.087 * np.sin(4 * angle - height) + 0.058 * height
 		ridge = 0.048 * np.sin(11 * wave) + 0.023 * np.cos(17 * wave + 2.4 * height)
 		fold = ridge * (0.52 + flap) + 0.034 * np.cos(14 * height + 5 * wave)
+		fold *= np.clip((2.496 - height) * 5, 0, 1)
 		points[:, :, 0] += fold * np.cos(angle)
 		points[:, :, 2] += fold * np.sin(angle)
 		height += flap * (0.117 * np.sin(angle) + 0.069 * np.cos(5 * wave) + 0.04 * np.sin(13 * angle))
@@ -219,10 +228,10 @@ def boot(shin, tag, side):
 	welt = foot.parts[0][0].reshape(-1, 36, 3)[4]
 	foot.path("9b643e", welt, 0.022, 5, 1, LEATHER, True, (0, 1, 0))
 	upper = foot.parts[0][0].reshape(-1, 36, 3)
-	strap = upper[3:16, :19]
+	strap = upper[2:, :19]
 	sections = []
 	for row in strap:
-		depth = 0.255 + side * row[:, 0] * 0.106
+		depth = 0.417 + side * row[:, 0] * 0.053
 		offset = row[:, 2] - depth
 		ends = np.flatnonzero(np.diff(np.signbit(offset)))
 		if len(ends) < 2:
@@ -231,6 +240,6 @@ def boot(shin, tag, side):
 		sections.append(row[ends] + weight[:, None] * (row[ends + 1] - row[ends]))
 	outside, inside = np.array(sections).transpose(1, 0, 2)
 	line = np.vstack((outside, inside[::-1]))
-	line[:, 0] *= 1.047
-	line[:, 1] += 0.026 * np.sin(np.linspace(0, np.pi, len(line)))
-	foot.path("422c26", line, 0.069, 9, 2, LEATHER, up=(0, 0, 1), aspect=1.38, shape=0.62)
+	line[[0, -1], 0] *= 0.94
+	line[:, 1] += 0.009 * np.sin(np.linspace(0, np.pi, len(line)))
+	foot.path("422c26", line, 0.032, 10, 2, LEATHER, up=(0, 0, 1), aspect=2.63, shape=0.62)

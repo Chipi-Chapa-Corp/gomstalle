@@ -23,33 +23,29 @@ def cuff(fore, side):
 
 	fore.form(
 		"4f3027",
-		[(-0.998, 0.249, 0.242), (-0.935, 0.337, 0.349), (-0.772, 0.397, 0.408), (-0.542, 0.459, 0.476), (-0.449, 0.492, 0.485), (-0.408, 0.413, 0.408)],
-		27,
+		[(-0.938, 0.212, 0.209), (-0.974, 0.309, 0.317), (-0.811, 0.354, 0.372), (-0.611, 0.418, 0.431), (-0.433, 0.491, 0.498), (-0.444, 0.381, 0.373)],
+		32,
 		3,
 		LEATHER,
 		shape=0.81,
 		warp=wrap,
 	)
-	sleeve = fore.parts[-1][0].reshape(-1, 27, 3)
-	for index in (4, 8, 11):
+	sleeve = fore.parts[-1][0].reshape(-1, 32, 3)
+	for index in (3, 12):
 		line = sleeve[index]
-		fore.path("805038", line, 0.044, 7, 1, LEATHER, True, (0, 1, 0), 1.45, shape=0.59)
-		fore.path("bc8a54", line * [1.084, 1, 1.084] + [0, 0.047, 0], 0.014, 5, 1, HEMP, True, (0, 1, 0))
-	for across, depth in [(0.131, 0.439), (0.214, 0.401)]:
-		fore.path(
-			CORD,
-			[
-				(side * across, -0.431, depth - 0.041),
-				(side * across, -0.519, depth + 0.056),
-				(side * (0.344 - across), -0.658, depth + 0.035),
-				(side * across, -0.788, depth - 0.041),
-				(side * (0.344 - across), -0.918, depth - 0.126),
-			],
-			[0.019, 0.026, 0.021, 0.023, 0.009],
-			6,
-			2,
-			HEMP,
-		)
+		fore.path("855336", line, 0.029, 8, 1, LEATHER, True, (0, 1, 0), 1.37, shape=0.67)
+	seam = 8 - side
+	fore.path("301d1a", sleeve[3:13, seam], 0.016, 6, 1, LEATHER)
+	for edge in (-1, 1):
+		fore.path("8c5638", sleeve[3:13, seam + edge], 0.022, 7, 1, LEATHER)
+		lace = []
+		for row in (4, 6, 8, 10, 11):
+			anchor = sleeve[row, seam + edge]
+			lace.extend([anchor - [0, 0, 0.019], anchor + [0, 0, 0.039]])
+			if row < 11:
+				lace.append(sleeve[row + 1, seam] + [0, 0, 0.072 + edge * 0.018])
+			edge = -edge
+		fore.path(CORD, lace, 0.016, 7, 2, HEMP, up=(1, 0, 0))
 
 
 def coat(body, breeches):

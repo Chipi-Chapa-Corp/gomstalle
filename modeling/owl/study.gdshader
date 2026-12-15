@@ -9,5 +9,6 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = bark(COLOR.rgb, local, UV);
-	ROUGHNESS = 0.86;
+	ROUGHNESS = mix(0.90, 0.78, clamp(UV.y, 0.0, 1.0));
+	SPECULAR = 0.22;
 }

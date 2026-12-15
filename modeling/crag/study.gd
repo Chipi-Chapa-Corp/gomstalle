@@ -47,8 +47,17 @@ void fragment() {
 		await _view("socket", troll._body.to_global(Vector3(0, 1.48, -1.3)), Vector3(-1, 0.3, -1), 3.25)
 		await _view("hitch", troll._sack.global_position, Vector3(0.66, 0.85, -1), 2.26)
 		await _view("cuff", west.forearm.to_global(Vector3.DOWN * 0.71), Vector3(-1, 0.74, 0.48), 1.92)
+		await _view("belt", troll._body.to_global(Vector3(0.52, 0.23, 0.71)), Vector3(0.41, -0.3, 1), 2.46)
+		await _view("collar", troll._body.to_global(Vector3(0.0, 1.16, 1.1)), Vector3(0.13, -0.46, 1), 3.28)
 		troll._body.material_override = clay
 		troll._head.material_override = clay
+		troll.animate(0.8, 3.3, &"run", 0.8)
+		await _view("stride", Vector3(0, 1.24, 0), Vector3(0.36, 0.1, 1), 3.34)
+		troll.animate(0.8, 0, &"idle", 0)
+		troll.animate(0, 0, &"stoop", 0.55)
+		await _view("bow", troll._sack.global_position, Vector3(0.69, 0.07, -1), 3.78)
+		troll.animate(0.8, 0, &"idle", 0)
+		lamp.pose(0.0)
 	await _view("palm", lamp.global_position, -lamp.global_basis.z + Vector3.DOWN * 0.64 - lamp.global_basis.x, 1.65)
 	lamp.hide()
 	troll._sack.hide()

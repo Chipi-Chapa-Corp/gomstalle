@@ -52,7 +52,7 @@ def antler_growth(head, beam, side):
 
 def mantle(body):
 	def nap(points, angle, progress):
-		points[:, :, 1] += 0.063 * np.cos(angle * 5 + progress) + 0.071 * np.sin(angle * 2)
+		points[:, :, 1] += (0.063 * np.cos(angle * 5 + progress) + 0.071 * np.sin(angle * 2)) * (1 - progress)
 		points[:, :, 2] += 0.067 * np.sin(angle * 7 - progress) * (1 - progress)
 
 	body.form(
@@ -70,8 +70,22 @@ def mantle(body):
 		2,
 		MOSS,
 		warp=nap,
-		caps=(-1,)
+		caps=(-1,),
 	)
+	for lane in range(25):
+		start = lane * 0.081 - 0.99 + uniform(-0.035, 0.035)
+		sweep = 0.22 * sin(4 * start + 1.6) + uniform(-0.14, 0.14)
+		rise = uniform(-0.048, 0.079) - 0.28 * start**2
+		spine = np.array([
+			(start * 0.79, 2.43 + rise, 0.231),
+			(start * 0.89 - 0.101, 2.779 + rise, 0.063),
+			(start, 2.877 + rise, -0.237),
+			(start + sweep, 2.812 + rise, -0.625),
+			(start + sweep * 1.33, 2.633 + rise, -0.879),
+			(start + sweep * 1.52, 2.292 + rise + uniform(-0.247, 0.181), -1.104 + 0.23 * start**2),
+		])
+		width = uniform(0.083, 0.172)
+		blade(body, spine, width * np.array([0.24, 0.74, 1, 0.94, 0.6, 0.01]), [0, 1, -0.41], tint("424e31", uniform(0.71, 1.19)), MOSS)
 	for row, count in enumerate((36, 34, 30, 26)):
 		for index in range(count):
 			angle = tau * (index + uniform(-0.27, 0.27) + row * 0.51) / count
@@ -81,7 +95,7 @@ def mantle(body):
 			normal = np.array([side, 0.16, front])
 			across = np.array([front, 0, -side])
 			shrug = 0.128 * side + 0.08 * sin(5 * angle)
-			slope = 0.24 * row + uniform(-0.11, 0.13)
+			slope = 0.216 * row + uniform(-0.157, 0.148) + 0.117 * sin(3 * angle + row)
 			reach = 1.57 + 0.051 * row
 			spill = uniform(-0.14, 0.19)
 			hem = 0.581 + slope + 0.51 * abs(side) + 0.26 * max(front, 0) + shrug + uniform(-0.156, 0.13)
@@ -95,12 +109,13 @@ def mantle(body):
 					((reach + spill) * side, hem, (1.031 + spill) * front - 0.082),
 				]
 			)
-			line += across * np.linspace(0, uniform(-0.36, 0.32), len(line))[:, None]
+			bend = 0.34 * sin(3 * angle + 0.73) + uniform(-0.19, 0.16)
+			line += across * np.array([0, -0.36 * bend, -0.19 * bend, bend, 1.23 * bend, bend + uniform(-0.19, 0.16)])[:, None]
 			widths = np.array([0.081, 0.194, 0.253, 0.229, 0.172, 0.002]) * uniform(0.79, 1.23)
 			if front > 0.71:
 				line[2:] -= [0, 0, 0.35]
 				line[3:, 1] -= [0.061, 0.143, 0.27]
-			tone = tint(("1f3031", "2e463e", "45583d", "5e6d3e")[row], uniform(0.73, 1.21))
+			tone = tint(("202530", "283335", "384336", "495333")[row], uniform(0.69, 1.17))
 			curve = sample(np.column_stack((line, widths)), 2 if row >= 2 else 1, False)
 			blade(body, curve[:, :3], curve[:, 3], normal + [0, 0.72, 0], tone, MOSS)
 			if row == 3:
@@ -115,7 +130,7 @@ def mantle(body):
 					tip = line[4] + across * uniform(0.04, 0.23) * offset + normal * 0.123
 					spine = [start, line[3] + normal * 0.046 + across * 0.089 * offset, tip, tip + [0, -uniform(0.13, 0.46), 0]]
 					blade(body, spine, [0.03, 0.093, 0.065, 0.001], normal, tint(tone, uniform(0.84, 1.33)), MOSS)
-				if index % 3 == row - 2:
+				if sin(3 * angle + row * 0.42) > 0.68 and front < 0.69:
 					frond(
 						body,
 						line[2],

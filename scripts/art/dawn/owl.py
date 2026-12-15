@@ -520,34 +520,323 @@ def add_moss(node):
     node.uv.append(np.zeros((len(p), 2)))
 
 
-def rowan(node, shelves=3, moss=True):
+def _perch_radius_lookup(wood_pts):
+    """Build a fast smooth lookup of actual sculpted perch bark radius r(x, phi) around (x, 1.936, 0.0)."""
+    mask = (np.abs(wood_pts[:, 0]) < 0.135) & (wood_pts[:, 1] > 1.84) & (wood_pts[:, 1] < 2.04)
+    pts = wood_pts[mask]
+    px = pts[:, 0]
+    py = pts[:, 1] - 1.936
+    pz = pts[:, 2]
+    pr = np.hypot(py, pz)
+    pphi = np.arctan2(pz, py)
+
+    def query(xq, phiq):
+        dphi = np.abs(np.arctan2(sin(pphi - phiq), cos(pphi - phiq)))
+        dx = np.abs(px - xq)
+        near = (dx < 0.018) & (dphi < 0.18)
+        if np.count_nonzero(near) >= 4:
+            return float(np.percentile(pr[near], 88))
+        return 0.0645
+
+    return query
+
+
+def _close_dome(node, pts, cols, style, u_uv, v_uv, reverse=False):
+    """Add strip loft and close both ends cleanly with single center vertices (zero pole slits)."""
+    rings, segs = pts.shape[:2]
+    node.strips(pts, "ffffff", style, reverse=reverse, caps=())
+    p_flat, t_flat, c_flat = node.parts[-1]
+    c_flat[:, :3] = np.broadcast_to(cols, pts.shape).reshape(-1, 3)
+    uv_flat = np.stack(np.broadcast_arrays(u_uv, v_uv), -1).reshape(-1, 2)
+
+    r0 = np.arange(segs)
+    r1 = np.arange((rings - 1) * segs, rings * segs)
+    c0, c1 = len(p_flat), len(p_flat) + 1
+    p_flat = np.vstack((p_flat, p_flat[r0].mean(axis=0), p_flat[r1].mean(axis=0)))
+    c_flat = np.vstack((c_flat, c_flat[r0].mean(axis=0), c_flat[r1].mean(axis=0)))
+    uv_flat = np.vstack((uv_flat, uv_flat[r0].mean(axis=0), uv_flat[r1].mean(axis=0)))
+    if reverse:
+        cap0 = np.column_stack((r0, np.full(segs, c0), np.roll(r0, -1)))
+        cap1 = np.column_stack((r1, np.roll(r1, -1), np.full(segs, c1)))
+    else:
+        cap0 = np.column_stack((r0, np.roll(r0, -1), np.full(segs, c0)))
+        cap1 = np.column_stack((r1, np.full(segs, c1), np.roll(r1, -1)))
+    t_flat = np.vstack((t_flat, cap0, cap1))
+    node.parts[-1] = (p_flat, t_flat, c_flat)
+    node.uv.append(uv_flat)
+
+
+def _toe_and_talon(node, r_query, x0, direction, splay, wrap_deg, r_base, r_tip, claw_len, phase):
+    """Sculpt one continuous articulated avian toe (scuted knuckles + flat sole pads kissing bark) seamlessly into a sharp curved keratin talon."""
+    segs = 20
+    theta = np.arange(segs)[None] * tau / segs
+    ct, st = cos(theta), sin(theta)
+
+    # --- Part A: Articulated scaly toe (16 stations from inside heel hub to dark horn socket) ---
+    n_toe = 16
+    s = np.linspace(0.0, 1.0, n_toe)
+    wrap_rad = np.deg2rad(wrap_deg)
+    phi_arr = direction * (0.02 + s * wrap_rad)
+    # Lateral splay along perch X, keeping outer toes strictly on bare central wood (|x| < 0.098)
+    dx_total = np.sin(splay) * (0.064 * wrap_rad)
+    x_arr = np.clip(x0 + dx_total * (s ** 0.92), -0.098, 0.098)
+
+    centers = []
+    out_dirs = []
+    tangents = []
+    sides = []
+    radii_h = []
+    radii_w = []
+    cols_toe = []
+
+    for i, si in enumerate(s):
+        xi = float(x_arr[i])
+        phi = float(phi_arr[i])
+        rs = r_query(xi, phi)
+        out_n = np.array([0.0, cos(phi), sin(phi)])
+        # Articulated phalangeal knuckles + crisp avian scutes, tapering smoothly into the ungual sheath (zero blunt step!)
+        knuckle = 0.25 * exp(-((si - 0.33) / 0.11) ** 2) + 0.22 * exp(-((si - 0.68) / 0.10) ** 2)
+        scute_ridge = 0.06 * sin(si * 36.0 + phase) * np.clip(1.0 - si * 1.1, 0.0, 1.0)
+        pad_bulge = 0.18 * exp(-((si - 0.35) / 0.12) ** 2) + 0.15 * exp(-((si - 0.70) / 0.11) ** 2)
+        sheath_taper = 1.0 - 0.24 * np.clip((si - 0.80) / 0.20, 0.0, 1.0) ** 1.4
+        base_r = (r_base * (1.0 - si) + r_tip * si) * sheath_taper
+        rh = base_r * (1.0 + knuckle + scute_ridge)
+        rw = base_r * (1.06 + 0.10 * knuckle) * (1.0 - 0.14 * np.clip((si - 0.82) / 0.18, 0.0, 1.0))
+
+        # Ventral pad thickness = 0.56 * rh -> place center at rs + 0.53 * rh so flattened sole kisses bark cleanly!
+        heel_sink = 0.0012 * exp(-(si / 0.16) ** 2)
+        c_pt = np.array([xi, 1.936, 0.0]) + out_n * (rs + 0.53 * rh - heel_sink)
+        centers.append(c_pt)
+        out_dirs.append(out_n)
+        radii_h.append((rh, pad_bulge))
+        radii_w.append(rw)
+
+        # Dorsal scutes: warm ochre tops with crisp darker inter-scute grooves -> dark horn sheath collar near s=1.0
+        scute_wave = 0.5 + 0.5 * sin(si * 36.0 + phase)
+        top_c = blend("8d5724", "e0a250", 0.28 + 0.50 * scute_wave + 0.22 * knuckle * 2.5)
+        pad_c = blend("b58246", "d3a365", 0.45 + 0.35 * pad_bulge * 3.5)
+        socket_w = np.clip((si - 0.80) / 0.20, 0.0, 1.0)
+        ring_col = np.where(st[0, :, None] >= 0.0, top_c, pad_c)
+        ring_col = blend(ring_col, "322320", socket_w * 0.94)
+        cols_toe.append(ring_col)
+
+    centers = np.asarray(centers)
+    for i in range(n_toe):
+        t_vec = centers[min(i + 1, n_toe - 1)] - centers[max(i - 1, 0)]
+        t_vec = t_vec / max(np.linalg.norm(t_vec), 1e-8)
+        o_vec = out_dirs[i]
+        # Orthogonalize side and up vectors so cross-section never twists
+        s_vec = np.cross(o_vec, t_vec)
+        s_vec = s_vec / max(np.linalg.norm(s_vec), 1e-8)
+        u_vec = np.cross(t_vec, s_vec)
+        tangents.append(t_vec)
+        sides.append(s_vec)
+        out_dirs[i] = u_vec
+
+    toe_pts = []
+    for i in range(n_toe):
+        rh, pad_b = radii_h[i]
+        rw = radii_w[i]
+        # Dorsal arch rounded (+st), ventral sole flattened firmly against bark (-st * 0.56)
+        up_off = np.where(st[0] >= 0.0, st[0] * rh, st[0] * rh * (0.56 + 0.08 * pad_b))
+        side_off = ct[0] * rw * (1.0 + 0.08 * np.clip(-st[0], 0.0, 1.0))
+        ring = centers[i] + side_off[:, None] * sides[i] + up_off[:, None] * out_dirs[i]
+        toe_pts.append(ring)
+
+    toe_pts = np.asarray(toe_pts)
+    cols_toe = np.asarray(cols_toe)
+    _close_dome(node, toe_pts, cols_toe, 0.76, np.zeros((n_toe, segs)), np.zeros((n_toe, segs)), reverse=True)
+
+    # --- Part B: Sharp curved polished keratin talon emerging seamlessly from inside the dark horn socket ---
+    n_claw = 12
+    sc = np.linspace(0.0, 1.0, n_claw)
+    t_start = tangents[-1]
+    u_start = out_dirs[-1]
+    s_start = sides[-1]
+    p_start = centers[-1] - t_start * 0.0055  # embed 5.5mm cleanly inside tapered horn sheath -> seamless transition!
+
+    claw_pts = []
+    claw_cols = []
+    for j, sj in enumerate(sc):
+        # Sickle curve: extends forward along tangent, then hooks sharply inward toward perch bark
+        arc_fwd = claw_len * (sj - 0.16 * (sj ** 2.6))
+        arc_in = -claw_len * (0.34 * (sj ** 1.85) + 0.04 * sj)
+        cp = p_start + t_start * arc_fwd + u_start * arc_in
+
+        # Local tangent/up along sickle curve
+        dfwd = 1.0 - 0.42 * (sj ** 1.6)
+        din = -(0.63 * (sj ** 0.85) + 0.04)
+        ctan = dfwd * t_start + din * u_start
+        ctan = ctan / max(np.linalg.norm(ctan), 1e-8)
+        cup = np.cross(ctan, s_start)
+        cup = cup / max(np.linalg.norm(cup), 1e-8)
+
+        # Match tapered ungual socket width seamlessly, then taper cleanly to needle-sharp tip
+        rad = r_tip * 0.82 * ((1.0 - sj) ** 0.92) + 0.0005 * sj
+        rw_c = rad * 0.82
+        rh_c = rad * 1.04
+        # Pointed ventral ridge underneath, arched dorsal spine on top
+        up_c = np.where(st[0] >= 0.0, st[0] * rh_c, st[0] * rh_c * 0.78)
+        side_c = ct[0] * rw_c * (1.0 - 0.22 * np.clip(-st[0], 0.0, 1.0))
+        claw_pts.append(cp + side_c[:, None] * s_start + up_c[:, None] * cup)
+
+        col_c = blend("3a2b28", "141016", np.clip(sj * 1.15, 0.0, 1.0))
+        claw_cols.append(np.broadcast_to(col_c, (segs, 3)))
+
+    claw_pts = np.asarray(claw_pts)
+    claw_cols = np.asarray(claw_cols)
+    _close_dome(node, claw_pts, claw_cols, 0.95, np.zeros((n_claw, segs)), np.zeros((n_claw, segs)), reverse=True)
+
+
+def add_feet(node, wood_pts):
+    """Build fixed zygodactyl owl feet (W1–W4, E1–E4 + ankle/heel hubs) anchored cleanly on bare central perch wood."""
+    r_query = _perch_radius_lookup(wood_pts)
+    segs = 24
+    theta = np.arange(segs)[None] * tau / segs
+    ct, st = cos(theta), sin(theta)
+
+    # Foot centers: W at x=-0.062, E at x=+0.060
+    foot_specs = [
+        # (x0, toes: list of (dir, splay, wrap_deg, r_base, r_tip, claw_len, phase))
+        (-0.062, [
+            (+1, +0.18, 63.0, 0.0114, 0.0076, 0.030, 0.4),   # W1 inner forward
+            (+1, -0.38, 71.0, 0.0120, 0.0078, 0.033, 1.7),   # W2 outer forward
+            (-1, -0.16, 57.0, 0.0108, 0.0074, 0.028, 3.1),   # W3 inner rear hallux
+            (-1, +0.42, 66.0, 0.0112, 0.0075, 0.030, 4.5),   # W4 outer rear opposing
+        ]),
+        (+0.060, [
+            (+1, -0.15, 67.0, 0.0116, 0.0077, 0.031, 0.9),   # E1 inner forward
+            (+1, +0.40, 74.0, 0.0118, 0.0078, 0.033, 2.3),   # E2 outer forward
+            (-1, +0.18, 59.0, 0.0108, 0.0074, 0.028, 3.8),   # E3 inner rear hallux
+            (-1, -0.38, 64.0, 0.0112, 0.0075, 0.029, 5.1),   # E4 outer rear opposing
+        ]),
+    ]
+
+    for x0, toes in foot_specs:
+        rs_top = r_query(x0, 0.0)
+        y_bark = 1.936 + rs_top
+        # Solid plantar heel pad + fixed tarsal ankle core rising up inside feathered shank (y_bark..y_bark+0.048)
+        stations = [
+            (y_bark + 0.0005, 0.015, 0.018, "bc8848"),
+            (y_bark + 0.0055, 0.019, 0.022, "ca904a"),
+            (y_bark + 0.012, 0.017, 0.019, "b87c3b"),
+            (y_bark + 0.021, 0.015, 0.016, "8a5e32"),
+            (y_bark + 0.034, 0.014, 0.015, "5c422c"),
+            (y_bark + 0.048, 0.012, 0.013, "4a3526"),
+        ]
+        hub_pts = []
+        hub_cols = []
+        for yk, rx, rz, col_hex in stations:
+            # Conform lowest plantar ring slightly to perch curvature
+            dip = -0.0028 * (st[0] ** 2) if yk < y_bark + 0.008 else 0.0
+            ring = np.column_stack((
+                x0 + ct[0] * rx,
+                np.full(segs, yk) + dip,
+                -0.002 + st[0] * rz,
+            ))
+            hub_pts.append(ring)
+            hub_cols.append(np.broadcast_to(rgb(col_hex), (segs, 3)))
+        _close_dome(node, np.asarray(hub_pts), np.asarray(hub_cols), 0.76, np.zeros((len(stations), segs)), np.zeros((len(stations), segs)), reverse=False)
+
+        for toe_cfg in toes:
+            _toe_and_talon(node, r_query, x0, *toe_cfg)
+
+
+def add_shanks(node):
+    """Build feathered shanks AW (x=-0.062) and AE (x=+0.060) in Breast-local space (y=0 at world y=2.00)."""
+    segs = 28
+    theta = np.arange(segs)[None] * tau / segs
+    ct, st = cos(theta), sin(theta)
+
+    for x0, phase in ((-0.062, 0.3), (+0.060, 2.4)):
+        # Local Y from +0.010 (compressing softly over fixed ankle) up to +0.135 (entering belly by >0.05m)
+        # Width tapers from 0.080m (rx=0.040) entering belly down to 0.038m (rx=0.019) at ankle!
+        prof = [
+            (0.010, 0.0185, 0.0205, 0.003),
+            (0.018, 0.0225, 0.0245, 0.004),
+            (0.035, 0.0265, 0.0295, 0.005),
+            (0.060, 0.0315, 0.0355, 0.006),
+            (0.092, 0.0365, 0.0410, 0.005),
+            (0.125, 0.0400, 0.0445, 0.004),
+            (0.145, 0.0340, 0.0380, 0.002),
+        ]
+        n_st = len(prof)
+        pts = []
+        cols = []
+        u_arr = []
+        v_arr = []
+        for idx, (yl, rx, rz, z_off) in enumerate(prof):
+            t_norm = idx / (n_st - 1)
+            # Soft layered contour down scallops hugging the ankle at bottom, fuller feathery thighs above
+            scallop = 1.0 + 0.055 * sin(7 * theta[0] + phase + 0.5 * idx) + 0.03 * cos(11 * theta[0] - phase)
+            hem_dip = -0.0045 * np.abs(sin(3.5 * theta[0] + phase)) * (1.0 - t_norm) ** 2.2
+            ring = np.column_stack((
+                x0 + ct[0] * rx * scallop,
+                np.full(segs, yl) + hem_dip,
+                z_off + st[0] * rz * scallop,
+            ))
+            pts.append(ring)
+
+            # Warm cream-buff ankle down transitioning to soft tawny-streaked upper thigh feathers
+            front_w = np.clip(0.5 + 0.5 * st[0], 0.0, 1.0)
+            streak = (0.5 + 0.5 * sin(8 * theta[0] + phase)) ** 2.2
+            base_c = blend("c69c6d", "ebd7b6", 0.35 + 0.65 * front_w)
+            base_c = blend(base_c, "7d4c2e", streak * (0.18 + 0.32 * t_norm) * (1.0 - 0.45 * front_w))
+            base_c = blend(base_c, "dfcaa5", (1.0 - t_norm) * 0.35)
+            cols.append(base_c)
+            u_arr.append(sin(theta[0] * 4.0 + phase))
+            v_arr.append(np.full(segs, t_norm))
+
+        _close_dome(node, np.asarray(pts), np.asarray(cols), 0.38, np.asarray(u_arr), np.asarray(v_arr), reverse=False)
+
+
+def rowan(node, shelves=3, moss=True, feet=True):
     rowan_bare(node)
+    wood_pts = node.parts[0][0].copy()
     if moss:
         add_moss(node)
     if shelves > 0:
         add_brackets(node, count=shelves)
+    if feet:
+        add_feet(node, wood_pts)
 
 
-def build(shelves=3, moss=True, output="modeling/owl/study.glb", only_brackets=False):
+def build(shelves=3, moss=True, feet=True, shanks=True, output="modeling/owl/study.glb", only_brackets=False, only_feet=False):
     nodes.clear()
     root = Joint("Sentinel")
     tree = Joint("Rowan", root)
     if only_brackets:
         add_brackets(tree, count=shelves)
+    elif only_feet:
+        # Query real perch geometry on a throwaway node, then export ONLY feet (Rowan) + Shanks (under Breast)
+        tmp = Joint("_tmp")
+        rowan_bare(tmp)
+        wood_pts = tmp.parts[0][0].copy()
+        nodes.pop()
+        add_feet(tree, wood_pts)
+        breast = Joint("Breast", root, (0.0, 2.0, 0.0))
+        sh = Joint("Shanks", breast, (0.0, 0.0, 0.0))
+        add_shanks(sh)
     else:
-        rowan(tree, shelves=shelves, moss=moss)
+        rowan(tree, shelves=shelves, moss=moss, feet=feet)
+        if shanks:
+            breast = Joint("Breast", root, (0.0, 2.0, 0.0))
+            sh = Joint("Shanks", breast, (0.0, 0.0, 0.0))
+            add_shanks(sh)
     export(Path(output), separate=True, reach=0.055)
 
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "full"
     if mode == "bare":
-        build(shelves=0, moss=True, output="modeling/owl/study.glb")
+        build(shelves=0, moss=True, feet=False, shanks=False)
     elif mode == "two":
-        build(shelves=2, moss=True, output="modeling/owl/study.glb")
+        build(shelves=2, moss=True, feet=False, shanks=False)
     elif mode == "three":
-        build(shelves=3, moss=True, output="modeling/owl/study.glb")
+        build(shelves=3, moss=True, feet=False, shanks=False)
     elif mode == "brackets_only":
-        build(shelves=3, moss=False, output="modeling/owl/study.glb", only_brackets=True)
+        build(shelves=3, moss=False, feet=False, shanks=False, only_brackets=True)
+    elif mode == "feet_only":
+        build(only_feet=True)
     else:
-        build(shelves=3, moss=True, output="modeling/owl/study.glb")
+        build(shelves=3, moss=True, feet=True, shanks=True)

@@ -23,7 +23,7 @@ func _run() -> void:
 
 func shot(label: String, center: Vector3, size: float, direction: Vector3, meshes: Array, mode := "", cut := "") -> void:
 	for part in materials:
-		part.visible = part.name in meshes or part.name == &"Breast" and &"Head" in meshes
+		part.visible = part.name in meshes or (part.name == &"Breast" and (&"Head" in meshes or &"Shanks" in meshes))
 		part.layers = 1 if part.name in meshes else 2
 		part.material_override = materials[part]
 		if mode or cut:
@@ -78,3 +78,27 @@ func compare_shot() -> void:
 	var tag := OS.get_cmdline_user_args()[3]
 	await shot(tag + "_front", Vector3(-.15,1.28,0), 2.95, Vector3.BACK, tree)
 	await shot(tag + "_fl", Vector3(-.15,1.28,0), 2.95, Vector3(-.72,.15,1), tree)
+
+func feet() -> void:
+	var all_n := [&"Rowan", &"Shanks"]
+	var center := Vector3(0.0, 1.98, 0.0)
+	await shot("f1_front", center, .36, Vector3(0.0, 0.22, 1.0), all_n)
+	await shot("f2_back", center, .36, Vector3(0.0, 0.22, -1.0), all_n)
+	await shot("f3_right", center, .34, Vector3(1.0, 0.14, 0.12), all_n)
+	await shot("f4_left", center, .34, Vector3(-1.0, 0.14, 0.12), all_n)
+	await shot("f5_low", center, .36, Vector3(0.18, -0.58, 1.0), all_n)
+	await shot("f6_rear_low", center, .36, Vector3(-0.18, -0.58, -1.0), all_n)
+	# Max breathing stretch pose check (_breast.scale.y = 1.041)
+	var breast := model.find_child("Breast", true, false) as Node3D
+	if breast:
+		breast.scale.y = 1.041
+	await shot("f7_breath", center, .36, Vector3(0.25, 0.15, 1.0), all_n)
+
+func feet_isolated() -> void:
+	var isolated := [&"Rowan", &"Shanks"]
+	var center := Vector3(0.0, 1.99, 0.0)
+	await shot("fi1_top", center, .32, Vector3(0.0, 1.0, 0.25), isolated)
+	await shot("fi2_under", center, .32, Vector3(0.0, -1.0, 0.22), isolated)
+	await shot("fi3_endon_e", center, .30, Vector3(1.0, 0.08, 0.0), isolated)
+	await shot("fi4_endon_w", center, .30, Vector3(-1.0, 0.08, 0.0), isolated)
+	await shot("fi5_rear", center, .32, Vector3(0.0, 0.18, -1.0), isolated)

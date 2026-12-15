@@ -1,0 +1,55 @@
+extends SceneTree
+
+const Troll := preload("res://scenes/dawn/troll/troll.gd")
+const Lamp := preload("res://scenes/dawn/troll/lantern.gd")
+var camera := Camera3D.new()
+var folder: String
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	seed(31)
+	folder = OS.get_cmdline_user_args()[0]
+	var pose := preload("res://modeling/crag/pose.gd").new()
+	root.add_child(pose)
+	var troll := pose.get_child(0) as Troll
+	var lamp := troll.get_child(1) as Lamp
+	root.add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.environment = Environment.new()
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	camera.environment.ambient_light_energy = 0.39
+	var sun := DirectionalLight3D.new()
+	camera.add_child(sun)
+	sun.rotation_degrees = Vector3(-39, 39, 0)
+	sun.shadow_enabled = true
+	var clay := StandardMaterial3D.new()
+	clay.albedo_color = Color("b8ad9e")
+	for mesh: MeshInstance3D in troll.find_children("*", "MeshInstance3D", true, false):
+		mesh.material_override = clay
+	troll._flame.hide()
+	lamp._beam.hide()
+	var west := troll._sides[0]
+	await _view("palm", lamp.global_position, -lamp.global_basis.z + Vector3.DOWN * 0.64 - lamp.global_basis.x, 1.65)
+	lamp.hide()
+	troll._sack.hide()
+	await _view("curl", west.hand.to_global(Lamp.GRIP), -lamp.global_basis.z + Vector3.DOWN * 0.64 - lamp.global_basis.x, 1.65)
+	await _view("clay", Vector3(0, 2.45, 0.3), Vector3(1, 0.23, 2), 6.5)
+	troll.animate(0, 0, &"roar", 0.56)
+	await _view("throat", troll._jaw.global_position, Vector3(0.7, -0.55, 1), 2.7)
+	troll.animate(0, 0, &"grab", 0.55)
+	await _view("knees", Vector3(0, 0.69, 0), Vector3(-1, -0.38, 1), 3.8)
+	troll.animate(0, 0, &"idle", 0)
+	for part: Node3D in troll._body.get_children():
+		part.hide()
+	await _view("shell", troll._body.to_global(Vector3(0, 1.15, 0)), Vector3(1, 0.1, -1.6), 4.85)
+	quit()
+
+func _view(label: String, center: Vector3, direction: Vector3, size: float) -> void:
+	camera.size = size
+	camera.look_at_from_position(center + direction.normalized() * 12, center)
+	await RenderingServer.frame_post_draw
+	var error := root.get_texture().get_image().save_webp(folder.path_join(label + ".webp"), true, 0.95)
+	if error != OK:
+		quit(error)

@@ -8,6 +8,7 @@ from embreex.rtcore_scene import EmbreeScene
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/art/dawn/troll"))
 from build import CRAG, Joint, nodes, proportion, torso
+from palette import LEATHER
 
 
 class Patch:
@@ -54,6 +55,18 @@ torso(Joint("Body", Joint("Elder"), (0, 1.58, 0)), CRAG)
 proportion(nodes, CRAG)
 patterns = {}
 for node in nodes:
+    if node.name == "Body":
+        shell, *gear = node.parts
+        coat = Patch(shell)
+        sling, = (vertices for vertices, _, paint in gear if paint[0, 3] == LEATHER and np.ptp(vertices[:, 1]) > 2)
+        rails = sling.reshape(-1, 8, 3)[:, [1, 4]]
+        assert np.all((rails[0, :, 1] > 0.23) & (rails[0, :, 1] < 0.4))
+        face = rails[rails[:, :, 1].min(axis=1) > 0.45].reshape(-1, 3)
+        direction = (face - [0, 1.31, 0]) * [0.35, 0.65, 1]
+        direction /= np.linalg.norm(direction, axis=1)[:, None]
+        clearance = coat.scene.run((face + direction * 0.6).astype("f"), -direction.astype("f"), query="DISTANCE") - 0.6
+        print("Piping clearance", clearance.min(), clearance.max())
+        assert np.all((clearance > 0) & (clearance < 0.12))
     for index, (vertices, _, _) in enumerate(node.parts):
         pattern = (vertices - vertices.mean(axis=0)).round(5)
         pattern[pattern == 0] = 0

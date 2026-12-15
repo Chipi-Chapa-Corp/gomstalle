@@ -86,6 +86,10 @@ def sling(body):
         assert np.all((distance > 0) & (distance < 1.4))
         relief = np.tile(section[:, 1], len(leather))
         points += normal * (0.73 - distance + 0.73 * relief)[:, None]
+        width, depth = section.T
+        under_belt = np.column_stack((0.649 + 0.79 * width, 0.306 + width * 0.12, 0.659 - 0.321 * width + depth * 0.47))
+        along = np.linspace(0, 1, 8)[:, None, None]
+        leather[:8] = under_belt * (1 - along) + leather[7] * along
 
     belt(body, tension=0.009)
     harness(body, conform)

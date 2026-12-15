@@ -2,8 +2,12 @@ from math import cos, sin, tau
 
 import numpy as np
 
-from palette import NAIL, SKIN, SKIN_TONE
+from kin import PLANS
+from palette import ELDER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, rgb, rounded, unit
+
+
+CARRY_SCALE = np.prod([PLANS[ELDER][joint] for joint in ("Body", "Arm", "Fore", "Hand")], axis=0)
 
 
 def nail(hand, center, axis, outward, radius, length):
@@ -38,10 +42,10 @@ def thumb(hand, side, grip, claw, carrying):
             (-0.388, -0.212, -0.213),
             (-0.352, -0.201, -0.312),
             (-0.29, -0.224, -0.384),
-            (-0.201, -0.244, -0.398),
-            (-0.12, -0.241, -0.407),
-            (-0.058, -0.239, -0.411),
-            (-0.02, -0.241, -0.418),
+            (-0.201, -0.198, -0.412),
+            (-0.12, -0.156, -0.431),
+            (-0.058, -0.155, -0.435),
+            (-0.02, -0.166, -0.442),
         ]
     points[:, 0] *= side
     width = np.array([0.136, 0.174, 0.159, 0.119, 0.122, 0.103, 0.112, 0.101, 0.082, 0.021])
@@ -107,26 +111,29 @@ def fingers(hand, side, grip, knotted, claw):
         sizes = (1.096, 1.009, 0.877, 0.937, 1.026, 0.941, 0.804, 0.84, 0.824, 0.781, 0.614, 0.071)
         last = 0
         for index, progress in enumerate((0.051, 0.15, 0.325, 0.396, 0.489, 0.576, 0.676, 0.745, 0.815, 0.929, 0.984, 1.018)):
-            angle = angles[index]
-            lateral = np.array([side * cos(splay), sin(splay), 0])
-            down = np.array([side * sin(splay), -cos(splay), 0])
-            axis = down * cos(angle) - np.array([0, 0, sin(angle)])
-            normal = down * sin(angle) + np.array([0, 0, cos(angle)])
-            center += axis * length * (progress - last)
             radius = width * sizes[index]
             if carrying:
-                angle = (-0.08, 0.31, 0.72, 1.11, 1.54, 1.98, 2.42, 2.91, 3.37, 3.81, 4.12, 4.32)[index]
-                angle += (-0.09, 0.11, -0.07, -0.29)[digit] * progress
-                normal = np.array([0, -sin(angle) / 1.238, cos(angle) / 0.828])
-                axis = np.array([0, -cos(angle), -sin(angle)])
-                center = np.array([(digit - 1.5) * 0.201, -0.461 / 1.238, -0.267 / 0.828]) + normal * (0.069 + radius)
+                angle = (-0.08, 0.34, 0.78, 1.24, 1.7, 2.19, 2.71, 3.19, 3.67, 4.12, 4.54, 4.82)[index]
+                angle += (-0.13, 0.07, -0.24, -0.61)[digit] * progress
+                normal = np.array([0, -sin(angle), cos(angle)]) / CARRY_SCALE
+                axis = np.array([0, -cos(angle), -sin(angle)]) / CARRY_SCALE
+                center = np.array([(digit - 1.5) * 0.166, -0.461, -0.267]) / CARRY_SCALE + normal * (0.067 + radius)
                 lateral = np.array([side, 0, 0])
+            else:
+                angle = angles[index]
+                lateral = np.array([side * cos(splay), sin(splay), 0])
+                down = np.array([side * sin(splay), -cos(splay), 0])
+                axis = down * cos(angle) - np.array([0, 0, sin(angle)])
+                normal = down * sin(angle) + np.array([0, 0, cos(angle)])
+                center += axis * length * (progress - last)
             ring = lateral * rounded(np.cos(phase), 0.71) * 0.931 + normal * rounded(np.sin(phase), 0.685)
             rows.append(center + ring * radius)
             last = progress
-            if index == (9 if carrying else 8):
+            if carrying and index == 9:
+                nail(hand, center, axis, normal, radius * 1.085, length * 0.127)
+            elif not carrying and index == 8:
                 nail(hand, center + axis * length * 0.012, axis, normal, radius, length * 0.145 * claw)
-            if knotted:
+            if knotted and not (carrying and index >= 8):
                 ridge = np.maximum(0, np.sin(phase)) ** 3
                 swelling = 0.27 if index in (1, 5) else 0.07
                 rows[-1] += normal * radius * ridge * (swelling + 0.06 * np.sin(phase * 5 + digit + side))

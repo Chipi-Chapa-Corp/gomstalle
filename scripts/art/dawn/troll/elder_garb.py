@@ -183,7 +183,7 @@ def boot(shin, tag, side):
 		count = angle.shape[1]
 		edge = np.arange(count - 1)
 		lip = np.stack((edge, edge + 1, 2 * count - 1 - edge, edge + 1, 2 * count - 2 - edge, 2 * count - 1 - edge), axis=1).reshape(-1, 3)
-		shin.parts[-1] = vertices, np.vstack((faces, lip, lip[:, ::-1] + len(vertices) - 2 * count)), colors
+		shin.parts[-1] = vertices, np.vstack((faces, lip[:, ::-1], lip + len(vertices) - 2 * count)), colors
 		return surface
 
 	twist = 0.086 * side * (height + 0.72)

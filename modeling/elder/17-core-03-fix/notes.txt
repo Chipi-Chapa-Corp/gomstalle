@@ -1,0 +1,3 @@
+Rear shows four full nail plates over curled pads, with the opposing thumb crossing the tips. Left, the handle now exits the fist at its center. Grip test compares hand and brass triangles at 46 locations per pose, tolerance .006. Rest, lift and tuck pass. Both boot rims now face outward and the front upper edge catches the light. The belt blank and untouched surrounding gear retain their positions.
+
+GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

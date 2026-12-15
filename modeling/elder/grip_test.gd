@@ -12,7 +12,9 @@ func _run() -> void:
 	elder.setup()
 	elder.add_child(lantern)
 	lantern.setup(elder, elder._sides[0].hand)
-	_check_carry(elder._sides[0].hand)
+	for pose: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.UP]:
+		lantern.pose(1.0, pose.x, pose.y)
+		_check_carry(elder._sides[0].hand)
 	for failure in failures:
 		push_error(failure)
 	print("Carry failures ", failures.size())
@@ -36,13 +38,22 @@ func _check_carry(hand: MeshInstance3D) -> void:
 		faces.append(posed[index])
 	var skin := TriangleMesh.new()
 	skin.create_from_faces(faces)
+	var handle := lantern.mesh.generate_triangle_mesh()
 	for offset: float in [-0.25, -0.084, 0.084, 0.25]:
-		var center := hand.to_local(lantern.to_global(Vector3.BACK * offset))
-		for direction: Vector3 in [Vector3.DOWN, Vector3.FORWARD, Vector3.BACK]:
-			var hit := skin.intersect_segment(center, center + direction * 0.145)
-			_expect(not hit.is_empty(), "Missing finger around handle at %s toward %s" % [offset, direction])
-			if not hit.is_empty():
-				_expect(center.distance_to(hit.position) > 0.048, "Handle cuts through finger at %s" % offset)
+		var origin := Vector3.BACK * offset
+		var center := hand.to_local(lantern.to_global(origin))
+		for angle in 13:
+			if angle > 10 and offset != 0.25:
+				continue
+			var radial := Vector3.BACK.rotated(Vector3.RIGHT, angle * TAU / 16)
+			var endpoint := center + radial * 0.145
+			var hit := skin.intersect_segment(center, endpoint)
+			var brass := handle.intersect_segment(origin, lantern.to_local(hand.to_global(endpoint)))
+			var location := "%s, sector %s" % [offset, angle]
+			_expect(not hit.is_empty() and not brass.is_empty(), "Missing contact at " + location)
+			if not hit.is_empty() and not brass.is_empty():
+				var gap := center.distance_to(hit.position) - origin.distance_to(brass.position)
+				_expect(absf(gap) < 0.006, "Grip gap %s at %s" % [gap, location])
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition and message not in failures:

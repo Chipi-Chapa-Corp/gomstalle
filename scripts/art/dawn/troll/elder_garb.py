@@ -126,8 +126,8 @@ def belt(body):
 	center = np.column_stack((1.023 * np.sin(angle), 0.31 + 0.034 * np.sin(2 * angle), 0.834 * np.cos(angle)))
 	center[:, 0] *= 1 + 0.128 * np.cos(angle) ** 2
 	center[:, 2] *= 1 + 0.139 * np.sin(angle) ** 2
-	center = np.vstack(([[0.271, 0.30, 0.831]], center, [[-0.252, 0.30, 0.847]]))
-	body.path("57352b", center, 0.032, 12, 2, LEATHER, up=(0, 1, 0), aspect=3.97, shape=0.43)
+	center = np.vstack(([[0.271, 0.30, 0.831]], center))
+	belt_end(body, center)
 	for side in (-1, 1):
 		level = 0.30 + side * 0.081
 		fold = [(0.335, level, 0.807), (0.201, level, 0.837), (0.153, level, 0.89), (0.181, level, 0.943), (0.268, level, 0.931), (0.39, level, 0.821)]
@@ -155,42 +155,34 @@ def belt(body):
 		METAL,
 		up=(0, 1, 0),
 	)
-	belt_end(body)
-	body.path(
-		"805236",
-		[(0.431, 0.30, 0.749), (0.425, 0.456, 0.779), (0.426, 0.461, 0.951), (0.428, 0.404, 0.98), (0.435, 0.186, 0.975), (0.433, 0.161, 0.906), (0.432, 0.162, 0.78)],
-		0.02,
-		10,
-		4,
-		LEATHER,
-		True,
-		(1, 0, 0),
-		aspect=2.21,
-		shape=0.48,
+	keeper = np.array(
+		[(0.431, 0.30, 0.728), (0.425, 0.473, 0.779), (0.426, 0.481, 0.957), (0.428, 0.404, 0.993), (0.435, 0.186, 0.986), (0.433, 0.152, 0.906), (0.432, 0.157, 0.76)]
 	)
+	body.path("805236", keeper, 0.018, 10, 4, LEATHER, True, (1, 0, -0.46), aspect=1.98, shape=0.48)
+	for level in (0.194, 0.242, 0.36, 0.407):
+		body.path(CORD, [(0.311, level, 0.86), (0.333, level, 0.912), (0.359, level, 0.885), (0.358, level, 0.80)], 0.009, 6, 3, HEMP, up=(0, 1, 0))
 
 
-def belt_end(body):
+def belt_end(body, band):
 	holes = [(-0.058, 0.053), (0.121, 0.033), (0.309, 0.03)]
 	x = np.concatenate(([-0.286, -0.212, -0.153], *[center + radius * np.linspace(-1, 1, 9) for center, radius in holes], [0.395, 0.459, 0.531, 0.582, 0.606]))
 	depth = np.interp(x, [-0.286, -0.16, -0.058, 0.067, 0.221, 0.342, 0.46, 0.606], [0.836, 0.875, 0.956, 1.003, 1.012, 0.976, 0.914, 0.833])
 	height = 0.30 + 0.025 * np.maximum(0, x)
 	width = np.interp(x, [0.39, 0.46, 0.531, 0.582, 0.606], [0.124, 0.119, 0.098, 0.055, 0.012])
 	opening = np.maximum.reduce([0.032 * np.sqrt(np.clip(1 - ((x - center) / radius) ** 2, 0, 1)) for center, radius in holes])
+	center = np.vstack((band, np.column_stack((x, height, depth))))
+	outward, vertical = path_axes(center, False, (0, 1, 0))
+	opening = np.pad(opening, (len(band), 0))
+	width = np.pad(width, (len(band), 0), constant_values=0.126)
 	for side in (-1, 1):
-		strip = np.stack(
-			[
-				np.column_stack((x, height + side * edge, depth + dz))
-				for edge, dz in [(opening, 0.023), (width - 0.009, 0.023), (width, 0.014), (width, -0.015), (width - 0.009, -0.023), (opening, -0.023)]
-			],
-			axis=1,
-		)
+		section = [(opening, 0.023), (width - 0.009, 0.023), (width, 0.014), (width, -0.015), (width - 0.009, -0.023), (opening, -0.023)]
+		strip = np.stack([center + vertical * side * edge[:, None] + outward * dz for edge, dz in section], axis=1)
 		body.strips(strip, "69402d", LEATHER, reverse=side < 0, caps=(0, -1))
 		vertices, faces, colors = body.parts[-1]
 		keep = np.ones(len(faces), dtype=bool)
 		keep[10:-8:12] = keep[11:-8:12] = (opening[1:] + opening[:-1]) > 0.001
 		body.parts[-1] = vertices, faces[keep], colors
-		body.path("ae7242", strip[:, 1], 0.009, 6, 1, LEATHER)
+		body.path("96603b", strip[:, 1], 0.009, 6, 1, LEATHER, up=(0, 1, 0))
 
 
 def boot(shin, tag, side):

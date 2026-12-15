@@ -1,0 +1,3 @@
+Section at .301 and .382 now traces one continuous band behind the rail, rising through the opening, seated over the fixed folds and through the angled keeper. Four stitches catch the tabs. Triangle intersection check shows the pin contacts rail and eye and clears both halves of the strap. Keeper bears on the upper edge and clears both layers at the section planes. Front shows a short bright line on the shoulder strap near the tip, check this crossing. Back, hand, side and feet retain their poses.
+
+GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

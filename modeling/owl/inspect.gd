@@ -52,6 +52,7 @@ func trunk() -> void:
 	await shot("a3", Vector3(-.34,1.98,0), .63, Vector3(.66,1,-1), tree)
 	await shot("a3w", Vector3(-.40,2.14,-.03), .34, Vector3(.66,1,-1), tree, "wire")
 	await shot("a4", Vector3(-.21,1.49,0), 1.21, Vector3.BACK, tree, "clay", "if(p.z>0.) discard;")
+	await shot("a4w", Vector3(-.18,1.84,0), .44, Vector3(.2,-.35,1), tree, "wire")
 	await shot("a5", Vector3(-.38,1.54,-.12), .55, Vector3(-.35,.8,-1), tree)
 	await shot("a6", Vector3(.02,1.16,.14), .55, Vector3(.8,.85,1), tree)
 	await shot("a7", Vector3(.34,2.00,.04), .32, Vector3(1,.82,.39), tree)

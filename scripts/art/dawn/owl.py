@@ -68,8 +68,8 @@ def wood(node, path, break_fn, split, phase, faces, trunk=False, flare=0.0, trim
         strength = 0.78 + 0.22 * np.clip((y + 0.04) / 0.26, 0.0, 1.0)
     else:
         if phase == 0:
-            # Smooth front perch span without a deep horizontal groove
-            strength = 0.16 + 0.36 * np.clip((abs(center[:, :1]) - 0.13) / 0.16, 0.0, 1.0)
+            # Smooth front perch span without a horizontal clay ridge
+            strength = 0.05 + 0.22 * np.clip((abs(center[:, :1]) - 0.16) / 0.18, 0.0, 1.0)
         if flare > 0.0:
             near = exp(-np.maximum(length - trim_len, 0.0) / 0.15)
             radial_unit = right * cos(angle)[..., None] + normal * sin(angle)[..., None]
@@ -81,8 +81,8 @@ def wood(node, path, break_fn, split, phase, faces, trunk=False, flare=0.0, trim
     shell = center[:, None] + size[..., None] * radial
 
     if gusset > 0.0 and not trunk:
-        down = np.clip(-radial[..., 1], 0.0, 1.0) ** 1.15
-        arch_env = exp(-((center[:, 0:1] + 0.135) / 0.085) ** 2)
+        down = np.clip(-radial[..., 1], 0.0, 1.0) ** 1.25
+        arch_env = np.clip((-0.065 - center[:, 0:1]) / 0.14, 0.0, 1.0) ** 1.65
         shell[..., 1] -= gusset * arch_env * down
 
     tear = break_fn(angle)
@@ -200,18 +200,33 @@ def graft(node):
 
         edges = np.vstack([np.roll(faces, k, axis=1)[:, :2] for k in range(3)])
         ring1 = np.unique(edges[np.isin(edges[:, 0], rim), 1])
-        smooth_pos = np.unique(np.r_[rim, ring1, end, end + perimeter, end + 2 * perimeter])
-        smooth_uv = np.unique(np.r_[rim, ring1, end, end + perimeter, end + 2 * perimeter, end + 3 * perimeter])
+        ring1 = ring1[~np.isin(ring1, np.r_[rim, end])]
+        ring2 = np.unique(edges[np.isin(edges[:, 0], ring1), 1])
+        ring2 = ring2[~np.isin(ring2, np.r_[rim, ring1, end])]
 
-        for subset, passes, weight in ((smooth_pos, 10, 0.56), (smooth_uv, 10, 0.6)):
-            a, b = edges[np.isin(edges[:, 0], subset)].T
-            deg = np.bincount(a, minlength=len(points))
-            targets = (points, colors) if subset is smooth_pos else (uv,)
-            for values in targets:
-                for _ in range(passes):
-                    sums = np.zeros_like(values)
-                    np.add.at(sums, a, values[b])
-                    values[subset] = (1.0 - weight) * values[subset] + weight * sums[subset] / deg[subset, None]
+        pos_layers = [
+            (rim, 0.58),
+            (end, 0.58),
+            (ring1, 0.44),
+            (end + perimeter, 0.50),
+            (ring2, 0.24),
+            (end + 2 * perimeter, 0.38),
+            (end + 3 * perimeter, 0.26),
+            (end + 4 * perimeter, 0.14),
+        ]
+        all_pos = np.unique(np.concatenate([layer for layer, _ in pos_layers]))
+        w_map = np.zeros(len(points))
+        for layer, w_val in pos_layers:
+            w_map[layer] = np.maximum(w_map[layer], w_val)
+
+        a, b = edges[np.isin(edges[:, 0], all_pos)].T
+        deg = np.bincount(a, minlength=len(points))
+        for values in (points, colors, uv):
+            for _ in range(12):
+                sums = np.zeros_like(values)
+                np.add.at(sums, a, values[b])
+                w_col = w_map[all_pos, None]
+                values[all_pos] = (1.0 - w_col) * values[all_pos] + w_col * sums[all_pos] / deg[all_pos, None]
 
     used, remap = np.unique(faces.ravel(), return_inverse=True)
     node.parts = [(points[used], remap.reshape(-1, 3), colors[used])]
@@ -258,11 +273,11 @@ def rowan(node):
         (-0.415, 2.12, -0.038, 0.098),
     ], r6_break, 0.145, 1.92, 96, trunk=True)
 
-    # Sturdy Perch P with sweeping arched underside collar and smooth level seat (top=2.00)
+    # Sturdy Perch P with smooth monotonic concave underside collar and level seat (top=2.00)
     wood(node, [
-        (-0.315, 1.66, -0.020, 0.138),
-        (-0.225, 1.80, -0.012, 0.114),
-        (-0.148, 1.895, -0.004, 0.084),
+        (-0.315, 1.66, -0.020, 0.136),
+        (-0.225, 1.805, -0.012, 0.112),
+        (-0.148, 1.90, -0.004, 0.082),
         (-0.082, 1.936, 0.0, 0.066),
         (-0.035, 1.936, 0.0, 0.064),
         (0.045, 1.936, 0.0, 0.064),
@@ -270,7 +285,7 @@ def rowan(node):
         (0.205, 1.958, 0.022, 0.055),
         (0.315, 1.992, 0.048, 0.041),
         (0.415, 2.045, 0.042, 0.028),
-    ], p_break, 0.052, 0.0, 48, flare=0.44, trim_len=0.14, gusset=0.062)
+    ], p_break, 0.052, 0.0, 48, flare=0.34, trim_len=0.14, gusset=0.044)
 
     # Lower east-front sweeping limb S (+Z depth)
     wood(node, [

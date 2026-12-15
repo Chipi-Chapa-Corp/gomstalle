@@ -7,7 +7,6 @@ from elder_garb import belt
 from palette import METAL
 from sculpt import Joint
 
-
 body = Joint("Body")
 belt(body)
 image = Image.new("RGB", (1080, 720), "#20282f")

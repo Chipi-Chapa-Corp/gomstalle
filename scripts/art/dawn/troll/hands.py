@@ -6,7 +6,6 @@ from kin import PLANS
 from palette import ELDER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, rgb, rounded, unit
 
-
 CARRY_SCALE = np.prod([PLANS[ELDER][joint] for joint in ("Body", "Arm", "Fore", "Hand")], axis=0)
 
 

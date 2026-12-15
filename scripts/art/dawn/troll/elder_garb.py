@@ -85,8 +85,8 @@ def coat(body, breeches):
 	belt(body)
 	strap = np.array(
 		[
-			(0.689, 0.222, 0.619),
-			(0.621, 0.361, 0.758),
+			(0.689, 0.263, 0.472),
+			(0.621, 0.414, 0.58),
 			(0.552, 0.592, 0.786),
 			(0.314, 0.919, 0.903),
 			(0.033, 1.217, 0.991),
@@ -223,14 +223,19 @@ def boot(shin, tag, side):
 	welt = np.vstack((sole[:, 0], sole[::-1, 16]))
 	welt[:, 1] += 0.048
 	foot.path("9d633e", welt, 0.024, 8, 2, LEATHER, True, (0, 1, 0), shape=0.68)
-	counter = upper[:15, :17].copy()
-	counter[:, :, 0] += 0.014 * across[:17]
-	counter[:, :, 1] += 0.01 * rise[:17]
-	counter[:, :, 2] -= 0.012
-	for edge in (0, 16):
-		path = counter[:, edge].copy()
-		path[:, 1] += np.linspace(0.1, 0.008, len(path))
-		foot.path("533125", path, 0.031, 9, 2, LEATHER, up=(0, 1, 0), aspect=2.24, shape=0.53)
+	for index in range(1, len(welt) - 1, 2):
+		start, end = welt[index : index + 2]
+		middle = (start + end) * 0.5
+		foot.path("ce985e", [start, middle + [0, 0.029, 0], end], 0.007, 5, 3, HEMP, up=(0, 1, 0))
+	heel = np.vstack((welt[14::-1], welt[:-16:-1]))
+	turn = np.linspace(-1, 1, len(heel))
+	outer, _ = path_axes(heel, False, (0, 1, 0))
+	high = 0.023 + 0.183 * (1 - turn**2) + 0.021 * np.sin(turn * 5 + side)
+	cup = np.stack(
+		[heel + outer * shift + np.outer(high * portion, [0, 1, 0]) for shift, portion in [(-0.027, 0), (-0.018, 0.83), (-0.006, 1), (0.045, 0.98), (0.067, 0.06)]], axis=1
+	)
+	foot.strips(cup, "533125", LEATHER, caps=(0, -1))
+	foot.path("885136", cup[:, 2], 0.013, 7, 1, LEATHER, up=(0, 1, 0))
 
 	height, breadth, length, gap = sample(
 		[
@@ -273,7 +278,7 @@ def boot(shin, tag, side):
 
 def lacing(shin, quarters, side):
 	anchors = []
-	for row in (6, 9, 12, 14):
+	for row in (8, 11, 13):
 		pair = []
 		for sign, edge in ((1, 0), (-1, -1)):
 			root = quarters[row, edge]
@@ -290,7 +295,7 @@ def lacing(shin, quarters, side):
 			)
 			pair.append(tip - [0, 0, 0.019])
 		anchors.append(pair)
-	knot = np.mean(anchors[-1], axis=0) + [side * 0.024, 0.012, 0.067]
+	knot = np.mean(anchors[-1], axis=0) + [side * 0.028, 0.025, 0.049]
 	for index in (0, 1):
 		sign = 1 - index * 2
 		line = [np.mean(anchors[0], axis=0)]
@@ -299,5 +304,14 @@ def lacing(shin, quarters, side):
 			line.append(eye)
 			if row < len(anchors) - 1:
 				line.append((eye + anchors[row + 1][(index + row + 1) % 2]) * 0.5 + [0, 0, 0.029 + index * 0.033])
-		line.extend([knot + [0, 0.022 * sign, 0], knot + [sign * 0.034, 0, 0.033], knot + [sign * 0.081, -0.048, 0.017], knot + [sign * 0.094, -0.121 + side * sign * 0.03, 0.028]])
-		shin.rope(CORD, line, 0.018, 7 + index)
+		line.extend(
+			[
+				knot + [sign * 0.037, 0.016, 0],
+				knot + [0, 0.034, 0.021 * sign],
+				knot + [-sign * 0.026, 0.013, 0.027],
+				knot + [0, -0.009, 0.027 + sign * 0.016],
+				knot + [sign * 0.059, -0.031, 0.035],
+				knot + [sign * 0.084, -0.108 + side * sign * 0.029, 0.029],
+			]
+		)
+		shin.rope("946137", line, 0.014, 9 + index)

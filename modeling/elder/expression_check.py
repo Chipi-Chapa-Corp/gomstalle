@@ -1,11 +1,10 @@
 import random
 
 import numpy as np
+from build import ELDER, Joint, nodes, proportion, torso
 from embreex.mesh_construction import TriangleMesh
 from embreex.rtcore_scene import EmbreeScene
 from scipy.spatial.transform import Rotation
-
-from build import ELDER, Joint, nodes, proportion, torso
 
 random.seed(31)
 torso(Joint("Body", Joint("Elder"), (0, 1.58, 0)), ELDER)

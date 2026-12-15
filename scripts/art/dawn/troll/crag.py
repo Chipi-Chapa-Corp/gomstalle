@@ -26,10 +26,13 @@ def fit_boot(shin, side):
     for vertices, _, _ in shin.parts:
         x, y, z = vertices.T
         ankle = np.clip((-y - 0.258) / 0.419, 0, 1)
-        x *= 1 - 0.32 * ankle
+        turn = side * (1.29 + 0.23 * y)
+        across = x * np.cos(turn) + z * np.sin(turn)
+        z[:] = z * np.cos(turn) - x * np.sin(turn)
+        x[:] = across * (1.045 - 0.38 * ankle)
         y += 0.124 * ankle**2
         z *= 1 - 0.39 * ankle
-        z -= (0.57 * z - 0.17 * side * x + 0.058) * np.clip((z + 0.33) / 0.45, 0, 1)
+        z -= (0.52 * z - 0.235 * side * x + 0.085) * np.clip((z + 0.33) / 0.45, 0, 1)
 
 
 def jerkin(body):

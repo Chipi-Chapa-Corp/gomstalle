@@ -20,8 +20,9 @@ func _run() -> void:
 				lamp.pose(1.0 / 60.0)
 				if tick % 3 != 0:
 					continue
-				var sample := {}
-				for part: Node3D in [troll._sides[0].thigh, troll._sides[1].thigh, troll._sack, troll._braid, troll._sides[1].hand]:
+				var body: Transform3D = troll._body.global_transform
+				var sample := {"height": [body.basis.x.y, body.basis.y.y, body.basis.z.y, body.origin.y]}
+				for part: Node3D in [troll._sides[0].thigh, troll._sides[1].thigh, troll._sack, troll._braid]:
 					var pose: Transform3D = troll._body.global_transform.affine_inverse() * part.global_transform
 					var rows := []
 					for axis: Vector3 in [pose.basis.x, pose.basis.y, pose.basis.z, pose.origin]:

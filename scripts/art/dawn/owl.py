@@ -299,43 +299,45 @@ def rowan_bare(node):
     graft(node)
 
 
-def bracket_fungus(node, anchor, heading, width, depth, thick, tilt, phase):
-    """Closed manifold polypore bracket seated firmly in bark with thick heel, apricot rings, down-turned pale lip, and cream pore bed."""
+def bracket_fungus(node, anchor, heading, width, depth, thick, tilt, shape_seed):
+    """Closed manifold woody polypore with distinct lobed profile, rounded rolled lip, broad deeply embedded heel (no top peak or rear pinch)."""
     rings = 20
     segs = 36
-    # Closed loft from top center (u=0.005) around rim (u=pi/2) to bottom center (u=pi-0.005)
-    u = np.linspace(0.005, pi - 0.005, rings)[:, None]
+    # Use clean polar dome without pole degeneracy: u in [0.06..pi-0.06] closed by single center vertices
+    u = np.linspace(0.06, pi - 0.06, rings)[:, None]
     v = np.arange(segs)[None] * tau / segs
 
     ca = cos(v)
     sa = sin(v)
-    lobe = 1.0 + 0.08 * sin(3 * v + phase) + 0.045 * cos(5 * v - phase * 1.3) + 0.02 * sin(7 * v + 0.8)
-    front_w = 0.5 + 0.5 * np.tanh(2.4 * (ca + 0.22))
-    radial_profile = sin(u)
-    rx = (0.50 * width) * (0.68 + 0.32 * front_w) * lobe * radial_profile
-    rz = depth * (0.34 + 0.66 * front_w) * lobe * radial_profile
+    # Distinct per-bracket asymmetric lobe outline (never scaled clones)
+    a1, a2, a3, p1, p2, skew = shape_seed
+    lobe = 1.0 + a1 * sin(2 * v + p1) + a2 * cos(3 * v + p2) + a3 * sin(5 * v - p1 * 1.4)
+    front_w = 0.5 + 0.5 * np.tanh(2.1 * (ca + 0.28))
+    rad = sin(u)
+    rx = (0.50 * width) * (0.76 + 0.24 * front_w) * lobe * rad
+    rz = depth * (0.44 + 0.56 * front_w) * lobe * rad
 
-    # Rear quarter (-0.28*depth..0) embeds solidly into sound bark; bold 72% shelf projects outward
-    lx = sa * rx
-    lz = ca * rz + 0.36 * depth * radial_profile
+    # Rear ~38% embeds broadly and deeply across the bark flute; bold rounded shelf projects outward
+    lx = sa * rx + skew * width * (0.5 * ca + 0.5) * rad
+    lz = ca * rz + 0.24 * depth * rad
 
-    # Radial distance from embedded bark heel (0 at rear heel -> 1 at outer pale growing margin)
-    r_heel = np.clip(np.hypot(lx / max(0.54 * width, 1e-4), (lz + 0.14 * depth) / max(1.12 * depth, 1e-4)), 0.0, 1.15)
-    rim_taper = np.clip(1.0 - 0.74 * (r_heel ** 1.35), 0.18, 1.0)
-    heel_swell = 1.0 + 0.60 * np.clip(-ca, 0.0, 1.0) ** 1.4
+    r_heel = np.clip(np.hypot(lx / max(0.56 * width, 1e-4), (lz + 0.22 * depth) / max(1.16 * depth, 1e-4)), 0.0, 1.12)
+    # Rounded, sturdy rolled woody margin (never a razor-thin wafer!)
+    rim_taper = np.clip(1.0 - 0.56 * (r_heel ** 1.55), 0.40, 1.0)
+    rear_heel = 1.0 + 0.42 * np.clip(-ca + 0.15, 0.0, 1.0) ** 1.3
 
-    up_mask = np.clip(cos(u), 0.0, 1.0)
-    dn_mask = np.clip(-cos(u), 0.0, 1.0)
-    growth_wave = 0.0042 * sin(r_heel * 18.0 + 0.7 * sin(3 * v + phase)) * (up_mask ** 0.65) * np.clip(r_heel * 1.3, 0.0, 1.0)
-    lip_droop = -0.012 * (np.clip(r_heel - 0.52, 0.0, 0.6) ** 1.65) * front_w
+    up_m = np.clip(cos(u), 0.0, 1.0)
+    dn_m = np.clip(-cos(u), 0.0, 1.0)
+    # Gentle flat-to-domed upper cap (no sharp central tent apex!) with concentric growth ripples & subtle rim droop
+    growth_wave = 0.0032 * sin(r_heel * 17.0 + p2 + 0.6 * sin(3 * v + p1)) * (up_m ** 0.55) * np.clip(r_heel * 1.3, 0.0, 1.0)
+    lip_droop = -0.009 * (np.clip(r_heel - 0.48, 0.0, 0.64) ** 1.6) * front_w
     ly = (
-        0.48 * thick * (up_mask ** 0.78) * rim_taper * heel_swell
-        - 0.52 * thick * (dn_mask ** 0.85) * (0.28 + 0.72 * np.clip(1.0 - r_heel * 0.72, 0.16, 1.0)) * heel_swell
+        0.46 * thick * (up_m ** 0.52) * rim_taper
+        - 0.54 * thick * (dn_m ** 0.58) * (0.42 + 0.58 * np.clip(1.0 - r_heel * 0.65, 0.25, 1.0)) * rear_heel
         + growth_wave
         + lip_droop
     )
 
-    # Gentle natural pitch (positive tilt lifts outer rim slightly up toward viewer)
     ct, st = cos(tilt), sin(tilt)
     ly_t = ly * ct + lz * st
     lz_t = -ly * st + lz * ct
@@ -345,38 +347,55 @@ def bracket_fungus(node, anchor, heading, width, depth, thick, tilt, phase):
     up_v = np.array([0.0, 1.0, 0.0])
     pts = np.array(anchor) + lx[..., None] * side + ly_t[..., None] * up_v + lz_t[..., None] * fwd
 
-    top_w = np.clip((cos(u) + 0.14) / 0.26, 0.0, 1.0)
-    ring_band = 0.5 + 0.5 * sin(r_heel * 20.0 + 0.8 * sin(3 * v + phase))
-    cap_col = blend("5e311d", "a85327", np.clip(r_heel * 1.25, 0.0, 1.0))
-    cap_col = blend(cap_col, "e59246", ring_band * np.clip((r_heel - 0.18) / 0.58, 0.0, 1.0) * 0.82)
-    cap_col = blend(cap_col, "f3deb2", np.clip((r_heel - 0.76) / 0.24, 0.0, 1.0) * 0.92)
-    pore_col = blend("9f8260", "e3d5b4", np.clip(r_heel * 1.15, 0.0, 1.0))
-    pore_col = blend(pore_col, "efe3c6", np.clip((r_heel - 0.76) / 0.24, 0.0, 1.0) * 0.5)
+    # Rich orange-cinnamon dominant cap with restrained warm cream-apricot lip (no blinding chalk-white blowout!)
+    top_w = np.clip((cos(u) + 0.18) / 0.34, 0.0, 1.0)
+    ring_band = 0.5 + 0.5 * sin(r_heel * 19.0 + p1 + 0.7 * sin(3 * v + p2))
+    cap_col = blend("582c18", "a64c22", np.clip(r_heel * 1.18, 0.0, 1.0))
+    cap_col = blend(cap_col, "dd833a", ring_band * np.clip((r_heel - 0.14) / 0.62, 0.0, 1.0) * 0.85)
+    cap_col = blend(cap_col, "dec194", np.clip((r_heel - 0.80) / 0.20, 0.0, 1.0) * 0.78)
+    pore_col = blend("8c7051", "c9b898", np.clip(r_heel * 1.15, 0.0, 1.0))
     cols = pore_col + (cap_col - pore_col) * top_w[..., None]
 
-    u_coord = np.clip(r_heel, 0.0, 1.0)
-    v_coord = cos(u)
-    skin(node, pts, cols, 0.85, u_coord, v_coord, reverse=True, caps=(0, -1))
+    # Build manifold strips + single-vertex center caps (zero pole slits or degenerate fans!)
+    node.strips(pts, "ffffff", 0.85, reverse=True, caps=())
+    p_flat, t_flat, c_flat = node.parts[-1]
+    c_flat[:, :3] = cols.reshape(-1, 3)
+    uv_flat = np.stack(np.broadcast_arrays(np.clip(r_heel, 0.0, 1.0), cos(u)), -1).reshape(-1, 2)
+
+    # Cap top (ring 0) and bottom (ring -1) with clean center vertices matching reverse=True winding
+    top_ring = np.arange(segs)
+    bot_ring = np.arange((rings - 1) * segs, rings * segs)
+    c_top = len(p_flat)
+    c_bot = c_top + 1
+    p_flat = np.vstack((p_flat, p_flat[top_ring].mean(axis=0), p_flat[bot_ring].mean(axis=0)))
+    c_flat = np.vstack((c_flat, c_flat[top_ring].mean(axis=0), c_flat[bot_ring].mean(axis=0)))
+    uv_flat = np.vstack((uv_flat, uv_flat[top_ring].mean(axis=0), uv_flat[bot_ring].mean(axis=0)))
+    cap_top = np.column_stack((top_ring, np.full(segs, c_top), np.roll(top_ring, -1)))
+    cap_bot = np.column_stack((bot_ring, np.roll(bot_ring, -1), np.full(segs, c_bot)))
+    t_flat = np.vstack((t_flat, cap_top, cap_bot))
+
+    node.parts[-1] = (p_flat, t_flat, c_flat)
+    node.uv.append(uv_flat)
 
 
 def add_brackets(node, count=3):
-    # Seat anchor right at bark surface so rear 28% embeds ~0.032m into sound bark and 72% shelf projects proudly outward
+    # Cohesive descending stair cluster on front-west grain, embedded deeply across flutes (zero floating shadows or V-notches)
     specs = []
     if count >= 2:
-        # FW (upper front-west, y=1.46, center (-0.292, 1.46, 0.001), r=0.146)
-        h_fw = 1.98
-        a_fw = np.array([-0.292 + cos(h_fw) * 0.140, 1.46, 0.001 + sin(h_fw) * 0.140])
-        specs.append((a_fw, h_fw, 0.160, 0.110, 0.038, -0.04, 0.4))
+        # FW: broad upper-mid shelf (y=1.44, center (-0.294, 1.44, 0.002), r=0.147)
+        h_fw = 1.94
+        a_fw = np.array([-0.294 + cos(h_fw) * 0.132, 1.44, 0.002 + sin(h_fw) * 0.132])
+        specs.append((a_fw, h_fw, 0.162, 0.112, 0.044, -0.03, (0.06, 0.05, 0.02, 0.4, 1.1, 0.04)))
 
-        # FE (lower west-front anchor, y=0.87, center (-0.242, 0.87, 0.050), r=0.171)
-        h_fe = 2.42
-        a_fe = np.array([-0.242 + cos(h_fe) * 0.165, 0.87, 0.050 + sin(h_fe) * 0.165])
-        specs.append((a_fe, h_fe, 0.210, 0.138, 0.052, -0.02, 2.1))
+        # FE: bold lower-mid shelf pulled into cohesive stair rhythm (y=1.04, center (-0.278, 1.04, 0.044), r=0.165)
+        h_fe = 2.38
+        a_fe = np.array([-0.278 + cos(h_fe) * 0.148, 1.04, 0.044 + sin(h_fe) * 0.148])
+        specs.append((a_fe, h_fe, 0.198, 0.132, 0.054, -0.01, (-0.07, 0.06, 0.025, 2.2, 3.8, -0.05)))
     if count >= 3:
-        # FM (smaller mid-step between FW and FE, y=1.29, center (-0.310, 1.29, 0.018), r=0.154)
-        h_fm = 2.28
-        a_fm = np.array([-0.310 + cos(h_fm) * 0.148, 1.29, 0.018 + sin(h_fm) * 0.148])
-        specs.insert(1, (a_fm, h_fm, 0.115, 0.084, 0.028, -0.05, 4.3))
+        # FM: compact staggered companion shelf tucked cleanly between FW and FE (y=1.27, center (-0.312, 1.27, 0.020), r=0.155)
+        h_fm = 2.24
+        a_fm = np.array([-0.312 + cos(h_fm) * 0.138, 1.27, 0.020 + sin(h_fm) * 0.138])
+        specs.insert(1, (a_fm, h_fm, 0.116, 0.086, 0.034, -0.06, (0.08, -0.05, 0.02, 4.1, 0.7, -0.03)))
 
     for spec in specs:
         bracket_fungus(node, *spec)
@@ -408,39 +427,35 @@ def _subdivide_patch(verts, tris, normals):
 
 
 def _moss_field(pts, nrms):
-    """Organic irregular density field for M1 (crotch), M2 (outer perch), M3 (elbow S), M4 (damp lower root hollow)."""
+    """Smooth organic low-profile moss envelopes for M1 (crotch), M2 (outer perch accent), M3 (elbow S), M4 (lower root cleft)."""
     x, y, z = pts[:, 0], pts[:, 1], pts[:, 2]
     ny = nrms[:, 1]
-    noise = (
-        0.52 * sin(x * 24.0 + y * 19.0 + z * 21.0) * cos(x * 15.0 - z * 29.0)
-        + 0.30 * sin(x * 52.0 - y * 43.0 + z * 47.0)
-        + 0.18 * cos(x * 89.0 + y * 73.0 - z * 79.0)
-    )
-    edge_wiggle = 0.022 * sin(y * 44.0 + z * 56.0) + 0.014 * cos(z * 88.0 - y * 31.0)
+    # Gentle low-frequency organic outline warp (never carves sharp V-notches or C-bites!)
+    warp = 0.18 * sin(x * 16.0 + y * 13.0 + z * 15.0) * cos(x * 11.0 - z * 18.0) + 0.09 * sin(x * 31.0 - y * 25.0 + z * 28.0)
 
-    # M1: upper perch crotch shoulder, organically ragged edge strictly clear of bare grip zone |x| < 0.095
-    d1 = ((x + 0.215) / 0.105) ** 2 + ((y - 1.948) / 0.082) ** 2 + ((z - 0.008) / 0.095) ** 2
-    clear_w = np.clip((-0.118 + edge_wiggle - x) / 0.036, 0.0, 1.0)
-    m1 = np.clip(1.06 - d1 + 0.32 * noise, 0.0, 1.0) * clear_w * np.clip((ny + 0.12) / 0.55, 0.0, 1.0)
+    # M1: primary asymmetric crotch mat hugging upper fork, strictly clear of bare grip zone |x| < 0.098
+    d1 = ((x + 0.215) / 0.105) ** 2 + ((y - 1.955) / 0.072) ** 2 + ((z - 0.004) / 0.085) ** 2
+    clear_w = np.clip((-0.115 - x) / 0.042, 0.0, 1.0)
+    m1 = np.clip(1.04 - d1 + warp, 0.0, 1.0) * clear_w * np.clip((ny + 0.05) / 0.55, 0.0, 1.0)
 
-    # M2: outer east perch beyond grip, organically ragged edge strictly clear of bare grip zone |x| < 0.095
-    d2 = ((x - 0.220) / 0.092) ** 2 + ((y - 1.968) / 0.072) ** 2 + ((z - 0.026) / 0.082) ** 2
-    clear_e = np.clip((x - (0.118 + edge_wiggle)) / 0.036, 0.0, 1.0)
-    m2 = np.clip(1.05 - d2 + 0.32 * noise, 0.0, 1.0) * clear_e * np.clip((ny + 0.10) / 0.52, 0.0, 1.0)
+    # M2: smaller, flatter tapered outer perch accent well outside bare grip and well before tip taper
+    d2 = ((x - 0.205) / 0.082) ** 2 + ((y - 1.970) / 0.058) ** 2 + ((z - 0.022) / 0.068) ** 2
+    clear_e = np.clip((x - 0.118) / 0.042, 0.0, 1.0) * np.clip((0.285 - x) / 0.045, 0.0, 1.0)
+    m2 = np.clip(1.00 - d2 + warp, 0.0, 1.0) * clear_e * np.clip((ny + 0.02) / 0.52, 0.0, 1.0)
 
-    # M3: rain-catching top shoulder of lower east-front elbow S
-    d3 = ((x - 0.035) / 0.110) ** 2 + ((y - 1.158) / 0.078) ** 2 + ((z - 0.155) / 0.100) ** 2
-    m3 = np.clip(1.06 - d3 + 0.32 * noise, 0.0, 1.0) * np.clip((ny + 0.08) / 0.52, 0.0, 1.0)
+    # M3: smoothly seated upper-saddle moss mat on lower east-front elbow S (stays cleanly on top half, no underside overhang)
+    d3 = ((x - 0.015) / 0.095) ** 2 + ((y - 1.158) / 0.064) ** 2 + ((z - 0.145) / 0.090) ** 2
+    m3 = np.clip(1.02 - d3 + warp, 0.0, 1.0) * np.clip((ny - 0.08) / 0.48, 0.0, 1.0)
 
-    # M4: nestled into damp lower root collar valley on front-west side (smaller organic tuft, not flat decal)
-    d4 = ((x + 0.225) / 0.125) ** 2 + ((y - 0.165) / 0.135) ** 2 + ((z - 0.145) / 0.135) ** 2
-    m4 = np.clip(0.98 - d4 + 0.36 * noise, 0.0, 1.0) * np.clip((y - 0.02) / 0.055, 0.0, 1.0) * np.clip((ny + 0.25) / 0.65, 0.0, 1.0)
+    # M4: organic moss nestled deeply into the shaded front-west concave root-trunk cleft (never a stray dot on a smooth flank)
+    d4 = ((x + 0.295) / 0.115) ** 2 + ((y - 0.145) / 0.135) ** 2 + ((z - 0.085) / 0.115) ** 2
+    m4 = np.clip(1.00 - d4 + warp, 0.0, 1.0) * np.clip((y - 0.015) / 0.055, 0.0, 1.0) * np.clip((ny + 0.10) / 0.58, 0.0, 1.0)
 
     return np.maximum.reduce([m1, m2, m3, m4])
 
 
 def add_moss(node):
-    """Build M1–M4 directly on the grafted Rowan skin by subdividing occupied wood triangles, raising velvet cushions, and tucking rims inside bark."""
+    """Build M1–M4 directly on the grafted Rowan skin with smooth feathered zero-thickness edges and fine velvet tuft micro-relief."""
     wood_pts, wood_tris, _ = node.parts[0]
     first, second, third = wood_pts[wood_tris].transpose((1, 0, 2))
     face_n = np.cross(second - first, third - first)
@@ -450,7 +465,7 @@ def add_moss(node):
     v_nrm = unit(v_nrm)
 
     base_mask = _moss_field(wood_pts, v_nrm)
-    tri_active = base_mask[wood_tris].max(axis=1) > 0.03
+    tri_active = base_mask[wood_tris].max(axis=1) > 0.02
     if not np.any(tri_active):
         return
     sel_tris = wood_tris[tri_active]
@@ -463,7 +478,7 @@ def add_moss(node):
         p, t, n = _subdivide_patch(p, t, n)
 
     m = _moss_field(p, n)
-    keep = m[t].max(axis=1) > 0.05
+    keep = m[t].max(axis=1) > 0.06
     t = t[keep]
     used2, remap2 = np.unique(t.ravel(), return_inverse=True)
     p, n, m = p[used2], n[used2], m[used2]
@@ -479,21 +494,24 @@ def add_moss(node):
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
     tufts = (
         0.50
-        + 0.30 * sin(x * 74.0 + y * 58.0 + z * 66.0) * cos(x * 45.0 - z * 62.0)
-        + 0.20 * sin(x * 145.0 - y * 118.0 + z * 132.0)
+        + 0.30 * sin(x * 86.0 + y * 72.0 + z * 78.0) * cos(x * 54.0 - z * 74.0)
+        + 0.20 * sin(x * 168.0 - y * 138.0 + z * 154.0)
     )
+    # Feather smoothly from -3.5mm tucked under bark at boundary up to natural 7..12mm tufted velvet interior (no Play-Doh walls!)
+    feather = np.clip((m - 0.08) / 0.58, 0.0, 1.0)
+    feather = feather * feather * (3.0 - 2.0 * feather)
     lift = np.where(
         is_boundary,
-        -0.0050,
-        -0.0040 + (0.0155 + 0.0095 * np.clip(tufts, 0.0, 1.0)) * np.clip((m - 0.07) / 0.68, 0.0, 1.0) ** 0.70,
+        -0.0038,
+        -0.0030 + (0.0082 + 0.0052 * np.clip(tufts, 0.0, 1.0)) * feather,
     )
     p = p + n * lift[:, None]
 
-    # Deep moody woodland olive core with broken warm olive-yellow growing tips (no neon lime!)
-    edge_glow = np.clip(1.0 - (m - 0.08) / 0.38, 0.0, 1.0) * np.clip((m - 0.05) / 0.14, 0.0, 1.0)
+    # Deep woodland olive core with restrained olive-yellow growing rim tips
+    edge_glow = np.clip(1.0 - (m - 0.10) / 0.42, 0.0, 1.0) * np.clip((m - 0.06) / 0.16, 0.0, 1.0)
     sun = np.clip(n[:, 1] * 0.65 + 0.35, 0.0, 1.0)
     col = blend("1c290f", "3b541c", 0.30 + 0.45 * sun + 0.25 * tufts)
-    col = blend(col, "78942d", np.clip(edge_glow * 0.72 + np.clip(tufts - 0.52, 0.0, 0.48) * sun * 0.68, 0.0, 1.0))
+    col = blend(col, "76912d", np.clip(edge_glow * 0.68 + np.clip(tufts - 0.54, 0.0, 0.46) * sun * 0.65, 0.0, 1.0))
 
     rgba = np.zeros((len(p), 4))
     rgba[:, :3] = col

@@ -60,15 +60,18 @@ func trunk() -> void:
 
 func dressing() -> void:
 	var tree := [&"Rowan"]
-	await shot("d3", Vector3(-.34,1.22,.12), .88, Vector3(-.65,.22,1), tree)
-	await shot("d4", Vector3(-.34,1.18,.12), .82, Vector3(-.72,-.58,1), tree)
+	await shot("d3", Vector3(-.36,1.24,.12), .78, Vector3(-.65,.22,1), tree)
+	await shot("d3b", Vector3(-.36,1.24,.12), .68, Vector3(.45,.05,1), tree)
+	await shot("d4", Vector3(-.36,1.22,.12), .74, Vector3(-.72,-.52,1), tree)
 	await shot("d5", Vector3(-.02,1.94,.02), .68, Vector3(.15,.48,1), tree)
-	await shot("d6", Vector3(-.08,.75,.12), 1.25, Vector3(.45,.32,1), tree)
+	await shot("d5b", Vector3(-.02,1.94,.02), .68, Vector3(-.15,.42,-1), tree)
+	await shot("d6", Vector3(.02,1.16,.15), .56, Vector3(.65,.45,1), tree)
+	await shot("d7", Vector3(-.30,.18,.12), .62, Vector3(-.68,.28,1), tree)
 
 func brackets_isolated() -> void:
 	var tree := [&"Rowan"]
-	await shot("d1", Vector3(-.38,1.18,.12), .82, Vector3(-.65,.35,1), tree)
-	await shot("d2", Vector3(-.38,1.18,.12), .82, Vector3(.65,-.45,-1), tree)
+	await shot("d1", Vector3(-.38,1.24,.12), .72, Vector3(-.65,.35,1), tree)
+	await shot("d2", Vector3(-.38,1.24,.12), .72, Vector3(.65,-.45,-1), tree)
 
 func compare_shot() -> void:
 	var tree := [&"Rowan", &"Breast", &"Head"]

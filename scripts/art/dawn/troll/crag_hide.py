@@ -52,7 +52,7 @@ def cape(body, fit):
         angle = pi + 0.289 * i + u * (0.157 + 0.007 * np.cos(i)) + 0.037 * np.sin(t * 4 + i)
         height = 2.367 - t * (1.916 + 0.053 * np.sin(i * 5) + 0.029 * u + 0.051 * np.cos(u * 3 + i))
         base, normal = radial(fit, angle, height)
-        billow = 0.061 + 0.028 * u + 0.019 * np.cos(3 * u + t * 5 + i) - 0.096 * np.exp(-t * 15)
+        billow = 0.061 + 0.028 * u + 0.019 * np.cos(3 * u + t * 5 + i) - 0.096 * np.exp(-t * 15) - 0.124 * t**15
         hide(body, base + normal * billow[..., None], normal, tint("70412d", 0.96 + 0.117 * sin(i * 2.9)))
 
 
@@ -61,14 +61,29 @@ def skirts(thigh, side):
     t = np.linspace(0, 1, 13)[:, None]
     u = np.linspace(-1, 1, 9)
     for i, center in enumerate((0.07, 1.39, 2.78)):
-        angle = center * side + u * (0.72 - 0.087 * t) + 0.054 * np.sin(t * 4 + i * side)
-        height = -0.037 - t * (0.666 + 0.049 * np.cos(i + side * u * 3) + 0.029 * side * u)
+        angle = center * side + u * (0.674 - 0.063 * t) + 0.027 * np.sin(t * 4 + i * side)
+        height = -0.037 - t * (0.784 + 0.03 * np.cos(i + side * u * 3) + 0.027 * side * u)
         base, normal = radial(fit, angle, height)
-        sweep = 0.101 + 0.088 * t**2 - 0.145 * np.exp(-t * 13) + 0.021 * np.sin(u * 4 - t + side * i)
+        sweep = 0.11 + 0.08 * t**2 - 0.155 * np.exp(-t * 13) + 0.021 * np.sin(u * 4 - t + side * i)
         panel = base + normal * sweep[..., None]
-        hide(thigh, panel, normal, tint("814733", 0.94 + 0.14 * sin(i * 3 + side)))
+        panel[:, :, 1] -= t**4 * (0.111 + 0.049 * np.cos(2 * u))
+        hide(thigh, panel, normal, tint("6f402e", 0.94 + 0.14 * sin(i * 3 + side)))
         for column in (1, 7):
             fasten(thigh, panel[2, column], normal[2, column], 0.034)
+
+
+def apron(body):
+    t = np.linspace(0, 1, 21)[:, None]
+    u = np.linspace(-1, 1, 11)
+    for side in (-1, 1):
+        x = side * (u * (0.309 - 0.119 * t + 0.024 * np.sin(6 * t)) + 0.033 * np.sin(4 * t + side))
+        y = 0.326 - t * (1.121 + 0.032 * np.sin(3 * u - side) - 0.038 * u**4)
+        depth = 0.764 + 0.132 * np.sin(2.72 * t) - 0.034 * u**2 + 0.019 * np.sin(u * 6 + t * 1.3 + side)
+        normal = np.array([0, 0, side])
+        panel = np.stack((x, y, depth * side), axis=-1)
+        hide(body, panel, normal, "73402e" if side > 0 else "593124")
+        for column in (1, 9):
+            fasten(body, panel[5, column], normal, 0.033)
 
 
 def braces(body, fit):
@@ -155,6 +170,7 @@ def waist(body, fit):
 def dress(body):
     fit = surface(body)
     cape(body, fit)
+    apron(body)
     braces(body, fit)
     waist(body, fit)
 

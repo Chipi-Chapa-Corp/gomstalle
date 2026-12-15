@@ -1,0 +1,5 @@
+F Restore front and rear center drops to cover the exposed seat. Turn cape folds inward over the belt and recut thigh leaves individually, with narrower seams, longer at knee. Same front crop shows the taper and pins. Bow confirms the pointed rear ends are gone. Two motion defects remain. Stride shows spare line intersecting the raised knee and bow shows the rear leaf crossing the lowered sack. Resolve by fitting around the real movement, including loaded pose. No change to face or lamp.
+detail.png from front 1400x870+661+1401
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55, stride .8 and stoop .55 when dressed.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

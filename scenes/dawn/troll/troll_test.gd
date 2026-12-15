@@ -17,7 +17,9 @@ func _exercise() -> void:
 	troll.rotation.y = 1.25
 	troll.setup()
 	var model := troll.get_child(0)
-	var feet: Array[Node3D] = [model.find_child("FootWest"), model.find_child("FootEast")]
+	var feet: Array[MeshInstance3D] = [model.find_child("FootWest"), model.find_child("FootEast")]
+	for boot in feet:
+		_check_sole(boot)
 	var hand: MeshInstance3D = model.find_child("HandEast")
 	var sack: Node3D = model.find_child("Sack")
 	for speed in range(1, 7):
@@ -59,6 +61,20 @@ func _exercise() -> void:
 		push_error(failure)
 	print("Troll motion failures ", failures.size())
 	quit(int(not failures.is_empty()))
+
+func _check_sole(boot: MeshInstance3D) -> void:
+	var faces := boot.mesh.get_faces()
+	_expect(absf(boot.mesh.get_aabb().position.y + 0.261) < TOLERANCE, "Boot tread misses ground")
+	for across in [-0.14, 0.0, 0.14]:
+		for depth in [-0.19, 0.02, 0.21, 0.43]:
+			var start := Vector3(across, -0.3, depth)
+			var end := start + Vector3.UP * 0.16
+			var covered := false
+			for index in range(0, faces.size(), 3):
+				if Geometry3D.segment_intersects_triangle(start, end, faces[index], faces[index + 1], faces[index + 2]) != null:
+					covered = true
+					break
+			_expect(covered, "%s has an open sole at %s" % [boot.name, start])
 
 func _grab(hand: MeshInstance3D, captives: int, offset := Vector3.ZERO) -> void:
 	var forearm := hand.get_parent() as Node3D

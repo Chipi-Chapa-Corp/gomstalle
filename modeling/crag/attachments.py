@@ -61,8 +61,13 @@ for node in nodes:
         (sling,) = (vertices for vertices, _, paint in gear if paint[0, 3] == LEATHER and np.ptp(vertices[:, 1]) > 2)
         rails = sling.reshape(-1, 8, 3)[:, [1, 4]]
         assert np.all((rails[0, :, 1] > 0.23) & (rails[0, :, 1] < 0.4))
-        tail = rails[rails[:, :, 1].max(axis=1) < 0.5]
+        tail = rails[(rails[:, :, 1].max(axis=1) < 0.51) & (rails[:, :, 2].min(axis=1) > 0)]
         assert np.all(tail[:, :, 2] + 0.42 * tail[:, :, 0] < 1.105)
+        edge = tail.reshape(-1, 3)
+        forward = np.tile([0, 0, 1], (len(edge), 1)).astype("f")
+        inset = coat.scene.run((edge + forward).astype("f"), -forward, query="DISTANCE") - 1
+        print("Fold clearance", inset.min(), inset.max())
+        assert np.all((inset > 0) & (inset < 0.11))
         face = rails[rails[:, :, 1].min(axis=1) > 0.58].reshape(-1, 3)
         direction = (face - [0, 1.31, 0]) * [0.35, 0.65, 1]
         direction /= np.linalg.norm(direction, axis=1)[:, None]

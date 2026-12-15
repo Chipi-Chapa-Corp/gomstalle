@@ -68,6 +68,8 @@ def jerkin(body):
     fold = (crease * (0.54 + 1.31 * hem) + 0.022 * gather) * taper
     level = height + hem * (0.155 * front + 0.076 * np.cos(5 * line) - 0.043 * np.sin(9 * line))
     vertices = np.stack(((width + fold) * rounded(np.cos(angle), 0.78), level, center + (depth + fold) * rounded(front, 0.78)), axis=2)
+    compression = np.exp(-(((vertices[:, :, 0] - 0.704) / 0.214) ** 4) - ((level - 0.419) / 0.155) ** 4)
+    vertices[:, :, 2] -= 0.103 * compression * np.maximum(front, 0)
     shade = 0.94 + fold * 1.9
     shade[:9] *= 0.49
     shade[9:13] *= 1.24

@@ -17,26 +17,23 @@ def heartwood(side):
 
 
 def cuff(fore, side):
-	def wrap(points, angle, progress):
-		points[:, :, 1] += side * 0.058 * np.cos(angle) + 0.016 * np.sin(angle * 4 + 3 * progress)
-		points[:, :, 2] += 0.022 * np.sin(3 * angle + side * progress)
-
-	fore.form(
-		"4f3027",
-		[(-0.938, 0.212, 0.209), (-0.974, 0.309, 0.317), (-0.811, 0.354, 0.372), (-0.611, 0.418, 0.431), (-0.433, 0.491, 0.498), (-0.444, 0.381, 0.373)],
-		32,
-		3,
-		LEATHER,
-		shape=0.81,
-		warp=wrap,
-	)
-	sleeve = fore.parts[-1][0].reshape(-1, 32, 3)
+	wood = fore.parts[0][0].reshape(-1, 32, 3)
+	profile = sample([(-0.938, -0.037), (-0.974, 0.056), (-0.811, 0.063), (-0.611, 0.059), (-0.433, 0.054), (-0.444, -0.041)], 3, False)
+	sleeve = np.empty((len(profile), 32, 3))
+	for column, grain in enumerate(wood.transpose(1, 0, 2)):
+		angle = column * np.pi / 16
+		level = profile[:, 0] + side * 0.049 * np.cos(angle) + 0.013 * np.sin(angle * 4 + profile[:, 0] * 5)
+		sleeve[:, column, 1] = level
+		for axis, direction in ((0, np.cos(angle)), (2, np.sin(angle))):
+			sleeve[:, column, axis] = np.interp(level, grain[:, 1], grain[:, axis]) + profile[:, 1] * direction
+	fore.strips(sleeve, "4f3027", LEATHER)
 	for index in (3, 12):
 		line = sleeve[index]
 		fore.path("855336", line, 0.029, 8, 1, LEATHER, True, (0, 1, 0), 1.37, shape=0.67)
 	seam = 8 - side
 	fore.path("301d1a", sleeve[3:13, seam], 0.016, 6, 1, LEATHER)
-	for edge in (-1, 1):
+	for start in (-1, 1):
+		edge = start
 		fore.path("8c5638", sleeve[3:13, seam + edge], 0.022, 7, 1, LEATHER)
 		lace = []
 		for row in (4, 6, 8, 10, 11):

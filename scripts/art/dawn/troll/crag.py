@@ -87,9 +87,11 @@ def sling(body):
         relief = np.tile(section[:, 1], len(leather))
         points += normal * (0.73 - distance + 0.73 * relief)[:, None]
         width, depth = section.T
-        under_belt = np.column_stack((0.649 + 0.79 * width, 0.306 + width * 0.12, 0.659 - 0.321 * width + depth * 0.47))
-        along = np.linspace(0, 1, 8)[:, None, None]
-        leather[:8] = under_belt * (1 - along) + leather[7] * along
+        under_belt = np.column_stack((0.621 + 0.78 * width, 0.322 + 0.046 * width, 0.659 - 0.44 * width + depth * 0.32))
+        lip = under_belt + [0, 0.153, 0]
+        turn = lip + np.column_stack((-0.013 + 0.051 * width, 0.047 + 0.096 * width, 0.074 + 0.21 * width))
+        leather[:5] = np.linspace(under_belt, lip, 5)
+        leather[5:9] = np.linspace(turn, leather[9], 5)[:-1]
 
     belt(body, tension=0.009)
     harness(body, conform)

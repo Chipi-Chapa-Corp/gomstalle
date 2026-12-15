@@ -58,10 +58,12 @@ for node in nodes:
     if node.name == "Body":
         shell, *gear = node.parts
         coat = Patch(shell)
-        sling, = (vertices for vertices, _, paint in gear if paint[0, 3] == LEATHER and np.ptp(vertices[:, 1]) > 2)
+        (sling,) = (vertices for vertices, _, paint in gear if paint[0, 3] == LEATHER and np.ptp(vertices[:, 1]) > 2)
         rails = sling.reshape(-1, 8, 3)[:, [1, 4]]
         assert np.all((rails[0, :, 1] > 0.23) & (rails[0, :, 1] < 0.4))
-        face = rails[rails[:, :, 1].min(axis=1) > 0.45].reshape(-1, 3)
+        tail = rails[rails[:, :, 1].max(axis=1) < 0.5]
+        assert np.all(tail[:, :, 2] + 0.42 * tail[:, :, 0] < 1.105)
+        face = rails[rails[:, :, 1].min(axis=1) > 0.58].reshape(-1, 3)
         direction = (face - [0, 1.31, 0]) * [0.35, 0.65, 1]
         direction /= np.linalg.norm(direction, axis=1)[:, None]
         clearance = coat.scene.run((face + direction * 0.6).astype("f"), -direction.astype("f"), query="DISTANCE") - 0.6

@@ -1,2 +1,4 @@
 original.png — scenes/dawn/troll/crag.png at f2cd614dfc9dfa2259a9d1cea8937ed1cfd1df91. Broad stooped silhouette, cold shoulder outcrops, dark mane, crooked lamp standard and warm leather. The pose and lamp placement are obsolete.
 ../00-baseline — playable Crag, same revision, rendered with ../pose.gd. Source of truth for scale, equipment, proportions and rig. No external concept art.
+elder-framing.png — scenes/dawn/troll/elder.png at f2cd614dfc9dfa2259a9d1cea8937ed1cfd1df91. Reference for final preview format only, three-quarter angle against the studio background.
+Diagnostic crops and cutaways are stored with their source images in each step, with crop rectangles or reconstruction settings in the adjacent notes.

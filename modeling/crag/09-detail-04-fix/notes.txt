@@ -1,0 +1,4 @@
+12 Corrected penetration of front of belt in the front-right crop, with a folded return between coat and band. Depth check added. Glancing light now exposes a small strip of brown coat above the band. Inspect the coat compression where it contacts the folded end. No changed patches outside the sling, all 486 distinct. Back, back-left, back-right, low and top unchanged above pixel threshold.
+detail.png from front-right 810x580+1055+1370
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

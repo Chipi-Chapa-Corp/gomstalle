@@ -4,7 +4,7 @@ from collections import Counter
 
 import numpy as np
 from attachments import Patch, nodes
-from palette import LEATHER
+from palette import APRON, COIL, LEATHER
 
 
 def combined(parts):
@@ -36,13 +36,13 @@ with open(sys.argv[1]) as log:
 assert len(samples) == 252
 parts = {joint.name: joint.parts for joint in nodes}
 body = parts["Body"]
-leaves = [p for p in body if p[2][0, 3] == LEATHER and p[0][:, 1].min() < -0.5]
+leaves = [p for p in body if p[2][0, 3] in (APRON, LEATHER) and p[0][:, 1].min() < -0.5]
 rear, front = sorted(leaves, key=lambda p: p[0][:, 2].mean())
 for name, (vertices, _, _) in zip(("rear", "front"), (rear, front)):
     ground = np.column_stack((vertices, np.ones(len(vertices)))) @ np.array([s["height"] for s in samples.values()]).T
     print(name, "ground", ground.min(), list(samples)[ground.min(axis=0).argmin()])
 band = combined(p for p in body if np.ptp(p[0][:, 0]) > 2 and p[0][:, 1].min() > 0.18 and p[0][:, 1].max() < 0.45)
-rope = combined(p for p in body if p[0][:, 1].min() < -0.06 and p[0][:, 0].min() > 0.3 and p[0][:, 2].min() > 0.4)
+rope = combined(p for p in body if p[2][0, 3] == COIL)
 collar = combined(p for p in body if p[0][:, 2].min() > 0.45 and 0.61 < p[0][:, 1].min() < 1.6)
 tests = [
     ("band", band, "ThighEast"),

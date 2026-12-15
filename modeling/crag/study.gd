@@ -49,6 +49,9 @@ void fragment() {
 		await _view("cuff", west.forearm.to_global(Vector3.DOWN * 0.71), Vector3(-1, 0.74, 0.48), 1.92)
 		await _view("belt", troll._body.to_global(Vector3(0.52, 0.23, 0.71)), Vector3(0.41, -0.3, 1), 2.46)
 		await _view("collar", troll._body.to_global(Vector3(0.0, 1.16, 1.1)), Vector3(0.13, -0.46, 1), 3.28)
+		troll.animate(0, 0, &"leap", 0.80)
+		await _view("landing", Vector3(0, 0.58, 1.23), Vector3(0.81, 0.16, 1), 3.88)
+		troll.animate(0, 0, &"idle", 0)
 		troll._body.material_override = clay
 		troll._head.material_override = clay
 		troll.animate(0.8, 3.3, &"run", 0.8)

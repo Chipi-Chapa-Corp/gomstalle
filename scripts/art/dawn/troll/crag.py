@@ -78,6 +78,10 @@ def crag(body, breeches):
         (2.775, 0.071, 0.045, -0.459),
     ]
     body.form("3e302b", torso, 72, 4, LEATHER, shape=0.78, warp=strata(-1), caps=(0, -1))
+    x, y, z = body.parts[0][0].T
+    belly = np.exp(-((y - 0.61) / 0.481) ** 2) * np.clip((y - 0.393) / 0.196, 0, 1)
+    z += 0.193 * belly * np.clip(z / 0.479, 0, 1)
+    x *= 1 + 0.12 * belly
     breeches.form("483329", [(-0.355, 0.19, 0.23), (-0.234, 0.69, 0.397), (-0.081, 0.873, 0.536), (0.213, 0.846, 0.501)], 32, 3, LEATHER, warp=heartwood(-1), caps=(0, -1))
     neck = [
         (1.453, 0.294, 0.458, 0.42),

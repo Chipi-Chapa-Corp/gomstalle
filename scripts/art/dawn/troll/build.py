@@ -12,6 +12,7 @@ from gear import belt, lantern, sack_on_belt
 from hands import sculpt_hand
 from kin import NAMES, bog_crown, proportion, recolor
 from mantle import mantle
+from outcrop import splints
 from palette import BOG, BONE, CORD, CRAG, ELDER, FANG, FUR, HEMP, LEATHER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, export, nodes, oval, tint
 from visage import sculpt_head
@@ -28,9 +29,9 @@ def sleeve(fore, side, kind):
                     tint(FANG, random.uniform(0.85, 1.1)), [(0.4 * sin(angle), -0.86, 0.4 * cos(angle)), (0.46 * sin(angle), -0.94, 0.46 * cos(angle))], [0.03, 0.012], 6, 1, BONE
                 )
         return
-    if kind == ELDER:
-        cuff(fore, side)
-        return
+    wrap = cuff(fore, side)
+    if kind == CRAG:
+        splints(fore, wrap, side)
 
 
 def arms(body, tag, side, kind):

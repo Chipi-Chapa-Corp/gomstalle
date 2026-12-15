@@ -31,6 +31,24 @@ func _run() -> void:
 	troll._flame.hide()
 	lamp._beam.hide()
 	var west := troll._sides[0]
+	if folder.contains("09-") or folder.contains("10-"):
+		var cutaway := ShaderMaterial.new()
+		cutaway.shader = Shader.new()
+		cutaway.shader.code = """
+shader_type spatial;
+void fragment() {
+	if (round(COLOR.a * 100.0) == 53.0) discard;
+	ALBEDO = COLOR.rgb;
+}
+"""
+		troll._body.material_override = cutaway
+		troll._head.material_override = cutaway
+		await _view("roots", troll._head.global_position + Vector3.UP * 0.79, Vector3(1, 1, 2), 4.86)
+		await _view("socket", troll._body.to_global(Vector3(0, 1.48, -1.3)), Vector3(-1, 0.3, -1), 3.25)
+		await _view("hitch", troll._sack.global_position, Vector3(0.66, 0.85, -1), 2.26)
+		await _view("cuff", west.forearm.to_global(Vector3.DOWN * 0.71), Vector3(-1, 0.74, 0.48), 1.92)
+		troll._body.material_override = clay
+		troll._head.material_override = clay
 	await _view("palm", lamp.global_position, -lamp.global_basis.z + Vector3.DOWN * 0.64 - lamp.global_basis.x, 1.65)
 	lamp.hide()
 	troll._sack.hide()

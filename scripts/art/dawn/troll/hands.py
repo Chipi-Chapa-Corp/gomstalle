@@ -7,7 +7,6 @@ from palette import BOG, ELDER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, rgb, rounded, unit
 
 
-
 def nail(hand, center, axis, outward, radius, length):
     lateral = unit(np.cross(outward, axis))
     phase = np.arange(12)[:, None] * tau / 12

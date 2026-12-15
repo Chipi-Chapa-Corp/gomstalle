@@ -23,7 +23,6 @@ TORSO = np.array(
 )
 TORSO_SHAPE = 0.779
 REED = ("8f8a4e", "a39c5e", "6f7440", "7d6f3f")
-SLATE = "5d6470"
 
 
 def surface(height, angle, lift=0.0):

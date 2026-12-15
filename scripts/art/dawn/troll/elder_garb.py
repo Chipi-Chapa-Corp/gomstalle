@@ -43,6 +43,7 @@ def cuff(fore, side):
 				lace.append(sleeve[row + 1, seam] + [0, 0, 0.072 + edge * 0.018])
 			edge = -edge
 		fore.path(CORD, lace, 0.016, 7, 2, HEMP, up=(1, 0, 0))
+	return sleeve
 
 
 def coat(body, breeches):
@@ -83,6 +84,10 @@ def coat(body, breeches):
 	tones[:7, :, :3] *= 0.55
 	tones[7:9, :, :3] *= [1.73, 1.22, 0.79]
 	belt(body)
+	harness(body)
+
+
+def harness(body, rise=0.0):
 	strap = np.array(
 		[
 			(0.689, 0.263, 0.472),
@@ -102,6 +107,7 @@ def coat(body, breeches):
 			(0.527, 0.354, -0.718),
 		]
 	)
+	strap[8:12, 2] -= rise * np.array([0.38, 0.92, 1, 0.41])
 	center = sample(strap, 4, False)
 	across, outward = path_axes(center, False, (center - [0, 1.4, 0]) * [0.35, 0.65, 1])
 	section = np.array([(0.15, 0), (0.13, 0.052), (0.082, 0.067), (-0.08, 0.063), (-0.131, 0.047), (-0.15, 0), (-0.122, -0.055), (0.128, -0.052)])

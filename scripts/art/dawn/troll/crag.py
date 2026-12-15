@@ -3,7 +3,8 @@ from math import tau
 import numpy as np
 
 from elder import expression, grain, skull
-from elder_garb import heartwood
+from elder_garb import belt, harness, heartwood
+from outcrop import crest, lantern_tree, mantle
 from palette import BONE, FUR, LEATHER, SKIN
 from sculpt import Joint, rounded, sample, tint
 
@@ -107,6 +108,8 @@ def underbite(head):
 
 def crag(body, breeches):
     jerkin(body)
+    belt(body)
+    harness(body, 0.22)
     breeches.form("392731", [(-0.335, 0.19, 0.23), (-0.234, 0.69, 0.397), (-0.081, 0.873, 0.536), (0.213, 0.846, 0.501)], 32, 3, LEATHER, warp=heartwood(-1), caps=(0, -1))
     neck = [(1.453, 0.294, 0.458, 0.42), (1.654, 0.466, 0.511, 0.674), (1.935, 0.532, 0.497, 0.786), (2.247, 0.472, 0.384, 0.696), (2.421, 0.339, 0.284, 0.484)]
     body.form("758175", neck, 32, 3, SKIN, warp=strata(1), caps=(0, -1))
@@ -119,5 +122,8 @@ def crag(body, breeches):
     z += 0.103 * np.clip(z, 0, 1) * flare
     pigment[:, :3] *= [0.88, 0.916, 0.97]
     for side, tag in ((-1, "West"), (1, "East")):
-        expression(head, side, tag, adorned=False)
+        expression(head, side, tag, dark=True)
     underbite(head)
+    crest(head)
+    mantle(body)
+    lantern_tree(body)

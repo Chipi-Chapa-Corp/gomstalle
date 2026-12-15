@@ -115,8 +115,9 @@ def mantle(body):
 			line += across * np.array([0, -0.36 * bend, -0.19 * bend, bend, 1.23 * bend, bend + uniform(-0.19, 0.16)])[:, None]
 			widths = np.array([0.081, 0.194, 0.253, 0.229, 0.172, 0.002]) * uniform(0.79, 1.23)
 			if front > 0.71:
-				line[2:] -= [0, 0, 0.35]
-				line[3:, 1] -= [0.061, 0.143, 0.27]
+				line[2:, 2] -= 0.35
+				line[3:, 1] += [0.16, 0.29, 0.43]
+				line[3:, 0] += np.sign(side) * np.array([0.13, 0.21, 0.29])
 			tone = tint(("202530", "283335", "384336", "495333")[row], uniform(0.69, 1.17))
 			curve = sample(np.column_stack((line, widths)), 2 if row >= 2 else 1, False)
 			blade(body, curve[:, :3], curve[:, 3], normal + [0, 0.72, 0], tone, MOSS)
@@ -141,5 +142,5 @@ def mantle(body):
 						uniform(0.36, 0.67),
 						("89913c", "a88f32", "b4622b"),
 					)
-				elif row == 3:
+				elif row == 3 and front < 0.65:
 					frond(body, line[3], across * uniform(-0.96, 0.92) + normal * 0.37 + [0, -1, 0], normal, uniform(0.37, 0.76), ("abb84a", "667b35", "8b9939"))

@@ -1,0 +1,3 @@
+Bottom shows an opaque lamp base and a clear neckline. Front-left shows a clean bandolier. Capped the top and bottom metal shells, shortened the front mantle sweep, directed it out over the shoulders and excluded hanging shoots near the collar. The resulting seed sequence changes some surrounding foliage. Rechecked the entire silhouette, component connectivity and all twelve masks. Full rebuild yielded 122728 triangles and a byte-identical Elder. Bog and Crag matched their original generator outputs.
+
+Source and GLB in this step’s Git commit. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

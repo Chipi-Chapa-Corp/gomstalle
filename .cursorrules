@@ -12,7 +12,7 @@ GODOT
 - Generate UIDs only through Godot import. Never create or edit them by hand.
 
 MODELING
-For every new model or rework, strictly follow [MODELING.md](MODELING.md).
+For every new model, rework or placement, strictly follow [MODELING.md](MODELING.md). The lead agent must personally open and visually inspect every element and connection, including after fixes. Require fresh independent visual reviews. Tests, render generation, written reports and delegation cannot fulfill the lead's inspection duty.
 
 ANIMATION
 When animating a model, strictly follow [ANIMATION.md](ANIMATION.md).

@@ -1,0 +1,11 @@
+Elder Troll before rework
+
+Git revision 23675a7d1eb1ce02d9ee73ff2167a7b91486d751 contains the original scenes/dawn/troll/elder.glb, its runtime rig and shaders in scenes/dawn/troll/, the editable generator in scripts/art/dawn/troll/ and the capture tools. The exact starting mesh is the committed GLB, SHA-256 723a6525420c624f88978f40a14cbe975147ad2eb80db6a78a286f554489ccdd.
+
+To rebuild from source, install scripts/art/dawn/troll/requirements.txt and run python3 scripts/art/dawn/troll/build.py in a separate checkout. That command writes all three trolls. Recover the exact baseline from Git.
+
+The front view shows the hunched stance, forked antlers and tusks. The back view shows where the sack hangs below the mantle. The low view shows the left hand carrying the lantern. The pose script uses the game's setup for the Elder and the lantern together.
+
+Captured with GodotSteam 4.5.1, Forward+, software Vulkan, in an isolated project containing the Dawn troll and its dependencies. The camera settings are in ../frame.cfg. Repeat captures in the same environment matched byte for byte.
+
+godot --path . --audio-driver Dummy --resolution 64x64 --fixed-fps 60 --script res://scripts/art/capture_model.gd -- res://scripts/art/dawn/elder_pose.gd res://modeling/elder 00-baseline

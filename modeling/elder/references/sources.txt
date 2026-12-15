@@ -1,0 +1,3 @@
+elder.png
+Original preview from scenes/dawn/troll/elder.png at 14590712829589c03accb347ff85864a8f439d41.
+Use it for the original design and palette. The preview shows the lantern away from the hand. See ../00-baseline/ for the assembled in-game grip.

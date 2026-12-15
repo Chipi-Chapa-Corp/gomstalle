@@ -1,0 +1,8 @@
+REJECTED by the owner. Stop before final preview. The review optimized the wrong design. The wedge nose, brows, jaw fringe and full coat read as Elder. The broad bare chest strap, laced cuffs, blue plates and uniform replacement boots have lost the original material language. Front and front-right against 00-baseline show the missing nose bulb, beard band, crossed teeth, rope belt and hanging skirts. Rear lacks the overlapping hide. The owner also flagged clipping and purposeless parts. Connected patches and a grip check do not establish that the costume works. Keep these views to evaluate the next pass, never as a style reference.
+Studies expose the wrist, boot, throat, sling and hitch. Night and dawn show an open chest and the swapped-in lamp. Loaded and stoop reveal the bag attachment, grab and roar the movements. Stone cools the surface. The grove still produces the known 66 dawn_focus warnings and distant speckles.
+Additional detail crops from front 1440x880+632+375, back 1200x1530+670+642, top 1590x1130+555+765 and bottom 1590x1120+545+770.
+detail.png from front-right 1050x690+1080+1300
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+Game subfolder via in_game.gd at 960x820, fixed 60 fps, actual forest, meadow and light rig.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

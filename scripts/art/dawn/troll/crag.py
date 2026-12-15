@@ -1,12 +1,13 @@
 from math import tau
 
 import numpy as np
-
 from elder import expression, grain, skull
 from elder_garb import belt, harness, heartwood
+from embreex.mesh_construction import TriangleMesh
+from embreex.rtcore_scene import EmbreeScene
 from outcrop import crest, lantern_tree, mantle
-from palette import BONE, FUR, LEATHER, SKIN
-from sculpt import Joint, rounded, sample, tint
+from palette import BONE, LEATHER, SKIN
+from sculpt import Joint, rounded, sample, tint, unit
 
 
 def strata(side):
@@ -73,6 +74,23 @@ def jerkin(body):
     body.strips(vertices, "583832", LEATHER, shade=shade, caps=(0, -1))
 
 
+def sling(body):
+    coat = EmbreeScene()
+    vertices, triangles, _ = body.parts[0]
+    TriangleMesh(coat, vertices.astype("f"), triangles.astype("i"))
+
+    def conform(leather, section):
+        points = leather.reshape(-1, 3)
+        normal = unit((points - [0, 1.31, 0]) * [0.35, 0.65, 1])
+        distance = coat.run((points + normal * 0.7).astype("f"), -normal.astype("f"), query="DISTANCE")
+        assert np.all((distance > 0) & (distance < 1.4))
+        relief = np.tile(section[:, 1], len(leather))
+        points += normal * (0.73 - distance + 0.73 * relief)[:, None]
+
+    belt(body, tension=0.009)
+    harness(body, conform)
+
+
 def underbite(head):
     jaw = Joint("Jaw", head, (0, -0.282, 0.199))
     profile = [
@@ -85,39 +103,47 @@ def underbite(head):
         (0.061, 0.309, 0.198, 0.142),
     ]
     jaw.form("65716b", profile, 40, 4, SKIN, shape=0.63, warp=heartwood(1), caps=(0, -1))
-    throat = [(-0.177, 0.36, 0.21, 0.318), (-0.064, 0.434, 0.231, 0.304), (0.014, 0.394, 0.12, 0.188),
-              (0.097, 0.362, 0.084, 0.108), (0.24, 0.272, 0.07, 0.029)]
+    throat = [(-0.177, 0.36, 0.21, 0.318), (-0.064, 0.434, 0.231, 0.304), (0.014, 0.394, 0.12, 0.188), (0.097, 0.362, 0.084, 0.108), (0.24, 0.272, 0.07, 0.029)]
     jaw.form("462532", throat, 28, 3, SKIN, shape=0.72, caps=(0, -1))
-    grain(jaw, "934f52", [(-0.021, -0.078, 0.165), (0, -0.037, 0.354), (0.021, -0.046, 0.488), (0.01, -0.091, 0.588)],
-          [0.131, 0.269, 0.222, 0.098], (0, 1, 0), 0.24, SKIN, 20)
+    grain(
+        jaw,
+        "934f52",
+        [(-0.021, -0.078, 0.165), (0, -0.037, 0.354), (0.021, -0.046, 0.488), (0.01, -0.091, 0.588)],
+        [0.131, 0.269, 0.222, 0.098],
+        (0, 1, 0),
+        0.24,
+        SKIN,
+        20,
+    )
     lip = np.array([(-0.56, -0.176, 0.39), (-0.411, -0.127, 0.614), (-0.12, -0.106, 0.705), (0.147, -0.098, 0.7), (0.392, -0.111, 0.626), (0.569, -0.17, 0.42)])
     grain(jaw, "352229", lip + [0, 0.054, -0.048], [0.018, 0.067, 0.069, 0.07, 0.061, 0.014], (0, 0, 1), 0.81, SKIN)
     grain(jaw, "886962", lip, [0.021, 0.056, 0.064, 0.061, 0.049, 0.012], (0, 0, 1), 0.83, SKIN)
     for side in (-1, 1):
-        fang = np.array([(0.38, -0.237, 0.478), (0.431, -0.152, 0.619), (0.492, -0.024, 0.719), (0.517, 0.101, 0.752),
-                         (0.502, 0.221, 0.745), (0.437, 0.325 + side * 0.053, 0.669)])
+        fang = np.array(
+            [(0.38, -0.237, 0.478), (0.431, -0.152, 0.619), (0.492, -0.024, 0.719), (0.517, 0.101, 0.752), (0.502, 0.221, 0.745), (0.437, 0.325 + side * 0.053, 0.669)]
+        )
         grain(jaw, tint("dfbd8e", 1 + side * 0.046), fang * [side, 1, 1], [0.068, 0.112, 0.119, 0.089, 0.05, 0.006], (0, 0, 1), 0.91, BONE, 18)
     braid = Joint("Braid", jaw, (0, -0.374, 0.53))
     for lane in range(-4, 5):
         x = lane * 0.084
         fall = 0.46 - 1.6 * x**2 + 0.042 * np.sin(17 * x)
-        flow = [(x, 0.19, -0.11), (x, 0.024, 0.107 - x**2), (x * 0.83, -0.117, 0.14 - x**2),
-                (x * 0.58, -0.63 * fall, 0.095), (x * 0.46 + 0.053, -fall, 0.017)]
+        flow = [(x, 0.19, -0.11), (x, 0.024, 0.107 - x**2), (x * 0.83, -0.117, 0.14 - x**2), (x * 0.58, -0.63 * fall, 0.095), (x * 0.46 + 0.053, -fall, 0.017)]
         grain(braid, tint("3b3541", 1 + x * 0.52), flow, [0.053, 0.099, 0.091, 0.064, 0.002], (x, 0, 1), 0.74)
 
 
 def crag(body, breeches):
     jerkin(body)
-    belt(body)
-    harness(body, 0.22)
-    breeches.form("392731", [(-0.335, 0.19, 0.23), (-0.234, 0.69, 0.397), (-0.081, 0.873, 0.536), (0.213, 0.846, 0.501)], 32, 3, LEATHER, warp=heartwood(-1), caps=(0, -1))
+    sling(body)
+    breeches.form(
+        "392731", [(-0.335, 0.19, 0.23), (-0.234, 0.69, 0.397), (-0.081, 0.873, 0.536), (0.213, 0.846, 0.501)], 32, 3, LEATHER, warp=heartwood(-1), caps=(0, -1)
+    )
     neck = [(1.453, 0.294, 0.458, 0.42), (1.654, 0.466, 0.511, 0.674), (1.935, 0.532, 0.497, 0.786), (2.247, 0.472, 0.384, 0.696), (2.421, 0.339, 0.284, 0.484)]
     body.form("758175", neck, 32, 3, SKIN, warp=strata(1), caps=(0, -1))
     head = Joint("Head", body, (0, 1.969, 1.136))
     skull(head)
     vertices, _, pigment = head.parts[0]
     x, y, z = vertices.T
-    flare = np.exp(-((y + 0.182) / 0.176) ** 2)
+    flare = np.exp(-(((y + 0.182) / 0.176) ** 2))
     x *= 1 + 0.146 * flare
     z += 0.103 * np.clip(z, 0, 1) * flare
     pigment[:, :3] *= [0.88, 0.916, 0.97]

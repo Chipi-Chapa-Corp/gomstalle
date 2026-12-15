@@ -1,7 +1,6 @@
 from math import cos, sin, tau
 
 import numpy as np
-
 from kin import PLANS
 from palette import BOG, ELDER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, rgb, rounded, unit

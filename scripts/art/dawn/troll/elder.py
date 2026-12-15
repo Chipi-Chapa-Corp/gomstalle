@@ -2,7 +2,6 @@ from math import tau
 from random import uniform
 
 import numpy as np
-
 from mantle import antler_growth
 from palette import BARK, BONE, BRONZE, EYE, FUR, METAL, SKIN
 from sculpt import Joint, path_axes, rgb, rounded, sample, tint
@@ -110,7 +109,7 @@ def expression(head, side, tag, dark=False):
 	arch = np.array([(-0.27, 0.054, 0.022), (-0.185, -0.011, 0.143), (-0.061, 0.025, 0.154), (0.148, 0.093, 0.074), (0.311, 0.128, -0.042), (0.397, 0.194, -0.185)])
 	arch[:, 0] *= side
 	arch[:, 1] += np.array([-0.006, -0.029, -0.021, 0.013, 0.036, 0.042]) + side * 0.003
-	grain(brow, "778370", arch, [0.041, 0.087, 0.108, 0.116, 0.091, 0.005], (0, 0, 1), 0.89, SKIN, 16)
+	grain(brow, "453945" if dark else "778370", arch, [0.041, 0.087, 0.108, 0.116, 0.091, 0.005], (0, 0, 1), 0.89, SKIN, 16)
 	for strand in range(12):
 		rise = strand * 0.012
 		flow = arch.copy()

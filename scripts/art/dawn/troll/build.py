@@ -3,7 +3,6 @@ from math import cos, sin, tau
 from pathlib import Path
 
 import numpy as np
-
 from crag import crag, fit_boot, strata
 from elder import elder_head
 from elder_garb import boot, coat, cuff, heartwood

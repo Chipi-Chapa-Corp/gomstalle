@@ -1,11 +1,11 @@
 from math import cos, sin
 
 import numpy as np
-
 from palette import (
+    BOG,
     BRONZE,
     CORD,
-    BOG,
+    CRAG,
     FIRE,
     HEMP,
     LEATHER,
@@ -90,7 +90,8 @@ def sack_on_belt(body, kind):
         body.hoop(BRONZE, (0.514, 0.266, -0.739), (0.146, 0.163), 0.036, METAL, "xy")
     for side in (-1, 1):
         sack.rope(CORD, [(0, 0.035, 0.01), (0.068 * side, 0.027, -0.066), (0.279 * side, -0.043, -0.19), (0.404 * side, -0.149, -0.325), (0.451 * side, -0.249, -0.376)], 0.049, 6)
-        sack.hoop("a67547", (0.442 * side, -0.239, -0.371), (0.082, 0.083), 0.027, plane="xy", count=12)
+        pull = side * 0.009 if kind == CRAG else 0
+        sack.hoop("a67547", (0.442 * side, -0.239, -0.371), (0.082 - pull, 0.083 + pull), 0.027, plane="xy", count=12)
     sack.path("442622", [(0.182, -0.357, -0.728), (0.244, -0.515, -0.785), (0.301, -0.695, -0.771), (0.329, -0.916, -0.701), (0.319, -1.074, -0.587)], 0.023, 6, 3)
     for level, offset, forward in (
         (-0.394, 0.193, -0.758),
@@ -101,12 +102,13 @@ def sack_on_belt(body, kind):
         (-0.881, 0.322, -0.715),
         (-0.979, 0.325, -0.672),
     ):
+        bend = (level + 0.623) * 0.071 if kind == CRAG else 0
         sack.path(
             "dda46c",
             [
                 (offset - 0.066, level - 0.018, forward - 0.009),
-                (offset - 0.038, level - 0.009, forward - 0.052),
-                (offset + 0.029, level + 0.009, forward - 0.027),
+                (offset - 0.038, level - 0.009 + bend, forward - 0.052),
+                (offset + 0.029, level + 0.009 - bend, forward - 0.027),
                 (offset + 0.068, level + 0.022, forward + 0.065),
             ],
             0.017,

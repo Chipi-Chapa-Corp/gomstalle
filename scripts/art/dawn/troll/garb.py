@@ -2,7 +2,6 @@ from math import cos, pi, sin, tau
 from random import uniform
 
 import numpy as np
-
 from palette import BONE, CORD, FANG, HEMP, SKIN, SKIN_TONE
 from sculpt import rounded, tint
 from visage import tuft

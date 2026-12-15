@@ -52,8 +52,17 @@ def groups(parts):
 random.seed(31)
 torso(Joint("Body", Joint("Elder"), (0, 1.58, 0)), CRAG)
 proportion(nodes, CRAG)
+patterns = {}
 for node in nodes:
+    for index, (vertices, _, _) in enumerate(node.parts):
+        pattern = (vertices - vertices.mean(axis=0)).round(5)
+        pattern[pattern == 0] = 0
+        key = pattern.tobytes()
+        assert key not in patterns, (node.name, index, patterns[key])
+        patterns[key] = (node.name, index)
     parts = [Patch(part) for part in node.parts]
-    for group in groups(parts):
-        first = parts[group[0]]
-        print(node.name, len(group), group[0], first.tag, first.center)
+    components = list(groups(parts))
+    for group in components[1:]:
+        print(node.name, group, parts[group[0]].tag, parts[group[0]].center)
+    assert len(components) <= 1, node.name
+print(len(patterns), "distinct patches with no disconnected groups within joints")

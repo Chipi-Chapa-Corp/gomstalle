@@ -2,7 +2,6 @@ from math import cos, sin, tau
 from random import uniform
 
 import numpy as np
-
 from palette import BARK, CRAG, ELDER, FUR, HEARTWOOD, SKIN
 from sculpt import tint, unit
 from visage import tuft

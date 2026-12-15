@@ -1,0 +1,7 @@
+12 Cast rays from each harness section to the jerkin instead of assuming a generic torso. Both rails now follow the leather, externally measured normal offset .06–.08 on dressed body. Back shows uninterrupted piping up to the saddle and hair. Front shows a new problem with the tail crossing the belt and extending below it. Return it under the waistband in next pass.
+11 Darkened brow base. 14 Moved crook end further toward center for a wider separation. 12, 14 and 15 varied the two belt folds, stitch penetration under tension, eye deformation and lashing stitch angles. attachments.py compares all 486 generated patches after removing translation at five decimals. No repeated coordinate arrays or separate groups within a joint. Same seated roots, ear piercing, assembled boots, thumb and tongue. Actual loading and lowered bridle to recheck.
+detail.png from front 1420x1160+620+763
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+backing.png from back 1120x1250+746+860
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

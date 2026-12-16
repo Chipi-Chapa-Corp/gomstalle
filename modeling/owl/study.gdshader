@@ -2,6 +2,7 @@ shader_type spatial;
 #include "res://scenes/dawn/owl/bark.gdshaderinc"
 #include "res://scenes/dawn/owl/feather.gdshaderinc"
 
+instance uniform float blink = 0.0;
 varying vec3 local;
 varying vec3 world;
 
@@ -18,8 +19,17 @@ void fragment() {
 	float ao = 1.0;
 	float angularity = 0.18;
 
-	if (style > 0.72 && style < 0.80 || style > 0.88) {
-		// Realistic pebbled reptilian avian toe scales (Voronoi fracture!) -> striated glossy dark keratin talons
+	if (style > 0.65 && style < 0.72) {
+		vec3 e_alb, e_emi;
+		float e_rough, e_spec;
+		eye_surface(local, UV, blink, detail, e_alb, e_emi, e_rough, e_spec, cut, ao);
+		ALBEDO = e_alb;
+		EMISSION = e_emi;
+		ROUGHNESS = e_rough;
+		SPECULAR = e_spec;
+		angularity = 0.04;
+	} else if (style > 0.72 && style < 0.80 || style > 0.88) {
+		// Realistic pebbled reptilian avian toe scales & ochre cere (Voronoi fracture!) -> striated glossy dark keratin talons & hooked beak
 		float horn = smoothstep(0.80, 0.94, style);
 		vec4 scute = owl_fracture(local * 145.0 + owl_facets(local * 32.0) * 0.35);
 		float crack = 1.0 - smoothstep(0.015, 0.12, scute.x);
@@ -47,12 +57,11 @@ void fragment() {
 		RIM_TINT = 0.45;
 	} else if (style > 0.05 && style < 0.45) {
 		if (style > 0.39) {
-			vec3 f_grain = mix(vec3(0.5), owl_facets(local * 260.0), detail);
-			ALBEDO = COLOR.rgb * (0.94 + 0.12 * (f_grain.x - 0.5));
-			cut = 0.0012 * (f_grain.y - 0.5) * detail;
-			ROUGHNESS = 0.84;
-			SPECULAR = 0.16;
-			RIM = 0.16;
+			ALBEDO = feather_disc(COLOR.rgb, local, UV, detail, cut, ao);
+			angularity = 0.05;
+			ROUGHNESS = 0.85;
+			SPECULAR = 0.13;
+			RIM = 0.17;
 			RIM_TINT = 0.52;
 		} else if (style > 0.345) {
 			ALBEDO = feather_flight(COLOR.rgb, local, UV, detail, cut, ao);

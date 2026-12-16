@@ -193,3 +193,135 @@ vec3 feather_flight(vec3 base, vec3 local, vec2 uv, float detail, out float cut,
 	col = mix(col, buff_tip, term * (0.20 + 0.28 * h2));
 	return col;
 }
+
+// Silky radiating facial-disc & pale brow plumage (DW, DE, BW, BE): fine radial filoplume barbules, subtle warm oatmeal mottling, velvety relief!
+vec3 feather_disc(vec3 base, vec3 local, vec2 uv, float detail, out float cut, out float ao) {
+	float feather_idx = floor((uv.x + 2.0) / 4.0);
+	float local_u = uv.x - feather_idx * 4.0;
+	float across = abs(local_u);
+	float v_along = clamp(uv.y, 0.0, 1.0);
+
+	float h1 = fract(sin(feather_idx * 19.31 + 1.71) * 43758.5453);
+	float h2 = fract(sin(feather_idx * 71.19 + 3.42) * 28419.3171);
+
+	float barb_coord = v_along - 0.28 * across;
+	vec3 warp = owl_facets(vec3(local_u * 5.0 + feather_idx * 2.1, barb_coord * 18.0, local.z * 16.0));
+	vec3 barb_c = owl_facets(vec3(local_u * 7.5 + feather_idx * 3.7, barb_coord * 58.0, local.x * 20.0) + warp * 1.4);
+	vec3 barb_f = mix(vec3(0.5), owl_facets(vec3(local_u * 14.0 + feather_idx * 5.3, barb_coord * 140.0, local.y * 22.0) + barb_c * 1.2), detail);
+	float barbs = (barb_c.y - 0.5) * 0.85 + (barb_f.x - 0.5) * 0.48;
+
+	// Subtle concentric tawny-sepia owl facial-disc ring whisper (organic, NEVER stark cartoon lines!)
+	vec3 mottle = owl_facets(local * vec3(28.0, 28.0, 28.0) + vec3(0.8, 1.9, 0.5));
+	float rad_ring = sin(v_along * 18.0 + (mottle.x - 0.5) * 2.6 + h1 * 1.4);
+	float ring_tint = smoothstep(0.15, 0.85, rad_ring) * smoothstep(0.18, 0.65, v_along) * (1.0 - smoothstep(0.82, 0.98, v_along));
+
+	float rachis_w = mix(0.068, 0.020, v_along);
+	float rachis = (1.0 - smoothstep(rachis_w * 0.35, rachis_w, across)) * smoothstep(0.90, 0.06, v_along);
+	float edge_sh = smoothstep(0.70, 1.0, across) * 0.18;
+	float base_sh = (1.0 - smoothstep(0.04, 0.30, v_along)) * 0.18;
+
+	vec3 col = base * (0.90 + 0.16 * (mottle.y - 0.5) + 0.10 * (h2 - 0.5));
+	col = mix(col, col * vec3(0.76, 0.65, 0.54), ring_tint * 0.24);
+	col *= clamp(1.0 - edge_sh - base_sh + 0.32 * barbs, 0.42, 1.34);
+
+	cut = (rachis * 0.0008 + barbs * 0.0011) * detail;
+	ao = clamp(1.0 - edge_sh * 0.40 - base_sh * 0.52, 0.62, 1.0);
+	return col;
+}
+
+// Realistic woodland owl amber eye (IW, IE): recessed feathered-down socket integration, restrained natural honey iris, single soft catchlight, and tactile feathered-skin blink with crisp curved closure seam!
+void eye_surface(vec3 local, vec2 uv_unused, float blink, float detail, out vec3 albedo, out vec3 emission, out float roughness, out float specular, out float cut, out float ao) {
+	float side_s = local.x >= 0.0 ? 1.0 : -1.0;
+	float pitch_s = side_s < 0.0 ? 0.022 : -0.016;
+	float dx = local.x - side_s * 0.074;
+	float dy = local.y - 0.062;
+	float dz = local.z - 0.106;
+	float dy_p = dy * cos(pitch_s) + (dz - 0.040) * sin(pitch_s);
+	vec2 uv = dz >= -0.005 ? vec2(dx, dy_p) / 0.0365 : vec2(1.45, 1.45);
+
+	float radius = length(uv);
+	float angle = atan(uv.y, uv.x);
+
+	// Fine organic radial collagen iris fibers & natural crypts
+	vec3 crypt_c = owl_facets(vec3(uv * 5.8 + vec2(side_s * 1.7, 0.9), radius * 7.8));
+	vec3 crypt_f = mix(vec3(0.5), owl_facets(vec3(uv * 16.5 + crypt_c.xy * 1.3, radius * 19.0)), detail);
+	float fib1 = cos(angle * 31.0 + (crypt_c.x - 0.5) * 2.4);
+	float fib2 = cos(angle * 63.0 - (crypt_c.y - 0.5) * 3.1 + radius * 4.5);
+	float fib3 = mix(0.0, cos(angle * 113.0 + (crypt_f.x - 0.5) * 2.5), detail);
+	float stroma = 0.46 * fib1 + 0.34 * fib2 + 0.20 * fib3;
+	float crypt = smoothstep(0.24, 0.80, crypt_c.z * 0.65 + crypt_f.y * 0.35);
+
+	// Alert woodland owl pupil (~0.50 radius) -> grounded woodland honey-ochre iris -> soft shadowed outer limbus
+	float pupil_r = 0.50 + 0.008 * fib1;
+	float pupil_edge = smoothstep(pupil_r - 0.016, pupil_r + 0.022, radius);
+	float limbus = 1.0 - smoothstep(0.75, 0.92, radius);
+	float iris = pupil_edge * limbus;
+
+	// Natural, grounded honey-ochre tones (NO neon backlit orange ring!)
+	float rad_t = clamp((radius - pupil_r) / max(0.84 - pupil_r, 0.1), 0.0, 1.0);
+	vec3 honey_inner = owl_lin(vec3(0.84, 0.60, 0.19));
+	vec3 amber_mid = owl_lin(vec3(0.64, 0.35, 0.085));
+	vec3 sienna_outer = owl_lin(vec3(0.24, 0.10, 0.024));
+	vec3 iris_col = mix(honey_inner, amber_mid, smoothstep(0.06, 0.56, rad_t));
+	iris_col = mix(iris_col, sienna_outer, smoothstep(0.54, 0.94, rad_t));
+	iris_col *= (0.70 + 0.36 * crypt + 0.24 * stroma);
+
+	// Deep natural brow & upper-eyelid shadow across upper half; calmed lower-iris brightness
+	float upper_sh = mix(0.92, 0.18, smoothstep(-0.32, 0.38, uv.y));
+	iris_col *= upper_sh;
+
+	vec3 pupil_col = owl_lin(vec3(0.018, 0.014, 0.022));
+	vec3 sclera_rim = owl_lin(vec3(0.055, 0.036, 0.026));
+	vec3 eye_col = mix(pupil_col, iris_col, pupil_edge);
+	eye_col = mix(sclera_rim, eye_col, limbus);
+
+	// ONE subtle restrained soft catchlight (NO competing triple specular blobs!)
+	float glint_main = 1.0 - smoothstep(0.028, 0.062, length(uv - vec2(-0.22, 0.18)));
+
+	// Natural almond-hooded feathered eyelids blending directly into surrounding facial down (ZERO smooth brown button insert!)
+	float arc = uv.x * uv.x;
+	float seam = -0.12 + arc * 0.20 + side_s * uv.x * 0.09;
+	float lid_top = mix(0.58 - 0.24 * arc + side_s * uv.x * 0.22, seam, blink);
+	float lid_bot = mix(-0.78 + 0.24 * arc - side_s * uv.x * 0.06, seam, blink);
+	float open = (1.0 - smoothstep(lid_top - 0.042, lid_top, uv.y)) * smoothstep(lid_bot, lid_bot + 0.050, uv.y);
+
+	// Strong, tactile directional feathered down on eyelids matching the surrounding warm oatmeal-parchment facial disc!
+	float curved_y = uv.y - 0.22 * arc;
+	vec3 lid_warp = owl_facets(vec3(uv.x * 7.5 + side_s * 1.9, curved_y * 12.0, local.z * 28.0));
+	vec3 lid_barb_c = owl_facets(vec3(uv.x * 16.0, curved_y * 58.0, local.x * 32.0) + lid_warp * 1.8);
+	vec3 lid_barb_f = mix(vec3(0.5), owl_facets(vec3(uv.x * 34.0, curved_y * 138.0, local.y * 40.0) + lid_barb_c * 1.4), detail);
+	float lid_f = (lid_barb_c.x - 0.5) * 0.92 + (lid_barb_f.y - 0.5) * 0.54;
+	float lid_speck = smoothstep(0.64, 0.86, lid_barb_c.z);
+
+	float d_top_edge = abs(uv.y - lid_top);
+	float d_bot_edge = abs(uv.y - lid_bot);
+	float d_seam = min(d_top_edge, d_bot_edge);
+	float lash_margin = 1.0 - smoothstep(0.012, 0.11, d_seam);
+	float fold_crease = 1.0 - smoothstep(0.018, 0.11, abs(uv.y - (lid_top + 0.24)));
+	float outer_down = smoothstep(0.32, 0.88, radius);
+
+	// Perimeter of closed lid matches warm oatmeal facial down seamlessly, darkening gently toward the feathered lash crease!
+	vec3 lid_outer_col = owl_lin(vec3(0.75, 0.66, 0.51));
+	vec3 lid_mid_col = owl_lin(vec3(0.46, 0.34, 0.24));
+	vec3 lid_lash_col = owl_lin(vec3(0.12, 0.072, 0.048));
+	vec3 lid_col = mix(lid_mid_col, lid_outer_col, outer_down * 0.88);
+	lid_col = mix(lid_col, lid_col * vec3(0.72, 0.62, 0.52), lid_speck * 0.42);
+	lid_col *= clamp(0.84 + 0.56 * lid_f + 0.12 * uv.y - 0.34 * fold_crease, 0.32, 1.38);
+	lid_col = mix(lid_col, lid_lash_col, lash_margin * 0.86);
+	float closed_slit = smoothstep(0.55, 0.98, blink) * (1.0 - smoothstep(0.006, 0.052, abs(uv.y - seam)));
+	lid_col *= (1.0 - 0.76 * closed_slit);
+
+	// Deep upper-lid cast shadow onto upper cornea
+	float lid_shadow = 0.28 + 0.72 * smoothstep(0.012, 0.22, lid_top - uv.y);
+	eye_col *= lid_shadow;
+
+	albedo = mix(lid_col, eye_col, open);
+	// Restrained nocturnal honey glow (two warm flecks of honey in darkness, natural & grounded in daylight!)
+	vec3 honey_glow = iris_col * (0.18 + 0.10 * smoothstep(0.24, -0.52, uv.y));
+	emission = open * (iris * honey_glow * lid_shadow + vec3(0.90, 0.94, 1.00) * glint_main * 0.38);
+	// Calmer specular/roughness on open cornea prevents glaring double studio-light blobs!
+	roughness = mix(0.90, 0.30, open);
+	specular = mix(0.12, 0.32, open);
+	cut = mix((0.0038 * lid_f - 0.0028 * closed_slit - 0.0018 * fold_crease) * detail, 0.0, open);
+	ao = mix(clamp(0.96 - 0.48 * closed_slit - 0.24 * fold_crease + 0.12 * lid_f, 0.40, 1.0), 0.62 + 0.38 * limbus, open);
+}

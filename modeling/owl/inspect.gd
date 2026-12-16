@@ -133,3 +133,56 @@ func body_exploded() -> void:
 	await shot("bi1_exploded_front", Vector3(0.0, 2.22, -0.04), 1.05, Vector3(0.18, 0.14, 1.0), parts)
 	await shot("bi2_exploded_back", Vector3(0.0, 2.22, -0.04), 1.05, Vector3(-0.22, 0.14, -1.0), parts)
 	await shot("bi3_tail_side", Vector3(0.0, 1.98, -0.34), .48, Vector3(0.88, 0.18, -0.45), parts)
+
+func head() -> void:
+	var all_n := [&"Rowan", &"Breast", &"Head"]
+	var c_head := Vector3(0.0, 2.52, 0.03)
+	await shot("h1_front", c_head, .54, Vector3(0.0, 0.04, 1.0), all_n)
+	await shot("h2_fl", c_head, .54, Vector3(-0.58, 0.08, 0.82), all_n)
+	await shot("h3_fr", c_head, .54, Vector3(0.58, 0.08, 0.82), all_n)
+	await shot("h4_right", c_head, .54, Vector3(1.0, 0.04, 0.04), all_n)
+	await shot("h5_left", c_head, .54, Vector3(-1.0, 0.04, 0.04), all_n)
+	await shot("h6_back", c_head, .54, Vector3(0.0, 0.06, -1.0), all_n)
+	await shot("h7_top", Vector3(0.0, 2.54, 0.03), .54, Vector3(0.0, 1.0, 0.20), all_n)
+	await shot("h8_below", Vector3(0.0, 2.48, 0.06), .52, Vector3(0.16, -0.78, 0.65), all_n)
+	await shot("h9_grazing", Vector3(0.0, 2.52, 0.08), .44, Vector3(0.92, -0.06, 0.38), all_n)
+	await shot("h10_owl_front", Vector3(0.0, 2.34, 0.02), .88, Vector3(0.0, 0.06, 1.0), all_n)
+	await shot("h11_owl_side", Vector3(0.0, 2.34, -0.04), .92, Vector3(1.0, 0.04, 0.04), all_n)
+	await shot("h12_clay_front", c_head, .52, Vector3(0.32, 0.12, 0.94), [&"Breast", &"Head"], "clay")
+	await shot("h13_section", Vector3(0.0, 2.51, 0.03), .52, Vector3(1.0, 0.04, 0.12), [&"Breast", &"Head"], "clay", "if(p.x>0.0) discard;")
+
+func head_isolated() -> void:
+	var h_only := [&"Head"]
+	var c := Vector3(0.0, 2.51, 0.12)
+	await shot("hi1_front", c, .44, Vector3(0.0, 0.04, 1.0), h_only)
+	await shot("hi2_grazing", c, .44, Vector3(0.90, -0.04, 0.42), h_only)
+	await shot("hi3_below", c, .44, Vector3(0.15, -0.82, 0.56), h_only)
+	await shot("hi4_back", c, .44, Vector3(0.24, 0.08, -1.0), h_only)
+
+func head_motion() -> void:
+	var all_n := [&"Rowan", &"Breast", &"Head"]
+	var c := Vector3(0.0, 2.48, 0.01)
+	var breast := model.find_child("Breast", true, false) as Node3D
+	var hd := model.find_child("Head", true, false) as MeshInstance3D
+	# Intermediate & extreme yaw, pitch, roll, blink, and combined max-breath + extreme turn/tilt checks!
+	hd.rotation = Vector3(0.13, 1.15, 0.08)
+	await shot("hm1_yaw_mid", c, .64, Vector3(0.65, 0.06, 0.76), all_n)
+	hd.rotation = Vector3(0.13, 2.32, 0.12)
+	await shot("hm2_yaw_max_e", c, .66, Vector3(0.60, 0.08, -0.80), all_n)
+	hd.rotation = Vector3(0.13, -2.32, -0.12)
+	await shot("hm3_yaw_max_w", c, .66, Vector3(-0.60, 0.08, -0.80), all_n)
+	hd.rotation = Vector3(-0.50, 0.0, 0.0)
+	await shot("hm4_pitch_up", c, .62, Vector3(0.92, -0.10, 0.38), all_n)
+	hd.rotation = Vector3(0.39, 0.0, 0.0)
+	await shot("hm5_pitch_down", c, .62, Vector3(0.92, -0.08, 0.38), all_n)
+	hd.rotation = Vector3(0.39, 1.65, 0.15)
+	if breast:
+		breast.scale.y = 1.041
+	await shot("hm6_extreme_combo", c, .66, Vector3(0.88, 0.04, 0.46), all_n)
+	if breast:
+		breast.scale.y = 1.0
+	hd.rotation = Vector3(0.0, 0.0, 0.0)
+	hd.set_instance_shader_parameter(&"blink", 0.55)
+	await shot("hm7_blink_half", Vector3(0.0, 2.52, 0.03), .48, Vector3(0.0, 0.04, 1.0), all_n)
+	hd.set_instance_shader_parameter(&"blink", 1.0)
+	await shot("hm8_blink_shut", Vector3(0.0, 2.52, 0.03), .48, Vector3(0.0, 0.04, 1.0), all_n)

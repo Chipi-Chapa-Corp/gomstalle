@@ -168,7 +168,7 @@ void fragment() {
 		vec3 skin = facing;
 		if (rind) {
 			float shade = clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * (barrel > 0.5 ? 25.0 : 6.4), 0.5, 1.5);
-			tint = barked((barrel > 0.5 ? vec3(0.2, 0.086, 0.036) : vec3(0.25, 0.135, 0.075)) * shade, barrel > 0.5 ? vec2(turn * 9.0, UV.y * 0.5) : vec2(turn * 2.0, UV.y * 1.45), habitat, 0.1 * COLOR.a * (1.0 - smoothstep(0.0, 0.26, light)), -girdle(habitat, skin, turn), skin);
+			tint = barked((barrel > 0.5 ? vec3(0.2, 0.086, 0.036) : vec3(0.19, 0.118, 0.066)) * shade, barrel > 0.5 ? vec2(turn * 9.0, UV.y * 0.5) : vec2(turn * 3.0, UV.y * 1.1), habitat, 0.1 * COLOR.a * (1.0 - smoothstep(0.0, 0.26, light)), -girdle(habitat, skin, turn), skin);
 			tint = mix(tint, vec3(0.72, 0.24, 0.048), min(0.4, light * 0.4));
 			value = 1.0;
 			ROUGHNESS = 0.8;

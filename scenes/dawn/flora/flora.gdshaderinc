@@ -63,12 +63,25 @@ vec3 hewn(vec3 tint, vec3 point, float fade, inout vec3 normal) {
 	return mix(color, vec3(0.3, 0.32, 0.22), 0.55 * smoothstep(0.64, 0.72, wrapped(point * 1.3, weight).r) * smoothstep(0.4, 0.6, fine));
 }
 
+const vec2 PLATES = vec2(4.6, 0.95);
+
 vec3 barked(vec3 color, vec2 around, vec3 world, float amount, vec3 across, inout vec3 normal) {
 	float broad = texture(noise, around * vec2(1.0, 0.55)).r;
 	float fine = texture(noise, around * vec2(2.3, 1.1) + 0.2).g;
 	float beside = texture(noise, (around + vec2(0.012, 0.0)) * vec2(1.0, 0.55)).r;
 	color *= mix(0.34, 1.14, smoothstep(0.02, 0.34, abs(broad - 0.5) * 2.6 + 0.45 * abs(fine - 0.5))) * (0.8 + 0.5 * fine);
 	normal = normalize(normal + across * (abs(beside - 0.5) - abs(broad - 0.5)) * 9.0);
+	vec2 along_x = dFdx(around) * PLATES;
+	vec2 along_y = dFdy(around) * PLATES;
+	float closeness = 1.0 - smoothstep(0.002, 0.009, max(length(along_x), length(along_y)));
+	if (closeness > 0.0) {
+		vec2 plate = around * PLATES + 0.09 * vec2(fine, broad);
+		float crack = abs(textureGrad(noise, plate, along_x, along_y).r - 0.5);
+		float flank = abs(textureGrad(noise, plate + vec2(0.011, 0.0), along_x, along_y).r - 0.5);
+		float flake = textureGrad(noise, plate * vec2(3.1, 2.2), along_x * 3.1, along_y * 3.1).g;
+		color *= mix(1.0, mix(0.14, 1.1, smoothstep(0.004, 0.09, crack)) * (0.45 + 1.1 * flake), closeness);
+		normal = normalize(normal + across * (flank - crack) * 14.0 * closeness);
+	}
 	mossed(color, normalize(normal + vec3(0.0, 0.55, 0.0)), world, amount);
 	return color;
 }

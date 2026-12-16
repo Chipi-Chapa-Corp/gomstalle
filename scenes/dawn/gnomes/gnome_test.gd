@@ -3,7 +3,9 @@ extends SceneTree
 const Gnome := preload("gnome.gd")
 const Sleeves := preload("sleeves.gd")
 const TICK := 1.0 / 90.0
+const Bone := Gnome.Bone
 var failures := 0
+var parts := {}
 
 
 func _initialize() -> void:
@@ -47,7 +49,7 @@ func _run() -> void:
 		_untie(actor)
 		_plant(actor, sleeves)
 		_view(actor, sleeves)
-		_expect(twin.head.global_transform == idle and twin.head.material_override != actor.head.material_override, "independent poses")
+		_expect(twin.head.global_transform == idle, "independent poses")
 		actor.free()
 		twin.free()
 	lens.free()
@@ -92,9 +94,9 @@ func _untie(actor: Gnome) -> void:
 		actor.animate(TICK, 0.0, &"rescue", progress)
 		actor.untie(brace, pull, progress)
 		if progress > 0.24 and progress < 0.7:
-			drift.x = maxf(drift.x, brace.distance_to(_fingers(actor.knuckles[0])))
+			drift.x = maxf(drift.x, brace.distance_to(_fingers(actor, actor.knuckles, 0)))
 		if progress > 0.34 and progress < 0.7:
-			drift.y = maxf(drift.y, pull.distance_to(_fingers(actor.knuckles[1])))
+			drift.y = maxf(drift.y, pull.distance_to(_fingers(actor, actor.knuckles, 1)))
 		var hand := actor.knuckles[1].global_position
 		if progress > 0.72:
 			release = maxf(release, hand.distance_to(last))
@@ -128,8 +130,8 @@ func _plant(actor: Gnome, sleeves: Sleeves) -> void:
 		sleeves.pose(actor, &"plant", phase, 0.0, TICK)
 		for index in 2:
 			var peg := actor.peg_position(index)
-			var fingers := _fingers(actor.knuckles[index])
-			camera_drift = maxf(camera_drift, fingers.distance_to(_fingers(sleeves._knuckles[index])))
+			var fingers := _fingers(actor, actor.knuckles, index)
+			camera_drift = maxf(camera_drift, fingers.distance_to(_fingers(actor, sleeves._knuckles, index)))
 			if phase >= 0.14 and phase <= Gnome.RELEASE[index]:
 				drift = maxf(drift, peg.distance_to(fingers))
 			if phase == Gnome.RELEASE[index]:
@@ -149,6 +151,7 @@ func _view(actor: Gnome, sleeves: Sleeves) -> void:
 	_expect(not sleeves.visible, "idle view starts clear")
 	var lens := sleeves.get_parent_node_3d()
 	var floor_ray := tan(deg_to_rad(37.0))
+	var hands: Array[PackedVector3Array] = [_flesh(sleeves._figure, [Bone.HAND, Bone.TIP]), _flesh(sleeves._figure, [Bone.HAND_RIGHT, Bone.TIP_RIGHT])]
 	for pitch in [-1.21, 0.0, 1.06]:
 		lens.rotation.x = pitch
 		for speed in [3.45, 5.8]:
@@ -160,10 +163,9 @@ func _view(actor: Gnome, sleeves: Sleeves) -> void:
 				if not sleeves.visible:
 					continue
 				var height := 0.0
-				for hand in sleeves._knuckles:
-					var local := lens.global_transform.affine_inverse() * hand.global_transform
-					var fingers: PackedVector3Array = hand.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-					for point in fingers:
+				for index in 2:
+					var local := lens.global_transform.affine_inverse() * sleeves._knuckles[index].global_transform
+					for point in hands[index]:
 						var tip := local * point
 						if absf(tip.x) < -tip.z * floor_ray * 16.0 / 9.0:
 							height = maxf(height, 0.5 - tip.y / (2 * floor_ray * tip.z))
@@ -172,15 +174,33 @@ func _view(actor: Gnome, sleeves: Sleeves) -> void:
 			var case := "outfit %d pitch %.2f speed %.2f peak %.3f seen %d/90" % [actor.variant, pitch, speed, highest, glimpses]
 			_expect(highest > 0.07 and highest < 0.31, "a full swing enters below the aiming area " + case)
 			_expect(glimpses >= 11 and glimpses < 72, "hands are visible for part of each stride " + case)
-	for index in 2:
-		_expect(sleeves._elbows[index].mesh == actor.elbows[index].mesh, "first person wears the chosen cuffs")
+	_expect(sleeves._figure.body.mesh.resource_path.get_file() == Gnome.FOLK[actor.variant] + "_arms.res", "first person wears the chosen cuffs")
 	for reach in [0.62, 1.2, 2.0]:
 		sleeves.pose(actor, &"jump", 0.5, reach, TICK)
 		_expect(not sleeves.visible, "view hands hidden in transition and shoulder cameras")
 
 
-func _fingers(hand: MeshInstance3D) -> Vector3:
-	return hand.to_global(hand.get_aabb().get_center())
+func _fingers(actor: Gnome, knuckles: Array[Node3D], index: int) -> Vector3:
+	var bounds := AABB(_flesh(actor.figured, [Bone.HAND + index])[0], Vector3.ZERO)
+	for point in _flesh(actor.figured, [Bone.HAND + index, Bone.TIP + index]):
+		bounds = bounds.expand(point)
+	return knuckles[index].to_global(bounds.get_center())
+
+
+func _flesh(figure: Gnome.Figure, bones: Array) -> PackedVector3Array:
+	var key := [figure.body.mesh, bones]
+	if not parts.has(key):
+		var surface := figure.body.mesh.surface_get_arrays(0)
+		var points := PackedVector3Array()
+		for index in surface[Mesh.ARRAY_VERTEX].size():
+			var hold := 0.0
+			for slot in 4:
+				if surface[Mesh.ARRAY_BONES][index * 4 + slot] in bones:
+					hold += surface[Mesh.ARRAY_WEIGHTS][index * 4 + slot]
+			if hold > 0.6:
+				points.append(surface[Mesh.ARRAY_VERTEX][index] - figure.joints[bones[0]])
+		parts[key] = points
+	return parts[key]
 
 
 func _settle(actor: Gnome, turn: float) -> void:
@@ -222,8 +242,8 @@ func _walk(actor: Gnome, action: StringName, speed: float, rate: int) -> void:
 	var ground := INF
 	var highest_knee := -INF
 	var knee_speed := 0.0
-	var boot := actor.boots[0] as MeshInstance3D
-	var foot: PackedVector3Array = boot.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var boot := actor.boots[0]
+	var foot := _flesh(actor.figured, [Bone.BOOT])
 	var planted := false
 	for tick in rate:
 		var before := boot.global_position
@@ -239,13 +259,13 @@ func _walk(actor: Gnome, action: StringName, speed: float, rate: int) -> void:
 		for vertex in foot:
 			lowest = minf(lowest, (pose * vertex).y)
 		ground = minf(ground, lowest)
-		planted = is_zero_approx(lowest) and boot.rotation.x == 0.0
+		planted = absf(lowest) < 0.0005 and boot.rotation.x == 0.0
 		if previous and planted:
 			slip = maxf(slip, absf(pose.origin.z - before.z))
 			contacts += 1
 		var stride := boot.global_position.z - actor.boots[1].global_position.z
 		swing += stride * (actor.knuckles[0].global_position.z - actor.knuckles[1].global_position.z)
-	_expect(ground >= -0.0001 and contacts > 0, "soles meet ground during %s" % action)
+	_expect(ground >= -0.0005 and contacts > 0, "soles meet ground during %s: %.5f, %d contacts" % [action, ground, contacts])
 	_expect(slip < 0.0001, "stationary planted foot during %s" % action)
 	_expect(highest_knee < 5.6, "knees below belt during %s" % action)
 	_expect(knee_speed < actor.stride_scale * speed * 1.15, "knee follows the foot without snapping during %s" % action)

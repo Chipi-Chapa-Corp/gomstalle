@@ -1,0 +1,56 @@
+extends SceneTree
+
+const SOURCE := "res://scripts/art/clay/out/"
+
+
+func _initialize() -> void:
+	var order: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + OS.get_environment("ORDER") + ".json"))
+	for name: String in order:
+		_knead(name, order[name])
+	quit()
+
+
+func _knead(name: String, plan: Dictionary) -> void:
+	var header: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + name + ".json"))
+	var body := FileAccess.get_file_as_bytes(SOURCE + name + ".bin")
+	var slice := func(key: String) -> PackedByteArray:
+		return body.slice(int(header.at[key][0]), int(header.at[key][0] + header.at[key][1]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = slice.call("position").to_vector3_array()
+	arrays[Mesh.ARRAY_NORMAL] = slice.call("normal").to_vector3_array()
+	var pigments: PackedByteArray = slice.call("color")
+	var colors := PackedColorArray()
+	colors.resize(pigments.size() / 4)
+	for index in colors.size():
+		colors[index] = Color8(pigments[index * 4], pigments[index * 4 + 1], pigments[index * 4 + 2], pigments[index * 4 + 3])
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = slice.call("uv").to_vector2_array()
+	arrays[Mesh.ARRAY_CUSTOM0] = slice.call("rest").to_float32_array()
+	var levels := {}
+	for level in header.errors.size():
+		levels[float(header.errors[level])] = slice.call("index%d" % level).to_int32_array()
+	arrays[Mesh.ARRAY_INDEX] = levels[0.0]
+	levels.erase(0.0)
+	if plan.skinned:
+		arrays[Mesh.ARRAY_BONES] = slice.call("bones").to_int32_array()
+		arrays[Mesh.ARRAY_WEIGHTS] = slice.call("weights").to_float32_array()
+	var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	var clay := ImporterMesh.new()
+	clay.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], levels, null, name, flags)
+	var mesh := clay.get_mesh()
+	if plan.has("meta"):
+		mesh.set_meta(&"joints", _joints(plan.meta))
+	var path: String = plan.path
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
+	var saved := ResourceSaver.save(mesh, path, ResourceSaver.FLAG_COMPRESS)
+	assert(saved == OK)
+	print("%s: %d vertices, %d levels, %.1f MB" % [path, header.count, levels.size() + 1, FileAccess.open(path, FileAccess.READ).get_length() / 1e6])
+
+
+func _joints(name: String) -> PackedVector3Array:
+	var spots: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + name + ".json"))
+	var points := PackedVector3Array()
+	for spot: Array in spots.values():
+		points.append(Vector3(spot[0], spot[1], spot[2]))
+	return points

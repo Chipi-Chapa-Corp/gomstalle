@@ -1,13 +1,18 @@
 extends Node3D
 
 const Gnome := preload("gnome.gd")
+const Sculpt := preload("sculpt.gd")
+const Bone := Gnome.Bone
+const HIDE := Color("6a3d2a")
+const BRASS := Color("e2ad57")
 const VIEW_LAYER := preload("../troll/hands.gd").VIEW_LAYER
 
-var _shoulders: Array[MeshInstance3D] = []
-var _elbows: Array[MeshInstance3D] = []
-var _knuckles: Array[MeshInstance3D] = []
-var _spool: MeshInstance3D
-var _pattern: Gnome.Pattern
+var _figure := Gnome.Figure.new()
+var _shoulders: Array[Node3D] = []
+var _elbows: Array[Node3D] = []
+var _knuckles: Array[Node3D] = []
+var _spool := MeshInstance3D.new()
+var _variant := -1
 var _rest := 0.0
 var _flex := 0.0
 var _swing := Vector2.ZERO
@@ -16,35 +21,49 @@ var _swing := Vector2.ZERO
 func _ready() -> void:
 	hide()
 	rotation.y = PI
-	var fitting := Gnome.Pattern.Sculpt.new()
-	Gnome.Pattern.add_spool(fitting)
-	_spool = _piece(self)
+	var fitting := Sculpt.new()
+	fitting.cord([Vector3(0, 7.6, -10.4), Vector3(0, 14.2, -10.9), Vector3(0, 15.3, -14.1), Vector3(0, 14.3, -17.5), Vector3(0, 11.2, -17.9)], 0.62, HIDE, 8)
+	fitting.oval(Vector3(0, 10.8, -18.0), Vector3(1.05, 1.3, 0.42), BRASS, Vector3.ZERO, 10)
+	fitting.oval(Vector3(0, 10.8, -18.3), Vector3(0.62, 0.86, 0.24), HIDE, Vector3.ZERO, 8)
 	_spool.mesh = fitting.bake()
+	var felt := ShaderMaterial.new()
+	felt.shader = preload("felt.gdshader")
+	_spool.material_override = felt
+	add_child(_spool)
+	add_child(_figure)
+	for piece: MeshInstance3D in [_spool, _figure.body]:
+		piece.layers = VIEW_LAYER
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		piece.set_instance_shader_parameter(&"daylight", 0.39)
 	for index in 2:
-		_shoulders.append(_piece(self))
-		_elbows.append(_piece(_shoulders[index]))
-		_knuckles.append(_piece(_elbows[index]))
-
-
-func _piece(parent: Node3D) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	piece.layers = VIEW_LAYER
-	piece.material_override = Gnome.cloth
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	piece.set_instance_shader_parameter(&"daylight", 0.39)
-	parent.add_child(piece)
-	return piece
+		_shoulders.append(Node3D.new())
+		_elbows.append(Node3D.new())
+		_knuckles.append(Node3D.new())
+		add_child(_shoulders[index])
+		_shoulders[index].add_child(_elbows[index])
+		_elbows[index].add_child(_knuckles[index])
 
 
 func _fit(hero: Gnome) -> void:
-	_pattern = hero.pattern
-	scale = hero.torso.get_parent_node_3d().scale
+	_variant = hero.variant
+	scale = hero.frame.scale
+	_figure.wear(load(Gnome.WARDROBE % (Gnome.FOLK[_variant] + "_arms")))
 	for index in 2:
-		_shoulders[index].mesh = _pattern.sleeves[index]
-		_elbows[index].mesh = _pattern.cuffs[index]
-		_knuckles[index].mesh = _pattern.fingers[index]
 		_elbows[index].position = hero.elbows[index].position
 		_knuckles[index].position = hero.knuckles[index].position
+
+
+func _process(_delta: float) -> void:
+	if not visible:
+		return
+	for index in 2:
+		var arm := _shoulders[index].transform
+		var fore := arm * _elbows[index].transform
+		var palm := fore * _knuckles[index].transform
+		_figure.set_bone_pose(Bone.ARM + index, arm)
+		_figure.set_bone_pose(Bone.FORE + index, fore)
+		_figure.set_bone_pose(Bone.HAND + index, palm)
+		_figure.follow(Bone.TIP + index, palm, Bone.HAND + index, Basis(Vector3.BACK, 1.1 * _knuckles[index].rotation.z))
 
 
 func pose(hero: Gnome, action: StringName, phase: float, reach: float, delta: float) -> void:
@@ -54,7 +73,7 @@ func pose(hero: Gnome, action: StringName, phase: float, reach: float, delta: fl
 		_swing = Vector2.ZERO
 		hide()
 		return
-	if _pattern != hero.pattern:
+	if _variant != hero.variant:
 		_fit(hero)
 	_rest = _rest + delta if action == &"idle" else 0.0
 	_spool.visible = action == &"plant"

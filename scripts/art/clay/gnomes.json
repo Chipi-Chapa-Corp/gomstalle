@@ -1,0 +1,72 @@
+{
+	"redcap": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/redcap.res",
+		"meta": "redcap_joints"
+	},
+	"redcap_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/redcap_arms.res",
+		"meta": "redcap_joints"
+	},
+	"redcap_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/redcap_hat.res"
+	},
+	"bluecap": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap.res",
+		"meta": "bluecap_joints"
+	},
+	"bluecap_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap_arms.res",
+		"meta": "bluecap_joints"
+	},
+	"bluecap_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap_hat.res"
+	},
+	"scout": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/scout.res",
+		"meta": "scout_joints"
+	},
+	"scout_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/scout_arms.res",
+		"meta": "scout_joints"
+	},
+	"scout_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/scout_hat.res"
+	},
+	"trapper": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/trapper.res",
+		"meta": "trapper_joints"
+	},
+	"trapper_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/trapper_arms.res",
+		"meta": "trapper_joints"
+	},
+	"trapper_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/trapper_hat.res"
+	},
+	"witch": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/witch.res",
+		"meta": "witch_joints"
+	},
+	"witch_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/witch_arms.res",
+		"meta": "witch_joints"
+	},
+	"witch_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/witch_hat.res"
+	}
+}

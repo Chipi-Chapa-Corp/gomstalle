@@ -31,9 +31,9 @@ func _ready() -> void:
 	add_child(_field)
 	var packed: ShaderMaterial = _weave.duplicate()
 	for index in 2:
-		var grip: Vector3 = Gnome.Pattern.HOLDERS[index] * 0.01
+		var grip: Vector3 = Gnome.HOLDERS[index] * 0.01
 		packed.set_shader_parameter(PEG[index], Transform3D(Basis.from_scale(Vector3.ONE * 0.001), grip))
-	packed.set_shader_parameter(&"spool", Transform3D(Basis.IDENTITY, Gnome.Pattern.SPOOL * 0.01))
+	packed.set_shader_parameter(&"spool", Transform3D(Basis.IDENTITY, Gnome.SPOOL * 0.01))
 	for slot in Night.TROLL:
 		var kit := MeshInstance3D.new()
 		kit.mesh = _field.mesh
@@ -50,7 +50,7 @@ func pose(night: Night, look: Look, villagers: Array[Gnome]) -> void:
 		var tuck := smoothstep(0, 0.47, night.vine_cooldown) if slot == night.vine_owner else 0.0
 		kit.visible = hero.visible and not night.actors[slot].captive and tuck < 1.0
 		if kit.visible:
-			kit.layers = hero.torso.layers
+			kit.layers = hero.figured.body.layers
 			kit.global_transform = hero.torso.global_transform.scaled_local(Vector3.ONE * 100.0)
 			kit.translate_object_local(Vector3.BACK * tuck * 0.132)
 	var giant := night.actors[Night.TROLL]

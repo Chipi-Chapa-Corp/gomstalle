@@ -1,0 +1,7 @@
+{
+  "name": "clay",
+  "private": true,
+  "type": "module",
+  "scripts": { "bake": "node bake.mjs" },
+  "dependencies": { "esbuild": "^0.28.2", "meshoptimizer": "^1.1.1", "three": "^0.187.0", "@types/three": "^0.187.0", "typescript": "^7.0.2", "@types/node": "^26.6.12" }
+}

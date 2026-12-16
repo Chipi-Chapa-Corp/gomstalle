@@ -54,7 +54,7 @@ void fragment() {
 		groove = 0.0;
 		wear = 0.0;
 	}
-	vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)) + NORMAL * 0.000000001);
 	face *= sign(dot(face, NORMAL));
 	vec3 normal = normalize(mix(NORMAL, face, 0.28));
 	vec3 across = dFdx(VERTEX);

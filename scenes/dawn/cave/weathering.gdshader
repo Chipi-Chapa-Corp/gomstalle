@@ -33,7 +33,7 @@ float interlace(vec2 band) {
 #include "res://scenes/dawn/relief.gdshaderinc"
 void fragment() {
 	clear_sight(VERTEX, VIEW_MATRIX, FRAGCOORD.xy);
-	vec3 face = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
+	vec3 face = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)) + NORMAL * 0.000000001);
 	vec2 point = local.xy + local.z * vec2(-0.49, 0.71);
 	float wash = texture(grain, point * 0.143).r;
 	float chip = texture(grain, point * 0.6 + wash * 0.044).r;

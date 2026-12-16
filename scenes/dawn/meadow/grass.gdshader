@@ -99,8 +99,8 @@ void fragment() {
 	float vein = 1.0 - smoothstep(0.0, 0.18, across);
 	float edge = smoothstep(0.66, 1.0, across);
 	float fibres = texture(fibres_map, vec2(UV2.x, COLOR.a) * vec2(0.29, 0.13) + seed).r;
-	ALBEDO = tint * (1.0 + detail * (vein * 0.11 + edge * 0.18 + (fibres - 0.5) * 0.69));
-	BACKLIGHT = sqrt(ALBEDO) * vec3(0.45, 0.45, 0.20) * (0.08 + 0.81 * thinness + 0.13 * edge) * (0.42 + 0.58 * coverage);
+	ALBEDO = max(tint, 0.0) * (1.0 + detail * (vein * 0.11 + edge * 0.18 + (fibres - 0.5) * 0.69));
+	BACKLIGHT = sqrt(ALBEDO) * vec3(0.68, 0.53, 0.18) * (0.21 + 0.96 * thinness + 0.19 * edge) * (0.42 + 0.58 * coverage);
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.0;
 }

@@ -153,8 +153,9 @@ void fragment() {
 	height *= 1.0 - 0.71 * trail;
 	vec3 across = dFdx(VERTEX);
 	vec3 along = dFdy(VERTEX);
-	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz * (1.0 - 0.66 * trail));
-	vec3 slope = cross(dFdx(height) * along - dFdy(height) * across, NORMAL) / dot(cross(across, along), NORMAL);
+	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz);
+	float facing = dot(cross(across, along), NORMAL);
+	vec3 slope = cross(dFdx(height) * along - dFdy(height) * across, NORMAL) * facing / (facing * facing + 0.00000000000001);
 	NORMAL = normalize(NORMAL - slope * inversesqrt(1.0 + 3.0 * dot(slope, slope)));
 	vec2 margin = abs(point) - FIELD;
 	float shade = texture(meadow_shade, 0.5 + 0.5 * point / FIELD).r;

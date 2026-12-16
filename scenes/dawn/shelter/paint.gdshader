@@ -318,7 +318,7 @@ void fragment() {
 		value *= 0.66 + 0.38 * smoothstep(0.22, 0.67, shade) + 0.32 * leaves;
 		tint = mix(tint, vec3(0.151, 0.169, 0.037), 0.38 * shade * leaves);
 	} else if (style == 6 || style == 7) {
-		vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)) + NORMAL * 0.000000001);
 		NORMAL = normalize(mix(NORMAL, facet * sign(dot(facet, NORMAL)), 0.52));
 		float patches = brush(plane * 9.0 + broad + 0.14 * strokes);
 		tint = mix(tint, vec3(0.078, 0.094, 0.134), smoothstep(0.64, 0.74, patches) * 0.55);

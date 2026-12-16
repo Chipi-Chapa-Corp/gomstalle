@@ -26,10 +26,10 @@ void fragment() {
 		paint *= 0.84 + 0.28 * rib + 0.16 * (1.0 - smoothstep(0.0, 0.11 + fwidth(vein), vein));
 		paint *= 0.87 + 0.22 * grit;
 	} else {
-		vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)) + NORMAL * 0.000000001);
 		NORMAL = normalize(mix(NORMAL, facet * sign(dot(facet, NORMAL)), 0.62));
 		paint *= 0.81 + 0.19 * smoothstep(0.41, 0.57, grit + 0.16 * (sand - 0.5));
 	}
-	ALBEDO = pow(paint * (1.0 - compact * 0.41), vec3(2.2));
+	ALBEDO = pow(max(paint, 0.0) * (1.0 - compact * 0.41), vec3(2.2));
 	ROUGHNESS = 0.93;
 }

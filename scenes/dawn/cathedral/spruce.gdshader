@@ -45,7 +45,7 @@ void fragment() {
 		float highlights = smoothstep(0.59, 0.68, striae) * (1.0 - crack);
 		value *= 0.73 + 0.24 * papery + 0.17 * bevel + 0.19 * highlights + 0.26 * striae - 0.43 * crack;
 		paint = mix(paint, vec3(0.43, 0.35, 0.34), 0.63 * washout);
-		vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		vec3 facet = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)) + NORMAL * 0.000000001);
 		NORMAL = normalize(mix(NORMAL, facet * sign(dot(facet, NORMAL)), style == 0 ? 0.49 : 0.24));
 		if (style == 0) {
 			float streak = wash(grain_uv * vec2(5.77, 1.7) + grain_flow * 0.067);

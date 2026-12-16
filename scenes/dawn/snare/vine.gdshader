@@ -103,7 +103,7 @@ void fragment() {
 	stripe += 1.7 * sin(dot(rest, vec3(31.0, 43.0, 16.0)));
 	float grain = sin(stripe) * (1.0 - smoothstep(0.7, 3.8, fwidth(stripe)));
 	float wear = sin(rest.y * 151.0 + rest.x * 14.0) * sin(1.7 * stripe);
-	vec3 dye = pow(COLOR.rgb, vec3(2.2));
+	vec3 dye = pow(max(COLOR.rgb, 0.0), vec3(2.2));
 	vec3 moss = mix(vec3(0.51, 0.63, 0.27), vec3(0.45, 0.7, 0.46), cord);
 	dye = mix(dye, mix(dye * moss, vec3(0.089, 0.135, 0.054), 0.45), brush);
 	float fiber = 0.94 + grain * 0.17 + wear * 0.07;

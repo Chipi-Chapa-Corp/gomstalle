@@ -50,5 +50,5 @@ void fragment() {
 	} else if (COLOR.a < 0.95) {
 		EMISSION = color * color * vec3(0.63, 1.9, 4.5) * (1.13 - UV.y);
 	}
-	ALBEDO = pow(color, vec3(2.2));
+	ALBEDO = pow(max(color, 0.0), vec3(2.2));
 }

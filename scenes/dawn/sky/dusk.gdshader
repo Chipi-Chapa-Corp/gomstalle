@@ -98,9 +98,9 @@ void sky() {
 	vec3 sun = sun_direction(sunrise);
 	float sun_distance = length(EYEDIR - sun);
 	float moon_distance = length(EYEDIR - MOON);
-	vec3 zenith = mix(vec3(0.001, 0.003, 0.011), vec3(0.031, 0.046, 0.174), twilight);
+	vec3 zenith = mix(vec3(0.02, 0.018, 0.07), vec3(0.031, 0.046, 0.174), twilight);
 	zenith += vec3(0.02, 0.048, 0.065) * sunrise;
-	vec3 horizon = mix(vec3(0.023, 0.059, 0.092), vec3(0.2, 0.108, 0.29), twilight);
+	vec3 horizon = mix(vec3(0.098, 0.082, 0.235), vec3(0.2, 0.108, 0.29), twilight);
 	vec3 color = mix(zenith, horizon, exp(-height * 4.7));
 	float east = smoothstep(-0.25, 0.89, dot(EYEDIR, sun)) * twilight;
 	float ember = east * (1.0 - smoothstep(0.02, 0.31 + sunrise * 0.14, height));
@@ -130,4 +130,12 @@ void sky() {
 		}
 	}
 	COLOR = mix(color, zenith, smoothstep(0.0, 0.16, -EYEDIR.y));
+	if (AT_CUBEMAP_PASS && !village) {
+		vec3 roof = mix(vec3(0.13, 0.125, 0.36), vec3(0.42, 0.44, 0.68), sunrise);
+		vec3 ring = mix(vec3(0.105, 0.085, 0.235), vec3(0.78, 0.42, 0.3), sunrise);
+		vec3 floor = mix(vec3(0.035, 0.026, 0.05), vec3(0.2, 0.12, 0.08), sunrise);
+		float up = EYEDIR.y;
+		COLOR = mix(mix(ring, roof, smoothstep(0.0, 0.85, up)), floor, smoothstep(0.05, -0.55, up));
+		COLOR += vec3(0.5, 0.48, 0.9) * exp(-moon_distance * 3.0) * night * 0.35;
+	}
 }

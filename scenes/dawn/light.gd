@@ -1,7 +1,5 @@
 extends WorldEnvironment
 
-const Map := preload("clearing.gd")
-
 var sky_material := ShaderMaterial.new()
 var sun := DirectionalLight3D.new()
 var edge := DirectionalLight3D.new()
@@ -11,7 +9,6 @@ var vapor := FogVolume.new()
 var key := SpotLight3D.new()
 var accent := SpotLight3D.new()
 var back := SpotLight3D.new()
-var glades := Node3D.new()
 var _daylight := -1.0
 var _keen := false
 
@@ -25,8 +22,14 @@ func _ready() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
-	environment.glow_enabled = false
-	environment.adjustment_saturation = 1.05
+	environment.glow_intensity = 0.49
+	environment.glow_hdr_threshold = 1.16
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
+	var grade := GradientTexture1D.new()
+	grade.gradient = Gradient.new()
+	grade.gradient.offsets = PackedFloat32Array([0.0, 0.19, 0.56, 1.0])
+	grade.gradient.colors = PackedColorArray([Color("090b19"), Color("2c3045"), Color("8c8d94"), Color("fff9ed")])
+	environment.adjustment_color_correction = grade
 	environment.volumetric_fog_albedo = Color("bfcfe1")
 	environment.volumetric_fog_anisotropy = 0.11
 	environment.volumetric_fog_gi_inject = 0.0
@@ -58,21 +61,6 @@ func _ready() -> void:
 	haze.shader = preload("shafts.gdshader")
 	vapor.material = haze
 	add_child(vapor)
-	add_child(glades)
-	for glade in 6:
-		var pool := SpotLight3D.new()
-		var spread := Map.LIMIT * Vector2((glade % 3 - 1) * 0.66, glade / 3 - 0.5)
-		pool.position = Vector3(spread.x, 20.0, spread.y)
-		pool.rotation_degrees.x = -90.0
-		pool.spot_range = 36.0
-		pool.spot_angle = 60.0
-		pool.spot_attenuation = 0.4
-		pool.spot_angle_attenuation = 1.6
-		pool.shadow_enabled = true
-		pool.shadow_blur = 3.0
-		pool.light_specular = 0.1
-		pool.light_volumetric_fog_energy = 0.5
-		glades.add_child(pool)
 	var leaves := ShaderMaterial.new()
 	leaves.shader = preload("canopy.gdshader")
 	var crown := PlaneMesh.new()
@@ -96,7 +84,6 @@ func _ready() -> void:
 func village(deck: Vector3) -> void:
 	_daylight = -1.0
 	canopy.hide()
-	glades.hide()
 	vapor.hide()
 	_aim(key, deck + Vector3(-0.9, 1.3, 4.0), deck + Vector3(2.0, 0.45, 2.4), Color("ffb064"), 5.0, 7.0, 40.0)
 	_aim(accent, deck + Vector3(2.2, 1.9, 0.1), deck + Vector3(2.0, 0.5, 3.0), Color("ffc27a"), 6.0, 5.0, 55.0)
@@ -106,6 +93,7 @@ func village(deck: Vector3) -> void:
 	accent.light_volumetric_fog_energy = 1.0
 	sun.light_angular_distance = 0.0
 	sky_material.set_shader_parameter(&"village", true)
+	environment.glow_enabled = false
 	environment.adjustment_enabled = false
 	environment.volumetric_fog_density = 0.035
 	environment.volumetric_fog_enabled = true
@@ -128,7 +116,6 @@ func village(deck: Vector3) -> void:
 func larder(pantry: Vector3) -> void:
 	_daylight = -1.0
 	canopy.hide()
-	glades.hide()
 	vapor.hide()
 	_aim(key, pantry + Vector3(1.4, 1.2, 4.2), pantry + Vector3(-1.4, 2.6, 0.0), Color("ffb06a"), 3.0, 8.0, 38.0)
 	_aim(accent, pantry + Vector3(-3.6, 4.2, -3.6), pantry + Vector3(-1.2, 1.8, 0.2), Color("8fb8ff"), 18.0, 9.0, 28.0)
@@ -140,6 +127,7 @@ func larder(pantry: Vector3) -> void:
 	sun.light_angular_distance = 0.2
 	sky_material.set_shader_parameter(&"village", false)
 	sky_material.set_shader_parameter(&"daylight", 0.0)
+	environment.glow_enabled = false
 	environment.adjustment_enabled = false
 	environment.volumetric_fog_enabled = true
 	environment.tonemap_exposure = 0.78
@@ -168,35 +156,33 @@ func night(daylight: float, keen: bool) -> void:
 	back.hide()
 	environment.volumetric_fog_density = 0.003
 	canopy.show()
-	glades.show()
 	vapor.show()
 	sun.light_angular_distance = 0.39
 	sky_material.set_shader_parameter(&"village", false)
 	sky_material.set_shader_parameter(&"daylight", daylight)
+	environment.glow_enabled = true
 	environment.adjustment_enabled = true
-	environment.tonemap_exposure = lerpf(1.1 if keen else 0.85, 0.71, daylight)
-	environment.ambient_light_energy = lerpf(0.42, 0.68, daylight)
-	environment.ambient_light_color = (Color("6e665e") if keen else Color("4a6cbf")).lerp(Color("adc0e0"), daylight)
+	environment.adjustment_saturation = lerpf(0.92, 1.0, daylight)
+	environment.tonemap_exposure = lerpf(0.86 if keen else 0.78, 0.71, daylight)
+	environment.ambient_light_energy = lerpf(0.56, 0.68, daylight)
+	environment.ambient_light_color = Color("8a9bcb").lerp(Color("adc0e0"), daylight)
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.22
-	environment.fog_light_energy = lerpf(0.6, 0.41, daylight)
-	environment.fog_light_color = Color("6a8fcc").lerp(Color("df948b"), daylight)
+	environment.fog_light_energy = lerpf(0.4, 0.41, daylight)
+	environment.fog_light_color = Color("5a659e").lerp(Color("df948b"), daylight)
 	environment.fog_density = lerpf(0.81, 0.63, daylight)
 	environment.volumetric_fog_enabled = true
-	sun.rotation_degrees = Vector3(lerpf(-62, -38, daylight), -133, 0)
+	sun.rotation_degrees = Vector3(lerpf(-53, -38, daylight), -133, 0)
 	var axis := sun.basis.z
 	canopy.position = axis * (10.0 / axis.y)
 	haze.set_shader_parameter(&"slope", Vector2(axis.x, axis.z) / axis.y)
 	var dawn := Color("99baff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
 	sun.light_color = dawn.lerp(Color("ffbe83"), smoothstep(0.55, 1.0, daylight))
-	sun.light_energy = lerpf(4.0, 10.1, daylight)
-	for pool: SpotLight3D in glades.get_children():
-		pool.light_color = Color("a6c0ff")
-		pool.light_energy = lerpf(6.0, 0.0, daylight)
+	sun.light_energy = lerpf(2.12, 10.1, daylight)
 	sun.light_volumetric_fog_energy = lerpf(2.9, 1.65, daylight)
-	edge.rotation_degrees = Vector3(-50, 47, 0).lerp(Vector3(-17, 26, 0), daylight)
+	edge.rotation_degrees = Vector3(-21, 47, 0).lerp(Vector3(-17, 26, 0), daylight)
 	edge.light_color = Color("8aa6e6").lerp(Color("fbd0ac"), daylight)
-	edge.light_energy = lerpf(0.45, 0.39, daylight)
+	edge.light_energy = lerpf(0.34, 0.39, daylight)
 
 func _aim(lamp: SpotLight3D, origin: Vector3, focus: Vector3, tint: Color, energy: float, reach: float, angle: float) -> void:
 	lamp.show()

@@ -360,13 +360,14 @@ void fragment() {
 		float line = brush(radial);
 		float scrapes = smoothstep(0.72, 0.86, line + 0.14 * strokes);
 		float flakes = brush(radial * vec2(0.38, 0.69));
-		float fleck = smoothstep(0.89, 0.94, stipple * 0.81 + 0.23 * broad + 0.17 * line);
+		float fleck = smoothstep(0.82, 1.01, stipple * 0.66 + 0.24 * broad + 0.21 * flakes) * near_detail;
 		float weather = smoothstep(0.59, 0.78, broad + 0.23 * (strokes - 0.5));
 		tint = mix(tint, vec3(0.42, 0.127, 0.025), 0.24 * weather + 0.23 * scrapes);
-		tint = mix(tint, vec3(0.63, 0.365, 0.144), fleck * 0.51);
+		tint = mix(tint, vec3(0.52, 0.202, 0.064), fleck * 0.39);
 		value *= 0.68 + 0.29 * line + 0.37 * flakes - 0.22 * scrapes;
-		relief += 0.0041 * flakes + 0.0029 * line - 0.002 * scrapes;
-		ROUGHNESS = 0.72 + 0.13 * weather;
+		relief = 0.0019 * flakes + 0.0007 * line - 0.001 * scrapes;
+		light += 0.12 * (1.0 - smoothstep(0.0, 0.38, UV.y));
+		ROUGHNESS = 0.66 + 0.14 * weather;
 	} else if (style == 12) {
 		light = 2.63 + 1.81 * sin(TIME * 1.93 + 13.0 * local.x);
 	} else if (style == 13) {

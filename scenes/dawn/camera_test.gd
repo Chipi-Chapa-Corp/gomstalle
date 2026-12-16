@@ -18,6 +18,9 @@ func _run() -> void:
 	game._start(0, HATS)
 	var lens: Camera3D = game.grove.lens
 	_expect(lens.get_cull_mask_value(18), "Gnome missing in shoulder view")
+	var fill: DirectionalLight3D = game.grove.player_fill
+	_expect(fill.visible and fill.light_cull_mask == game.grove.villagers[0].torso.layers, "Shoulder light must be confined to the player")
+	_expect((fill.light_cull_mask & game.grove.villagers[1].torso.layers) == 0, "Shoulder light reveals other gnomes")
 	for step in 5:
 		_mouse(MOUSE_BUTTON_WHEEL_UP)
 	var transition := false
@@ -29,6 +32,7 @@ func _run() -> void:
 			var fade: Vector4 = kit.get_instance_shader_parameter(&"zoom_fade")
 			_expect(fade.w > 0.0, "Equipment left floating during zoom")
 	_expect(transition and game.zoom == 0.0 and not lens.get_cull_mask_value(18), "Wheel did not reach eye level")
+	_expect(not fill.visible, "Shoulder light left on in first person")
 	var hero: Night.Actor = game.night.actors[0]
 	var rest := lens.transform
 	game._present(STEP)
@@ -45,6 +49,7 @@ func _run() -> void:
 	_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	game._present(0.0)
 	_expect(lens.get_cull_mask_value(18), "Gnome missing after zooming out")
+	_expect(fill.visible, "Shoulder light missing after zooming out")
 	for step in 16:
 		_mouse(MOUSE_BUTTON_WHEEL_DOWN)
 	var far: float = game.zoom
@@ -71,6 +76,7 @@ func _run() -> void:
 	game._unhandled_input(toggle)
 	game._present(0.0)
 	_expect(game.zoom == far and absf(lens.position.y - 3.14) < 0.05, "Gnome zoom changed troll camera")
+	_expect(not fill.visible, "Shoulder light left on for troll")
 	_backed_against_scenery()
 	for failure in failures:
 		push_error(failure)

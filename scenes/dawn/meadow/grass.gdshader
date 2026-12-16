@@ -81,11 +81,11 @@ void vertex() {
 		VERTEX.xz -= reach * (excess * excess / ((excess + 0.25 * tuft_radius) * span));
 	}
 	thinness = (0.59 + 0.41 * seed) * smoothstep(0.06, 0.96, along) * (1.0 - 0.39 * imprint.z);
-	float gold = smoothstep(0.43, 1.10, INSTANCE_CUSTOM.z * 0.72 + seed * 0.28);
-	vec3 tone = mix(vec3(0.81, 0.98, 0.78), vec3(1.12, 0.99, 0.66), gold);
+	float gold = smoothstep(0.19, 0.86, INSTANCE_CUSTOM.z * 0.87 + seed * 0.13);
+	vec3 tone = mix(vec3(0.79, 0.95, 0.92), vec3(1.04, 0.97, 0.7), gold);
 	vec3 paint = COLOR.rgb * tone * (0.96 + 0.22 * curl + 0.03 * sway);
-	paint = mix(paint, vec3(0.68, 0.79, 0.36), 0.19 * thinness);
-	paint *= mix(vec3(1.0), vec3(0.83, 0.92, 0.74), smoothstep(0.48, 0.88, paint.g));
+	paint = mix(paint, vec3(0.69, 0.76, 0.46), 0.23 * thinness);
+	paint *= mix(vec3(0.70, 0.78, 0.83), vec3(1.0), smoothstep(0.08, 0.77, along));
 	paint *= mix(vec3(1.0), vec3(1.14, 1.01, 0.78) * (0.89 + 0.24 * seed), imprint.z);
 	paint *= mix(vec3(1.0), vec3(0.86, 0.76, 0.6), imprint.a);
 	tint = pow(clamp(paint, 0.0, 1.0), vec3(2.2)) * (1.0 - 0.44 * bend);
@@ -100,7 +100,7 @@ void fragment() {
 	float edge = smoothstep(0.66, 1.0, across);
 	float fibres = texture(fibres_map, vec2(UV2.x, COLOR.a) * vec2(0.29, 0.13) + seed).r;
 	ALBEDO = tint * (1.0 + detail * (vein * 0.11 + edge * 0.18 + (fibres - 0.5) * 0.69));
-	BACKLIGHT = sqrt(ALBEDO) * vec3(0.68, 0.53, 0.18) * (0.21 + 0.96 * thinness + 0.19 * edge) * (0.42 + 0.58 * coverage);
+	BACKLIGHT = sqrt(ALBEDO) * vec3(0.45, 0.45, 0.20) * (0.08 + 0.81 * thinness + 0.13 * edge) * (0.42 + 0.58 * coverage);
 	ROUGHNESS = 0.96;
 	SPECULAR = 0.0;
 }

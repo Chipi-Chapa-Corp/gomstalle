@@ -47,14 +47,15 @@ func setup(elder: Elder, hand: MeshInstance3D) -> void:
 	_elder._flame.light_color = Color("ffae61")
 	_elder._flame.light_specular = 0.1
 	_elder._flame.omni_range = 4.5
-	_elder._flame.omni_attenuation = 2.0
+	_elder._flame.omni_attenuation = 1.26
 	_elder.add_child(_beam)
 	_beam.light_color = Color("ffb46e")
 	_beam.light_specular = 0.12
 	_beam.shadow_enabled = true
 	_beam.spot_range = 13.0
 	_beam.spot_angle = 30.0
-	_beam.spot_angle_attenuation = 0.6
+	_beam.spot_attenuation = 0.58
+	_beam.spot_angle_attenuation = 0.92
 	pose(0.0)
 
 func _carry(lift: float, tuck: float) -> Transform3D:
@@ -103,7 +104,7 @@ func pose(delta: float, lift := 0.0, tuck := 0.0) -> void:
 	_surface.set_shader_parameter(&"heat", _elder._flame.light_energy / 3.3)
 	_beam.position = _elder.to_local(_elder._flame.global_position)
 	_beam.basis = Basis.looking_at(AIM - _beam.position)
-	_beam.light_energy = _elder._flame.light_energy * 5.5
+	_beam.light_energy = _elder._flame.light_energy * 1.4
 
 func _hoop(forge: SurfaceTool, profile: Array[Vector3], pigment: Color, start := 0) -> int:
 	var curve: Array[Vector3] = []

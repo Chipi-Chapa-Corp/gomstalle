@@ -11,6 +11,7 @@ const CAP_PROFILES := [0, 3, 1, 3, 2, 1, 2, 0, 3, 1, 2, 0, 1, 2, 0, 3, 1, 2]
 const DISPLAY := [Vector3(1.25, 0, 1.16), Vector3(0.94, 0, 2.15), Vector3(3.68, 0, 2.65), Vector3(0.62, 0, 3.07), Vector3(2.8, 0, 2.88)]
 const GNOME_TURN_RATE := 13.0
 const PLAYER_LAYER := 1 << 17
+const LEASH := 1.45
 const TURN := [2.45, 1.15, -1.48, 0.9, -0.57]
 
 var lights := preload("light.gd").new()
@@ -57,6 +58,7 @@ var tilt := 0.0
 var _distance := 2.0
 var _clearance := 0.0
 var _carry := 0.0
+var _leash := 0.0
 var has_trail := false
 var mill := preload("mill/mill.gd").new()
 var elapsed := 0.0
@@ -492,6 +494,9 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 	var blend := 1.0 if delta == 0 else 1.0 - exp(-delta * 16)
 	_carry = lerpf(_carry, 1.0 if local.captive else smoothstep(0, Night.AIR_TIME, _escape[slot]), blend)
 	var hero := villagers[slot]
+	var behind := elder.rotation.y + PI
+	_leash = lerpf(_leash, clampf(angle_difference(behind, yaw), -LEASH, LEASH), 1.0 if delta == 0 else 1.0 - exp(-delta * 9.0))
+	yaw = lerp_angle(yaw, behind + _leash, _carry)
 	var height := 0.68 - hero.sneaking * 0.16 + 0.32 * hero.position.y
 	var focus := Map.point(local.pos + local.velocity * lead, height) + Vector3.RIGHT.rotated(Vector3.UP, yaw) * 0.32
 	var bag := elder.to_global(elder.sack_position()) + Vector3.UP * 0.32

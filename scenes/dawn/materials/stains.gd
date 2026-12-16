@@ -18,3 +18,8 @@ static func soak(material: ShaderMaterial) -> void:
 			sheets.append(texture)
 	for index in SHEETS.size():
 		material.set_shader_parameter(SHEETS[index] + "s", sheets[index])
+
+
+static func rinse(material: ShaderMaterial) -> void:
+	for sheet in SHEETS:
+		material.set_shader_parameter(sheet + "s", null)

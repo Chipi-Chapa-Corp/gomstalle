@@ -30,7 +30,7 @@ const CLIFF_LIFT := 7.0
 const BANK := 1.2
 const LEDGE := 2.3
 const PLINTH_ROWS := 20
-const LIFT := Vector2(5, -21)
+const LIFT := Vector2(12, -21)
 const WINDFALL := [Vector4(-6, 21, -0.08, 10.0), Vector4(9, 21, 2.95, 6.0)]
 const BRIDGE_GROVE := [
 	Vector3(-20.3, 1.91, -55), Vector3(-24.6, 1.46, -63), Vector3(-16.8, 1.86, -55),

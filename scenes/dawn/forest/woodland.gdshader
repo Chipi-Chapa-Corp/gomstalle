@@ -36,7 +36,7 @@ void fragment() {
 		float near = smoothstep(40.0, 8.0, length(VERTEX));
 		float cover = 0.0;
 		if (COLOR.a < 0.25) {
-			ALBEDO = barked(vec3(0.2, 0.125, 0.085) * clamp(luma * 7.0, 0.7, 2.3), UV * vec2(0.66, 0.242), world, 0.12 - 0.05 * local.y, -girdle(world, skin, UV.x), skin);
+			ALBEDO = barked(vec3(0.2, 0.125, 0.085) * clamp(luma * 7.0, 0.7, 2.3), UV * vec2(1.6, 0.6), world, 0.12 - 0.05 * local.y, -girdle(world, skin, UV.x), skin);
 		} else if (COLOR.a < 0.45) {
 			float bed = UV.y + 0.16 * (texture(grain, UV * vec2(0.061, 0.17)).r - 0.5);
 			float lip = fract(bed);

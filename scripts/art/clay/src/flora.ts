@@ -100,9 +100,9 @@ function bough(seed: number, cards: number, size: number): Mesh {
     const a = i * 2.39996 + r()
     const ring = Math.sqrt(1 - y * y)
     const out = v3(ring * Math.cos(a), y, ring * Math.sin(a))
-    const deep = 0.35 + 0.85 * r()
+    const deep = 0.4 + 0.65 * Math.sqrt(r())
     const tone = 0.3 + 0.7 * deep * (0.7 + 0.3 * y)
-    leafCard(m, r, out.clone().multiply(v3(1, 0.6, 1)).multiplyScalar(deep), size * (0.65 + 0.85 * r() * (1.25 - 0.6 * deep)), out.clone().add(v3(0, 0.3, 0)).normalize(), 2, dye([1, 1, 1], tone), 0.5, r())
+    leafCard(m, r, out.clone().multiply(v3(1, 0.6, 1)).multiplyScalar(deep), size * (0.75 + 0.4 * r()), out.clone().add(v3(0, 0.3, 0)).normalize(), 2, dye([1, 1, 1], tone), 0.5, r())
   }
   return m
 }
@@ -135,7 +135,7 @@ const jobs: Record<string, () => void> = {
       for (let v = 0; v < 2; v++) press(`${name}_${v}`, grow(v + species * 7 + 1).map((mesh, i) => ({ mesh, beyond: [0, 16, 42][i] })))
     }),
   boughs: () => {
-    for (let i = 0; i < 3; i++) press(`bough_${i}`, [{ mesh: bough(i, 52, 0.31), beyond: 0 }, { mesh: bough(i, 24, 0.42), beyond: 24 }])
+    for (let i = 0; i < 3; i++) press(`bough_${i}`, [{ mesh: bough(i, 84, 0.25), beyond: 0 }, { mesh: bough(i, 34, 0.38), beyond: 24 }])
   },
   sheets: () => {
     mkdirSync('out', { recursive: true })

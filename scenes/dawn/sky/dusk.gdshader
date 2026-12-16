@@ -3,7 +3,6 @@ shader_type sky;
 #include "../glints/sun.gdshaderinc"
 
 uniform float daylight : hint_range(0.0, 1.0) = 0.0;
-uniform bool village = false;
 
 const vec3 MOON = normalize(vec3(-0.422, 0.256, -0.87));
 const float MOON_RADIUS = 0.041;
@@ -89,10 +88,6 @@ vec3 clouds(vec3 direction, vec3 behind, float twilight, float sunrise, float mo
 void sky() {
 	float twilight = smoothstep(0.12, 0.76, daylight);
 	float sunrise = smoothstep(0.62, 1.0, daylight);
-	if (village) {
-		twilight = 1.0;
-		sunrise = 0.0;
-	}
 	float height = max(0.0, EYEDIR.y);
 	float night = 1.0 - twilight;
 	vec3 sun = sun_direction(sunrise);
@@ -130,7 +125,7 @@ void sky() {
 		}
 	}
 	COLOR = mix(color, zenith, smoothstep(0.0, 0.16, -EYEDIR.y));
-	if (AT_CUBEMAP_PASS && !village) {
+	if (AT_CUBEMAP_PASS) {
 		vec3 roof = mix(vec3(0.046, 0.096, 0.257), vec3(0.42, 0.44, 0.68), sunrise);
 		vec3 ring = mix(vec3(0.03, 0.058, 0.14), vec3(0.78, 0.42, 0.3), sunrise);
 		vec3 floor = mix(vec3(0.009, 0.014, 0.027), vec3(0.2, 0.12, 0.08), sunrise);

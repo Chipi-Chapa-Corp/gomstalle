@@ -89,35 +89,35 @@ func village(deck: Vector3) -> void:
 	vapor.hide()
 	environment.ssao_enabled = true
 	_aim(key, deck + Vector3(-0.2, 2.1, 5.6), deck + Vector3(2.1, 0.5, 2.5), Color("ffb877"), 13.0, 9.0, 34.0)
-	_aim(accent, deck + Vector3(5.4, 1.7, 4.6), deck + Vector3(2.4, 0.5, 2.4), Color("8f8cff"), 5.0, 7.0, 42.0)
-	_aim(back, deck + Vector3(-1.9, 4.4, -1.2), deck + Vector3(2.1, 0.4, 2.7), Color("9fb4ff"), 42.0, 10.0, 30.0)
+	_aim(accent, deck + Vector3(5.4, 1.7, 4.6), deck + Vector3(2.4, 0.5, 2.4), Color("8fc0ff"), 5.0, 7.0, 42.0)
+	_aim(back, deck + Vector3(-1.9, 4.4, -1.2), deck + Vector3(2.1, 0.4, 2.7), Color("a3c8ff"), 36.0, 10.0, 30.0)
 	key.spot_angle_attenuation = 0.9
 	key.light_volumetric_fog_energy = 0.1
 	accent.shadow_enabled = false
 	accent.light_volumetric_fog_energy = 0.0
 	back.light_volumetric_fog_energy = 1.1
 	sun.light_angular_distance = 0.0
-	sky_material.set_shader_parameter(&"village", true)
+	sky_material.set_shader_parameter(&"daylight", 0.0)
 	environment.adjustment_enabled = true
 	environment.volumetric_fog_density = 0.03
 	environment.volumetric_fog_enabled = true
 	environment.tonemap_exposure = 0.78
-	environment.ambient_light_energy = 0.15
-	environment.ambient_light_color = Color("6a6cc0")
+	environment.ambient_light_energy = 0.2
+	environment.ambient_light_color = Color("4f7cb8")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.fog_aerial_perspective = 0.0
 	environment.fog_height_density = 0.0
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_sky_affect = 0.07
-	environment.fog_light_energy = 0.36
-	environment.fog_light_color = Color("3a3d6e")
+	environment.fog_light_energy = 0.6
+	environment.fog_light_color = Color("2f4d78")
 	environment.fog_density = 0.03
 	sun.rotation_degrees = Vector3(-36, -46, 0)
-	sun.light_color = Color("a9b4ff")
+	sun.light_color = Color("a3c8ff")
 	sun.light_energy = 0.5
 	sun.light_volumetric_fog_energy = 0.9
 	edge.rotation_degrees = Vector3(-32, 155, 0)
-	edge.light_color = Color("9aa8ff")
+	edge.light_color = Color("86b4f2")
 	edge.light_energy = 0.7
 
 func larder(pantry: Vector3) -> void:
@@ -134,7 +134,6 @@ func larder(pantry: Vector3) -> void:
 	key.light_volumetric_fog_energy = 1.0
 	environment.volumetric_fog_density = 0.025
 	sun.light_angular_distance = 0.2
-	sky_material.set_shader_parameter(&"village", false)
 	sky_material.set_shader_parameter(&"daylight", 0.0)
 	environment.glow_enabled = false
 	environment.adjustment_enabled = false
@@ -171,7 +170,6 @@ func night(daylight: float, keen: bool) -> void:
 	vapor.show()
 	environment.ssao_enabled = false
 	sun.light_angular_distance = 0.0
-	sky_material.set_shader_parameter(&"village", false)
 	sky_material.set_shader_parameter(&"daylight", daylight)
 	environment.glow_enabled = true
 	environment.adjustment_enabled = true

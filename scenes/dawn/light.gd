@@ -81,7 +81,7 @@ func _ready() -> void:
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_normal_bias = 0.5
 	sun.shadow_bias = 0.032
-	sun.shadow_blur = 2.2
+	sun.shadow_blur = 1.3
 
 func village(deck: Vector3) -> void:
 	_daylight = -1.0

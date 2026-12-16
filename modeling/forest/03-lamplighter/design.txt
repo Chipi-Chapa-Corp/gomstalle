@@ -9,3 +9,7 @@ hero 24.2 / 11.4   wide 31.6 / 13.1   cap 23.3 / 11.0   troll 23.3 / 10.8
 1 25.2 / 12.0   2 26.6 / 11.4   3 25.4 / 11.5   5 21.9 / 10.1
 7 14.0 / 7.7   8 21.8 / 10.6   9 26.7 / 10.1   mean 24.0 / 10.9
 Runs back to back; a second pair of runs over five views agreed within 4 percent.
+
+Full frames of live rounds with bots, same laptop, real presentation through XWayland on a headless GNOME screen, 1600x863, vsync off, median / 95th percentile ms:
+original  gnome 30.5 / 36.2   troll 27.6 / 39.1
+now       gnome 12.4 / 15.0   troll 14.5 / 16.8

@@ -146,7 +146,7 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 	var gill_rows := 10 if large else 3
 	for row in gill_rows:
 		var length := float(row) / (gill_rows - 1)
-		var radius := 0.235 + 1.347 * length
+		var radius := 0.235 + 1.37 * length
 		for column in gill_steps + 1:
 			var fraction := float(column) / gill_steps
 			var turn := fraction * TAU
@@ -170,8 +170,8 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 			var turn := column * TAU / steps
 			var point := _pileus(turn, pitch, angle, height_scale)
 			if row < 3:
-				var radius: float = [1.53, 1.606, 1.654][row]
-				var height: float = [-0.043, -0.067, -0.038][row]
+				var radius: float = [1.56, 1.606, 1.654][row]
+				var height: float = [0.0, -0.067, -0.038][row]
 				point = _cap_point(turn, radius, height, angle)
 				shade = [Color("c27840"), Color("aa5831"), Color("7a3726")][row]
 			var uv := Vector2(float(column) / steps + angle / TAU, pitch)
@@ -244,18 +244,18 @@ func _wart(center: Vector3, turn: float, pitch: float, size: float, scale: float
 	var tint := Color("f5dba7").lerp(Color("bf915c"), random.randf() * 0.74 + maturity * 0.21)
 	var distort := random.randf_range(0.48, 1.17)
 	var twist := random.randf() * TAU
-	for row in 4:
-		var radius: float = [1.0, 0.85, 0.53, 0.0][row]
-		var lift: float = [-0.019, 0.008, 0.017, 0.023][row]
-		for column in 10:
-			var offset := column * TAU / 10
+	for row in 5:
+		var radius: float = [1.0, 0.98, 0.86, 0.5, 0.0][row]
+		var lift: float = [-0.02, 0.014, 0.032, 0.04, 0.043][row]
+		for column in 14:
+			var offset := column * TAU / 14
 			var extent := radius * size * (1.0 + 0.21 * sin(offset * 3 + twist) + 0.093 * cos(offset * 5))
 			var angle := turn + (cos(offset) + 0.32 * sin(offset) * cos(twist)) * extent / (1.67 * cos(pitch))
 			var level := pitch + sin(offset) * extent * distort / (1.0 + 0.52 * sin(pitch))
 			var point := _pileus(angle, level, phase, scale) + normal * lift * (0.61 + 3.67 * size)
 			_point(center + point, tint.darkened(0.31 * pow(radius, 5)), WART)
 		if row:
-			_band(10)
+			_band(14)
 
 func _log() -> void:
 	const RIBS := 15
@@ -623,7 +623,7 @@ func _limb(path: Array[Vector3], radii: Array[float], ribs: int, precision := 1,
 			if carve > 0.0:
 				var lichen := smoothstep(0.06, 0.2, growth.get_noise_3dv(point * 0.75)) * (1.0 - wood.y)
 				color = Bole.SHADED.lerp(Bole.BARK, clampf(wood.x + 0.45, 0.0, 1.0)).lerp(Bole.LICHEN, lichen * 0.9)
-			_point(point, color.darkened(shadow), BARK, Vector2(turn * ribs / 15.0, distance), glow)
+			_point(point, color.darkened(shadow), BARK, Vector2(turn * maxi(1, roundi(ribs * 0.156)), distance), glow)
 		if row:
 			_band(ribs * 4 + 1, false)
 	if mantle:

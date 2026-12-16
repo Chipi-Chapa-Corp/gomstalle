@@ -370,7 +370,7 @@ func _lamp(center: Vector3, size: float, cellar: bool) -> void:
 	if cellar:
 		_pool(source, 0.57 * size, 2.73 * size, 1.04)
 	else:
-		_pool(source, 0.94 * size, 2.24 * size)
+		_pool(source, 2.1 * size, 3.3 * size)
 
 func _pool(center: Vector3, energy: float, radius: float, falloff := 1.45) -> void:
 	var light := OmniLight3D.new()

@@ -79,7 +79,7 @@ vec4 fracture(vec3 point) {
 vec3 relief(vec3 point, vec3 smooth_normal, float cut, float angularity) {
 	vec3 horizontal = dFdx(point);
 	vec3 vertical = dFdy(point);
-	vec3 plane = cross(horizontal, vertical);
+	vec3 plane = cross(horizontal, vertical) + smooth_normal * 1e-14;
 	vec3 face = normalize(plane) * sign(dot(plane, smooth_normal));
 	vec3 base = normalize(mix(smooth_normal, face, angularity));
 	vec3 slope = cross(dFdx(cut) * vertical - dFdy(cut) * horizontal, base) / dot(plane, base);

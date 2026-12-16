@@ -1,5 +1,6 @@
 extends Node3D
 
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
 const Joinery := preload("res://scenes/dawn/village/joinery.gd")
 const HUB := Vector3(2.7, 1.42, 0)
 const OAK := Color("995a37")
@@ -23,6 +24,7 @@ func setup() -> void:
 	var finish := ShaderMaterial.new()
 	finish.shader = preload("res://scenes/dawn/mill/weather.gdshader")
 	finish.set_shader_parameter("field", field)
+	Stains.soak(finish)
 	var mill := Joinery.new()
 	_cabin(mill)
 	_roof(mill)

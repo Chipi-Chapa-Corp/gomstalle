@@ -2,6 +2,7 @@ extends Node3D
 
 const Sculpt := preload("sculpt.gd")
 const Elder := preload("../troll/troll.gd")
+const Stains := preload("../materials/stains.gd")
 const PAINT := preload("paint.gdshader")
 const ROOT := 2
 const ROOT_PATH := "res://scenes/dawn/shelter/root_%d.res"
@@ -19,6 +20,7 @@ const DAMPING := 8.0
 const FREQUENCY := 11.0
 const STIFFNESS := DAMPING * DAMPING + FREQUENCY * FREQUENCY
 const GLOW_HEIGHT := 1.07
+const CASTER_LAYER := 1 << 15
 const HAND_CENTER := Vector3(0, -0.43, -0.12)
 
 static var meshes: Dictionary[Vector2i, ArrayMesh] = {}
@@ -41,6 +43,7 @@ var _parts: Array[MeshInstance3D] = []
 
 static func _static_init() -> void:
 	material.shader = PAINT
+	Stains.soak(material)
 	var script: Script = Sculpt
 	if script.has_source_code():
 		sculpt_hash = script.source_code.sha256_text()
@@ -91,9 +94,18 @@ func setup(kind: int, variant: int) -> void:
 		glow.position = Vector3(0, GLOW_HEIGHT, 0 if kind == 0 else 0.94)
 		glow.light_color = Color("ffac56")
 		glow.light_specular = 0.0
-		glow.light_energy = 1.76 if kind == 0 else 0.65
+		glow.light_energy = 4.8 if kind == 0 else 0.65
+		glow.light_volumetric_fog_energy = 1.6
 		glow.omni_range = 4.54 if kind == 0 else 2.2
-		glow.omni_attenuation = 0.62
+		glow.omni_attenuation = 0.9
+		glow.shadow_enabled = kind == 0
+		glow.shadow_caster_mask = CASTER_LAYER
+		glow.shadow_blur = 2.0
+		glow.shadow_opacity = 0.85
+		glow.distance_fade_enabled = true
+		glow.distance_fade_begin = 45.0
+		glow.distance_fade_length = 8.0
+		glow.distance_fade_shadow = 11.0
 		glow.visible = kind == 0
 		add_child(glow)
 	if kind == 1:

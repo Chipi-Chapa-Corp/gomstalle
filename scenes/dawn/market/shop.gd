@@ -958,8 +958,8 @@ func _lantern(
 	light.light_cull_mask &= ~FIXTURES
 	light.position = center
 	light.light_color = Color("ffa657")
-	light.light_energy = 0.73 * factor * brightness
-	light.omni_range = 1.89 * factor * brightness
+	light.light_energy = 1.5 * factor * brightness
+	light.omni_range = 2.7 * factor * brightness
 	light.omni_attenuation = 0.81
 	light.light_size = 0.265
 	light.light_volumetric_fog_energy = 0.034

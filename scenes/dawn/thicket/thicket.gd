@@ -2,6 +2,7 @@ extends Node3D
 
 const Map := preload("../clearing.gd")
 const Shape := preload("../forest/forest.gd").Shape
+const Stains := preload("../materials/stains.gd")
 const DOCK := 0.35
 const FROND := 0.65
 const REED := 1.0
@@ -36,6 +37,7 @@ func setup() -> void:
 	_random.seed = 42047
 	var leaves := ShaderMaterial.new()
 	leaves.shader = preload("canopy.gdshader")
+	Stains.soak(leaves)
 	leaves.set_shader_parameter(&"grain", ImageTexture.create_from_image(preload("../forest/grain.res")))
 	_pressure.resize(Map.THICKETS.size())
 	for index in Map.THICKETS.size():
@@ -188,7 +190,7 @@ func _bracken(plant: Canopy, origin: Vector3, count: int, size: float, fiddlehea
 				var tip := base + (wing * (0.23 * width) + forward * (0.047 + 0.062 * along)) * size
 				var arch := (Vector3.UP * 0.029 * width - forward * 0.021) * size
 				var shade := tint * _random.randf_range(0.82, 1.08) * (0.68 + 0.41 * along)
-				_blade(plant, base, tip, arch, forward, (0.016 + 0.036 * width) * size, shade, FROND)
+				_blade(plant, base, tip, arch, forward, (0.022 + 0.048 * width) * size, shade, FROND)
 		_blade(plant, spine[-2], spine[-1] + spine[-2].direction_to(spine[-1]) * 0.091 * size, Vector3.UP * 0.021 * size, side, 0.033 * size, tint, FROND)
 		plant.attach(foot)
 	for shoot in fiddleheads:

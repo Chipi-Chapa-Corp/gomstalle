@@ -1,5 +1,6 @@
 extends Node3D
 
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
 const Joinery := preload("../village/joinery.gd")
 const RADIUS := preload("../clearing.gd").PEN_RADIUS
 const STAKES := 17
@@ -53,6 +54,7 @@ func setup() -> void:
 	mesh.mesh = _pen.bake()
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("../cave/weathering.gdshader")
+	Stains.soak(surface)
 	surface.set_shader_parameter(&"grain", ImageTexture.create_from_image(preload("../cave/grain.res")))
 	surface.set_shader_parameter(&"firepit", Vector3.DOWN * 100.0)
 	mesh.material_override = surface

@@ -6,6 +6,7 @@ const Clearing := preload("res://scenes/dawn/clearing.gd")
 const Paths := preload("res://scenes/dawn/paths.gd")
 const Bole := preload("res://scenes/dawn/forest/bole.gd")
 const Shelter := preload("res://scenes/dawn/shelter/shelter.gd")
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
 const MILL_YARD := Rect2(-2.05, -2.52, 6.25, 4.1)
 const MILL_STREAM := Rect2(1.05, 1.58, 3.15, 4.74)
 const CAVE := Rect2(-29, 0.6, 10.0, 10.8)
@@ -35,6 +36,11 @@ const LEDGE := 2.3
 const PLINTH_ROWS := 20
 const LIFT := Vector2(5, -21)
 const WINDFALL := [Vector4(-6, 21, -0.08, 10.0), Vector4(9, 21, 2.95, 6.0)]
+const MAPLE: Array[Vector2] = [
+	Vector2(0.02, 0.0), Vector2(0.17, -0.07), Vector2(0.42, -0.1), Vector2(0.34, 0.06), Vector2(0.47, 0.12),
+	Vector2(0.4, 0.2), Vector2(0.56, 0.27), Vector2(0.74, 0.5), Vector2(0.55, 0.49), Vector2(0.5, 0.63),
+	Vector2(0.34, 0.52), Vector2(0.17, 0.47), Vector2(0.23, 0.66), Vector2(0.33, 0.74), Vector2(0.17, 0.83), Vector2(0.0, 1.12),
+]
 const BRIDGE_GROVE := [
 	Vector3(-20.3, 1.91, -55), Vector3(-24.6, 1.46, -63), Vector3(-16.8, 1.86, -55),
 	Vector3(-25.5, 1.37, -69), Vector3(-19.1, 1.59, -63), Vector3(-16.3, 1.32, -63),
@@ -51,6 +57,7 @@ var _setback := FastNoiseLite.new()
 var _material := ShaderMaterial.new()
 var soil := ShaderMaterial.new()
 var _duff := ShaderMaterial.new()
+var _water := ShaderMaterial.new()
 var _foliage := ShaderMaterial.new()
 var banks: Dictionary[Vector2, float] = {}
 
@@ -182,21 +189,21 @@ func setup() -> void:
 	_setback.seed = 5180
 	_setback.frequency = 0.045
 	var texture := ImageTexture.create_from_image(preload("grain.res"))
-	var faults := ImageTexture.create_from_image(preload("faults.res"))
 	_material.shader = WOODLAND
 	_material.set_shader_parameter("grain", texture)
-	_material.set_shader_parameter("faults", faults)
+	Stains.soak(_material)
 	_foliage = _material.duplicate()
 	_foliage.set_shader_parameter("wind", WIND)
 	soil.shader = GROUND
 	soil.set_shader_parameter("grain", texture)
-	soil.set_shader_parameter("faults", faults)
+	Stains.soak(soil)
 	var earth := MeshInstance3D.new()
 	earth.mesh = _terrain()
 	earth.material_override = soil
 	earth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(earth)
 	_topsoil(texture)
+	_puddles(texture)
 	_trees()
 	_stones()
 	_scarp()
@@ -208,6 +215,10 @@ func setup() -> void:
 func set_trail(texture: Texture2D) -> void:
 	soil.set_shader_parameter(&"trodden", texture)
 	_duff.set_shader_parameter(&"trodden", texture)
+	_water.set_shader_parameter(&"trodden", texture)
+
+func glaze(air: Color) -> void:
+	_water.set_shader_parameter(&"air", air)
 
 func _margin(east: float, south: float) -> float:
 	return Clearing.rim(Vector2(east, south))
@@ -292,6 +303,7 @@ func _topsoil(grain: Texture2D) -> void:
 	tile.subdivide_depth = roundi(tile.size.y * DENSITY) - 1
 	_duff.shader = preload("duff.gdshader")
 	_duff.set_shader_parameter(&"grain", grain)
+	Stains.soak(_duff)
 	var random := RandomNumberGenerator.new()
 	random.seed = 24631
 	var scatter := [_debris(tile.size, random), _debris(tile.size, random)]
@@ -315,11 +327,24 @@ func _topsoil(grain: Texture2D) -> void:
 			litter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			bed.add_child(litter)
 
+func _puddles(grain: Texture2D) -> void:
+	var sheet := PlaneMesh.new()
+	sheet.size = FIELD * 2.0
+	sheet.subdivide_width = roundi(FIELD.x * 4.0) - 1
+	sheet.subdivide_depth = roundi(FIELD.y * 4.0) - 1
+	_water.shader = preload("puddle.gdshader")
+	_water.set_shader_parameter(&"grain", grain)
+	_water.set_shader_parameter(&"cover_map", soil.get_shader_parameter(&"cover_map"))
+	var water := MeshInstance3D.new()
+	water.mesh = sheet
+	water.material_override = _water
+	add_child(water)
+
 func _debris(size: Vector2, random: RandomNumberGenerator) -> ArrayMesh:
 	var loose := Shape.new()
 	for patch in 190:
 		var center := Clearing.point((Vector2(random.randf(), random.randf()) - Vector2.ONE * 0.5) * size)
-		var clay := Color("573626").lerp(Color("ac7750"), random.randf())
+		var clay := Color("3d2922").lerp(Color("7d5541"), random.randf())
 		var radius := random.randf_range(0.021, 0.066)
 		for piece in random.randi_range(2, 6):
 			var position := center + Vector3.RIGHT.rotated(Vector3.UP, random.randf() * TAU) * radius * piece
@@ -329,22 +354,8 @@ func _debris(size: Vector2, random: RandomNumberGenerator) -> ArrayMesh:
 	for leaf in 136:
 		var center := Clearing.point((Vector2(random.randf(), random.randf()) - Vector2.ONE * 0.5) * size)
 		var axis := Vector3.FORWARD.rotated(Vector3.UP, random.randf() * TAU)
-		var side := axis.cross(Vector3.UP)
-		var color := Color("753e24").lerp(Color("dfa747"), random.randf())
-		var length := random.randf_range(0.095, 0.23)
-		var width := length * random.randf_range(0.13, 0.34)
-		var curl := random.randf_range(-0.15, 0.15)
-		for ring in 6:
-			var along := ring / 5.0
-			var spine := center + axis * length * (along - 0.5) + side * length * curl * along * along
-			spine.y = 0.009 + length * (0.13 * along * along + 0.02 * sin(along * PI))
-			var span := width * (0.055 + sin(PI * pow(along, 0.81)))
-			for edge in range(-1, 2):
-				var point := spine + side * span * edge * random.randf_range(0.84, 1.14)
-				point.y += span * (0.26 * absi(edge) + 1.45 * curl * edge)
-				loose.point(point, Vector3.UP - side * edge * 0.34, color, 1.0, Vector2(edge, along))
-			if ring > 0:
-				loose.strip(loose.points.size() - 6, 3)
+		var color := Color("7c2c20").lerp(Color("d9933f"), random.randf())
+		_maple(loose, center + Vector3.UP * 0.006, axis, random.randf_range(0.05, 0.15), color, random)
 	return loose.mesh()
 
 func _grid(index: int) -> float:
@@ -1171,7 +1182,7 @@ func _gravel() -> ArrayMesh:
 
 func _litter(variant: int) -> ArrayMesh:
 	var fallen := Shape.new()
-	var amber: Color = [Color("aa7038"), Color("c48743"), Color("a24c32")][variant]
+	var amber: Color = [Color("b8552c"), Color("d28a3c"), Color("a02f26")][variant]
 	for needle in 7 + variant * 2:
 		var point := Vector3(_random.randf_range(-0.2, 0.2), 0.004, _random.randf_range(-0.17, 0.17))
 		var axis := Vector3.RIGHT.rotated(Vector3.UP, _random.randf_range(-1.9, 1.9))
@@ -1179,11 +1190,27 @@ func _litter(variant: int) -> ArrayMesh:
 	for blade in variant + 1:
 		var origin := Vector3(_random.randf_range(-0.15, 0.15), 0.002 + blade * 0.001, _random.randf_range(-0.14, 0.14))
 		var axis := Vector3.RIGHT.rotated(Vector3.UP, _random.randf_range(0, TAU))
-		var tip := origin + axis * _random.randf_range(0.09, 0.17) + Vector3.UP * _random.randf_range(0.001, 0.012)
-		var tint := amber * _random.randf_range(0.65, 1.0)
-		_stem(fallen, [origin - axis * 0.039, origin], 0.002, tint)
-		_blade(fallen, origin, tip, _random.randf_range(0.032, 0.049), tint, 0.15)
+		var size := _random.randf_range(0.11, 0.19)
+		var tint := amber * _random.randf_range(0.72, 1.06)
+		_stem(fallen, [origin - axis * size * 0.45, origin], 0.002, tint)
+		_maple(fallen, origin, axis, size, tint, _random)
 	return fallen.mesh()
+
+func _maple(shape: Shape, origin: Vector3, axis: Vector3, size: float, tint: Color, random: RandomNumberGenerator) -> void:
+	var side := axis.cross(Vector3.UP)
+	var curl := random.randf_range(0.04, 0.16)
+	var sag := random.randf_range(-0.12, 0.12)
+	var heart := shape.points.size()
+	shape.point(origin + axis * size * 0.3 + Vector3.UP * size * 0.05, Vector3.UP, tint * 1.1, 1.0, Vector2(0, 0.3))
+	for corner in MAPLE.size() * 2:
+		var mirrored := corner >= MAPLE.size()
+		var edge: Vector2 = MAPLE[2 * MAPLE.size() - 1 - corner if mirrored else corner] * Vector2(-1.0 if mirrored else 1.0, 1.0)
+		var reach := edge.distance_to(Vector2(0, 0.3))
+		var lift := curl * reach * reach + sag * edge.x * reach + 0.03
+		var normal := (Vector3.UP - (side * edge.x + axis * (edge.y - 0.3)) * curl * 2.0).normalized()
+		shape.point(origin + (axis * edge.y + side * edge.x + Vector3.UP * maxf(0.01, lift)) * size, normal, tint * lerpf(0.74, 1.12, clampf(reach * 1.4, 0.0, 1.0)), 1.0, Vector2(edge.x * 1.2, edge.y))
+	for corner in MAPLE.size() * 2:
+		shape.indices.append_array(PackedInt32Array([heart, heart + 1 + (corner + 1) % (MAPLE.size() * 2), heart + 1 + corner]))
 
 func _stem(shape: Shape, path: PackedVector3Array, radius: float, tint: Color) -> void:
 	var axis := (path[-1] - path[0]).normalized()

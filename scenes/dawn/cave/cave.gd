@@ -1,5 +1,6 @@
 extends Node3D
 
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
 const Joinery := preload("../village/joinery.gd")
 const GRANITE := Color("716e72")
 const IVORY := Color("ead3a5")
@@ -28,6 +29,7 @@ func setup() -> void:
 	stone.mesh = barrow.bake()
 	var surface := ShaderMaterial.new()
 	surface.shader = preload("weathering.gdshader")
+	Stains.soak(surface)
 	surface.set_shader_parameter(&"grain", ImageTexture.create_from_image(preload("grain.res")))
 	surface.set_shader_parameter(&"firepit", FIREPIT)
 	stone.material_override = surface

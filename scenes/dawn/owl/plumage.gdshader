@@ -1,70 +1,114 @@
 shader_type spatial;
-render_mode cull_disabled;
+#include "res://scenes/dawn/cutaway.gdshaderinc"
+#include "res://scenes/dawn/owl/bark.gdshaderinc"
+#include "res://scenes/dawn/owl/feather.gdshaderinc"
 
 instance uniform float blink = 0.0;
 varying vec3 local;
+varying vec3 world;
 
 void vertex() {
 	local = VERTEX;
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
-float grain(vec3 point) {
-	vec3 cell = fract(floor(point) * vec3(0.1031, 0.11369, 0.13787));
-	cell += dot(cell, cell.yzx + 19.19);
-	return fract((cell.x + cell.y) * cell.z) - 0.5;
-}
-
-#include "res://scenes/dawn/cutaway.gdshaderinc"
 void fragment() {
 	clear_sight(VERTEX, VIEW_MATRIX, FRAGCOORD.xy);
-	vec3 paint = COLOR.rgb;
-	float detail = grain(local * 355.0);
 	float style = COLOR.a;
-	ROUGHNESS = 0.84;
-	SPECULAR = 0.23;
-	if (style > 0.65 && style < 0.75) {
-		float radius = length(UV);
-		float angle = atan(UV.y, UV.x);
-		float iris = smoothstep(0.62, 0.67, radius) * (1.0 - smoothstep(0.77, 0.91, radius));
-		float ray = 0.94 + 0.06 * cos(angle * 47.0) + detail * 0.09;
-		vec3 amber = mix(vec3(1.0, 0.79, 0.34), vec3(0.58, 0.25, 0.065), smoothstep(-0.74, 0.52, UV.y));
-		float gleam = 1.0 - smoothstep(0.09, 0.14, length(UV - vec2(-0.26, 0.34)));
-		gleam += 0.64 * (1.0 - smoothstep(0.045, 0.066, length(UV - vec2(-0.04, 0.21))));
-		float arc = UV.x * UV.x;
-		float seam = -0.21 + arc * 0.27;
-		float lid = mix(0.83 - 0.34 * arc + sign(local.x) * UV.x * 0.21, seam, blink);
-		float lower = mix(-0.97 + arc * 0.24, seam, blink);
-		float open = (1.0 - smoothstep(lid - 0.04, lid, UV.y)) * smoothstep(lower, lower + 0.06, UV.y);
-		paint = mix(vec3(0.055, 0.037, 0.072), amber * ray, iris);
-		paint = mix(vec3(0.26, 0.146, 0.105) * (0.8 + UV.y * 0.3 + detail * 0.19), paint, open);
-		paint *= 0.52 + 0.48 * smoothstep(0.015, 0.09, abs(lid - UV.y));
-		EMISSION = open * (iris * amber * amber * 0.39 + vec3(1.35, 1.42, 1.56) * gleam);
-		ROUGHNESS = mix(0.81, 0.27, open);
-		SPECULAR = 0.3;
+	float pixel = length(fwidth(world)) * 0.42;
+	float detail = 1.0 - smoothstep(0.0025, 0.014, pixel);
+	float cut = 0.0;
+	float ao = 1.0;
+	float angularity = 0.18;
+
+	if (style > 0.65 && style < 0.72) {
+		vec3 e_alb, e_emi;
+		float e_rough, e_spec;
+		eye_surface(local, UV, blink, detail, e_alb, e_emi, e_rough, e_spec, cut, ao);
+		ALBEDO = e_alb;
+		EMISSION = e_emi;
+		ROUGHNESS = e_rough;
+		SPECULAR = e_spec;
+		angularity = 0.04;
+	} else if (style > 0.72 && style < 0.80 || style > 0.88) {
+		float horn = smoothstep(0.80, 0.94, style);
+		vec4 scute = owl_fracture(local * 145.0 + owl_facets(local * 32.0) * 0.35);
+		float crack = 1.0 - smoothstep(0.015, 0.12, scute.x);
+		float pebble = smoothstep(0.04, 0.28, scute.x);
+		vec3 grain = mix(vec3(0.5), owl_facets(local * vec3(280.0, 95.0, 280.0)), detail);
+		vec3 skin_col = COLOR.rgb * (0.78 + 0.32 * scute.y + 0.14 * pebble - 0.36 * crack);
+		vec3 horn_col = COLOR.rgb * (0.90 + 0.16 * (grain.x - 0.5));
+		ALBEDO = mix(skin_col, horn_col, horn);
+		cut = mix((0.0022 * pebble - 0.0032 * crack) * detail, 0.0008 * (grain.y - 0.5) * detail, horn);
+		ao = mix(1.0 - 0.38 * crack, 1.0, horn);
+		angularity = mix(0.32, 0.10, horn);
+		ROUGHNESS = mix(0.76, 0.34, horn);
+		SPECULAR = mix(0.26, 0.48, horn);
+	} else if (style >= 0.80 && style <= 0.88) {
+		ALBEDO = bracket_surface(COLOR.rgb, local, UV, detail, cut);
+		angularity = 0.26;
+		ROUGHNESS = mix(0.86, 0.68, smoothstep(-0.15, 0.15, UV.y));
+		SPECULAR = 0.26;
+	} else if (style > 0.55 && style < 0.65) {
+		ALBEDO = moss_surface(COLOR.rgb, local, detail, cut, ao);
+		angularity = 0.34;
+		ROUGHNESS = 0.97;
+		SPECULAR = 0.06;
+		RIM = 0.22;
+		RIM_TINT = 0.42;
 	} else if (style > 0.05 && style < 0.45) {
-		float across = abs(UV.x);
-		float vane = UV.y - 0.24 * across;
-		float barb = sin(vane * 105.0) * (1.0 - smoothstep(0.01, 0.08, fwidth(vane)));
-		paint *= 0.99 + 0.036 * barb + 0.11 * detail;
-		if (style < 0.15) {
-			float streak = 1.0 - smoothstep(0.012, 0.094, across - 0.16 * (1.0 - UV.y));
-			float crossbar = 1.0 - smoothstep(0.01, 0.076, abs(vane - 0.55) + across * 0.078);
-			paint *= 1.0 - max(streak, crossbar * 0.78) * 0.54 * (1.0 - smoothstep(0.71, 0.89, UV.y));
-		} else if (style < 0.25) {
-			float bars = cos((UV.y - across * 0.068) * 22.0);
-			paint *= 0.72 + smoothstep(-0.2, 0.23, bars) * 0.34;
-			paint *= 1.0 + 0.28 * smoothstep(0.88, 0.92, UV.y);
-		} else if (style < 0.35) {
-			float spot = 1.0 - smoothstep(0.12, 0.25, length(vec2(UV.x, (UV.y - 0.78) * 3.0)));
-			paint = mix(paint, vec3(0.98, 0.86, 0.67), spot * 0.85);
+		if (style > 0.39) {
+			ALBEDO = feather_disc(COLOR.rgb, local, UV, detail, cut, ao);
+			angularity = 0.05;
+			ROUGHNESS = 0.85;
+			SPECULAR = 0.13;
+			RIM = 0.17;
+			RIM_TINT = 0.52;
+		} else if (style > 0.345) {
+			ALBEDO = feather_flight(COLOR.rgb, local, UV, detail, cut, ao);
+			angularity = 0.05;
+			ROUGHNESS = 0.80;
+			SPECULAR = 0.14;
+			RIM = 0.14;
+			RIM_TINT = 0.42;
+		} else if (style > 0.285) {
+			float fleck_str = clamp((style - 0.30) / 0.04, 0.0, 1.0);
+			ALBEDO = feather_plume(COLOR.rgb, local, UV, true, fleck_str, detail, cut, ao);
+			angularity = 0.06;
+			ROUGHNESS = 0.80;
+			SPECULAR = 0.15;
+			RIM = 0.16;
+			RIM_TINT = 0.50;
+		} else if (style > 0.23) {
+			ALBEDO = feather_undercoat(COLOR.rgb, local, detail, cut, ao);
+			angularity = 0.06;
+			ROUGHNESS = 0.88;
+			SPECULAR = 0.12;
+			RIM = 0.14;
+			RIM_TINT = 0.48;
+		} else if (style < 0.085) {
+			ALBEDO = feather_shank(COLOR.rgb, local, UV, detail, cut, ao);
+			angularity = 0.06;
+			ROUGHNESS = 0.88;
+			SPECULAR = 0.13;
+			RIM = 0.16;
+			RIM_TINT = 0.50;
+		} else {
+			float streak_str = clamp((0.215 - style) / 0.11, 0.0, 1.0);
+			ALBEDO = feather_plume(COLOR.rgb, local, UV, false, streak_str, detail, cut, ao);
+			angularity = 0.06;
+			ROUGHNESS = 0.85;
+			SPECULAR = 0.13;
+			RIM = 0.17;
+			RIM_TINT = 0.52;
 		}
-		RIM = 0.17;
-		RIM_TINT = 0.52;
-	} else if (style > 0.45 && style < 0.65) {
-		vec3 fiber = style < 0.55 ? vec3(UV.x * 91.0, UV.y * 3.2, UV.y * 0.5) : local * 87.0;
-		paint *= 0.98 + 0.19 * grain(fiber) + 0.16 * detail;
 	} else {
-		paint *= 1.0 + 0.09 * detail;
+		ALBEDO = bark_surface(COLOR.rgb, local, UV, detail, cut, ao);
+		angularity = 0.46;
+		ROUGHNESS = mix(0.88, 0.78, clamp(UV.y, 0.0, 1.0));
+		SPECULAR = 0.24;
 	}
-	ALBEDO = pow(clamp(paint, 0.0, 1.0), vec3(2.2));
+
+	NORMAL = owl_relief(VERTEX, NORMAL, cut, angularity);
+	AO = ao;
 }

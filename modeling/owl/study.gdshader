@@ -50,11 +50,11 @@ void fragment() {
 		SPECULAR = 0.26;
 	} else if (style > 0.55 && style < 0.65) {
 		ALBEDO = moss_surface(COLOR.rgb, local, detail, cut, ao);
-		angularity = 0.24;
-		ROUGHNESS = 0.96;
-		SPECULAR = 0.08;
-		RIM = 0.18;
-		RIM_TINT = 0.45;
+		angularity = 0.34;
+		ROUGHNESS = 0.97;
+		SPECULAR = 0.06;
+		RIM = 0.22;
+		RIM_TINT = 0.42;
 	} else if (style > 0.05 && style < 0.45) {
 		if (style > 0.39) {
 			ALBEDO = feather_disc(COLOR.rgb, local, UV, detail, cut, ao);

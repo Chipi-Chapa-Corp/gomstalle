@@ -427,35 +427,38 @@ def _subdivide_patch(verts, tris, normals):
 
 
 def _moss_field(pts, nrms):
-    """Smooth organic low-profile moss envelopes for M1 (crotch), M2 (outer perch accent), M3 (elbow S), M4 (lower root cleft)."""
+    """Multi-lobe ragged creeping woodland moss colonies for M1 (crotch), M2 (outer perch), M3 (elbow S), M4 (lower root cleft) with organic tendrils and satellite tufts."""
     x, y, z = pts[:, 0], pts[:, 1], pts[:, 2]
     ny = nrms[:, 1]
-    # Gentle low-frequency organic outline warp (never carves sharp V-notches or C-bites!)
-    warp = 0.18 * sin(x * 16.0 + y * 13.0 + z * 15.0) * cos(x * 11.0 - z * 18.0) + 0.09 * sin(x * 31.0 - y * 25.0 + z * 28.0)
+    warp = (
+        0.34 * sin(x * 22.0 + y * 19.0 + z * 21.0) * cos(x * 17.0 - z * 24.0)
+        + 0.24 * sin(x * 46.0 - y * 39.0 + z * 42.0) * cos(y * 34.0 + z * 37.0)
+        + 0.16 * sin(x * 84.0 + y * 76.0 - z * 82.0)
+    )
 
-    # M1: primary asymmetric crotch mat hugging upper fork, strictly clear of bare grip zone |x| < 0.098
-    d1 = ((x + 0.215) / 0.105) ** 2 + ((y - 1.955) / 0.072) ** 2 + ((z - 0.004) / 0.085) ** 2
-    clear_w = np.clip((-0.115 - x) / 0.042, 0.0, 1.0)
-    m1 = np.clip(1.04 - d1 + warp, 0.0, 1.0) * clear_w * np.clip((ny + 0.05) / 0.55, 0.0, 1.0)
+    d1a = ((x + 0.215) / 0.105) ** 2 + ((y - 1.955) / 0.070) ** 2 + ((z - 0.004) / 0.082) ** 2
+    d1b = ((x + 0.165) / 0.052) ** 2 + ((y - 1.982) / 0.044) ** 2 + ((z - 0.032) / 0.048) ** 2
+    clear_w = np.clip((-0.114 - x) / 0.038, 0.0, 1.0)
+    m1 = np.clip(1.02 - np.minimum(d1a, d1b) + warp, 0.0, 1.0) * clear_w * np.clip((ny + 0.08) / 0.52, 0.0, 1.0)
 
-    # M2: smaller, flatter tapered outer perch accent well outside bare grip and well before tip taper
-    d2 = ((x - 0.205) / 0.082) ** 2 + ((y - 1.970) / 0.058) ** 2 + ((z - 0.022) / 0.068) ** 2
-    clear_e = np.clip((x - 0.118) / 0.042, 0.0, 1.0) * np.clip((0.285 - x) / 0.045, 0.0, 1.0)
-    m2 = np.clip(1.00 - d2 + warp, 0.0, 1.0) * clear_e * np.clip((ny + 0.02) / 0.52, 0.0, 1.0)
+    d2a = ((x - 0.205) / 0.078) ** 2 + ((y - 1.970) / 0.056) ** 2 + ((z - 0.022) / 0.066) ** 2
+    d2b = ((x - 0.160) / 0.046) ** 2 + ((y - 1.986) / 0.042) ** 2 + ((z + 0.014) / 0.046) ** 2
+    clear_e = np.clip((x - 0.116) / 0.038, 0.0, 1.0) * np.clip((0.285 - x) / 0.042, 0.0, 1.0)
+    m2 = np.clip(0.98 - np.minimum(d2a, d2b) + warp, 0.0, 1.0) * clear_e * np.clip((ny + 0.04) / 0.50, 0.0, 1.0)
 
-    # M3: smoothly seated upper-saddle moss mat on lower east-front elbow S (stays cleanly on top half, no underside overhang)
-    d3 = ((x - 0.015) / 0.095) ** 2 + ((y - 1.158) / 0.064) ** 2 + ((z - 0.145) / 0.090) ** 2
-    m3 = np.clip(1.02 - d3 + warp, 0.0, 1.0) * np.clip((ny - 0.08) / 0.48, 0.0, 1.0)
+    d3a = ((x - 0.015) / 0.095) ** 2 + ((y - 1.158) / 0.064) ** 2 + ((z - 0.145) / 0.088) ** 2
+    d3b = ((x + 0.055) / 0.054) ** 2 + ((y - 1.132) / 0.052) ** 2 + ((z - 0.125) / 0.058) ** 2
+    m3 = np.clip(1.00 - np.minimum(d3a, d3b) + warp, 0.0, 1.0) * np.clip((ny - 0.06) / 0.46, 0.0, 1.0)
 
-    # M4: organic moss nestled deeply into the shaded front-west concave root-trunk cleft (never a stray dot on a smooth flank)
-    d4 = ((x + 0.295) / 0.115) ** 2 + ((y - 0.145) / 0.135) ** 2 + ((z - 0.085) / 0.115) ** 2
-    m4 = np.clip(1.00 - d4 + warp, 0.0, 1.0) * np.clip((y - 0.015) / 0.055, 0.0, 1.0) * np.clip((ny + 0.10) / 0.58, 0.0, 1.0)
+    d4a = ((x + 0.295) / 0.118) ** 2 + ((y - 0.148) / 0.138) ** 2 + ((z - 0.085) / 0.112) ** 2
+    d4b = ((x + 0.220) / 0.072) ** 2 + ((y - 0.255) / 0.088) ** 2 + ((z - 0.098) / 0.078) ** 2
+    m4 = np.clip(0.98 - np.minimum(d4a, d4b) + warp, 0.0, 1.0) * np.clip((y - 0.015) / 0.052, 0.0, 1.0) * np.clip((ny + 0.12) / 0.56, 0.0, 1.0)
 
     return np.maximum.reduce([m1, m2, m3, m4])
 
 
 def add_moss(node):
-    """Build M1–M4 directly on the grafted Rowan skin with smooth feathered zero-thickness edges and fine velvet tuft micro-relief."""
+    """Build ragged, multi-tuft creeping woodland moss colonies M1–M4 directly on the grafted Rowan skin with deep humus edges and raised bryophyte nap."""
     wood_pts, wood_tris, _ = node.parts[0]
     first, second, third = wood_pts[wood_tris].transpose((1, 0, 2))
     face_n = np.cross(second - first, third - first)
@@ -465,7 +468,7 @@ def add_moss(node):
     v_nrm = unit(v_nrm)
 
     base_mask = _moss_field(wood_pts, v_nrm)
-    tri_active = base_mask[wood_tris].max(axis=1) > 0.02
+    tri_active = base_mask[wood_tris].max(axis=1) > 0.015
     if not np.any(tri_active):
         return
     sel_tris = wood_tris[tri_active]
@@ -474,11 +477,11 @@ def add_moss(node):
     n = v_nrm[used].copy()
     t = remap.reshape(-1, 3)
 
-    for _ in range(2):
+    for _ in range(3):
         p, t, n = _subdivide_patch(p, t, n)
 
     m = _moss_field(p, n)
-    keep = m[t].max(axis=1) > 0.06
+    keep = m[t].max(axis=1) > 0.09
     t = t[keep]
     used2, remap2 = np.unique(t.ravel(), return_inverse=True)
     p, n, m = p[used2], n[used2], m[used2]
@@ -493,31 +496,44 @@ def add_moss(node):
 
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
     tufts = (
-        0.50
-        + 0.30 * sin(x * 86.0 + y * 72.0 + z * 78.0) * cos(x * 54.0 - z * 74.0)
-        + 0.20 * sin(x * 168.0 - y * 138.0 + z * 154.0)
+        0.48
+        + 0.28 * sin(x * 94.0 + y * 78.0 + z * 86.0) * cos(x * 62.0 - z * 82.0)
+        + 0.24 * sin(x * 185.0 - y * 156.0 + z * 172.0)
+        + 0.14 * sin(x * 320.0 + y * 290.0 - z * 310.0)
     )
-    # Feather smoothly from -3.5mm tucked under bark at boundary up to natural 7..12mm tufted velvet interior (no Play-Doh walls!)
-    feather = np.clip((m - 0.08) / 0.58, 0.0, 1.0)
+    tuft_c = np.clip(tufts, 0.0, 1.0)
+    feather = np.clip((m - 0.10) / 0.56, 0.0, 1.0)
     feather = feather * feather * (3.0 - 2.0 * feather)
-    lift = np.where(
-        is_boundary,
-        -0.0038,
-        -0.0030 + (0.0082 + 0.0052 * np.clip(tufts, 0.0, 1.0)) * feather,
-    )
-    p = p + n * lift[:, None]
+    hummock = (0.0045 + 0.0115 * (tuft_c ** 1.35)) * feather
+    lift = np.where(is_boundary, -0.0036, -0.0028 + hummock)
+    p_top = p + n * lift[:, None]
+    p_bot = p + n * (-0.0062)
 
-    # Deep woodland olive core with restrained olive-yellow growing rim tips
-    edge_glow = np.clip(1.0 - (m - 0.10) / 0.42, 0.0, 1.0) * np.clip((m - 0.06) / 0.16, 0.0, 1.0)
+    # Damp bark-humus creeping edges growing organically out of wood -> rich olive cushions -> sunlit chartreuse moss tuft tips (ZERO sticker-outline edge!)
     sun = np.clip(n[:, 1] * 0.65 + 0.35, 0.0, 1.0)
-    col = blend("1c290f", "3b541c", 0.30 + 0.45 * sun + 0.25 * tufts)
-    col = blend(col, "76912d", np.clip(edge_glow * 0.68 + np.clip(tufts - 0.54, 0.0, 0.46) * sun * 0.65, 0.0, 1.0))
+    rim_humus = 1.0 - np.clip((m - 0.10) / 0.34, 0.0, 1.0)
+    col = blend("1b2410", "354c19", np.clip(0.24 + 0.44 * sun + 0.32 * tuft_c, 0.0, 1.0))
+    col = blend(col, "6a8226", np.clip((tuft_c - 0.48) * 1.45 * sun * feather, 0.0, 1.0))
+    col = blend(col, "191b0f", rim_humus * 0.72)
 
-    rgba = np.zeros((len(p), 4))
-    rgba[:, :3] = col
+    # Close each moss colony into a watertight manifold solid (embedded underside + boundary skirt inside bark -> 0 open edges across all of Rowan!)
+    nv = len(p_top)
+    dir_e = np.vstack((t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]))
+    rev_set = set(map(tuple, dir_e[:, [1, 0]].tolist()))
+    b_dir = np.array([edge for edge in dir_e.tolist() if tuple(edge) not in rev_set], dtype=int)
+    u_b, v_b = b_dir[:, 0], b_dir[:, 1]
+    t_bot = np.column_stack((t[:, 0] + nv, t[:, 2] + nv, t[:, 1] + nv))
+    t_wall1 = np.column_stack((v_b, u_b, u_b + nv))
+    t_wall2 = np.column_stack((v_b, u_b + nv, v_b + nv))
+    p_all = np.vstack((p_top, p_bot))
+    t_all = np.vstack((t, t_bot, t_wall1, t_wall2))
+    col_all = np.vstack((col, col * 0.55))
+
+    rgba = np.zeros((len(p_all), 4))
+    rgba[:, :3] = col_all
     rgba[:, 3] = 0.60
-    node.parts.append((p, t, rgba))
-    node.uv.append(np.zeros((len(p), 2)))
+    node.parts.append((p_all, t_all, rgba))
+    node.uv.append(np.zeros((len(p_all), 2)))
 
 
 def _perch_radius_lookup(wood_pts):
@@ -968,9 +984,9 @@ def add_torso(node, offset=(0.0, 0.0, 0.0)):
         (0.130, 0.144, +0.140, -0.156),
         (0.192, 0.160, +0.168, -0.158),
         (0.262, 0.166, +0.178, -0.148),
-        (0.340, 0.146, +0.148, -0.104),
-        (0.398, 0.096, +0.094, -0.066),
-        (0.440, 0.078, +0.076, -0.054),
+        (0.340, 0.146, +0.133, -0.104),
+        (0.398, 0.096, +0.116, -0.066),
+        (0.440, 0.078, +0.088, -0.054),
         (0.468, 0.068, +0.068, -0.048),
         (0.494, 0.056, +0.056, -0.038),
         (0.510, 0.026, +0.032, -0.014),
@@ -1071,16 +1087,19 @@ def add_torso(node, offset=(0.0, 0.0, 0.0)):
                 continue
 
             y_jit = rng.uniform(-0.008, 0.008)
-            front_boost = 0.036 * np.clip(1.0 - abs_a / 0.58, 0.0, 1.0) if r_idx == 0 else 0.0
-            collar_proud = (r_idx == 0 and abs_a > 1.05 and (k % 2 == 0))
-            collar_tuck = (r_idx == 0 and abs_a > 1.05 and (k % 2 == 1))
+            front_boost = (0.044 if (k % 2 == 0) else 0.022) * np.clip(1.0 - abs_a / 0.62, 0.0, 1.0) if r_idx == 0 else 0.0
+            collar_proud = (r_idx == 0 and abs_a > 0.68 and (k % 3 == 0))
+            collar_mid = (r_idx == 0 and abs_a > 0.68 and (k % 3 == 1))
+            collar_tuck = (r_idx == 0 and abs_a > 0.68 and (k % 3 == 2))
             if collar_proud:
-                back_boost = rng.uniform(0.018, 0.032)
+                back_boost = rng.uniform(0.030, 0.046)
+            elif collar_mid:
+                back_boost = rng.uniform(0.014, 0.026)
             elif collar_tuck:
-                back_boost = rng.uniform(0.004, 0.014)
+                back_boost = rng.uniform(-0.002, 0.008)
             else:
                 back_boost = 0.0
-            y0 = float(np.clip(y_start + y_jit + front_boost + back_boost, 0.076, 0.458))
+            y0 = float(np.clip(y_start + y_jit + front_boost + back_boost, 0.076, 0.466))
             y_end = max(0.052, y0 - plume_len * rng.uniform(0.88, 1.14))
             yaw_drift = np.sign(sin(ang)) * 0.14 * np.clip(1.0 - abs_a / pi, 0.0, 1.0) + rng.uniform(-0.08, 0.08)
 
@@ -1097,9 +1116,11 @@ def add_torso(node, offset=(0.0, 0.0, 0.0)):
             if is_front_bib:
                 lifts = (-0.0032, -0.0008 + n_sh, +0.0004 + n_sh, +0.0010 + n_sh, +0.0015 + n_sh)
             elif collar_proud:
-                lifts = (-0.0014, +0.0038, +0.0052, +0.0058, +0.0058)
+                lifts = (-0.0014, +0.0044, +0.0058, +0.0064, +0.0064)
+            elif collar_mid:
+                lifts = (-0.0016, +0.0022, +0.0034, +0.0038, +0.0036)
             elif collar_tuck:
-                lifts = (-0.0018, +0.0014, +0.0024, +0.0032, +0.0038)
+                lifts = (-0.0020, +0.0002, +0.0008, +0.0012, +0.0016)
             else:
                 lifts = (-0.0012, +0.0030 + n_sh, +0.0040 + n_sh, +0.0047 + n_sh, +0.0053 + n_sh)
             sp_pts = []
@@ -1120,6 +1141,10 @@ def add_torso(node, offset=(0.0, 0.0, 0.0)):
                 side_w = float(np.clip((abs_a - 0.38) / 0.52, 0.0, 1.0))
                 c_r = blend("cfbc98", "9e7b52", np.clip(0.30 * side_w + 0.72 * low_w, 0.0, 1.0))
                 c_t = blend("e0cda9", "b8956a", np.clip(0.28 * side_w + 0.68 * low_w, 0.0, 1.0))
+                top_match = float(np.clip((y0 - 0.365) / 0.055, 0.0, 1.0)) * float(np.clip(1.0 - abs_a / 0.72, 0.0, 1.0))
+                if top_match > 0.0:
+                    c_r = blend(c_r, "b8a482", top_match * 0.42)
+                    c_t = blend(c_t, "c9b591", top_match * 0.42)
                 if abs_a > bib_lim - 0.16 and y0 > 0.13:
                     c_r = blend(c_r, "764324", 0.42)
                     c_t = blend(c_t, "a46c43", 0.30)
@@ -1506,10 +1531,11 @@ def add_head(node, isolated_face=False, breast_node=None):
     # --- 1. Sculpted Cranium & Tucked Collar Core H (skipped in isolated_face mode) ---
     if not isolated_face:
         ctrl_h = [
-            (-0.114, 0.052, +0.036, -0.052),
-            (-0.100, 0.098, +0.070, -0.096),
-            (-0.074, 0.118, +0.085, -0.110),
-            (-0.044, 0.140, +0.106, -0.132),
+            (-0.122, 0.018, +0.014, -0.016),
+            (-0.112, 0.058, +0.062, -0.056),
+            (-0.094, 0.100, +0.089, -0.096),
+            (-0.068, 0.118, +0.091, -0.110),
+            (-0.042, 0.140, +0.106, -0.132),
             (+0.010, 0.172, +0.140, -0.158),
             (+0.058, 0.186, +0.148, -0.168),
             (+0.106, 0.180, +0.140, -0.164),
@@ -1654,10 +1680,10 @@ def add_head(node, isolated_face=False, breast_node=None):
                 th_col = (pi * 0.5 - ang) % tau
                 c_base = th_col * (segs / tau)
                 y0 = float(np.clip(y_st + rng.uniform(-0.012, 0.012), -0.056, 0.168))
-                # Wildly staggered lower collar lengths right along smooth pts_h down to -0.100 (NO 70-deg corner at -0.084, NO horizontal neck line!)
+                # Wildly staggered lower collar lengths hugging smooth pts_h down to -0.102 (ZERO horizontal neck shelf!)
                 collar_stag = (t_i >= 6 and abs_a > 0.85)
                 len_j = rng.uniform(0.50, 1.32) if collar_stag else rng.uniform(0.84, 1.16)
-                y1 = float(np.clip(y0 - p_len * len_j, -0.100 if collar_stag else -0.084, 0.155))
+                y1 = float(np.clip(y0 - p_len * len_j, -0.102 if collar_stag else -0.084, 0.155))
 
                 sweep_back = -np.sign(sin(ang)) * (0.28 if y0 > 0.05 else 0.16) * np.clip(1.0 - abs_a / pi, 0.0, 1.0)
                 n_sh = 0.00025 * (k % 2) + 0.00025 * (t_i % 2)
@@ -1672,7 +1698,7 @@ def add_head(node, isolated_face=False, breast_node=None):
                 for l_i, lf in enumerate(lifts):
                     sf = l_i / (len(lifts) - 1)
                     yi = y0 * (1.0 - sf) + y1 * sf
-                    ri = float(np.interp(max(yi, -0.102), y_rings, np.arange(n_r)))
+                    ri = float(np.interp(max(yi, -0.108), y_rings, np.arange(n_r)))
                     ci = c_base + sweep_back * sf * 2.2
                     p_s, n_s = _sample_grid(pts_h, h_nrms, ri, ci)
                     sp_pts.append(p_s + n_s * lf)
@@ -1682,9 +1708,10 @@ def add_head(node, isolated_face=False, breast_node=None):
 
                 up_w = float(np.clip((y0 + 0.06) / 0.24, 0.0, 1.0))
                 crown_st = 0.48 if (y0 > 0.11 and rng.random() < 0.38) else 0.0
-                nape_warm = 0.56 * np.clip((-0.002 - y0) / 0.052, 0.0, 1.0) * np.clip((abs_a - 1.00) / 0.65, 0.0, 1.0)
+                # Match lower collar copper warmth smoothly to Breast mantle (y0 <= +0.025 around sides & nape -> eliminates dark-head / bright-shoulder color step in h4_right & h5_left!)
+                nape_warm = 0.76 * np.clip((+0.026 - y0) / 0.068, 0.0, 1.0) * np.clip((abs_a - 0.62) / 0.55, 0.0, 1.0)
                 c_r = blend("240e08", "8a3e1c", np.clip(0.34 + 0.58 * up_w + nape_warm - crown_st + rng.uniform(-0.10, 0.10), 0.0, 1.0))
-                c_t = blend("3a180d", "a44d23", np.clip(0.38 + 0.60 * up_w + nape_warm * 1.25 - crown_st * 0.7 + rng.uniform(-0.10, 0.12), 0.0, 1.0))
+                c_t = blend("3a180d", "a44d23", np.clip(0.38 + 0.60 * up_w + nape_warm * 1.15 - crown_st * 0.7 + rng.uniform(-0.10, 0.12), 0.0, 1.0))
                 can_fleck = (abs_a > 1.25 and -0.04 < y0 < 0.175)
                 st_f = rng.uniform(0.328, 0.340) if (can_fleck and rng.random() < f_prob) else 0.30
 
@@ -1697,39 +1724,39 @@ def add_head(node, isolated_face=False, breast_node=None):
                     tip_point=0.58,
                 )
 
-        # 2b2. Direct dome-sampled warm copper collar plumes (82..278 deg, zero Catmull-Rom overshoot -> every finished vertex strictly flush against pts_h, zero projecting nape/collar hairlines in hm5/hm6, seamless copper-mantle blend!)
-        for k in range(28):
-            frac_n = (k + 0.5 + rng.uniform(-0.18, 0.18)) / 28.0
-            ang = np.deg2rad(82.0 + frac_n * 196.0)
+        # 2b2. Flush-hugging staggered warm copper collar plumes (58..302 deg) overlapping row_t cleanly (ZERO dark triangle in h5_left, ZERO ivory corner bleed in h1_front, max lift <= +1.8mm -> ZERO dangling tips in hm2/hm3/hm6!)
+        for k in range(36):
+            frac_n = (k + 0.5 + rng.uniform(-0.14, 0.14)) / 36.0
+            ang = np.deg2rad(58.0 + frac_n * 244.0)
             ca_n, sa_n = sin(ang), cos(ang)
             th_col = (pi * 0.5 - ang) % tau
             c_base = th_col * (segs / tau)
-            back_w = float(np.clip((-sa_n - 0.15) / 0.85, 0.0, 1.0))
+            back_w = float(np.clip((-sa_n - 0.18) / 0.82, 0.0, 1.0))
             y0 = float(rng.uniform(-0.044, -0.016))
             tier_m = k % 3
             if tier_m == 0:
-                y1 = float(rng.uniform(-0.090 + 0.004 * back_w, -0.082 + 0.002 * back_w))
+                y1 = float(rng.uniform(-0.112 + 0.012 * back_w, -0.100 + 0.008 * back_w))
             elif tier_m == 1:
-                y1 = float(rng.uniform(-0.083, -0.074))
+                y1 = float(rng.uniform(-0.098 + 0.008 * back_w, -0.086))
             else:
-                y1 = float(rng.uniform(-0.076, -0.066))
-            y0 = max(y0, y1 + 0.032)
-            lifts_n = (-0.0046, +0.0004, +0.0012, +0.0014, +0.0006)
+                y1 = float(rng.uniform(-0.084, -0.068))
+            y0 = max(y0, y1 + 0.034)
+            lifts_n = (-0.0040, +0.0005, +0.0014, +0.0018, +0.0010) if tier_m == 0 else ((-0.0040, +0.0004, +0.0011, +0.0014, +0.0007) if tier_m == 1 else (-0.0042, +0.0002, +0.0007, +0.0008, +0.0001))
             sp_n = []
             n_arr = []
             for l_i, lf in enumerate(lifts_n):
                 sf = l_i / (len(lifts_n) - 1)
                 yi = y0 * (1.0 - sf) + y1 * sf
-                ri = float(np.interp(max(yi, -0.114), y_rings, np.arange(n_r)))
+                ri = float(np.interp(max(yi, -0.118), y_rings, np.arange(n_r)))
                 p_s, n_s = _sample_grid(pts_h, h_nrms, ri, c_base)
                 sp_n.append(p_s + n_s * lf)
                 n_arr.append(n_s)
             sp_n = np.asarray(sp_n)
             n_arr = np.asarray(n_arr)
-            c_nr = blend("662f15", "92441f", rng.uniform(0.32, 0.80))
-            c_nt = blend("823c1b", "ad5226", rng.uniform(0.42, 0.92))
+            c_nr = blend("843d1c", "a85024", rng.uniform(0.35, 0.85))
+            c_nt = blend("9c4a22", "be5e2d", rng.uniform(0.45, 0.94))
             st_n = rng.uniform(0.328, 0.338) if (sa_n < -0.25 and rng.random() < 0.20) else 0.30
-            _add_feather_plume(node, sp_n, n_arr, rng.uniform(0.0165, 0.0205), 0.0011, c_nr, c_nt, st_n, next_fid(), asym=rng.uniform(-0.08, 0.08), tip_point=0.58)
+            _add_feather_plume(node, sp_n, n_arr, rng.uniform(0.0175, 0.0225), 0.0011, c_nr, c_nt, st_n, next_fid(), asym=rng.uniform(-0.08, 0.08), tip_point=0.68)
 
         # 2c. Smooth Bilinear Dome-Embedded Forehead Crown-V & Supra-Orbital Plumes (0 self-intersections, 0 floating groups, 0 lifted strips in profile!)
         def _dome_pt(xq, yq, z_hint, lift):
@@ -1917,46 +1944,49 @@ def add_head(node, isolated_face=False, breast_node=None):
                 c_t = blend("cbb694", "e3d5ba", 0.32 + 0.55 * tier_i + rng.uniform(-0.08, 0.08))
                 _add_feather_plume(node, np.asarray(sp_fl), np.asarray(n_fl_arr), hw_f * rng.uniform(0.88, 1.12), 0.0010, c_r, c_t, 0.42, next_fid(), asym=rng.uniform(-0.08, 0.08), tip_point=0.52)
 
-        # 3c. Soft, Organic, Irregularly Mottled Double-Tiered Dark-Cocoa Owl Facial Ruff (extends to 66 deg & upper_w<=0.78 -> seals outer temple pinhole in h4_right/h5_left 100%!)
-        ruff_angles = np.linspace(np.deg2rad(62.0), np.deg2rad(-132.0), 28)
+        # 3c. Soft, Organic, Irregularly Mottled Double-Tiered Dark-Cocoa Owl Facial Ruff (tucks flush along lower cheek -> ZERO comb tips behind bill in hm5_pitch_down & hm4_pitch_up!)
+        ruff_angles = np.linspace(np.deg2rad(62.0), np.deg2rad(-112.0), 26)
         for r_idx, ang_local in enumerate(ruff_angles):
             ca = side * cos(ang_local)
             sa = sin(ang_local)
             outer_lat = np.clip(ca * side, 0.0, 1.0)
             lower_w = np.clip(-sa, 0.0, 1.0)
             upper_w = np.clip(sa, 0.0, 1.0)
+            lower_tuck = float(np.clip((lower_w - 0.15) / 0.85, 0.0, 1.0))
             r_rim = 0.068 + 0.018 * outer_lat - 0.008 * lower_w - 0.008 * upper_w
 
             t_x = side * sin(ang_local)
             t_y = -cos(ang_local)
 
-            # Two softly overlapping organically varied dark-cocoa & chestnut-umber ruff rows (with occasional irregular warm-buff lower-cheek tips, NEVER a repetitive pale ribbon!)
+            # Two softly overlapping organically varied dark-cocoa & chestnut-umber ruff rows (single flush dark edge along lower cheek -> zero projecting comb!)
             for layer_k, (r_off, z_off, hw_r, p_len_r, tan_w, c_rr, c_rt, st_r) in enumerate([
                 (-0.002, +0.0030, 0.0092, 0.024, 0.78, "28120a", "4f2412", 0.30),  # Inner rich dark-cocoa scalloped ruff
                 (+0.006, +0.0018, 0.0108, 0.026, 0.74, "35180d", "6e331a", 0.30),  # Outer dark-umber-to-russet ruff sealing temple & merging softly into cheeks!
             ]):
-                if layer_k == 1 and upper_w > 0.78:
+                if layer_k == 1 and (upper_w > 0.78 or lower_w > 0.58):
                     continue
 
                 # Push upper & equatorial outer temple ruff outward & recessed behind the cream facial disc (ZERO dark speck breakthrough, ZERO temple pinhole!)
                 temple_recess = float(np.clip((upper_w - 0.16) / 0.36, 0.0, 1.0))
                 eq_recess = float(np.clip((outer_lat - 0.72) / 0.28, 0.0, 1.0)) * (1.0 - lower_w)
-                ra = r_rim + r_off + 0.008 * temple_recess + 0.0025 * eq_recess - 0.004 * lower_w + rng.uniform(-0.0026, 0.0026)
+                ra = r_rim + r_off + 0.008 * temple_recess + 0.0025 * eq_recess - 0.004 * lower_w - 0.005 * lower_tuck + rng.uniform(-0.0024, 0.0024)
                 x0 = ex + ca * ra
                 y0 = ey + sa * ra + brow_lift * upper_w + rng.uniform(-0.0018, 0.0018)
-                plen_j = p_len_r * (1.0 - 0.22 * lower_w) * rng.uniform(0.78, 1.20)
+                med_tuck = float(np.clip((0.050 - abs(x0)) / 0.034, 0.0, 1.0)) * lower_w
+                plen_j = p_len_r * (1.0 - 0.34 * lower_tuck) * (1.0 - 0.45 * med_tuck) * rng.uniform(0.80, 1.16)
                 rad_w = 1.0 - tan_w
                 x1 = x0 + (ca * rad_w + t_x * tan_w) * plen_j
-                y1 = y0 + (sa * rad_w + t_y * tan_w) * plen_j
+                y1 = y0 + (sa * rad_w + t_y * tan_w) * plen_j + 0.0035 * lower_tuck
                 if side * x0 < 0.003:
                     x0 = side * 0.003
                 if side * x1 < 0.002:
                     x1 = side * 0.002
 
-                z0 = _head_disc_z(x0, y0, side) + z_off - 0.0055 - 0.0045 * temple_recess - 0.0020 * eq_recess
-                z1 = _head_disc_z(x1, y1, side) + z_off + 0.0004 - 0.006 * outer_lat - 0.0065 * temple_recess - 0.0020 * eq_recess
-                sp_r = sample([(x0, y0, z0), (0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1) + 0.0012), (x1, y1, z1)], 2, False)
-                n_r_v = np.broadcast_to(unit(np.array([ca * 0.56, sa * 0.34, 0.78])), sp_r.shape)
+                z0 = _head_disc_z(x0, y0, side) + z_off - 0.0055 - 0.0045 * temple_recess - 0.0020 * eq_recess - 0.0045 * lower_tuck - 0.0035 * med_tuck
+                z1 = _head_disc_z(x1, y1, side) + z_off + 0.0004 - 0.006 * outer_lat - 0.0065 * temple_recess - 0.0020 * eq_recess - 0.0135 * lower_tuck - 0.0065 * med_tuck
+                mid_bulge = 0.0012 * (1.0 - 0.85 * lower_tuck)
+                sp_r = sample([(x0, y0, z0), (0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1) + mid_bulge), (x1, y1, z1)], 2, False)
+                n_r_v = np.broadcast_to(unit(np.array([ca * 0.56, sa * 0.34 - 0.20 * lower_tuck, 0.78])), sp_r.shape)
                 # Subtle organic feather-to-feather mottling & occasional warm-tawny cheek accents (NO decorative trim stripe!)
                 warm_accent = (layer_k == 0 and lower_w > 0.25 and rng.random() < 0.28)
                 c_rr_j = blend(c_rr, "784628", rng.uniform(0.0, 0.26))
@@ -1997,39 +2027,84 @@ def add_head(node, isolated_face=False, breast_node=None):
         n_ch = np.broadcast_to(unit(np.array([xc * 1.5, -0.32, 0.94])), sp_ch.shape)
         _add_feather_plume(node, sp_ch, n_ch, 0.0085, 0.0010, "c7b392", "dcd0b4", 0.42, next_fid(), asym=rng.uniform(-0.06, 0.06), tip_point=0.54)
 
+    # Sub-disc cream cheek-cushions sealing the small brown wedges directly beneath the medial eye discs (h1_front x=347-384 & x=446-478, y=401-427; tips tucked cleanly behind disc -> ZERO hanging tips in hm5_pitch_down!)
+    for side in (-1.0, +1.0):
+        for x_sd, y_sd0, y_sd1, hw_sd in [
+            (0.025, +0.028, +0.006, 0.0110),
+            (0.039, +0.024, +0.003, 0.0120),
+            (0.053, +0.018, +0.000, 0.0120),
+        ]:
+            xs = side * x_sd
+            z_a = _head_disc_z(xs, y_sd0, side) - 0.005
+            z_m = _head_disc_z(xs, 0.5 * (y_sd0 + y_sd1), side) - 0.003
+            z_b = _head_disc_z(xs, y_sd1, side) - 0.007
+            sp_sd = sample([(xs, y_sd0, z_a), (xs * 1.01, 0.5 * (y_sd0 + y_sd1), z_m), (xs * 1.02, y_sd1, z_b)], 2, False)
+            n_sd = np.broadcast_to(unit(np.array([side * 0.25, -0.18, 0.95])), sp_sd.shape)
+            _add_feather_plume(node, sp_sd, n_sd, hw_sd, 0.0010, "cfc09e", "e3d3b1", 0.42, next_fid(), asym=0.0, tip_point=0.50)
+
     if not isolated_face:
-        # Irregularly staggered warm cream-to-buff throat & lower-chin down plumes tightly hugging pts_h down to -0.110 (ZERO outward protruding blade in hm4_pitch_up/h9_grazing, ZERO smooth bald chin bulge, ZERO horizontal collar cut!)
+        # Flush-hugging tangent-matched warm cream throat cascade (softened normal transition into Breast, staggered scalloped overlap across y_B=0.364..0.402, softly shaded under-chin row_t=5..6 -> ZERO bright chin rim in dawn.png, ZERO horizontal cut in h1_front/h10_owl_front, ZERO spike in hm4_pitch_up!)
         for row_t, (yt0, yt1, n_th, ang_span_deg, c_tr, c_tt, st_t) in enumerate([
-            (+0.008, -0.024, 9,  42.0, "c7b28f", "ded0b2", 0.175),
-            (-0.010, -0.046, 11, 50.0, "c9b592", "e1d2b4", 0.155),
-            (-0.026, -0.066, 13, 54.0, "c7b28e", "dfd0b2", 0.145),
-            (-0.042, -0.082, 14, 54.0, "c4ae8a", "ded0b4", 0.150),
-            (-0.058, -0.098, 14, 52.0, "c6b18e", "dfd1b5", 0.155),
-            (-0.074, -0.111, 13, 48.0, "c3ad8a", "dccdb0", 0.165),
+            (+0.016, -0.022, 13, 48.0, "d2be9a", "e3d1ae", 0.165),
+            (-0.004, -0.044, 12, 54.0, "d6c39f", "e6d5b2", 0.150),
+            (-0.022, -0.068, 12, 58.0, "d9c6a3", "e9d8b5", 0.140),
+            (-0.038, -0.088, 11, 58.0, "dac8a5", "ead9b7", 0.130),
+            (-0.052, -0.106, 13, 55.0, "d6c4a0", "e6d5b2", 0.125),
+            (-0.072, -0.114, 12, 58.0, "ab9674", "bca684", 0.135),
+            (-0.090, -0.120, 12, 56.0, "8e795c", "9e8868", 0.145),
         ]):
             for k in range(n_th):
-                frac = (k + 0.5 + 0.35 * (row_t % 2) + rng.uniform(-0.16, 0.16)) / n_th - 0.5
+                frac = (k + 0.5 + 0.38 * (row_t % 2) + rng.uniform(-0.14, 0.14)) / n_th - 0.5
                 ang_th = np.deg2rad(frac * 2.0 * ang_span_deg)
                 th_col = (pi * 0.5 - ang_th) % tau
                 c_b = th_col * (segs / tau)
-                y_j = rng.uniform(-0.006, 0.006)
-                ya = float(np.clip(yt0 + y_j, -0.082, 0.020))
-                yb = float(np.clip(yt1 + rng.uniform(-0.007, 0.007), -0.113, ya - 0.018))
-                lifts_th = (-0.0022, +0.0005, +0.0008, +0.0002) if row_t < 4 else (-0.0020, +0.0004, +0.0006, -0.0002)
+                y_j = rng.uniform(-0.005, 0.005)
+                ya = float(np.clip(yt0 + y_j, -0.096, 0.022))
+                if row_t == 4:
+                    th_tier = k % 3
+                    if th_tier == 0:
+                        yb = float(rng.uniform(-0.108, -0.098))
+                        ya = max(ya, yb + 0.050)
+                        lifts_th = (-0.0020, +0.0008, +0.0018, +0.0024, +0.0020)
+                    elif th_tier == 1:
+                        yb = float(rng.uniform(-0.094, -0.084))
+                        ya = max(ya, yb + 0.038)
+                        lifts_th = (-0.0020, +0.0005, +0.0010, +0.0012, +0.0007)
+                    else:
+                        yb = float(rng.uniform(-0.082, -0.072))
+                        ya = max(ya, yb + 0.030)
+                        lifts_th = (-0.0020, +0.0002, +0.0005, +0.0000)
+                elif row_t == 5:
+                    th_tier = k % 3
+                    yb = float(rng.uniform(-0.115, -0.105) if th_tier == 0 else (rng.uniform(-0.105, -0.095) if th_tier == 1 else rng.uniform(-0.096, -0.086)))
+                    ya = max(ya, yb + 0.030)
+                    lifts_th = (-0.0024, +0.0003, +0.0007, +0.0002)
+                elif row_t == 6:
+                    yb = float(rng.uniform(-0.121, -0.114))
+                    ya = max(ya, yb + 0.024)
+                    lifts_th = (-0.0036, +0.0004, +0.0008, +0.0003)
+                else:
+                    tip_stag = rng.uniform(-0.009, 0.009) if row_t == 3 else rng.uniform(-0.005, 0.005)
+                    yb = float(np.clip(yt1 + tip_stag, -0.104, ya - 0.020))
+                    lifts_th = (-0.0020, +0.0005, +0.0009, +0.0004)
                 sp_th = []
                 n_th_v = []
                 for l_i, lf in enumerate(lifts_th):
                     sf = l_i / (len(lifts_th) - 1)
                     yi = ya * (1.0 - sf) + yb * sf
-                    ri = float(np.interp(max(yi, -0.114), y_rings, np.arange(n_r)))
+                    ri = float(np.interp(max(yi, -0.1215), y_rings, np.arange(n_r)))
                     p_s, n_s = _sample_grid(pts_h, h_nrms, ri, c_b)
                     sp_th.append(p_s + n_s * lf)
                     n_th_v.append(n_s)
-                side_fade = np.clip((abs(frac) - 0.34) / 0.18, 0.0, 1.0)
-                c_r_cur = blend(c_tr, "72381c", side_fade * 0.65)
-                c_t_cur = blend(c_tt, "8e4924", side_fade * 0.60)
-                st_cur = 0.30 if side_fade > 0.72 else (st_t if rng.random() < 0.58 else 0.215)
-                _add_feather_plume(node, np.asarray(sp_th), np.asarray(n_th_v), (0.0175 if row_t >= 3 else 0.0145) * rng.uniform(0.88, 1.12), 0.0011, c_r_cur, c_t_cur, st_cur, next_fid(), asym=rng.uniform(-0.08, 0.08), tip_point=0.48 if row_t >= 3 else 0.56)
+                fade_start = 0.38 if row_t == 4 else 0.34
+                side_fade = np.clip((abs(frac) - fade_start) / 0.14, 0.0, 1.0)
+                c_r_cur = blend(c_tr, "88401e", side_fade * 0.85)
+                c_t_cur = blend(c_tt, "a44e25", side_fade * 0.82)
+                streak_p = 0.65 if row_t in (3, 4) else (0.60 if row_t >= 5 else 0.45)
+                st_cur = 0.30 if side_fade > 0.62 else (st_t if rng.random() < streak_p else 0.215)
+                hw_th = 0.0168 if row_t == 0 else (0.0225 if row_t in (3, 4) else (0.0195 if row_t >= 5 else 0.0180))
+                tp_th = 0.48 if row_t == 0 else (0.62 if row_t == 4 else (0.58 if row_t >= 3 else 0.52))
+                _add_feather_plume(node, np.asarray(sp_th), np.asarray(n_th_v), hw_th * rng.uniform(0.90, 1.12), 0.0012, c_r_cur, c_t_cur, st_cur, next_fid(), asym=rng.uniform(-0.08, 0.08), tip_point=tp_th)
 
     # --- 4. Flush-Integrated Staggered Eyebrow Ridges BW (-X) & BE (+X) (ZERO raised white strip, ZERO outer ivory triangles, ZERO parallel ribs!) ---
     for side in (-1.0, +1.0):
@@ -2188,8 +2263,8 @@ def add_head(node, isolated_face=False, breast_node=None):
             (+0.020, +0.134, +0.008, +0.154, 0.0070),
         ]:
             sp_lr = sample([
-                (side * 0.025, y_l, z_l),
-                (side * 0.022, 0.5 * (y_l + y_e), 0.5 * (z_l + z_e) + 0.002),
+                (side * 0.021, y_l, z_l - 0.005),
+                (side * 0.021, 0.5 * (y_l + y_e), 0.5 * (z_l + z_e) + 0.001),
                 (side * 0.016, y_e, z_e),
             ], 2, False)
             n_lr = np.broadcast_to(unit(np.array([side * 0.62, 0.15, 0.77])), sp_lr.shape)

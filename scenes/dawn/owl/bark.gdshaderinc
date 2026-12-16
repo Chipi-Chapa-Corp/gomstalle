@@ -145,15 +145,16 @@ vec3 bark_surface(vec3 base, vec3 point, vec2 flow, float detail, out float cut,
 }
 
 vec3 moss_surface(vec3 base, vec3 point, float detail, out float cut, out float ao) {
-	vec3 hide = owl_facets(point * 42.0);
-	vec3 tooth = mix(vec3(0.5), owl_facets(point * 190.0 + hide * 1.4), detail);
-	float tuft = smoothstep(0.26, 0.82, 0.58 * hide.z + 0.44 * tooth.y);
-	float pit = 1.0 - smoothstep(0.20, 0.48, 0.55 * hide.x + 0.45 * tooth.x);
-	vec3 deep = base * vec3(0.30, 0.36, 0.24);
-	vec3 high = base * mix(vec3(0.86, 0.94, 0.74), vec3(1.28, 1.18, 0.74), tuft);
-	cut = 0.0044 * tuft - 0.0030 * pit + 0.0014 * tooth.z * detail;
-	ao = 1.0 - 0.38 * pit;
-	return mix(high, deep, pit * 0.78);
+	vec3 clump = owl_facets(point * 38.0);
+	vec4 cushion = owl_fracture(point * 96.0 + clump * 0.55);
+	vec3 nap = mix(vec3(0.5), owl_facets(point * 260.0 + clump * 1.6), detail);
+	float tuft = smoothstep(0.18, 0.78, 0.45 * clump.z + 0.35 * cushion.y + 0.35 * nap.y);
+	float crevice = max(1.0 - smoothstep(0.02, 0.16, cushion.x), 1.0 - smoothstep(0.22, 0.46, 0.55 * clump.x + 0.45 * nap.x));
+	vec3 humus = base * vec3(0.22, 0.26, 0.18);
+	vec3 crown = base * mix(vec3(0.76, 0.88, 0.64), vec3(1.24, 1.18, 0.62), tuft);
+	cut = (0.0078 * tuft - 0.0052 * crevice + 0.0024 * (nap.z - 0.5)) * mix(0.45, 1.0, detail);
+	ao = 1.0 - 0.48 * crevice;
+	return mix(crown, humus, crevice * 0.82);
 }
 
 vec3 bracket_surface(vec3 base, vec3 point, vec2 uv, float detail, out float cut) {

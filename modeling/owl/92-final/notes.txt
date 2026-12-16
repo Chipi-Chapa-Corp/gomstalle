@@ -1,0 +1,33 @@
+Owl Sentinel — Final Integration & Audit (92-final)
+
+Status: ACCEPTED by independent full audit (Owl 92-final Full Audit).
+
+Production Assets:
+- scenes/dawn/owl/sentinel.glb (byte-identical to modeling/owl/study.glb; 253,920 triangles)
+- scenes/dawn/owl/plumage.gdshader (unified with modeling/owl/study.gdshader + clear_sight cutaway)
+- scenes/dawn/owl/bark.gdshaderinc & scenes/dawn/owl/feather.gdshaderinc (+ Godot-imported .uid files)
+- scenes/dawn/owl/sentinel.png (760x520 RGB composited over studio backdrop #25323c)
+- scripts/art/dawn/owl.py (procedural generator for Rowan, Breast, and Head)
+- scenes/dawn/grove.gd (live placement at Vector3(10.6, 0, 5.6))
+
+Geometry & Hierarchy Gates:
+- Hierarchy: Sentinel (0,0,0) -> Rowan (0,0,0), Breast (0,2.0,0) -> Head (0,0.47,0.03)
+- Rowan: 63,074 verts, 126,076 tris, 19 watertight positive-volume shells (0 open/non-manifold edges)
+- Breast: 33,892 verts, 65,572 tris, 553 watertight positive-volume shells (0 open/non-manifold edges)
+- Head: 32,506 verts, 62,272 tris, 687 watertight positive-volume shells (0 open/non-manifold edges)
+- Total: 1,259 closed positive-volume manifold shells across all 3 meshes
+- Head width 0.37746 m < shoulder width 0.40173 m
+- Head intra-shell self-intersections: 0
+- Head physical attachment components: 1
+- Facial downward-pitch collisions (+0.39 pitch, full yaw/roll range): 0 (independently verified across 855 poses)
+
+Final Polish Landed in 77-final..92-final:
+- Closed all 5 Rowan bryophyte moss colonies into watertight ragged 3D relief clusters with organic color variation.
+- Seamless tangent-matched throat-to-chest feather overlap across neutral, watch, dawn, pitch-up, pitch-down, and extreme yaw/roll poses (dawn.png throat transition smoothed from 210.7->114.1 to 139.8->118.4; hm4_pitch_up throat silhouette clean).
+- Soft sub-disc cream cushions and tucked lower ruff (zero beak-behind comb in hm5_pitch_down; zero medial gaps in h1_front).
+
+Test Verification:
+- scenes/dawn/paths_test.gd: 0 failures
+- scenes/dawn/camera_test.gd: 0 failures, 0 clipped frames
+- scenes/dawn/night_test.gd: 0 failures
+- tests/test_gallery.py: 2/2 OK

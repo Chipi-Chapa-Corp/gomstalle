@@ -76,6 +76,20 @@ vec4 fracture(vec3 point) {
 	return vec4(gap, tones.x, abs(tones.y - tones.x), exposure);
 }
 
+float blister(vec3 point, float crowd) {
+	vec3 cell = floor(point);
+	vec3 offset = fract(point);
+	float dome = 0.0;
+	for (int index = 0; index < 27; index++) {
+		vec3 step_cell = vec3(float(index % 3), float((index / 3) % 3), float(index / 9)) - 1.0;
+		vec3 seed = scatter(cell + step_cell);
+		float radius = (0.2 + 0.42 * seed.y) * step(1.0 - crowd, seed.x);
+		float reach = length(step_cell + 0.2 + 0.6 * seed.zxy - offset);
+		dome = max(dome, sqrt(max(0.0, 1.0 - reach * reach / max(radius * radius, 0.0001))) * radius);
+	}
+	return dome;
+}
+
 vec3 relief(vec3 point, vec3 smooth_normal, float cut, float angularity) {
 	vec3 horizontal = dFdx(point);
 	vec3 vertical = dFdy(point);
@@ -154,9 +168,16 @@ void fragment() {
 				roughness = 0.86;
 				angularity = 0.6;
 			} else {
-				float blotch = smoothstep(0.52, 0.72, stain.x + 0.25 * hide.y);
-				surface *= mix(vec3(1.06, 1.04, 0.92), vec3(0.46, 0.5, 0.32), blotch);
-				roughness = 0.3 + 0.16 * hide.z;
+				float blotch = smoothstep(0.35, 0.95, stain.x + 0.25 * hide.y);
+				float wart = blister(local * 7.5 + 0.2 * stain, 0.55 * smoothstep(0.3, 0.62, stain.z) + 0.12);
+				float pimple = blister(local * 24.0, 0.5) * detail;
+				float speck = smoothstep(0.0, 0.16, blister(local * 15.0 + 7.3, 0.34));
+				surface *= mix(vec3(1.2, 1.12, 0.9), vec3(0.62, 0.72, 0.5), blotch);
+				surface *= 1.0 - 0.55 * speck * (1.0 - smoothstep(0.0, 0.1, wart));
+				surface = mix(surface, surface * vec3(1.9, 1.5, 0.9) + vec3(0.02, 0.014, 0.0), smoothstep(0.08, 0.5, wart));
+				cut += 0.05 * wart + 0.006 * pimple;
+				angularity = 0.08;
+				roughness = 0.24 + 0.2 * hide.z;
 			}
 		} else if (material == LEATHER || material == APRON || material == LEAD) {
 			float crease = 1.0 - smoothstep(0.0, 0.038, abs(hide.x + tooth.y * 0.12 - 0.65));

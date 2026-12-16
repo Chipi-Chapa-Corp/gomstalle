@@ -1,0 +1,9 @@
+Step 4 (Body, Folded Wings, Primaries, Rump Coverts, Tail Fan, and Shanks) — LOCKED (44-body)
+
+Summary of final Elder-grade sculpted body assembly:
+- Shingled 551 closed, outward-oriented, positive-volume 3D overlapping feather parts on Breast (33,808 verts total, max |x| = 0.2022m, shank min y = 0.0117m clearing perch bark).
+- Torso (B): rounded keel & concave pelvic arch with 13 densely shingled 3D contour feather rows (disjoint radial lift envelopes so dark flank plumes cleanly overlay pale breast edges with zero mid-vane spikes), crisp individual sepia vertical shaft streaks on warm parchment breast feathers, and 4 staggered overlapping smoky-buff ventral/under-tail rows tucked smoothly behind the lowest breast row.
+- Shanks (AW/AE): slim hidden downy tarsus cores wrapped in 3 cascading rings of sculpted 3D overlapping trouser and ankle feathers tucked strictly inside the lower thigh pockets.
+- Folded Wings (LW/LE): inner wing cores shingled in 7 ornithological overlapping lesser/median/greater covert tiers (extending cleanly around the inner scapular margin) with sparse frayed weathered parchment outer-vane flecks, plus 5 sleek beveled barred primary blades per wing seated flush onto T's dorsal arch with zero daylight gap at rest or max breath (scale.y = 1.041).
+- Rump & Tail (T): 14 deeply vertically staggered wafer-thin beveled upper-tail coverts cascading continuously from mid-back onto 7 asymmetric, graduated, beveled-vane woodland owl rectrices with raised central rachis, angled 3D aperiodic vane barbs, independent broken mottled barring, and subtle irregular dusty-buff edge wear.
+- Verification: Unanimous fresh independent Construction ACCEPT (43-body, unchanged geometry beyond 1.6cm inward/upward root tuck of front ventral row) and Art & Realism ACCEPT (44-body) against elder.png, crag.png, and references/sentinel.png, plus sagittal/coronal clay root-seating cutaways (b13_section_roots, b14_section_wing).

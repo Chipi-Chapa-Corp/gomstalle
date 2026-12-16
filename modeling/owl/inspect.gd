@@ -105,3 +105,31 @@ func feet_isolated() -> void:
 	await shot("fi3_endon_e", center, .30, Vector3(1.0, 0.08, 0.0), isolated)
 	await shot("fi4_endon_w", center, .30, Vector3(-1.0, 0.08, 0.0), isolated)
 	await shot("fi5_rear", center, .32, Vector3(0.0, 0.18, -1.0), isolated)
+
+func body() -> void:
+	var parts := [&"Rowan", &"Breast"]
+	var center := Vector3(0.0, 2.21, -0.02)
+	await shot("b1_front", center, .72, Vector3(0.0, 0.08, 1.0), parts)
+	await shot("b2_back", center, .72, Vector3(0.0, 0.10, -1.0), parts)
+	await shot("b3_right", Vector3(0.0, 2.20, -0.05), .74, Vector3(1.0, 0.06, 0.05), parts)
+	await shot("b4_left", Vector3(0.0, 2.20, -0.05), .74, Vector3(-1.0, 0.06, 0.05), parts)
+	await shot("b4b_left_clear", Vector3(-0.04, 2.18, -0.05), .72, Vector3(-0.88, 0.12, 0.46), parts)
+	await shot("b5_low_front", Vector3(0.0, 2.12, 0.02), .62, Vector3(0.32, -0.45, 1.0), parts)
+	await shot("b6_under_tail", Vector3(0.0, 2.04, -0.14), .58, Vector3(0.28, -0.52, -1.0), parts)
+	await shot("b7_top", Vector3(0.0, 2.24, -0.04), .66, Vector3(0.0, 1.0, 0.22), parts)
+	await shot("b8_rear_seam", Vector3(0.0, 2.08, -0.18), .44, Vector3(0.24, 0.08, -1.0), parts)
+	await shot("b10_clay_right", Vector3(0.0, 2.20, -0.05), .72, Vector3(0.85, 0.18, 0.52), parts, "clay")
+	await shot("b11_clay_flank_r", Vector3(0.08, 2.18, 0.06), .42, Vector3(0.88, -0.08, 0.48), parts, "clay")
+	await shot("b12_clay_flank_l", Vector3(-0.08, 2.18, 0.06), .42, Vector3(-0.88, -0.08, 0.48), parts, "clay")
+	await shot("b13_section_roots", Vector3(0.0, 2.20, -0.04), .68, Vector3(1.0, 0.06, 0.12), [&"Breast"], "clay", "if(p.x>0.0) discard;")
+	await shot("b14_section_wing", Vector3(0.12, 2.20, -0.08), .52, Vector3(0.15, 0.10, -1.0), [&"Breast"], "clay", "if(p.z<-0.06) discard;")
+	var breast := model.find_child("Breast", true, false) as Node3D
+	if breast:
+		breast.scale.y = 1.041
+	await shot("b9_breath_side", Vector3(0.0, 2.18, -0.06), .72, Vector3(1.0, 0.04, 0.06), parts)
+
+func body_exploded() -> void:
+	var parts := [&"Breast"]
+	await shot("bi1_exploded_front", Vector3(0.0, 2.22, -0.04), 1.05, Vector3(0.18, 0.14, 1.0), parts)
+	await shot("bi2_exploded_back", Vector3(0.0, 2.22, -0.04), 1.05, Vector3(-0.22, 0.14, -1.0), parts)
+	await shot("bi3_tail_side", Vector3(0.0, 1.98, -0.34), .48, Vector3(0.88, 0.18, -0.45), parts)

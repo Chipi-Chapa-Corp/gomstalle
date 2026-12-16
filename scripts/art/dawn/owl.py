@@ -766,23 +766,115 @@ def add_feet(node, wood_pts):
             _toe_and_talon(node, r_query, x0, z0, *toe_cfg)
 
 
-def add_shanks(node):
-    """Build soft, warm buff-cream rounded feathered owl shanks AW (x=-0.060) and AE (x=+0.058) lifted clearly above perch bark."""
-    segs = 32
+def _grid_normals(pts, ref_center):
+    """Compute smooth outward unit normals for a (rings, segs, 3) periodic loft grid."""
+    du = np.roll(pts, -1, axis=1) - np.roll(pts, 1, axis=1)
+    dv = np.zeros_like(pts)
+    dv[1:-1] = pts[2:] - pts[:-2]
+    dv[0] = pts[1] - pts[0]
+    dv[-1] = pts[-1] - pts[-2]
+    nrm = np.cross(dv, du)
+    ln = np.linalg.norm(nrm, axis=-1, keepdims=True)
+    nrm = nrm / np.maximum(ln, 1e-8)
+    # Orient strictly outward away from ref_center
+    radial = pts - ref_center[None, None, :]
+    if np.mean(np.sum(nrm * radial, axis=-1)) < 0:
+        nrm = -nrm
+    return nrm
+
+
+def _sample_grid(pts, nrms, r_f, c_f):
+    """Bilinear sample (pos, unit_normal) from a periodic-in-col (rings, segs, 3) loft grid."""
+    nr, nc = pts.shape[:2]
+    rf = float(np.clip(r_f, 0.0, nr - 1.0001))
+    cf = float(c_f) % nc
+    r0 = int(rf)
+    r1 = min(r0 + 1, nr - 1)
+    dr = rf - r0
+    c0 = int(cf) % nc
+    c1 = (c0 + 1) % nc
+    dc = cf - int(cf)
+
+    p = (
+        pts[r0, c0] * (1.0 - dr) * (1.0 - dc)
+        + pts[r0, c1] * (1.0 - dr) * dc
+        + pts[r1, c0] * dr * (1.0 - dc)
+        + pts[r1, c1] * dr * dc
+    )
+    n = (
+        nrms[r0, c0] * (1.0 - dr) * (1.0 - dc)
+        + nrms[r0, c1] * (1.0 - dr) * dc
+        + nrms[r1, c0] * dr * (1.0 - dc)
+        + nrms[r1, c1] * dr * dc
+    )
+    n = n / max(np.linalg.norm(n), 1e-8)
+    return p, n
+
+
+def _add_feather_plume(node, spine, out_normals, half_w, thick, col_root, col_tip, style, feather_id, asym=0.0, tip_point=0.72):
+    """Emit one closed outward-oriented 3D beveled feather plume with raised central rachis, asymmetric vanes, and per-feather UV."""
+    segs = 8
     theta = np.arange(segs)[None] * tau / segs
     ct, st = cos(theta), sin(theta)
+    ns = len(spine)
 
-    for x0, z_bias, phase, asym in ((-0.060, 0.002, 0.4, 0.0), (+0.058, -0.001, 2.7, 0.003)):
-        # Bottom rim starts cleanly at y_local = +0.017 (1.7cm above perch top -> zero bark clipping!)
-        # Soft organic hourglass-to-rounded thigh profile (ZERO mechanical vertical flutes!)
+    pts_list = []
+    cols_list = []
+    u_list = []
+    v_list = []
+    c_root = rgb(col_root) if isinstance(col_root, str) else np.asarray(col_root, float)
+    c_tip = rgb(col_tip) if isinstance(col_tip, str) else np.asarray(col_tip, float)
+
+    for i in range(ns):
+        si = i / (ns - 1)
+        t_vec = spine[min(i + 1, ns - 1)] - spine[max(i - 1, 0)]
+        t_vec = t_vec / max(np.linalg.norm(t_vec), 1e-8)
+        out_n = out_normals[i] - np.dot(out_normals[i], t_vec) * t_vec
+        out_n = out_n / max(np.linalg.norm(out_n), 1e-8)
+        right_v = np.cross(out_n, t_vec)
+        right_v = right_v / max(np.linalg.norm(right_v), 1e-8)
+
+        # Graceful avian plume silhouette: tapered buried root -> full vane -> soft rounded owl contour tip (NOT sharp leaf tip!)
+        root_w = np.clip(0.54 + 0.46 * (si / 0.26), 0.54, 1.0)
+        tip_w = np.clip(1.0 - np.clip((si - 0.54) / 0.46, 0.0, 1.0) ** 1.95, 0.07, 1.0) ** tip_point
+        hw = half_w * root_w * tip_w
+        hth = thick * (0.50 + 0.50 * root_w) * (0.38 + 0.62 * tip_w)
+
+        vane_u = ct[0] * (1.0 + asym * np.sign(ct[0]))
+        rachis = 0.0008 * exp(-(ct[0] / 0.22) ** 2) * (1.0 - 0.65 * si) * np.clip(st[0], 0.0, 1.0)
+        camber = 0.0009 * (1.0 - ct[0] ** 2) * root_w
+        th_off = np.sign(st[0]) * (np.abs(st[0]) ** 1.32) * hth + camber + rachis
+        ring = spine[i] + (vane_u * hw)[:, None] * right_v + th_off[:, None] * out_n
+        pts_list.append(ring)
+
+        # Softly shaded underside (st < 0) so feather backs seen from beneath never glow bright cream!
+        dorsal = np.clip(0.5 + 0.5 * st[0], 0.0, 1.0)
+        ring_c = (c_root * (1.0 - si) + c_tip * si)[None, :] * (0.56 + 0.48 * dorsal)[:, None]
+        cols_list.append(ring_c)
+        u_list.append(ct[0] + feather_id * 4.0)
+        v_list.append(np.full(segs, si))
+
+    _close_dome(node, np.asarray(pts_list), np.asarray(cols_list), style, np.asarray(u_list), np.asarray(v_list), reverse=True)
+
+
+def add_shanks(node):
+    """Build slim hidden tarsus cores AW/AE + THREE cascading overlapping rings of sculpted 3D shaggy trouser & ankle-fringe feathers draping cleanly down to the scaly golden feet (ZERO exposed smooth tan cuffs!)."""
+    segs = 24
+    theta = np.arange(segs)[None] * tau / segs
+    ct, st = cos(theta), sin(theta)
+    rng = np.random.default_rng(107)
+    fid = 900
+
+    for x0, z_bias, phase, asym in ((-0.060, 0.002, 0.4, 0.0), (+0.058, -0.001, 2.7, 0.0025)):
+        # Slim interior downy tarsus core tucked cleanly INSIDE the 3 overlapping trouser feather rings!
         prof = [
-            (0.017 + asym * 0.5, 0.0170, 0.0195, z_bias),
-            (0.025, 0.0225, 0.0255, z_bias + 0.002),
-            (0.040, 0.0270, 0.0305, z_bias + 0.004),
-            (0.062, 0.0320, 0.0360, z_bias + 0.005),
-            (0.090, 0.0375, 0.0420, z_bias + 0.005),
-            (0.120, 0.0410, 0.0455, z_bias + 0.004),
-            (0.140, 0.0340, 0.0380, z_bias + 0.002),
+            (0.017 + asym * 0.4, 0.0142, 0.0160, z_bias),
+            (0.024, 0.0178, 0.0198, z_bias + 0.001),
+            (0.038, 0.0210, 0.0235, z_bias + 0.002),
+            (0.056, 0.0248, 0.0275, z_bias + 0.002),
+            (0.080, 0.0295, 0.0322, z_bias + 0.002),
+            (0.108, 0.0325, 0.0350, z_bias + 0.001),
+            (0.136, 0.0280, 0.0300, z_bias + 0.000),
         ]
         n_st = len(prof)
         pts = []
@@ -791,28 +883,585 @@ def add_shanks(node):
         v_arr = []
         for idx, (yl, rx, rz, z_off) in enumerate(prof):
             t_norm = idx / (n_st - 1)
-            # Broad, gentle organic plumage swell (no repetitive narrow flutes!)
-            soft_puff = 1.0 + 0.032 * sin(3 * theta[0] + phase) + 0.018 * cos(5 * theta[0] - phase)
-            # Gentle rounded bottom feather scallops (never dropping below y_local = 0.014 -> always clears perch!)
-            hem = -0.0026 * (0.5 + 0.5 * sin(4 * theta[0] + phase)) * ((1.0 - t_norm) ** 2.4)
             ring = np.column_stack((
-                x0 + ct[0] * rx * soft_puff,
-                np.full(segs, yl) + hem,
-                z_off + st[0] * rz * soft_puff,
+                x0 + ct[0] * rx,
+                np.full(segs, yl),
+                z_off + st[0] * rz,
             ))
             pts.append(ring)
-
-            # Warm creamy-buff lower ankle fluff blending softly into tawny-ochre upper belly/thigh feathers
             front_w = np.clip(0.5 + 0.5 * st[0], 0.0, 1.0)
-            fleck_w = (0.5 + 0.5 * sin(5 * theta[0] + phase + 2.0 * t_norm)) ** 2.0
-            base_c = blend("a87a52", "dcc39c", 0.32 + 0.58 * front_w)
-            base_c = blend(base_c, "7d4c2c", fleck_w * (0.14 + 0.36 * t_norm) * (1.0 - 0.38 * front_w))
-            base_c = blend(base_c, "d9be94", (1.0 - t_norm) * 0.35)
+            base_c = blend("553c28", "8e6f4d", 0.30 + 0.55 * front_w)
             cols.append(base_c)
-            u_arr.append(sin(theta[0] * 3.0 + phase))
-            v_arr.append(np.full(segs, t_norm))
+            u_arr.append(theta[0] * (7.0 / tau))
+            v_arr.append(np.full(segs, (1.0 - t_norm) * 4.2))
 
-        _close_dome(node, np.asarray(pts), np.asarray(cols), 0.38, np.asarray(u_arr), np.asarray(v_arr), reverse=False)
+        _close_dome(node, np.asarray(pts), np.asarray(cols), 0.07, np.asarray(u_arr), np.asarray(v_arr), reverse=False)
+
+        # Three cascading staggered overlapping tiers of sculpted 3D downy trouser & ankle feathers tucked strictly inside the thigh pockets (y_top <= 0.088 -> ZERO poking out through brown flanks!)
+        tier_specs = [
+            (12, 0.086, 0.062, 0.040, 0.030, 0.028, 0.025, 0.0140, 0.0018),
+            (12, 0.068, 0.046, 0.025, 0.027, 0.025, 0.021, 0.0130, 0.0016),
+            (11, 0.048, 0.030, 0.014, 0.022, 0.020, 0.017, 0.0112, 0.0015),
+        ]
+        for t_idx, (n_pl, y_top, y_mid, y_bot, r_top, r_mid, r_bot, hw, th) in enumerate(tier_specs):
+            for k in range(n_pl):
+                ang = (k + 0.45 * t_idx + rng.uniform(-0.16, 0.16)) * tau / n_pl + phase * 0.4
+                ca, sa = cos(ang), sin(ang)
+                inner_side = np.clip(-np.sign(x0) * ca, 0.0, 1.0)
+                outer_side = np.clip(np.sign(x0) * ca, 0.0, 1.0)
+                shrink = 1.0 - 0.15 * inner_side
+                drop_j = rng.uniform(-0.003, 0.004) + 0.003 * inner_side
+                shingle_r = 0.0010 * (2 - t_idx) + 0.0005 * (k % 2)
+                ctrl_pl = [
+                    (x0 + ca * (r_top * shrink - 0.002), y_top + rng.uniform(-0.003, 0.003), z_bias + sa * (r_top - 0.002) * 1.04),
+                    (x0 + ca * (r_mid * shrink + shingle_r), y_mid + drop_j * 0.5, z_bias + sa * (r_mid + shingle_r) * 1.06),
+                    (x0 + ca * (r_bot * shrink + shingle_r + 0.001), max(0.012, y_bot + drop_j), z_bias + sa * (r_bot + shingle_r + 0.001) * 1.05),
+                ]
+                sp = sample(ctrl_pl, 2, False)
+                out_n = np.broadcast_to(unit(np.array([ca, -0.15, sa])), sp.shape)
+
+                front_w = np.clip(0.5 + 0.5 * sa, 0.0, 1.0)
+                c_r = blend("563c28", "a2835e", 0.25 + 0.62 * front_w)
+                c_t = blend("6b4e34", "b89971", 0.25 + 0.62 * front_w)
+                if outer_side > 0.25 and t_idx == 0:
+                    w_dark = np.clip((outer_side - 0.25) / 0.55, 0.0, 1.0)
+                    c_r = blend(c_r, "461e0f", w_dark * 0.85)
+                    c_t = blend(c_t, "5b2814", w_dark * 0.80)
+                    st_pl = 0.30 if w_dark > 0.45 else 0.215
+                else:
+                    st_pl = 0.215 if (t_idx == 2 or rng.random() > 0.35) else 0.175
+                _add_feather_plume(node, sp, out_n, hw * rng.uniform(0.90, 1.14), th, c_r, c_t, st_pl, fid, asym=rng.uniform(-0.08, 0.08), tip_point=0.52)
+                fid += 1
+
+
+def _close_dome_styles(node, pts, cols, styles, u_uv, v_uv, reverse=False):
+    rings, segs = pts.shape[:2]
+    node.strips(pts, "ffffff", 0.10, reverse=reverse, caps=())
+    p_flat, t_flat, c_flat = node.parts[-1]
+    c_flat[:, :3] = np.broadcast_to(cols, pts.shape).reshape(-1, 3)
+    c_flat[:, 3] = np.broadcast_to(styles, pts.shape[:2]).reshape(-1)
+    uv_flat = np.stack(np.broadcast_arrays(u_uv, v_uv), -1).reshape(-1, 2)
+
+    r0 = np.arange(segs)
+    r1 = np.arange((rings - 1) * segs, rings * segs)
+    c0, c1 = len(p_flat), len(p_flat) + 1
+    p_flat = np.vstack((p_flat, p_flat[r0].mean(axis=0), p_flat[r1].mean(axis=0)))
+    c_flat = np.vstack((c_flat, c_flat[r0].mean(axis=0), c_flat[r1].mean(axis=0)))
+    uv_flat = np.vstack((uv_flat, uv_flat[r0].mean(axis=0), uv_flat[r1].mean(axis=0)))
+    if reverse:
+        cap0 = np.column_stack((r0, np.full(segs, c0), np.roll(r0, -1)))
+        cap1 = np.column_stack((r1, np.roll(r1, -1), np.full(segs, c1)))
+    else:
+        cap0 = np.column_stack((r0, np.roll(r0, -1), np.full(segs, c0)))
+        cap1 = np.column_stack((r1, np.full(segs, c1), np.roll(r1, -1)))
+    t_flat = np.vstack((t_flat, cap0, cap1))
+    node.parts[-1] = (p_flat, t_flat, c_flat)
+    node.uv.append(uv_flat)
+
+
+def add_torso(node, offset=(0.0, 0.0, 0.0)):
+    """Sculpt B: plush woodland owl torso core + shingled 3D overlapping breast, flank, belly, and dorsal mantle plumage (Elder-grade sculpted craft!)."""
+    off = np.array(offset, float)
+    ctrl = [
+        (0.056, 0.020, +0.024, -0.042),
+        (0.064, 0.062, +0.056, -0.088),
+        (0.088, 0.112, +0.104, -0.138),
+        (0.130, 0.144, +0.140, -0.156),
+        (0.192, 0.160, +0.168, -0.158),
+        (0.262, 0.166, +0.178, -0.148),
+        (0.340, 0.160, +0.160, -0.134),
+        (0.405, 0.136, +0.130, -0.110),
+        (0.448, 0.112, +0.112, -0.086),
+        (0.474, 0.094, +0.100, -0.070),
+        (0.498, 0.068, +0.078, -0.046),
+        (0.514, 0.032, +0.048, -0.016),
+    ]
+    prof = sample(ctrl, 4, False)
+    n_rings = len(prof)
+    segs = 64
+    theta = np.arange(segs)[None] * tau / segs
+    ct, st = cos(theta), sin(theta)
+
+    y_col = prof[:, 0:1]
+    rx_col = prof[:, 1:2]
+    zf_col = prof[:, 2:3]
+    zb_col = prof[:, 3:4]
+    zc_col = 0.5 * (zf_col + zb_col)
+    rz_col = 0.5 * (zf_col - zb_col)
+
+    sx = np.sign(ct) * (np.abs(ct) ** 0.94)
+    sz = np.sign(st) * (np.abs(st) ** 0.96)
+    x_raw = sx * rx_col
+    z_raw = zc_col + sz * rz_col
+
+    relief_env = np.clip((y_col - 0.062) / 0.045, 0.0, 1.0) * np.clip((0.435 - y_col) / 0.055, 0.0, 1.0)
+    ang_front = np.arctan2(ct, st)
+    abs_front = np.abs(ang_front)
+
+    thigh_w = exp(-((x_raw + 0.060) / 0.046) ** 2) + exp(-((x_raw - 0.058) / 0.046) ** 2)
+    thigh_z = exp(-((z_raw - 0.004) / 0.064) ** 2)
+    thigh_y_env = exp(-((y_col - 0.074) / 0.038) ** 2)
+    thigh_drop = 0.028 * thigh_w * thigh_z * thigh_y_env
+    thigh_bulge = 0.012 * thigh_w * thigh_z * thigh_y_env
+    cleft_arch = 0.016 * exp(-(x_raw / 0.032) ** 2) * exp(-((z_raw + 0.010) / 0.075) ** 2) * np.clip((0.105 - y_col) / 0.050, 0.0, 1.0)
+    flank_tuck = 0.014 * np.clip((np.abs(x_raw) - 0.068) / 0.075, 0.0, 1.0) * np.clip((0.12 - y_col) / 0.065, 0.0, 1.0)
+    rump_saddle = (
+        0.022
+        * exp(-((y_col - 0.112) / 0.044) ** 2)
+        * exp(-(x_raw / 0.078) ** 2)
+        * np.clip(-st - 0.25, 0.0, 1.0)
+    )
+    wave = (
+        0.0028 * sin(y_col * 34.0 + 1.0 * abs_front) * (0.55 + 0.45 * cos(ang_front * 6.0 + 0.4))
+        + 0.0016 * sin(8.0 * theta + y_col * 22.0)
+    ) * relief_env
+
+    px = x_raw + ct * (wave + thigh_bulge) + off[0]
+    py = np.broadcast_to(y_col, (n_rings, segs)) - thigh_drop + cleft_arch + flank_tuck + off[1]
+    pz = z_raw + st * (wave + thigh_bulge) - rump_saddle + off[2]
+    pts = np.stack((px, py, pz), axis=-1)
+
+    bib_half = 0.72 + 0.26 * np.clip(1.0 - ((y_col - 0.22) / 0.21) ** 2, 0.0, 1.0)
+    edge_wobble = 0.08 * sin(y_col * 22.0 + 0.7 * ct)
+    bib_edge = np.clip((bib_half + edge_wobble - abs_front) / 0.62, 0.0, 1.0)
+    bib_edge = bib_edge * bib_edge * (3.0 - 2.0 * bib_edge)
+    top_fade = np.clip((0.432 - y_col) / 0.072, 0.0, 1.0)
+    top_fade = top_fade * top_fade * (3.0 - 2.0 * top_fade)
+    inner_vent = (
+        np.clip((0.088 - y_col) / 0.032, 0.0, 1.0)
+        * np.clip((0.084 - np.abs(x_raw)) / 0.034, 0.0, 1.0)
+        * np.clip((z_raw + 0.085) / 0.070, 0.0, 1.0)
+    )
+    inner_vent = inner_vent * inner_vent * (3.0 - 2.0 * inner_vent)
+    bib_mask = np.maximum(bib_edge * top_fade, inner_vent)
+
+    t_y = np.clip((y_col - 0.06) / 0.36, 0.0, 1.0)
+    buff_w = np.clip((0.23 - y_col) / 0.17, 0.0, 1.0)
+    bib_col = blend("c6b08c", "8a6b48", np.clip(0.32 * (1.0 - t_y) + 0.68 * buff_w, 0.0, 1.0))
+    # Deepen hidden underside core shadow so microscopic crevices between ventral feathers read as deep down shadow (never bright bare bridge!)
+    under_sh = np.clip((0.095 - y_col) / 0.040, 0.0, 1.0)
+    bib_col = blend(bib_col, "423021", under_sh * 0.82)
+    back_col = blend("33150c", "7a3619", np.clip((y_col - 0.07) / 0.31, 0.0, 1.0))
+    cols = back_col + (bib_col - back_col) * bib_mask[..., None]
+
+    # Emit soft plush undercoat core B (style = 0.26)
+    _close_dome(node, pts, cols, 0.26, np.zeros((n_rings, segs)), np.zeros((n_rings, segs)), reverse=False)
+
+    # --- Shingle Real Sculpted 3D Overlapping Contour Plumes Across Breast, Belly, Flanks, and Back! ---
+    nrms = _grid_normals(pts, np.array([0.0, 0.24, 0.0]) + off)
+    y_rings = prof[:, 0]
+    rng = np.random.default_rng(42)
+    fid = 100
+
+    # Shingle 13 densely overlapping staggered tiers from upper chest/mantle (y=0.44) down to lower belly/rump (y=0.09)
+    # Soft rounded owl contour tips hugging B closely (-2.8mm root -> +3.2mm tip -> plush seamless plumage, ZERO pine-cone gaps!)
+    row_ys = np.linspace(0.438, 0.092, 13)
+    for r_idx, y_start in enumerate(row_ys):
+        n_around = 20 if (r_idx == 0 or r_idx >= 11) else 26
+        plume_len = 0.072 if r_idx < 10 else 0.060
+        base_hw = 0.024 if r_idx < 10 else 0.022
+
+        for k in range(n_around):
+            ang = (k + 0.5 * (r_idx % 2) + rng.uniform(-0.20, 0.20)) * tau / n_around
+            th_col = (pi * 0.5 - ang) % tau
+            c_base = th_col * (segs / tau)
+            abs_a = abs(np.arctan2(sin(ang), cos(ang)))
+
+            # Only skip the deep interior core directly hidden behind mid-wing (keep full flank & under-wing feather coverage!)
+            if 0.16 < y_start < 0.34 and 1.62 < abs_a < 2.22:
+                continue
+
+            y_jit = rng.uniform(-0.009, 0.009)
+            y0 = float(np.clip(y_start + y_jit, 0.076, 0.452))
+            y_end = max(0.052, y0 - plume_len * rng.uniform(0.88, 1.14))
+            yaw_drift = np.sign(sin(ang)) * 0.14 * np.clip(1.0 - abs_a / pi, 0.0, 1.0) + rng.uniform(-0.08, 0.08)
+
+            # Determine clean monotonic breast vs dark flank tract FIRST so dark flank feathers shingle cleanly OVER cream bib margins (ZERO piercing spikes!)
+            bib_lim = 0.70 + 0.22 * np.clip(1.0 - ((y0 - 0.22) / 0.21) ** 2, 0.0, 1.0) - 0.22 * np.clip((0.16 - y0) / 0.09, 0.0, 1.0) + rng.uniform(-0.04, 0.04)
+            is_front_bib = (abs_a < bib_lim) and (y0 < 0.415)
+
+            # Tuck pale bib-edge plumes gently inward so NO pale tip ever pokes laterally through the brown flank feathers!
+            if is_front_bib and abs_a > bib_lim - 0.24:
+                yaw_drift = -np.sign(sin(ang)) * 0.16 + rng.uniform(-0.03, 0.03)
+
+            # Strictly disjoint radial depth envelopes: pale bib max tip = +0.0020m, dark flank lifts[1..4] = +0.0032..+0.0054m -> MATHEMATICALLY ZERO pale spikes poking through dark flanks!
+            n_sh = 0.0003 * (k % 2) + 0.0003 * (r_idx % 2)
+            if is_front_bib:
+                lifts = (-0.0032, -0.0008 + n_sh, +0.0004 + n_sh, +0.0010 + n_sh, +0.0015 + n_sh)
+            else:
+                lifts = (-0.0012, +0.0030 + n_sh, +0.0040 + n_sh, +0.0047 + n_sh, +0.0053 + n_sh)
+            sp_pts = []
+            sp_nrm = []
+            for s_i, lf in enumerate(lifts):
+                sf = s_i / (len(lifts) - 1)
+                yi = y0 * (1.0 - sf) + y_end * sf
+                ri = float(np.interp(yi, y_rings, np.arange(n_rings)))
+                ci = c_base + yaw_drift * sf * 2.0
+                p_s, n_s = _sample_grid(pts, nrms, ri, ci)
+                sp_pts.append(p_s + n_s * lf)
+                sp_nrm.append(n_s)
+            sp_pts = np.asarray(sp_pts)
+            sp_nrm = np.asarray(sp_nrm)
+
+            if is_front_bib:
+                low_w = float(np.clip((0.23 - y0) / 0.16, 0.0, 1.0))
+                side_w = float(np.clip((abs_a - 0.38) / 0.52, 0.0, 1.0))
+                c_r = blend("cfbc98", "9e7b52", np.clip(0.30 * side_w + 0.72 * low_w, 0.0, 1.0))
+                c_t = blend("e0cda9", "b8956a", np.clip(0.28 * side_w + 0.68 * low_w, 0.0, 1.0))
+                if abs_a > bib_lim - 0.16 and y0 > 0.13:
+                    c_r = blend(c_r, "764324", 0.42)
+                    c_t = blend(c_t, "a46c43", 0.30)
+                upper_open = (y0 > 0.33 and abs_a < 0.28)
+                has_streak = (rng.random() < (0.45 if upper_open else (0.52 if low_w > 0.65 else 0.80)))
+                st_f = rng.uniform(0.105, 0.155) if has_streak else 0.215
+            else:
+                up_w = float(np.clip((y0 - 0.09) / 0.30, 0.0, 1.0))
+                c_r = blend("3a190e", "863d1c", np.clip(up_w + rng.uniform(-0.12, 0.12), 0.0, 1.0))
+                c_t = blend("4f2312", "9f4b23", np.clip(up_w + rng.uniform(-0.10, 0.14), 0.0, 1.0))
+                can_fleck = (0.18 < y0 < 0.37 and abs_a > 2.25)
+                st_f = rng.uniform(0.328, 0.338) if (can_fleck and rng.random() < 0.18) else 0.30
+
+            _add_feather_plume(
+                node, sp_pts, sp_nrm,
+                base_hw * rng.uniform(0.88, 1.14),
+                0.0016,
+                c_r, c_t, st_f, fid,
+                asym=rng.uniform(-0.10, 0.10),
+                tip_point=0.46 if is_front_bib else 0.50,
+            )
+            fid += 1
+
+    # Shingle soft, individually scalloped ventral & under-tail down plumes whose front roots tuck cleanly BEHIND the lowest breast feathers (y_a=0.068, z_a=+0.068 -> ZERO dark blunt patch in b5_low_front, ZERO bright wedge in b6_under_tail!)
+    vent_specs = [
+        (6, 0.070, +0.068, +0.012, 0.068, 0.048, 0.0150, "967b58", "84694a"),
+        (6, 0.072, +0.036, -0.022, 0.058, 0.049, 0.0150, "6f553b", "826648"),
+        (6, 0.076, +0.000, -0.062, 0.056, 0.055, 0.0150, "5a412c", "74583d"),
+        (5, 0.074, -0.040, -0.106, 0.059, 0.067, 0.0145, "4a3422", "664b34"),
+    ]
+    for vr_i, (nv, x_span, z_a, z_b, y_a, y_b, hw_v, c_vr, c_vt) in enumerate(vent_specs):
+        for k in range(nv):
+            frac = (k + 0.5 + 0.42 * (vr_i % 2) + rng.uniform(-0.14, 0.14)) / nv - 0.5
+            xv = float(np.clip(frac * x_span, -0.040, 0.040))
+            z_jit = rng.uniform(-0.011, 0.011) - 0.008 * (abs(xv) / 0.042) ** 2
+            arch_lift = 0.004 * exp(-(xv / 0.036) ** 2)
+            # Gentle continuous slope without a protruding step -> seamless overlapping down feathers!
+            sh_y = -0.0007 * vr_i - 0.0008 * (k % 2) + rng.uniform(-0.0014, 0.0014)
+            ctrl_v = [
+                (xv * 0.96, y_a + arch_lift + 0.006, z_a + z_jit),
+                (xv, 0.5 * (y_a + y_b) + arch_lift + sh_y, 0.5 * (z_a + z_b) + z_jit),
+                (xv * 1.02, y_b + arch_lift + sh_y - 0.001, z_b + z_jit),
+            ]
+            sp_v = sample(ctrl_v, 2, False) + off
+            n_v = np.broadcast_to(unit(np.array([xv * 1.2, -0.88, -0.40])), sp_v.shape)
+            _add_feather_plume(node, sp_v, n_v, hw_v * rng.uniform(0.88, 1.14), 0.0015, c_vr, c_vt, 0.215, fid, asym=rng.uniform(-0.10, 0.10), tip_point=0.72)
+            fid += 1
+
+
+def _tail_surface_pt(x, s):
+    """Exact analytical dorsal surface height & z of tail fan T at width x and normalized length s in [0..1]."""
+    y_c = 0.102 * (1.0 - s) + (-0.060) * s
+    z_c = -0.108 * (1.0 - s) + (-0.288) * s
+    ux = np.clip(x / 0.090, -1.0, 1.0)
+    arch = -0.015 * (ux ** 2) * (0.35 + 0.65 * s)
+    return y_c + arch, z_c
+
+
+def _wing_primary_blade(node, side, spine, width_arr, thick_arr, bank_arr, offset, feather_id=0):
+    """Build one sleek, beveled-vane lanceolate primary flight feather seated flush on tail/flank with unique per-feather ID in UV.x."""
+    off = np.array(offset, float)
+    n_s = len(spine)
+    segs = 20
+    theta = np.arange(segs)[None] * tau / segs
+    ct, st = cos(theta), sin(theta)
+
+    pts_list = []
+    cols_list = []
+    u_list = []
+    v_list = []
+    for i in range(n_s):
+        si = i / (n_s - 1)
+        t_vec = spine[min(i + 1, n_s - 1)] - spine[max(i - 1, 0)]
+        t_vec = t_vec / max(np.linalg.norm(t_vec), 1e-8)
+        bank = bank_arr[i]
+        out_hint = np.array([side * cos(bank), 0.24, -sin(bank)])
+        out_n = out_hint - np.dot(out_hint, t_vec) * t_vec
+        out_n = out_n / max(np.linalg.norm(out_n), 1e-8)
+        across = np.cross(out_n, t_vec)
+        across = across / max(np.linalg.norm(across), 1e-8)
+
+        w = width_arr[i]
+        th = thick_arr[i]
+        tip_taper = np.clip(1.0 - np.clip((si - 0.56) / 0.44, 0.0, 1.0) ** 1.65, 0.04, 1.0) ** 0.65
+        w_eff = w * tip_taper
+        th_eff = th * (0.52 + 0.48 * tip_taper)
+        camber = 0.0014 * (1.0 - ct[0] ** 2)
+        # Beveled knife-edged vane profile (st^1.25 -> crisp feathered blade edges, NOT boxy rods!)
+        th_prof = np.sign(st[0]) * (np.abs(st[0]) ** 1.25) * th_eff + camber
+        ring = spine[i] + off + (ct[0] * w_eff)[:, None] * across + th_prof[:, None] * out_n
+        pts_list.append(ring)
+
+        outer_f = np.clip(0.5 + 0.5 * st[0], 0.0, 1.0)
+        vane_c = blend("452719", "6e351c", 0.35 + 0.65 * outer_f)
+        cols_list.append(vane_c)
+        u_list.append(ct[0] + feather_id * 4.0)
+        v_list.append(np.full(segs, si * 0.935))
+
+    _close_dome(node, np.asarray(pts_list), np.asarray(cols_list), 0.36, np.asarray(u_list), np.asarray(v_list), reverse=True)
+
+
+def add_wings(node, explode=0.0):
+    """Sculpt LW (-X) and LE (+X) folded wings: inner wing core + ~62 real shingled 3D lesser/median/greater covert & scapular feathers per wing + 5 sleek shingled primaries seated flush on T!"""
+    rng = np.random.default_rng(203)
+    fid = 500
+    for side, asym, seed_p in ((-1.0, 0.0, 0.6), (+1.0, 0.003, 2.3)):
+        off = np.array([side * explode, 0.0, 0.0])
+
+        # --- Part A: Inner Wing Core (tucked ~4mm inward so shingled 3D coverts sit cleanly at exact max|x|=0.203!) ---
+        ctrl = [
+            (0.400, 0.088, 0.120, -0.012, -0.094),
+            (0.374, 0.072, 0.163, +0.018, -0.128),
+            (0.320, 0.062, 0.188, +0.040, -0.154),
+            (0.254, 0.058, 0.194, +0.038, -0.172),
+            (0.186, 0.056, 0.178, +0.004, -0.186),
+            (0.122, 0.054, 0.142, -0.050, -0.196),
+            (0.072, 0.056, 0.104, -0.112, -0.202),
+            (0.038, 0.058, 0.078, -0.162, -0.202),
+        ]
+        prof = sample(ctrl, 4, False)
+        n_r = len(prof)
+        segs = 36
+        theta = np.arange(segs)[None] * tau / segs
+        ct, st = cos(theta), sin(theta)
+
+        y_c = prof[:, 0:1]
+        xi_c = prof[:, 1:2]
+        xo_c = prof[:, 2:3]
+        zf_c = prof[:, 3:4]
+        zb_c = prof[:, 4:5]
+
+        xc = 0.5 * (xi_c + xo_c)
+        rx = 0.5 * (xo_c - xi_c)
+        zc = 0.5 * (zf_c + zb_c)
+        rz = 0.5 * (zf_c - zb_c)
+
+        s_norm = np.linspace(0.0, 1.0, n_r)[:, None]
+        outer_w = np.clip(ct, 0.0, 1.0)
+        tier1 = exp(-((s_norm - 0.24) / 0.09) ** 2)
+        tier2 = exp(-((s_norm - 0.50) / 0.10) ** 2)
+        tier3 = exp(-((s_norm - 0.75) / 0.09) ** 2)
+        covert_sculpt = (0.0040 * tier1 + 0.0044 * tier2 + 0.0036 * tier3) * (outer_w ** 0.80)
+        hem_scallop = -0.010 * (0.5 + 0.5 * cos(st * 5.0 * pi * 0.55 + 0.4)) * (s_norm ** 2.5)
+
+        rear_hug = np.clip(-st - 0.05, 0.0, 1.0) * 0.015 * (0.35 + 0.65 * (1.0 - s_norm))
+        end_taper = np.clip(s_norm / 0.18, 0.25, 1.0) * np.clip((1.0 - s_norm) / 0.16, 0.28, 1.0)
+        x_mag = xc + rx * (0.45 + 0.55 * end_taper) * (np.sign(ct) * np.abs(ct) ** 0.90) + covert_sculpt - rear_hug
+        px = side * x_mag + off[0]
+        top_dome = -0.007 * (1.0 - np.clip(s_norm / 0.14, 0.0, 1.0)) ** 1.6 * (1.0 - ct * 0.15)
+        py = np.broadcast_to(y_c, (n_r, segs)) + top_dome - 0.020 * np.clip(-st, 0.0, 1.0) * (s_norm ** 1.2) + hem_scallop + off[1]
+        pz = zc + rz * (0.55 + 0.45 * end_taper) * (np.sign(st) * np.abs(st) ** 0.92) + off[2]
+        pts = np.stack((px, py, pz), axis=-1)
+
+        base_c = blend("33150c", "723418", np.clip(0.24 + 0.52 * (1.0 - s_norm) + 0.28 * outer_w, 0.0, 1.0))
+        _close_dome(node, pts, base_c, 0.26, np.zeros((n_r, segs)), np.zeros((n_r, segs)), reverse=(side > 0))
+
+        # --- Part A2: Shingle Real Sculpted 3D Overlapping Wing Covert Tiers (Lesser -> Median -> Greater Coverts)! ---
+        w_nrms = _grid_normals(pts, np.array([side * 0.10, 0.24, -0.08]) + off)
+        # 7 ornithological overlapping tiers sweeping around the ENTIRE visible wing including inner-rear scapular edge (-120 deg -> +95 deg)!
+        covert_tiers = [
+            (0.08, 0.19, 8,  -105.0, +78.0, 0.018, 0.0017, 0.14, 0.95),
+            (0.19, 0.21, 10, -118.0, +88.0, 0.020, 0.0018, 0.18, 0.92),
+            (0.31, 0.23, 11, -122.0, +94.0, 0.021, 0.0018, 0.28, 0.85),
+            (0.43, 0.25, 11, -122.0, +96.0, 0.022, 0.0019, 0.34, 0.78),
+            (0.56, 0.26, 10, -118.0, +88.0, 0.022, 0.0019, 0.30, 0.70),
+            (0.69, 0.25, 9,  -112.0, +76.0, 0.021, 0.0018, 0.22, 0.58),
+            (0.80, 0.20, 8,  -104.0, +58.0, 0.020, 0.0017, 0.12, 0.45),
+        ]
+        for t_i, (s0, slen, n_f, t_lo, t_hi, hw, th, f_prob, warm) in enumerate(covert_tiers):
+            for k in range(n_f):
+                frac = (k + 0.5 + rng.uniform(-0.20, 0.20)) / n_f
+                th_deg = t_lo + (t_hi - t_lo) * frac
+                th_rad = np.deg2rad(th_deg) % tau
+                c_start = th_rad * (segs / tau)
+                s_jit = rng.uniform(-0.022, 0.022)
+                sa = float(np.clip(s0 + s_jit, 0.05, 0.86))
+                sb = float(np.clip(sa + slen * rng.uniform(0.90, 1.12), sa + 0.11, 0.995))
+
+                sp_pts = []
+                sp_nrm = []
+                lifts = (-0.0026, +0.0006, +0.0020, +0.0032, +0.0040)
+                for l_i, lf in enumerate(lifts):
+                    sf = l_i / (len(lifts) - 1)
+                    si = sa * (1.0 - sf) + sb * sf
+                    ri = si * (n_r - 1)
+                    ci = c_start - sf * 1.10
+                    p_s, n_s = _sample_grid(pts, w_nrms, ri, ci)
+                    sp_pts.append(p_s + n_s * lf)
+                    sp_nrm.append(n_s)
+
+                c_r = blend("3a190e", "863d1c", np.clip(warm * 0.85 + rng.uniform(-0.10, 0.10), 0.0, 1.0))
+                c_t = blend("4e2312", "a24c23", np.clip(warm * 0.92 + rng.uniform(-0.10, 0.12), 0.0, 1.0))
+                st_f = rng.uniform(0.328, 0.340) if (rng.random() < f_prob and -65.0 < th_deg < 60.0) else 0.30
+                _add_feather_plume(
+                    node, np.asarray(sp_pts), np.asarray(sp_nrm),
+                    hw * rng.uniform(0.88, 1.14), th,
+                    c_r, c_t, st_f, fid,
+                    asym=side * rng.uniform(0.05, 0.15),
+                    tip_point=0.52,
+                )
+                fid += 1
+
+        # --- Part B: 5 Sleek Tapered Barred Primary Blades seated FLUSH against flank & dorsal tail T! ---
+        prim_specs = [
+            (0.112, 0.04,  0.104, 0.30,  0.092, 0.54,  0.011,  0.020, 0.014, 0.0042, 0.0020, 0.88),
+            (0.104, 0.08,  0.096, 0.36,  0.084, 0.64,  0.009,  0.021, 0.015, 0.0042, 0.0020, 1.02),
+            (0.095, 0.12,  0.088, 0.42,  0.076, 0.73,  0.008,  0.022, 0.015, 0.0042, 0.0020, 1.16),
+            (0.086, 0.16,  0.079, 0.48,  0.068, 0.80,  0.007,  0.022, 0.015, 0.0041, 0.0020, 1.28),
+            (0.076, 0.20,  0.070, 0.52,  0.060, 0.85,  0.006,  0.021, 0.014, 0.0040, 0.0019, 1.38),
+        ]
+        for k_idx, (xr, sr, xm, sm, xt, st_p, hl, wb, wt, thb, tht, bk) in enumerate(prim_specs):
+            s_t = np.clip(st_p + (asym * 3.0 if k_idx % 2 == 0 else -asym * 2.0), 0.45, 0.90)
+            yr, zr = _tail_surface_pt(xr, sr)
+            ym, zm = _tail_surface_pt(xm, sm)
+            yt, zt = _tail_surface_pt(xt, s_t)
+            ctrl_p = [
+                (side * xr, yr + 0.022, zr + 0.016),
+                (side * xm, ym + hl + 0.006, zm + 0.003),
+                (side * xt, yt + hl, zt),
+            ]
+            spine = sample(ctrl_p, 8, False)
+            ns = len(spine)
+            ss = np.linspace(0.0, 1.0, ns)
+            w_arr = wb * (1.0 - ss) + wt * ss
+            th_arr = thb * (1.0 - ss) + tht * ss
+            b_arr = 0.65 * (1.0 - ss) + bk * ss
+            _wing_primary_blade(node, side, spine, w_arr, th_arr, b_arr, off, feather_id=k_idx + (10 if side > 0 else 20))
+
+
+def add_rump_coverts(node, explode=0.0):
+    """Sculpt 14 wafer-thin, deeply vertically staggered beveled-vane lanceolate upper-tail coverts cascading continuously from mid-back onto T's root (ZERO thick petals, ZERO horizontal shelf!)."""
+    off = np.array([0.0, 0.0, -0.35 * explode])
+    rng = np.random.default_rng(311)
+    fid = 800
+
+    specs = [
+        (-0.028, -0.032, 0.228, -0.144, 0.118, -0.175, 0.016, 0.0018, +0.004),
+        (+0.024, +0.028, 0.220, -0.145, 0.110, -0.178, 0.016, 0.0018, +0.004),
+        ( 0.000, -0.002, 0.205, -0.147, 0.088, -0.188, 0.017, 0.0018, +0.005),
+        (-0.046, -0.052, 0.196, -0.138, 0.094, -0.180, 0.015, 0.0017, +0.003),
+        (+0.044, +0.050, 0.190, -0.139, 0.086, -0.183, 0.015, 0.0017, +0.003),
+        (-0.024, -0.029, 0.180, -0.147, 0.064, -0.196, 0.016, 0.0018, +0.003),
+        (+0.022, +0.027, 0.174, -0.148, 0.058, -0.199, 0.016, 0.0018, +0.003),
+        (-0.048, -0.056, 0.160, -0.141, 0.056, -0.192, 0.015, 0.0018, +0.001),
+        (+0.046, +0.055, 0.155, -0.142, 0.052, -0.194, 0.015, 0.0018, +0.001),
+        ( 0.002, +0.000, 0.156, -0.150, 0.036, -0.208, 0.017, 0.0019, +0.002),
+        (-0.030, -0.038, 0.144, -0.148, 0.032, -0.206, 0.016, 0.0019, +0.000),
+        (+0.030, +0.038, 0.140, -0.149, 0.030, -0.208, 0.016, 0.0019, +0.000),
+        (-0.012, -0.016, 0.134, -0.151, 0.018, -0.216, 0.016, 0.0019, +0.001),
+        (+0.013, +0.017, 0.130, -0.152, 0.016, -0.218, 0.016, 0.0019, +0.001),
+    ]
+
+    for xr, xt, yr, zr, yt, zt, max_hw, max_hth, lift_y in specs:
+        frac = xt / 0.060
+        abs_f = abs(frac)
+        arch_y = -0.010 * (abs_f ** 1.6) + lift_y
+        ctrl_c = [
+            (xr, yr + arch_y * 0.2, zr + 0.016),
+            (0.5 * (xr + xt), 0.5 * (yr + yt) + arch_y * 0.65 + 0.003, 0.5 * (zr + zt) - 0.009),
+            (xt, yt + arch_y, zt),
+        ]
+        spine = sample(ctrl_c, 3, False) + off
+        out_n = np.broadcast_to(unit(np.array([frac * 0.25, 0.72, -0.68])), spine.shape)
+        c_r = blend("3a190e", "562613", rng.uniform(0.25, 0.55))
+        c_t = blend("4b2111", "6c3118", rng.uniform(0.35, 0.75))
+        _add_feather_plume(node, spine, out_n, max_hw * rng.uniform(0.90, 1.12), max_hth, c_r, c_t, 0.30, fid, asym=rng.uniform(-0.12, 0.12), tip_point=0.64)
+        fid += 1
+
+
+def add_tail(node, explode=0.0):
+    """Sculpt T: 7 asymmetric, weathered, overlapping beveled-vane woodland owl rectrices with independent UV IDs, natural tip bevel asymmetry, and broken non-aligned bars!"""
+    off = np.array([0.0, -0.02 * explode, -explode])
+    segs = 22
+    theta = np.arange(segs)[None] * tau / segs
+    ct, st = cos(theta), sin(theta)
+    rng = np.random.default_rng(409)
+
+    # Natural rounded-graduated wild owl tail lengths & varied oblique feather-tip bevels (ZERO manufactured identical blunt row!)
+    rect_offsets = {
+        -3: (-0.28, 0.86, +0.055, 1.35),
+        -2: (-0.17, 0.94, +0.042, 1.55),
+        -1: (-0.07, 1.02, +0.028, 1.40),
+         0: (+0.03, 1.08, -0.015, 1.30),
+        +1: (-0.05, 0.98, -0.034, 1.65),
+        +2: (-0.19, 0.90, -0.048, 1.45),
+        +3: (-0.31, 0.84, -0.058, 1.35),
+    }
+    for r_idx in (-3, -2, -1, 0, 1, 2, 3):
+        frac = r_idx / 3.0
+        abs_f = abs(frac)
+        len_d, w_mult, tip_skew, tip_pow = rect_offsets[r_idx]
+        x_root = frac * 0.044
+        x_tip = frac * 0.076 + rng.uniform(-0.004, 0.004)
+        len_scale = np.clip(1.0 + len_d + rng.uniform(-0.012, 0.012), 0.66, 1.05)
+        shingle_y = -0.015 * (abs_f ** 1.8) - 0.0020 * abs(r_idx)
+        bank_angle = frac * 0.28 + rng.uniform(-0.04, 0.04)
+
+        y_end = 0.102 * (1.0 - len_scale) + (-0.064) * len_scale
+        z_end = -0.108 * (1.0 - len_scale) + (-0.292) * len_scale
+        ctrl_r = [
+            (x_root, 0.102 + shingle_y * 0.4, -0.108),
+            (0.5 * (x_root + x_tip), 0.5 * (0.102 + y_end) + shingle_y * 0.8, 0.5 * (-0.108 + z_end)),
+            (x_tip, y_end + shingle_y, z_end),
+        ]
+        spine = sample(ctrl_r, 8, False)
+        ns = len(spine)
+
+        outer_sign = 1.0 if r_idx >= 0 else -1.0
+
+        pts_list = []
+        cols_list = []
+        u_list = []
+        v_list = []
+        for i in range(ns):
+            si = i / (ns - 1)
+            t_vec = spine[min(i + 1, ns - 1)] - spine[max(i - 1, 0)]
+            t_vec = t_vec / max(np.linalg.norm(t_vec), 1e-8)
+            right_v = np.array([cos(bank_angle), -sin(bank_angle) * 0.5, 0.0])
+            right_v = right_v - np.dot(right_v, t_vec) * t_vec
+            right_v = right_v / max(np.linalg.norm(right_v), 1e-8)
+            up_n = np.cross(t_vec, right_v)
+            up_n = up_n / max(np.linalg.norm(up_n), 1e-8)
+            if up_n[1] < 0:
+                up_n = -up_n
+
+            # Organic obliquely tapered wild owl rectrix tips (distinct length, width & slant per feather!)
+            si_eff = np.clip(si + tip_skew * ct[0], 0.0, 1.0)
+            tip_round = np.clip(1.0 - np.clip((si_eff - 0.58) / 0.42, 0.0, 1.0) ** tip_pow, 0.04, 1.0) ** 0.62
+            asym_w = np.where(ct[0] * outer_sign >= 0.0, 0.80, 1.18)
+            hw = (0.0165 + 0.0034 * si) * w_mult * tip_round * asym_w
+            hth = (0.0105 * (1.0 - si) ** 1.25 + 0.0020 * si) * (0.48 + 0.52 * tip_round)
+            rachis_ridge = 0.0014 * exp(-(ct[0] / 0.16) ** 2) * (1.0 - 0.7 * si) * np.clip(st[0], 0.0, 1.0)
+            camber = 0.0016 * (1.0 - ct[0] ** 2)
+            th_off = np.sign(st[0]) * (np.abs(st[0]) ** 1.38) * hth + camber + rachis_ridge
+            ring = spine[i] + off + (ct[0] * hw)[:, None] * right_v + th_off[:, None] * up_n
+            pts_list.append(ring)
+
+            up_mix = np.clip(0.5 + 0.5 * np.tanh(3.2 * st[0]), 0.0, 1.0)
+            top_c = blend("5b2c16", "73391e", rng.uniform(0.25, 0.85))
+            bot_c = rgb("523f31")
+            ring_c = bot_c + (top_c - bot_c) * up_mix[:, None]
+            cols_list.append(ring_c)
+            u_list.append(ct[0] + (r_idx + 4) * 4.0)
+            v_list.append(np.full(segs, si) - 0.04 * np.clip(-st[0], 0.0, 1.0))
+
+        _close_dome(node, np.asarray(pts_list), np.asarray(cols_list), 0.36, np.asarray(u_list), np.asarray(v_list), reverse=False)
+
+
+def add_breast(node, explode=0.0):
+    add_shanks(node)
+    add_torso(node, offset=(0.0, 0.0, 0.0))
+    add_rump_coverts(node, explode=explode)
+    add_wings(node, explode=explode)
+    add_tail(node, explode=explode)
 
 
 def rowan(node, shelves=3, moss=True, feet=True):
@@ -826,14 +1475,13 @@ def rowan(node, shelves=3, moss=True, feet=True):
         add_feet(node, wood_pts)
 
 
-def build(shelves=3, moss=True, feet=True, shanks=True, output="modeling/owl/study.glb", only_brackets=False, only_feet=False):
+def build(shelves=3, moss=True, feet=True, shanks=True, body=True, output="modeling/owl/study.glb", only_brackets=False, only_feet=False, explode_body=0.0):
     nodes.clear()
     root = Joint("Sentinel")
     tree = Joint("Rowan", root)
     if only_brackets:
         add_brackets(tree, count=shelves)
     elif only_feet:
-        # Query real perch geometry on a throwaway node, then export ONLY feet (Rowan) + Shanks (under Breast)
         tmp = Joint("_tmp")
         rowan_bare(tmp)
         wood_pts = tmp.parts[0][0].copy()
@@ -842,9 +1490,15 @@ def build(shelves=3, moss=True, feet=True, shanks=True, output="modeling/owl/stu
         breast = Joint("Breast", root, (0.0, 2.0, 0.0))
         sh = Joint("Shanks", breast, (0.0, 0.0, 0.0))
         add_shanks(sh)
+    elif explode_body > 0.0:
+        breast = Joint("Breast", root, (0.0, 2.0, 0.0))
+        add_breast(breast, explode=explode_body)
     else:
         rowan(tree, shelves=shelves, moss=moss, feet=feet)
-        if shanks:
+        if body:
+            breast = Joint("Breast", root, (0.0, 2.0, 0.0))
+            add_breast(breast, explode=0.0)
+        elif shanks:
             breast = Joint("Breast", root, (0.0, 2.0, 0.0))
             sh = Joint("Shanks", breast, (0.0, 0.0, 0.0))
             add_shanks(sh)
@@ -854,14 +1508,16 @@ def build(shelves=3, moss=True, feet=True, shanks=True, output="modeling/owl/stu
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "full"
     if mode == "bare":
-        build(shelves=0, moss=True, feet=False, shanks=False)
+        build(shelves=0, moss=True, feet=False, shanks=False, body=False)
     elif mode == "two":
-        build(shelves=2, moss=True, feet=False, shanks=False)
+        build(shelves=2, moss=True, feet=False, shanks=False, body=False)
     elif mode == "three":
-        build(shelves=3, moss=True, feet=False, shanks=False)
+        build(shelves=3, moss=True, feet=False, shanks=False, body=False)
     elif mode == "brackets_only":
-        build(shelves=3, moss=False, feet=False, shanks=False, only_brackets=True)
+        build(shelves=3, moss=False, feet=False, shanks=False, body=False, only_brackets=True)
     elif mode == "feet_only":
         build(only_feet=True)
+    elif mode == "body_exploded":
+        build(explode_body=0.14)
     else:
-        build(shelves=3, moss=True, feet=True, shanks=True)
+        build(shelves=3, moss=True, feet=True, shanks=True, body=True)

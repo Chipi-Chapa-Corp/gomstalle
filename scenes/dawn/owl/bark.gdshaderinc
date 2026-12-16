@@ -1,3 +1,69 @@
+vec3 owl_scatter(vec3 cell) {
+	vec3 seed = fract(cell * vec3(0.1031, 0.11369, 0.13787));
+	seed += dot(seed, seed.yxz + 31.71);
+	return fract((seed.xxy + seed.yxx) * seed.zyx);
+}
+
+vec3 owl_facets(vec3 point) {
+	vec3 cell = floor(point);
+	vec3 offset = fract(point);
+	vec3 rank = step(offset.yzx, offset);
+	vec3 first = rank * (1.0 - rank.zxy);
+	vec3 second = max(rank, 1.0 - rank.zxy);
+	float high = max(offset.x, max(offset.y, offset.z));
+	float low = min(offset.x, min(offset.y, offset.z));
+	float middle = offset.x + offset.y + offset.z - high - low;
+	return (1.0 - high) * owl_scatter(cell) + (high - middle) * owl_scatter(cell + first)
+		+ (middle - low) * owl_scatter(cell + second) + low * owl_scatter(cell + 1.0);
+}
+
+vec4 owl_fracture(vec3 point) {
+	vec3 cell = floor(point);
+	vec3 offset = fract(point);
+	vec3 closest = vec3(0.0);
+	vec3 neighbor = vec3(0.0);
+	vec2 distances = vec2(20.0);
+	vec2 tones = vec2(0.0);
+	for (int index = 0; index < 27; index++) {
+		vec3 step_cell = vec3(float(index % 3), float((index / 3) % 3), float(index / 9)) - 1.0;
+		vec3 seed = owl_scatter(cell + step_cell);
+		vec3 direction = step_cell + 0.11 + 0.78 * seed - offset;
+		float radius = dot(direction, direction);
+		if (radius < distances.x) {
+			neighbor = closest;
+			closest = direction;
+			distances = vec2(radius, distances.x);
+			tones = vec2(seed.z, tones.x);
+		} else if (radius < distances.y) {
+			neighbor = direction;
+			distances.y = radius;
+			tones.y = seed.z;
+		}
+	}
+	vec3 direction = closest - neighbor;
+	float gap = 0.5 * (distances.y - distances.x) / max(length(direction), 1e-5);
+	float exposure = dot(normalize(direction), vec3(-0.28, 0.93, -0.22));
+	return vec4(gap, tones.x, abs(tones.y - tones.x), exposure);
+}
+
+vec3 owl_relief(vec3 point, vec3 smooth_normal, float cut, float angularity) {
+	vec3 horizontal = dFdx(point);
+	vec3 vertical = dFdy(point);
+	vec3 plane = cross(horizontal, vertical);
+	float area = length(plane);
+	if (area < 1e-10) {
+		return smooth_normal;
+	}
+	vec3 face = (plane / area) * sign(dot(plane, smooth_normal));
+	vec3 base = normalize(mix(smooth_normal, face, angularity));
+	float denom = dot(plane, base);
+	if (abs(denom) < 1e-10) {
+		return base;
+	}
+	vec3 slope = cross(dFdx(cut) * vertical - dFdy(cut) * horizontal, base) / denom;
+	return normalize(base - slope * inversesqrt(1.0 + 0.28 * dot(slope, slope)));
+}
+
 float sap(vec3 p) {
 	vec3 a = fract(p * vec3(0.1031, 0.11369, 0.13787));
 	a += dot(a, a.yzx + 19.19);
@@ -24,65 +90,80 @@ float split_grain(vec3 p, vec3 scale) {
 	return f1 * 0.46 + f2 * 0.34 + f3 * 0.20;
 }
 
-vec3 bark(vec3 base, vec3 point, vec2 flow) {
+vec3 bark_surface(vec3 base, vec3 point, vec2 flow, float detail, out float cut, out float ao) {
 	float limb = clamp(flow.x, 0.0, 1.0);
 	float torn = clamp(flow.y, 0.0, 1.0);
-	vec3 warp = vec3(
-		fleck(point * 4.5),
-		fleck(point * 3.9 + vec3(7.3, 1.9, 4.1)),
-		fleck(point * 4.7 + vec3(13.7, 5.2, 2.8))
-	) - 0.5;
-	vec3 wp = point + warp * 0.024;
+	vec3 stain = owl_facets(point * 4.2 + vec3(0.41, 1.1, 0.73));
+	vec3 hide = owl_facets(point * 18.0 + stain * 0.85);
+	vec3 tooth = mix(vec3(0.5), owl_facets(point * 120.0 + hide), detail);
+	vec3 wp = point + (stain - 0.5) * 0.026;
 
 	vec2 rad = point.xz - vec2(-0.18, -0.055);
 	float r_len = length(rad);
 	float root_w = (1.0 - smoothstep(0.0, 0.42, point.y)) * smoothstep(0.14, 0.34, r_len);
 	vec3 root_p = vec3(atan(rad.y, rad.x) * 0.42, r_len * 0.85 + point.y * 0.75, point.y * 1.4);
 
-	float g_trunk = split_grain(wp, vec3(72.0, 4.8, 72.0));
-	float g_root = split_grain(root_p + warp * 0.02, vec3(46.0, 5.5, 42.0));
-	float g_branch = split_grain(wp, vec3(5.6, 68.0, 60.0));
+	float g_trunk = split_grain(wp, vec3(68.0, 4.8, 68.0));
+	float g_root = split_grain(root_p + (stain - 0.5) * 0.02, vec3(44.0, 5.5, 42.0));
+	float g_branch = split_grain(wp, vec3(5.6, 66.0, 58.0));
 	float g = mix(mix(g_trunk, g_root, root_w * 0.75), g_branch, limb);
 
-	float crack = 1.0 - smoothstep(0.26, 0.44, g);
-	float ridge = smoothstep(0.56, 0.80, g);
-	float fine = fleck(point * vec3(165.0, 22.0, 165.0)) - 0.5;
-	float micro = fleck(point * 220.0) - 0.5;
+	// Evaluate Voronoi bark plates separately for trunk & branch and blend outputs (NEVER blend domain coords -> ZERO collar chirp!)
+	vec4 fl_t = owl_fracture(wp * vec3(19.0, 4.2, 19.0) + 0.36 * stain + 0.20 * hide);
+	vec4 fl_b = owl_fracture(wp * vec3(4.5, 22.0, 20.0) + 0.36 * stain + 0.20 * hide);
+	float gr_t = 1.0 - smoothstep(0.012, 0.088, fl_t.x);
+	float gr_b = 1.0 - smoothstep(0.012, 0.088, fl_b.x);
+	float lp_t = 1.0 - smoothstep(0.032, 0.14, abs(fl_t.x - 0.11));
+	float lp_b = 1.0 - smoothstep(0.032, 0.14, abs(fl_b.x - 0.11));
+	float groove = mix(gr_t, gr_b, limb);
+	float lip = mix(lp_t, lp_b, limb);
+	float fl_tone = mix(fl_t.y, fl_b.y, limb);
 
-	vec3 crevice_col = base * vec3(0.24, 0.22, 0.32);
-	vec3 ridge_col = base * (vec3(1.18, 1.12, 1.02) + 0.34 * ridge + 0.22 * fine + 0.10 * micro);
+	float crack = max(1.0 - smoothstep(0.26, 0.44, g), groove * 0.85);
+	float ridge = smoothstep(0.54, 0.80, g);
+	float fine = (tooth.x - 0.5);
+
+	vec3 crevice_col = base * vec3(0.22, 0.21, 0.29);
+	vec3 ridge_col = base * (vec3(0.92, 0.89, 0.84) + 0.34 * fl_tone + 0.26 * lip + 0.24 * ridge + 0.18 * fine);
 	vec3 outer = mix(ridge_col, crevice_col, crack * 0.86);
 
 	float sole_mask = smoothstep(-0.095, -0.112, point.y);
-	vec3 sole_col = base * (0.62 + 0.18 * (fleck(point * 42.0) - 0.5) + 0.08 * micro);
+	vec3 sole_col = base * (0.62 + 0.18 * (hide.x - 0.5) + 0.08 * fine);
 	outer = mix(outer, sole_col, sole_mask);
+	float bark_cut = (0.0055 * hide.x + 0.0042 * ridge + 0.0038 * lip - 0.0092 * crack + 0.0012 * fine) * (1.0 - sole_mask);
 
 	float f_t = fleck(wp * vec3(145.0, 14.0, 145.0)) * 0.58 + fleck(wp * vec3(280.0, 30.0, 280.0)) * 0.42;
 	float f_b = fleck(wp * vec3(14.0, 145.0, 130.0)) * 0.58 + fleck(wp * vec3(30.0, 280.0, 240.0)) * 0.42;
 	float fib = mix(f_t, f_b, limb);
 	float splinter = smoothstep(0.28, 0.74, fib);
-	vec3 heart = base * (0.74 + 0.42 * splinter + 0.10 * micro);
+	vec3 heart = base * (0.72 + 0.44 * splinter + 0.12 * fine);
+	float heart_cut = 0.0038 * splinter + 0.0014 * fine;
+
+	cut = mix(bark_cut, heart_cut, torn);
+	ao = 1.0 - 0.42 * crack * (1.0 - torn) * (1.0 - sole_mask);
 	return mix(outer, heart, torn);
 }
 
-vec3 moss_shade(vec3 base, vec3 point) {
-	float n1 = fleck(point * 72.0);
-	float n2 = fleck(point * 175.0 + vec3(3.1, 7.4, 2.2));
-	float n3 = fleck(point * 360.0 + vec3(11.3, 1.9, 6.7));
-	float nap = n1 * 0.34 + n2 * 0.40 + n3 * 0.26;
-	float pit = 1.0 - smoothstep(0.24, 0.50, nap);
-	float tip = smoothstep(0.58, 0.84, nap);
-	vec3 deep = base * vec3(0.32, 0.38, 0.26);
-	vec3 tuft = base * (vec3(1.02, 1.08, 0.84) + 0.28 * tip);
-	return mix(tuft, deep, pit * 0.84);
+vec3 moss_surface(vec3 base, vec3 point, float detail, out float cut, out float ao) {
+	vec3 hide = owl_facets(point * 42.0);
+	vec3 tooth = mix(vec3(0.5), owl_facets(point * 190.0 + hide * 1.4), detail);
+	float tuft = smoothstep(0.26, 0.82, 0.58 * hide.z + 0.44 * tooth.y);
+	float pit = 1.0 - smoothstep(0.20, 0.48, 0.55 * hide.x + 0.45 * tooth.x);
+	vec3 deep = base * vec3(0.30, 0.36, 0.24);
+	vec3 high = base * mix(vec3(0.86, 0.94, 0.74), vec3(1.28, 1.18, 0.74), tuft);
+	cut = 0.0044 * tuft - 0.0030 * pit + 0.0014 * tooth.z * detail;
+	ao = 1.0 - 0.38 * pit;
+	return mix(high, deep, pit * 0.78);
 }
 
-vec3 bracket_shade(vec3 base, vec3 point, vec2 uv) {
+vec3 bracket_surface(vec3 base, vec3 point, vec2 uv, float detail, out float cut) {
 	float top_mask = smoothstep(-0.15, 0.15, uv.y);
-	float rings = 0.5 + 0.5 * sin(uv.x * 26.0 + fleck(point * 36.0) * 3.2);
-	float fine_top = fleck(point * 150.0) - 0.5;
-	vec3 cap = base * (0.86 + 0.20 * rings + 0.10 * fine_top);
+	vec3 grain = owl_facets(point * 48.0);
+	vec3 fine = mix(vec3(0.5), owl_facets(point * 210.0), detail);
+	float rings = 0.5 + 0.5 * sin(uv.x * 26.0 + grain.x * 3.6);
+	vec3 cap = base * (0.82 + 0.24 * rings + 0.14 * (fine.x - 0.5));
 	float pores = fleck(point * 290.0) * 0.65 + fleck(point * 540.0) * 0.35;
-	vec3 under = base * (0.84 + 0.26 * (pores - 0.5));
+	vec3 under = base * (0.82 + 0.28 * (pores - 0.5));
+	cut = mix(0.0018 * (pores - 0.5), 0.0028 * rings + 0.0010 * (fine.y - 0.5), top_mask);
 	return mix(under, cap, top_mask);
 }

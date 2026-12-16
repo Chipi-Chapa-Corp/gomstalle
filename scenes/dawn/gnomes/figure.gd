@@ -1,9 +1,8 @@
 extends Skeleton3D
 
 enum Bone {
-	TORSO, HEAD, HAT_LOW, HAT_MID, HAT_TIP, BEARD, BROW, BROW_RIGHT,
+	TORSO, HEAD, HAT, BROW, BROW_RIGHT,
 	ARM, ARM_RIGHT, FORE, FORE_RIGHT, HAND, HAND_RIGHT, TIP, TIP_RIGHT, THIGH, THIGH_RIGHT, SHIN, SHIN_RIGHT, BOOT, BOOT_RIGHT,
-	CAPE, CAPE_TIP, BRAID, BRAID_RIGHT, BRAID_TIP, BRAID_TIP_RIGHT,
 }
 const SEGMENT := 8.8
 
@@ -32,7 +31,9 @@ func _init() -> void:
 
 func wear(mesh: ArrayMesh) -> void:
 	joints = mesh.get_meta(&"joints")
-	for bone in Bone.size():
+	for strand in range(get_bone_count(), joints.size()):
+		add_bone("STRAND_%d" % strand)
+	for bone in joints.size():
 		set_bone_rest(bone, Transform3D(Basis.IDENTITY, joints[bone]))
 	for index in 2:
 		set_bone_rest(Bone.THIGH + index, segment(joints[Bone.THIGH + index], joints[Bone.SHIN + index]))

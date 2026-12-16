@@ -1,6 +1,7 @@
 extends Node3D
 
 const Figure := preload("figure.gd")
+const Tresses := preload("tresses.gd")
 const Bone := Figure.Bone
 const FOLK: Array[StringName] = [&"redcap", &"bluecap", &"scout", &"trapper", &"witch"]
 const WARDROBE := "res://scenes/dawn/gnomes/folk/%s.res"
@@ -24,24 +25,24 @@ const CHEERS := [&"pump", &"leap", &"clap", &"stomp", &"salute"]
 const RESTS := [&"hang", &"hang", &"hang", &"thumbs", &"hang"]
 const SPELLS := [7.3, 6.1, 6.7, 8.4, 7.7]
 const PIVOT := Vector3(0, 0.0, 0.13)
+const BREEZE := Vector3(0.9, 0, 0.5)
 
 enum Mood { SHUT, FOCUS, STARTLE, CHEEK, FRIGHT, SMILE, STRAIN }
 
 var frame: Node3D
 var figure: Vector3
 var figured := Figure.new()
+var tresses: Tresses
 var visage := MeshInstance3D.new()
 var torso := Node3D.new()
 var head := Node3D.new()
 var hat := Node3D.new()
-var cape := Node3D.new()
 var gaze := Vector4(0, 0, 1, 0)
 var mood := Vector3.ZERO
 var brows: Array[Node3D] = []
 var arms: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var knuckles: Array[Node3D] = []
-var braids: Array[Node3D] = []
 var thighs: Array[Node3D] = []
 var shins: Array[Node3D] = []
 var boots: Array[Node3D] = []
@@ -61,16 +62,12 @@ var caging := 0.0
 var dazing := 0.0
 var manner: Vector3
 var variant: int
-var sway := Vector3.ZERO
-var drag := Vector2.ZERO
-var sway_speed := Vector3.ZERO
 var footing: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var slips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var prints: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var catches := Vector2.ZERO
-var _crown := Vector3.INF
-var _crown_speed := Vector3.ZERO
 var _drawn := false
+var _elapsed := 0.0
 
 
 static func make_hat(index: int) -> MeshInstance3D:
@@ -96,17 +93,16 @@ func setup(index: int) -> void:
 	stride = fposmod(index * 0.382 + offset * 0.219, 1.0)
 	frame.add_child(figured)
 	figured.wear(load(WARDROBE % FOLK[index]))
+	tresses = Tresses.new(figured)
 	_joint(frame, torso, Bone.TORSO, Bone.TORSO)
-	_joint(torso, cape, Bone.TORSO, Bone.CAPE)
 	_joint(torso, head, Bone.TORSO, Bone.HEAD)
-	_joint(head, hat, Bone.HEAD, Bone.HAT_LOW)
+	_joint(head, hat, Bone.HEAD, Bone.HAT)
 	visage.mesh = load(WARDROBE % (FOLK[index] + "_face"))
 	visage.material_override = Figure.cloth
 	visage.set_instance_shader_parameter(&"identity", index)
 	head.add_child(visage)
 	for slot in 2:
 		brows.append(_joint(head, Node3D.new(), Bone.HEAD, Bone.BROW + slot))
-		braids.append(_joint(head, Node3D.new(), Bone.HEAD, Bone.BRAID + slot))
 		arms.append(_joint(torso, Node3D.new(), Bone.TORSO, Bone.ARM + slot))
 		elbows.append(_joint(arms[slot], Node3D.new(), Bone.ARM + slot, Bone.FORE + slot))
 		knuckles.append(_joint(elbows[slot], Node3D.new(), Bone.FORE + slot, Bone.HAND + slot))
@@ -134,16 +130,7 @@ func _flesh() -> void:
 	var skull := home * head.global_transform
 	figured.set_bone_pose(Bone.TORSO, chest)
 	figured.set_bone_pose(Bone.HEAD, skull)
-	var crown := home * hat.global_transform
-	figured.set_bone_pose(Bone.HAT_LOW, crown)
-	var flop := Vector3(1.5 * sway.x + 0.05 * sin(age * 1.7), 0, 1.5 * sway.z + 0.04 * sin(age * 1.3))
-	crown = figured.follow(Bone.HAT_MID, crown, Bone.HAT_LOW, Basis.from_euler(flop))
-	figured.follow(Bone.HAT_TIP, crown, Bone.HAT_MID, Basis.from_euler(flop * 1.7))
-	var droop := clampf(-0.75 * (torso.rotation.x + head.rotation.x), -0.06, 0.9)
-	figured.follow(Bone.BEARD, skull, Bone.HEAD, Basis.from_euler(Vector3(droop + 1.6 * sway.x, 0, 1.4 * sway.z - 0.6 * head.rotation.z)))
-	var mantle := home * cape.global_transform
-	figured.set_bone_pose(Bone.CAPE, mantle)
-	figured.follow(Bone.CAPE_TIP, mantle, Bone.CAPE, Basis.from_euler(Vector3(1.4 * drag.x + sway.x, 0, drag.y + sway.z)))
+	figured.set_bone_pose(Bone.HAT, home * hat.global_transform)
 	visage.set_instance_shader_parameter(&"gaze", Vector2(gaze.x, gaze.y) * 0.62)
 	visage.set_blend_shape_value(Mood.SHUT, 1.0 - gaze.z)
 	visage.set_blend_shape_value(Mood.FOCUS, gaze.z * gaze.w)
@@ -154,9 +141,6 @@ func _flesh() -> void:
 	visage.set_blend_shape_value(Mood.STRAIN, mood.z)
 	for index in 2:
 		figured.set_bone_pose(Bone.BROW + index, home * brows[index].global_transform)
-		var plait := home * braids[index].global_transform
-		figured.set_bone_pose(Bone.BRAID + index, plait)
-		figured.follow(Bone.BRAID_TIP + index, plait, Bone.BRAID + index, Basis.from_euler(Vector3(1.8 * sway.x, 0, 1.5 * sway.z)))
 		figured.set_bone_pose(Bone.ARM + index, home * arms[index].global_transform)
 		figured.set_bone_pose(Bone.FORE + index, home * elbows[index].global_transform)
 		var palm := home * knuckles[index].global_transform
@@ -165,10 +149,13 @@ func _flesh() -> void:
 		figured.set_bone_pose(Bone.THIGH + index, thighs[index].transform)
 		figured.set_bone_pose(Bone.SHIN + index, shins[index].transform)
 		figured.set_bone_pose(Bone.BOOT + index, boots[index].transform)
+	tresses.sway(figured, _elapsed, BREEZE * (0.6 + 0.5 * sin(0.8 * age) * sin(0.47 * age + global_position.x)))
+	_elapsed = 0.0
 
 
 func animate(delta: float, speed: float, action: StringName, phase: float) -> void:
 	_drawn = false
+	_elapsed += delta
 	age += delta
 	var blend := 1.0 - exp(-delta * 12.0 * manner.x)
 	pace = lerpf(pace, speed, 1.0 - exp(-delta * 23.0))
@@ -226,12 +213,9 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 		arms[index].position.z = reaching * (4.68 + side * 1.36 * cos(age * 9.8))
 		var spread := 0.32 + 0.04 * breath - 0.06 * side * settle + sneaking * 0.31 + jumping * (0.83 + 0.09 * side) + trapped * (1.85 + side * strain * 0.42)
 		arms[index].basis = Basis(Vector3.BACK, side * spread) * Basis(Vector3.RIGHT, pitch)
-		braids[index].rotation = Vector3(0.17 * moving + 0.12 * shift + 0.12 * strain * trapped - 0.5 * head.rotation.x, 0, side * 0.13 * bounce + 0.065 * glance)
 		var flex := 0.54 + 0.13 * sprint - 0.22 * drive + 0.07 * shift * side
 		elbows[index].rotation = Vector3.LEFT * (0.29 + flex * moving * (1.0 - dashing) + 0.31 * sneaking + 0.16 * trapped * strain + 0.29 * reaching)
 		_step(index, side, cadence, lift, phase, delta)
-	cape.rotation = Vector3(0.02 + 0.23 * moving + 0.062 * bounce + 0.017 * glance, 0.04 * swing, 0.026 * swing)
-	drag = Vector2(0.28 * moving + 0.14 * sneaking, 0.09 * shift)
 	var clock := age * manner.x
 	var spell: float = SPELLS[variant]
 	var turn := floori(clock / spell)
@@ -246,7 +230,6 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_perform(&"brace", clock, sneaking * still)
 	_tumble(phase if action == &"stun" else 1.0)
 	_perform(&"daze", phase if action == &"stun" else 1.0, dazing)
-	_follow(delta)
 
 
 func _perform(cue: StringName, time: float, weight: float) -> void:
@@ -536,28 +519,6 @@ func _tumble(phase: float) -> void:
 	var spin := Basis(Vector3.RIGHT, fall)
 	frame.basis = spin.scaled_local(figure)
 	frame.position = PIVOT - spin * PIVOT
-
-
-func _follow(delta: float) -> void:
-	var crown := head.global_position
-	var steps := ceili(delta * 120.0)
-	if delta == 0.0 or crown.distance_to(_crown) > 0.5:
-		_crown = crown
-		_crown_speed = Vector3.ZERO
-		steps = 0
-	if steps > 0:
-		var velocity := (crown - _crown) / delta
-		var push := (head.global_basis.orthonormalized().inverse() * (velocity - _crown_speed) / delta).limit_length(14.0)
-		_crown = crown
-		_crown_speed = velocity
-		var tick := delta / steps
-		for step in steps:
-			sway_speed += (Vector3(-push.z, 0, push.x) * 2.6 - sway * 227.0 - sway_speed * 7.5) * tick
-			sway += sway_speed * tick
-	hat.rotation += Vector3(sway.x, 0, sway.z)
-	for braid in braids:
-		braid.rotation += Vector3(1.6 * sway.x, 0, 1.3 * sway.z)
-	cape.rotation += Vector3(1.2 * sway.x, 0, 0.6 * sway.z)
 
 
 func clench(phase: float) -> void:

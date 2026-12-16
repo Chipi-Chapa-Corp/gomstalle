@@ -6,6 +6,7 @@ import { blend, dye, hex, Mesh, TAU, v3, type Rgb } from './mesh'
 import { Kind, only, wrapped, type Grip, type Hold, type Model } from './model'
 import { clamp, mix, perlin, seeded, smooth } from './random'
 import { lattice, ring, shell, spline } from './sheet'
+import { CAPELET, comb, merge, SKIRT, Strand, TAIL } from './strand'
 
 const grain = (p: Vector3, k: number, seed: number) => perlin(p.x * k + p.y * k * 0.7 + seed, p.z * k + p.y * k * 0.6, 256, seed) + perlin(p.x * k - p.y * k * 0.8, p.z * k * 0.8 + p.y * k + seed, 256, seed + 1)
 
@@ -17,6 +18,7 @@ export const HIP = v3(0, 0.2584, 0.062)
 export const KNEE = 0.149
 export const ANKLE = v3(0, 0.0404, 0.0636)
 const WAIST = 0.322
+const PANELS = 10
 
 const brass = hex('d9a349')
 const cream = hex('e6d8b8')
@@ -84,7 +86,7 @@ const stitched = (hide: Rgb) => (u: number, v: number) => dye(Math.abs(Math.abs(
 
 export const torso: Grip = only(Bone.Torso)
 
-export function coat(model: Model, g: Garb) {
+export function coat(model: Model, g: Garb): Grip {
   const trunk = trunkOf(g)
   const hug = hugging(g)
   const creased: Field = (x, y, z) => {
@@ -119,15 +121,14 @@ export function coat(model: Model, g: Garb) {
     return mix(radius[k], radius[(k + 1) % 128], s - k)
   }
   const skirt = new Mesh()
+  const drop = (u: number, v: number) => {
+    const a = mix(gap * v, TAU - gap * v, u)
+    const pleat = Math.sin(9 * a + 1.3 * Math.sin(a * 2)) * 0.7 + Math.sin(16 * a + 2) * 0.3
+    const r = around(a) + g.flare * v ** 1.15 + 0.0105 * v ** 1.3 * pleat
+    return v3(r * Math.cos(a) * mix(1, 0.94, v), mix(WAIST + 0.012, g.hem, v) + 0.0035 * v * Math.sin(5 * a + 1), r * Math.sin(a))
+  }
   const seams = shell(
-    skirt, 60, 280,
-    (u, v) => {
-      const a = mix(gap * v, TAU - gap * v, u)
-      const pleat = Math.sin(9 * a + 1.3 * Math.sin(a * 2)) * 0.7 + Math.sin(16 * a + 2) * 0.3
-      const r = around(a) + g.flare * v ** 1.15 + 0.0105 * v ** 1.3 * pleat
-      return v3(r * Math.cos(a) * mix(1, 0.94, v), mix(WAIST + 0.012, g.hem, v) + 0.0035 * v * Math.sin(5 * a + 1), r * Math.sin(a))
-    },
-    0.0075,
+    skirt, 60, 280, drop, 0.0075,
     (u, v, inner) => {
       if (inner) return dye(g.lining, 0.8)
       const edge = g.split && Math.min(u, 1 - u) < 0.022
@@ -138,11 +139,17 @@ export function coat(model: Model, g: Garb) {
     },
     !g.split, [92, 46],
   )
-  model.mesh(skirt, Kind.Wool, (p) => {
-    const down = 0.86 * smooth(WAIST, g.hem + 0.05, p.y)
-    const left = smooth(0.05, -0.05, p.z)
-    return [[Bone.Torso, 1 - down], [Bone.ThighLeft, down * left], [Bone.ThighRight, down * (1 - left)]]
-  }, seams)
+  const panels = Array.from({ length: PANELS }, (_, i) => {
+    const u = g.split ? mix(0.02, 0.98, i / (PANELS - 1)) : i / PANELS
+    return new Strand(model, Bone.Torso, Array.from({ length: 13 }, (_, k) => drop(u, k / 12)), [0.06], SKIRT)
+  })
+  const drape: Grip = (p) => {
+    const turn = (Math.atan2(p.z, p.x) / TAU + 1) % 1
+    const s = g.split ? clamp((turn - 0.02) / 0.96) * (PANELS - 1) : turn * PANELS
+    const k = Math.floor(s)
+    return merge([1 - s + k, panels[k].hold(p)], [s - k, panels[(k + 1) % PANELS].hold(p)])
+  }
+  model.mesh(skirt, Kind.Wool, drape, seams)
   const belt = new Mesh()
   const loop = Array.from({ length: 121 }, (_, i) => hug(WAIST + 0.002 - 0.004 * Math.cos((i / 120) * TAU), (i / 120) * TAU, 0.0062))
   const joined = band(belt, loop, (i) => v3(loop[i].x, 0, loop[i].z).normalize(), 0.0165, 0.0038, stitched(g.belt), true)
@@ -152,9 +159,10 @@ export function coat(model: Model, g: Garb) {
   buckle.tube(ring(c, v3(0, 0, 0.021), v3(0, 0.0215, 0), 32, 6), Array.from({ length: 33 }, () => 0.0035), 8, () => brass)
   buckle.tube([c.clone().add(v3(0, 0, -0.02)), c.clone().add(v3(0.002, 0, 0.0215))], [0.0027, 0.0021], 6, () => brass)
   model.mesh(buckle, Kind.Metal, torso)
+  return drape
 }
 
-export function pouch(model: Model, g: Garb, angle: number, w: number, h: number, hide: Rgb) {
+export function pouch(model: Model, g: Garb, drape: Grip, angle: number, w: number, h: number, hide: Rgb) {
   const a = angle
   const c = hugging(g)(WAIST - 0.004, a, 0.021).setY(WAIST - 0.024)
   const out = v3(Math.cos(a), 0, Math.sin(a))
@@ -167,7 +175,8 @@ export function pouch(model: Model, g: Garb, angle: number, w: number, h: number
   const flap = local((u, v, t) => Math.max(slab([0, 0, 0.002], [w, h * 1.02, 0.021], 0.011)(u, v, t), -h * 0.28 + 0.005 * Math.cos((u / w) * 2.2) - v))
   const knob = local(ball([0, -h * 0.12, 0.0238], 0.0046))
   const box = Math.max(w, h) + 0.02
-  model.lump({ lo: [c.x - box, c.y - box, c.z - box], hi: [c.x + box, c.y + box, c.z + box], cell: 0.0036, kind: Kind.Leather, hold: torso, field: melt(0.002, bag, flap, knob), tone: (p) => (knob(p.x, p.y, p.z) < 0.002 ? dye(brass, 0.8) : dye(flap(p.x, p.y, p.z) < 0.001 ? blend(hide, hex('a5774a'), 0.5) : hide, 0.86 + 0.25 * grain(p, 40, 8))) })
+  const hold = drape(v3(c.x, c.y - 0.03, c.z))
+  model.lump({ lo: [c.x - box, c.y - box, c.z - box], hi: [c.x + box, c.y + box, c.z + box], cell: 0.0036, kind: Kind.Leather, hold: () => hold, field: melt(0.002, bag, flap, knob), tone: (p) => (knob(p.x, p.y, p.z) < 0.002 ? dye(brass, 0.8) : dye(flap(p.x, p.y, p.z) < 0.001 ? blend(hide, hex('a5774a'), 0.5) : hide, 0.86 + 0.25 * grain(p, 40, 8))) })
 }
 
 export function sleeves(model: Model, g: Garb, cuffKind: Kind, cuffTone: (a: number, y: number) => Rgb) {
@@ -360,12 +369,7 @@ export function tail(model: Model, path: Vector3[], half: number, thick: number,
     },
     tone, true, [9, 22],
   )
-  const hold: Grip = (p) => {
-    const t = clamp((path[0].y - p.y) / (path[0].y - path[path.length - 1].y))
-    const a = smooth(0.05, 0.3, t)
-    const b = smooth(0.45, 0.85, t)
-    return [[Bone.Torso, 1 - a], [Bone.Cape, a * (1 - b)], [Bone.CapeTip, a * b]]
-  }
+  const { hold } = new Strand(model, Bone.Torso, line, [0.06, 0.5], TAIL)
   model.mesh(m, Kind.Knit, hold, seams)
   const fringe = new Mesh()
   const end = line[long]
@@ -399,18 +403,17 @@ export interface Cloak {
 
 export function cloak(model: Model, c: Cloak) {
   const m = new Mesh()
+  const at = (u: number, v: number) => {
+    const a = mix(c.open, TAU - c.open, u)
+    const cut = 1 - c.scallop * Math.abs(Math.sin(u * 8 * Math.PI)) ** 1.6
+    const t = v * cut
+    const back = Math.max(0, -Math.cos(a))
+    const r = mix(c.neck, c.reach, Math.sin(t * 1.45) ** 0.85) + 0.0075 * t ** 1.5 * Math.sin(u * 16 * Math.PI + 1) + 0.006 * t * back
+    const wide = 1 + 0.3 * t ** 0.6 * Math.abs(Math.sin(a)) ** 1.5
+    return v3(c.x + r * Math.cos(a) * (1 + 0.1 * back), c.top - (c.top - c.low) * t ** 1.45, r * wide * Math.sin(a))
+  }
   shell(
-    m, 26, 140,
-    (u, v) => {
-      const a = mix(c.open, TAU - c.open, u)
-      const cut = 1 - c.scallop * Math.abs(Math.sin(u * 8 * Math.PI)) ** 1.6
-      const t = v * cut
-      const back = Math.max(0, -Math.cos(a))
-      const r = mix(c.neck, c.reach, Math.sin(t * 1.45) ** 0.85) + 0.0075 * t ** 1.5 * Math.sin(u * 16 * Math.PI + 1) + 0.006 * t * back
-      const wide = 1 + 0.3 * t ** 0.6 * Math.abs(Math.sin(a)) ** 1.5
-      return v3(c.x + r * Math.cos(a) * (1 + 0.1 * back), c.top - (c.top - c.low) * t ** 1.45, r * wide * Math.sin(a))
-    },
-    0.0065,
+    m, 26, 180, at, 0.0065,
     (u, v, inner) => {
       if (inner) return dye(c.lining, 0.8)
       const stitch = Math.abs(v - 0.87) < 0.018 && (u * 108) % 1 < 0.58
@@ -419,13 +422,11 @@ export function cloak(model: Model, c: Cloak) {
     },
     false,
   )
-  const hold: Grip = (p) => {
-    const t = smooth(c.top - 0.02, c.low, p.y)
+  const free = comb([0.05, 0.275, 0.5, 0.725, 0.95].map((u) => new Strand(model, Bone.Torso, Array.from({ length: 13 }, (_, i) => at(u, 0.28 + 0.06 * i)), [0.08], CAPELET)))
+  model.mesh(m, Kind.Felt, (p) => {
     const arm = 0.5 * smooth(0.085, 0.16, Math.abs(p.z)) * smooth(c.top, c.top - 0.06, p.y)
-    const free = (1 - arm) * 0.8 * t * smooth(0.02, -0.06, p.x)
-    return [[Bone.Torso, 1 - arm - free], [sided(Bone.ArmLeft, p.z), arm], [Bone.Cape, free]]
-  }
-  model.mesh(m, Kind.Felt, hold)
+    return merge([1 - arm, free(p)], [arm, [[sided(Bone.ArmLeft, p.z), 1]]])
+  })
 }
 
 export function ruff(model: Model, reach: number, long: number, color: Paint, tip: Paint) {
@@ -504,7 +505,7 @@ export function knapsack(model: Model, g: Garb, hide: Rgb, blanket: Rgb, stripe:
   model.mesh(fittings, Kind.Metal, torso)
 }
 
-export function satchel(model: Model, g: Garb, hide: Rgb) {
+export function satchel(model: Model, g: Garb, drape: Grip, hide: Rgb) {
   const trunk = trunkOf(g)
   const line = spline([v3(-0.1, 0.36, 0.1), v3(-0.1, 0.43, 0.02), v3(-0.05, 0.485, -0.06), v3(0.04, 0.48, -0.07), v3(0.1, 0.41, 0.0), v3(0.1, 0.35, 0.09), v3(0.0, 0.33, 0.14), v3(-0.1, 0.36, 0.1)], 90).map((p) => {
     const o = p.clone().sub(v3(0, 0.39, 0)).normalize()
@@ -515,7 +516,7 @@ export function satchel(model: Model, g: Garb, hide: Rgb) {
   const strap = new Mesh()
   band(strap, line, (i) => line[i].clone().sub(v3(0, 0.39, 0)).normalize(), 0.0105, 0.003, stitched(hide), false)
   model.mesh(strap, Kind.Leather, torso)
-  pouch(model, g, 2.15, 0.046, 0.04, hide)
+  pouch(model, g, drape, 2.15, 0.046, 0.04, hide)
 }
 
 export const brooch = (model: Model, at: Vector3, size: number, gem: Rgb) =>

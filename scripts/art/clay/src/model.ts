@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { Vector3 } from 'three'
 import { Mesh, surfaceNet, v3, type Rgb } from './mesh'
 import type { Field, Triple } from './field'
+import type { Strand } from './strand'
 import { thin } from './thin'
 
 export enum Kind {
@@ -46,6 +47,7 @@ export class Model {
   readonly hold: Hold[] = []
   readonly uv: number[] = []
   readonly index: number[] = []
+  readonly strands: Strand[] = []
 
   get count() {
     return this.kind.length
@@ -194,9 +196,9 @@ export class Model {
       normal.set([this.normal[i * 3 + 2], this.normal[i * 3 + 1], this.normal[i * 3]], i * 3)
       for (let k = 0; k < 3; k++) color[i * 4 + k] = Math.round(Math.min(1, Math.max(0, this.color[i * 3 + k] / 2)) ** (1 / 2.2) * 255)
       color[i * 4 + 3] = Math.round(open[i] * 255)
-      const hold = this.hold[i].filter(([, w]) => w > 0.002)
+      const hold = this.hold[i].filter(([, w]) => w > 0.002).sort(([, a], [, b]) => b - a).slice(0, 4)
       const total = hold.reduce((s, [, w]) => s + w, 0)
-      hold.slice(0, 4).forEach(([bone, w], k) => {
+      hold.forEach(([bone, w], k) => {
         bones[i * 4 + k] = bone
         weights[i * 4 + k] = w / total
       })

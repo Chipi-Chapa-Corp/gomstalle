@@ -5,6 +5,7 @@ import { Mesh, TAU, v3 } from './mesh'
 import { Kind, Model, only } from './model'
 import { clamp, mix, smooth } from './random'
 import { lattice, spline } from './sheet'
+import { DROP } from './strand'
 
 export interface Face {
   skin: Paint
@@ -328,10 +329,11 @@ export function trimmings(form: Form, f: Face) {
     form.place(tuft, Kind.Hair, only(sided(Bone.BrowLeft, side)))
     if (f.drops) {
       const stud = v3(side * 15.28, -3.48, 3.5)
+      const { hold } = form.hang(Bone.Head, [stud, stud.clone().add(v3(0, -5.8, 0))], [0.05], DROP)
       form.oval(Kind.Metal, head, stud, v3(0.81, 0.81, 0.81), GOLD, { sides: 14 })
-      form.cord(Kind.Metal, head, [stud, stud.clone().add(v3(0, -3.2, 0))], 0.2, GOLD, 6)
+      form.cord(Kind.Metal, hold, [stud, stud.clone().add(v3(0, -1.6, 0)), stud.clone().add(v3(0, -3.2, 0))], 0.2, GOLD, 6)
       const drop = outline([[0.02, -2.28, 0.02, 0], [1.23, 0, 1.23, 0], [0.02, 1.73, 0.02, 0]])
-      form.turn(Kind.Metal, head, 12, 8, (a, v) => {
+      form.turn(Kind.Metal, hold, 12, 8, (a, v) => {
         const row = drop.at(v * drop.length)
         return v3(row[0] * Math.sin(a), row[1], row[2] * Math.cos(a)).add(stud).add(v3(0, -3.72, 0))
       }, () => GOLD)
@@ -363,7 +365,7 @@ function spectacles(form: Form) {
   rings.forEach((ring, i) => {
     const side = 2 * i - 1
     form.cord(Kind.Metal, head, ring, 0.25, GOLD, 8)
-    form.cord(Kind.Metal, head, spline([ring[0], v3(side * 14.5, 0.7, 6), v3(side * 15.3, 1.6, 1.6)], 12), 0.22, GOLD, 8)
+    form.cord(Kind.Metal, head, spline([ring[0], v3(side * 14.6, 0.9, 8), v3(side * 16.1, 1.3, 1.6), v3(side * 15.7, -0.4, -1.8)], 18), 0.22, GOLD, 8)
   })
   form.cord(Kind.Metal, head, spline([v3(-1.8, 0.73, 17.25), v3(-0.81, 1.24, 17.71), v3(0.8, 1.24, 17.71), v3(1.8, 0.73, 17.25)], 12), 0.27, GOLD, 8)
 }

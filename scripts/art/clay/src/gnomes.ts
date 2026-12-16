@@ -1,22 +1,23 @@
 import { writeFileSync } from 'node:fs'
 import { Vector3 } from 'three'
-import { ANKLE, brooch, cloak, coat, ELBOW, HIP, KNEE, KNUCKLE, knapsack, legs, pouch, ruff, satchel, scarf, SHOULDER, sleeves, tail, TIP, type Garb } from './body'
-import { Bone } from './bones'
+import { ANKLE, brooch, cloak, coat, ELBOW, HIP, hugging, KNEE, KNUCKLE, knapsack, legs, pouch, ruff, satchel, scarf, SHOULDER, sleeves, tail, TIP, type Garb } from './body'
+import { Bone, sided } from './bones'
 import { brow, MOODS, trimmings, visage, type Face } from './face'
 import { dark, Form, light, paint } from './form'
-import { beard, braid, braids, fringe, mane, whiskers } from './hair'
-import { elder, scout, tracker, trapper, witch, type Crest } from './hats'
+import { beard, braids, fringe, mane, whiskers } from './hair'
+import { elder, scout, tracker, trapper, witch } from './hats'
 import { blend, dye, hex, TAU, v3, type Rgb } from './mesh'
-import { Kind, Model, type Hold } from './model'
-
+import { Kind, Model, type Grip, type Hold } from './model'
+import { rig, type Shape } from './strand'
 
 interface Folk {
   seat: Vector3
   face: Face
   garb: Garb
   head: (form: Form) => void
-  hat: (form: Form) => Crest
-  body: (model: Model, g: Garb) => void
+  hat: (form: Form) => void
+  collar: Omit<Shape, 'bone'>
+  body: (model: Model, g: Garb, drape: Grip) => void
 }
 
 const ochre = hex('c9933c')
@@ -75,11 +76,12 @@ const folk: Record<string, Folk> = {
       whiskers(form, hair)
     },
     hat: elder,
-    body: (model, g) => {
-      cloak(model, { x: -0.004, top: 0.489, low: 0.362, neck: 0.072, reach: 0.162, open: 1.0, scallop: 0.12, felt: hex('3f6350'), faded: hex('63805c'), edge: hex('b3602c'), lining: hex('6b3f2c'), sign: sprout(hex('d9b25a'), hex('c8703a')) })
+    collar: { center: v3(0.024, 0.478, 0), size: v3(0.108, 0.04, 0.112) },
+    body: (model, g, drape) => {
+      cloak(model, { x: -0.004, top: 0.489, low: 0.362, neck: 0.072, reach: 0.162, open: 0.62, scallop: 0.12, felt: hex('3f6350'), faded: hex('63805c'), edge: hex('b3602c'), lining: hex('6b3f2c'), sign: sprout(hex('d9b25a'), hex('c8703a')) })
       scarf(model, { x: 0.024, y: 0.466, wide: 0.084, thick: 0.0245, tone: (u) => ((u * 9) % 1 < 0.24 ? cream : hex('c8692e')) })
-      pouch(model, g, 1.0, 0.034, 0.034, hex('6e4327'))
-      pouch(model, g, -0.95, 0.027, 0.029, hex('6e4327'))
+      pouch(model, g, drape, 1.0, 0.034, 0.034, hex('6e4327'))
+      pouch(model, g, drape, -0.95, 0.027, 0.029, hex('6e4327'))
     },
   },
   bluecap: {
@@ -97,8 +99,7 @@ const folk: Record<string, Folk> = {
     },
     head: (form) => {
       const hair = paint('613323')
-      mane(form, hair, { long: false, thin: false })
-      fringe(form, [
+      fringe(form, mane(form, hair, { long: false, thin: false }), [
         [[-5.5, 10.7, 10.8], [-0.52, 5.62, 16.17], [5.42, 7.19, 13.38], 1.88, 1.57, hair],
         [[-4.6, 9.81, 11.1], [-2.1, 4.68, 16.16], [0.23, 4.35, 15.2], 1.36, 1.42, light(hair, 0.08), 2],
         [[-8.1, 9.84, 8.82], [-7.23, 5.75, 12.57], [-10.87, 2.6, 10.35], 1.71, 1.61, hair],
@@ -106,11 +107,13 @@ const folk: Record<string, Folk> = {
       ])
     },
     hat: tracker,
-    body: (model, g) => {
+    collar: { center: v3(0.004, 0.484, 0), size: v3(0.112, 0.044, 0.116) },
+    body: (model, g, drape) => {
       const wool = (u: number) => ((u * 11) % 1 < 0.2 ? cream : hex('dc8f2c'))
       scarf(model, { x: 0.004, y: 0.472, wide: 0.086, thick: 0.027, tone: wool })
-      tail(model, [v3(-0.098, 0.478, 0.035), v3(-0.13, 0.452, 0.032), v3(-0.137, 0.41, 0.026), v3(-0.142, 0.36, 0.022), v3(-0.152, 0.345, 0.02)], 0.032, 0.0085, (_, v) => dye((v * 5.2) % 1 < 0.2 ? cream : hex('dc8f2c'), 0.95), v3(-1, 0, 0))
-      pouch(model, g, 1.05, 0.034, 0.034, hex('8a5832'))
+      tail(model, [v3(-0.098, 0.478, 0.035), v3(-0.13, 0.452, 0.032), v3(-0.137, 0.41, 0.026), v3(-0.142, 0.36, 0.022), v3(-0.152, 0.345, 0.02)], 0.032, 0.0085, (_, v) => wool(v * 0.47), v3(-1, 0, 0))
+      tail(model, [v3(0.112, 0.478, -0.034), v3(0.126, 0.452, -0.04), v3(0.124, 0.415, -0.046), v3(0.129, 0.372, -0.05)], 0.029, 0.0085, (_, v) => wool(v * 0.36), v3(1, 0, 0))
+      pouch(model, g, drape, 1.05, 0.034, 0.034, hex('8a5832'))
     },
   },
   scout: {
@@ -128,14 +131,14 @@ const folk: Record<string, Folk> = {
     },
     head: (form) => {
       const hair = paint('be5728')
-      mane(form, hair, { long: false, thin: false })
-      fringe(form, [
+      fringe(form, mane(form, hair, { long: false, thin: false }), [
         [[7.69, 10.4, 9.34], [-0.89, 9.03, 17.99], [-10.71, 6.09, 10.84], 1.86, 2.09, hair],
         [[6.6, 10.3, 11.12], [3.1, 6.29, 15.84], [-2.46, 5.86, 14.9], 1.53, 1.73, light(hair, 0.09)],
       ])
       braids(form, hair)
     },
     hat: scout,
+    collar: { center: v3(0, 0.47, 0), size: v3(0.152, 0.058, 0.19) },
     body: (model, g) => {
       ruff(model, 17.61, 2.1, paint('a8967c'), paint('f4ead6'))
       knapsack(model, g, hex('7a4a2a'), hex('b8a27c'), hex('9c3a2a'))
@@ -153,7 +156,7 @@ const folk: Record<string, Folk> = {
     },
     garb: {
       coat: hex('6e4a2c'), faded: hex('9a6f42'), trim: hex('4e3420'), thread: cream, lining: hex('c9b48c'), belt: hex('42281a'), trousers: hex('464238'), boots: hex('5c3a24'),
-      stoop: 0, belly: 1, hem: 0.132, flare: 0.04, split: true, border: none, hand: 'fingerless', glove: hex('5a4a38'), skin: hex('d69a74'), blush: hex('c05a40'),
+      stoop: 0, belly: 1, hem: 0.132, flare: 0.04, split: true, border: none, hand: 'glove', glove: hex('6f4a2e'), skin: hex('d69a74'), blush: hex('c05a40'),
     },
     head: (form) => {
       const hair = paint('763521')
@@ -161,10 +164,11 @@ const folk: Record<string, Folk> = {
       beard(form, hair)
     },
     hat: trapper,
-    body: (model, g) => {
+    collar: { center: v3(0, 0.468, 0), size: v3(0.158, 0.066, 0.238) },
+    body: (model, g, drape) => {
       ruff(model, 21.93, 2.7, paint('6f5236'), paint('c9a273'))
-      satchel(model, g, hex('6a3f24'))
-      pouch(model, g, -1.0, 0.03, 0.031, hex('5c3822'))
+      satchel(model, g, drape, hex('6a3f24'))
+      pouch(model, g, drape, -1.0, 0.03, 0.031, hex('5c3822'))
     },
   },
   witch: {
@@ -182,8 +186,7 @@ const folk: Record<string, Folk> = {
     },
     head: (form) => {
       const hair = paint('302239')
-      mane(form, hair, { long: true, thin: false })
-      fringe(form, [
+      fringe(form, mane(form, hair, { long: true, thin: false }), [
         [[6, 11.54, 11.62], [-0.52, 6.3, 18.9], [-13.65, 2.14, 8.21], 2.38, 2.51, hair, 4],
         [[4.17, 10.1, 13.46], [-1.86, 6.32, 22.41], [-12.15, 3.4, 9.3], 0.46, 0.73, paint('856683'), 1],
         [[10.27, 10.65, 7.47], [8.76, 4.91, 13.35], [13.71, -1.43, 9.17], 1.86, 2.23, light(hair, 0.08)],
@@ -191,11 +194,12 @@ const folk: Record<string, Folk> = {
       ])
     },
     hat: witch,
-    body: (model, g) => {
-      cloak(model, { x: -0.004, top: 0.49, low: 0.352, neck: 0.074, reach: 0.158, open: 0.95, scallop: 0.2, felt: hex('5d4378'), faded: hex('836a9e'), edge: hex('d0a650'), lining: hex('8c3560'), sign: sunrise(hex('d9b25a'), hex('e8dcc0')) })
+    collar: { center: v3(0.004, 0.482, 0), size: v3(0.105, 0.038, 0.11) },
+    body: (model, g, drape) => {
+      cloak(model, { x: -0.004, top: 0.49, low: 0.352, neck: 0.074, reach: 0.158, open: 0.4, scallop: 0.2, felt: hex('5d4378'), faded: hex('836a9e'), edge: hex('d0a650'), lining: hex('8c3560'), sign: sunrise(hex('d9b25a'), hex('e8dcc0')) })
       scarf(model, { x: 0.004, y: 0.472, wide: 0.083, thick: 0.0225, tone: () => hex('a3506f') })
       brooch(model, v3(0.11, 0.449, 0), 1.15, hex('43c0b4'))
-      pouch(model, g, 1.05, 0.03, 0.032, hex('4a2c3c'))
+      pouch(model, g, drape, 1.05, 0.03, 0.032, hex('4a2c3c'))
     },
   },
 }
@@ -213,31 +217,34 @@ const spreadArms = (p: Vector3, hold: Hold) => {
 const skull = (seat: Vector3) => (p: Vector3) => v3(p.z * 0.00878, p.y * 0.00896, p.x * 0.00878).add(seat)
 const brim = (head: Form) => new Form(head.model, (p) => head.frame(v3(p.x * 0.95, p.y + 9.4, p.z * 0.96)))
 
-function joints(seat: Vector3, crest: Crest): Record<string, number[]> {
+const pair = (p: Vector3) => [v3(p.x, p.y, -p.z), p]
+
+const joints = (seat: Vector3) => {
   const at = skull(seat)
-  const sides = (name: string, spot: (side: number) => Vector3): [string, Vector3][] => [[`${name}Left`, spot(-1)], [`${name}Right`, spot(1)]]
-  const limb = (p: Vector3) => (side: number) => v3(p.x, p.y, p.z * side)
-  const spots: [string, Vector3][] = [
-    ['Torso', v3(0, 0.2584, 0)],
-    ['Head', seat],
-    ['HatLow', at(v3(0, 9.4, 0))],
-    ['HatMid', crest.mid],
-    ['HatTip', crest.tip],
-    ['Beard', at(v3(0, -8, 12))],
-    ...sides('Brow', (side) => at(brow(side))),
-    ...sides('Arm', limb(SHOULDER)),
-    ...sides('Fore', limb(v3(0, ELBOW, SHOULDER.z))),
-    ...sides('Hand', limb(v3(0.0013, KNUCKLE, SHOULDER.z))),
-    ...sides('Tip', limb(v3(0.0013, TIP, SHOULDER.z))),
-    ...sides('Thigh', limb(HIP)),
-    ...sides('Shin', limb(v3(0.003, KNEE, ANKLE.z))),
-    ...sides('Boot', limb(ANKLE)),
-    ['Cape', v3(-0.0886, 0.4856, 0)],
-    ['CapeTip', v3(-0.13, 0.41, 0)],
-    ...sides('Braid', (side) => at(braid(side))),
-    ...sides('BraidTip', (side) => at(braid(side).add(v3(-side * 1.5, -9, 3.8)))),
+  return [
+    v3(0, 0.2584, 0), seat, at(v3(0, 9.4, 0)), at(brow(-1)), at(brow(1)),
+    ...[SHOULDER, v3(0, ELBOW, SHOULDER.z), v3(0.0013, KNUCKLE, SHOULDER.z), v3(0.0013, TIP, SHOULDER.z), HIP, v3(0.003, KNEE, ANKLE.z), ANKLE].flatMap(pair),
   ]
-  return Object.fromEntries(spots.map(([name, p]) => [name, [p.z * 100, p.y * 100, p.x * 100]]))
+}
+
+const shapes = (seat: Vector3, g: Garb, collar: Omit<Shape, 'bone'>): Shape[] => {
+  const hug = hugging(g)
+  const bulk = (y: number, high: number): Shape => {
+    const [front, back, side] = [0, Math.PI, Math.PI / 2].map((a) => Math.hypot(hug(y, a, 0).x, hug(y, a, 0).z))
+    return { bone: Bone.Torso, center: v3((front - back) / 2, y, 0), size: v3((front + back) / 2, high, side) }
+  }
+  return [
+    { bone: Bone.Head, center: seat.clone().add(v3(0.004, 0, 0)), size: v3(0.118, 0.118, 0.124) },
+    { bone: Bone.Torso, ...collar },
+    bulk(0.41, 0.09),
+    bulk(0.335, 0.1),
+    ...[-1, 1].flatMap((side) => [
+      { bone: sided(Bone.ArmLeft, side), center: v3(0, (SHOULDER.y + ELBOW) / 2, side * SHOULDER.z), size: v3(0.052, 0.075, 0.052) },
+      { bone: sided(Bone.ForeLeft, side), center: v3(0, 0.268, side * SHOULDER.z), size: v3(0.05, 0.078, 0.05) },
+      { bone: sided(Bone.ThighLeft, side), center: v3(0.0015, (HIP.y + KNEE) / 2, side * HIP.z), size: v3(0.06, 0.108, 0.06) },
+      { bone: sided(Bone.ShinLeft, side), center: v3(0.0015, (KNEE + ANKLE.y) / 2, side * ANKLE.z), size: v3(0.054, 0.096, 0.054) },
+    ]),
+  ]
 }
 
 export async function bake(names: string[]) {
@@ -254,11 +261,9 @@ export async function bake(names: string[]) {
     part('face', () => trimmings(form, f.face))
     part('hair', () => f.head(form))
     const hat = new Model()
-    const crest = f.hat(brim(new Form(hat, skull(f.seat))))
+    f.hat(brim(new Form(hat, skull(f.seat))))
     part('hat', () => f.hat(brim(form)))
-    const rest = joints(f.seat, crest)
-    part('coat', () => coat(model, f.garb))
-    part('body', () => f.body(model, f.garb))
+    part('coat and body', () => f.body(model, f.garb, coat(model, f.garb)))
     part('legs', () => legs(model, f.garb))
     const arms = new Model()
     sleeves(arms, f.garb, name === 'trapper' || name === 'scout' ? Kind.Fur : Kind.Felt, (a, t) => {
@@ -281,9 +286,9 @@ export async function bake(names: string[]) {
     model.save(name, 100, open.subarray(0, frontBase))
     arms.save(`${name}_arms`, 100, open.subarray(armBase, frontBase))
     front.save(`${name}_face`, 100, open.subarray(frontBase), { center: f.seat, finest: 0.015, moods: MOODS.map((mood) => look({ [mood]: 1 })) })
-    const center = v3(rest.HatLow[2] / 100, rest.HatLow[1] / 100, rest.HatLow[0] / 100)
-    hat.save(`${name}_hat`, 100, hat.shade(0.0058, () => {}), { center })
-    writeFileSync(`out/${name}_joints.json`, JSON.stringify(rest))
+    const rest = joints(f.seat)
+    hat.save(`${name}_hat`, 100, hat.shade(0.0058, () => {}), { center: rest[Bone.Hat] })
+    writeFileSync(`out/${name}_rig.json`, JSON.stringify(rig(rest, model.strands, shapes(f.seat, f.garb, f.collar))))
     console.log(`${name} in ${((Date.now() - started) / 1000).toFixed(1)} s`)
   }
 }

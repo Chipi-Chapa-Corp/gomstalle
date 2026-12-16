@@ -1,10 +1,7 @@
 export enum Bone {
   Torso,
   Head,
-  HatLow,
-  HatMid,
-  HatTip,
-  Beard,
+  Hat,
   BrowLeft,
   BrowRight,
   ArmLeft,
@@ -21,12 +18,7 @@ export enum Bone {
   ShinRight,
   BootLeft,
   BootRight,
-  Cape,
-  CapeTip,
-  BraidLeft,
-  BraidRight,
-  BraidTipLeft,
-  BraidTipRight,
+  Strand,
 }
 
 export const sided = (left: Bone, z: number): Bone => left + (z > 0 ? 1 : 0)

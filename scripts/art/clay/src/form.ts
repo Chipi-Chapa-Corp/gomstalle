@@ -1,8 +1,10 @@
 import { Vector3 } from 'three'
+import type { Bone } from './bones'
 import { Mesh, TAU, v3, type Rgb } from './mesh'
 import { Kind, type Grip, type Model } from './model'
 import { clamp, mix, smooth } from './random'
 import { lattice, spline } from './sheet'
+import { comb, Strand, type Nature } from './strand'
 
 export type Paint = [number, number, number]
 export type Row = [wide: number, high: number, deep: number, shift: number]
@@ -86,6 +88,18 @@ export const bulge = (angle: number, square: number): [number, number] => {
 
 export class Form {
   constructor(readonly model: Model, readonly frame: Frame) {}
+
+  hang(holder: Bone, spine: Vector3[], marks: number[], nature: Nature) {
+    return new Strand(this.model, holder, spine.map((p) => this.frame(p)), marks, nature)
+  }
+
+  comb(strands: Strand[], locks: Lock[]) {
+    for (const strip of locks) {
+      const mesh = new Mesh()
+      lock(mesh, strip)
+      this.place(mesh, Kind.Hair, comb(strands, this.frame(strip.end)))
+    }
+  }
 
   place(mesh: Mesh, kind: Kind, hold: Grip, seams: [number, number][] = [], layer = 0) {
     for (let i = 0; i < mesh.count; i++) {

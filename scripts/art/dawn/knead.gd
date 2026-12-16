@@ -49,7 +49,10 @@ func _knead(name: String, plan: Dictionary) -> void:
 	clay.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes, levels, null, name, flags)
 	var mesh := clay.get_mesh()
 	if plan.has("meta"):
-		mesh.set_meta(&"joints", _joints(plan.meta))
+		var rig: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + plan.meta + ".json"))
+		mesh.set_meta(&"joints", PackedVector3Array(rig.joints.map(_spot)))
+		mesh.set_meta(&"shapes", rig.shapes.map(_settle))
+		mesh.set_meta(&"links", rig.links.map(_settle))
 	var path: String = plan.path
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path.get_base_dir()))
 	var saved := ResourceSaver.save(mesh, path, ResourceSaver.FLAG_COMPRESS)
@@ -57,9 +60,12 @@ func _knead(name: String, plan: Dictionary) -> void:
 	print("%s: %d vertices, %d levels, %.1f MB" % [path, header.count, levels.size() + 1, FileAccess.open(path, FileAccess.READ).get_length() / 1e6])
 
 
-func _joints(name: String) -> PackedVector3Array:
-	var spots: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SOURCE + name + ".json"))
-	var points := PackedVector3Array()
-	for spot: Array in spots.values():
-		points.append(Vector3(spot[0], spot[1], spot[2]))
-	return points
+func _spot(point: Array) -> Vector3:
+	return Vector3(point[0], point[1], point[2])
+
+
+func _settle(entry: Dictionary) -> Dictionary:
+	for key: String in ["center", "size", "arm"]:
+		if entry.has(key):
+			entry[key] = _spot(entry[key])
+	return entry

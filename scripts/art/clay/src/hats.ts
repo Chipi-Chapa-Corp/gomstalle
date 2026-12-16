@@ -5,17 +5,13 @@ import { Mesh, TAU, v3 } from './mesh'
 import { Kind, only, type Grip } from './model'
 import { clamp, mix, smooth } from './random'
 import { lattice, spline } from './sheet'
-
-export interface Crest {
-  mid: Vector3
-  tip: Vector3
-}
+import { FELT, FLAP, POMPOM, QUILL } from './strand'
 
 type Skin = (a: number, t: number) => Vector3
 const GOLD = paint('c8944c')
 const FLAX = paint('e6b870')
 const WOOL: [Paint, Paint] = [paint('9c8260'), paint('f1e4c8')]
-const low = only(Bone.HatLow)
+const low = only(Bone.Hat)
 
 const normal = (skin: Skin, a: number, t: number) => {
   const p = skin(a, t)
@@ -73,20 +69,7 @@ function seam(form: Form, hold: Grip, skin: Skin, a: number, from: number, to: n
   }
 }
 
-const follow = (form: Form, spine: (t: number) => Vector3, length: number): Grip => {
-  const spots = Array.from({ length: 81 }, (_, i) => form.frame(spine((i / 80) * length)))
-  return (p) => {
-    let best = 0
-    spots.forEach((q, i) => {
-      if (q.distanceToSquared(p) < spots[best].distanceToSquared(p)) best = i
-    })
-    const a = smooth(0.42, 0.66, best / 80)
-    const b = smooth(0.66, 0.9, best / 80)
-    return [[Bone.HatLow, 1 - a], [Bone.HatMid, a * (1 - b)], [Bone.HatTip, a * b]]
-  }
-}
-
-export function elder(head: Form): Crest {
+export function elder(head: Form) {
   const felt = paint('ae362b')
   const [piping, thread] = [paint('682523'), paint('d68244')]
   const swung = new Form(head.model, (p) => head.frame(turned(p.clone(), UP, -0.97)))
@@ -96,7 +79,7 @@ export function elder(head: Form): Crest {
     [14.86, 5.13, 14.21, 0], [14.99, 5.81, 14.38, 0], [13.9, 9, 13, 0], [11.5, 15, 10.7, -1.42], [8.7, 20.8, 8.1, -3.92], [6.3, 25, 6, -7.39], [4.81, 27.3, 4.56, -11.31], [3.65, 27.19, 3.67, -15.23],
     [2.2, 25.55, 2, -18.49], [1.1, 22.67, 1.1, -19.94], [0.04, 21.3, 0.1, -20.24],
   ], 11, 9, 1.35)
-  const hold = follow(form, spine, line.length)
+  const { hold } = form.hang(Bone.Hat, Array.from({ length: 41 }, (_, i) => spine((i / 40) * line.length)), [0.54, 0.78], FELT)
   const groove = (t: number) => smooth(1.4, 0, Math.abs(t - line.mark[7] - 0.2))
   const folds: Skin = (a, t) => {
     const s = t / line.length
@@ -105,7 +88,7 @@ export function elder(head: Form): Crest {
     return skin(a, t).addScaledVector(normal(skin, a, t), depth)
   }
   ply(form, Kind.Knit, hold, line, folds, 150, 120, (_, t) => dark(wash(felt, light(felt, 0.12), smooth(line.mark[6], line.mark[4], t)), 0.5 * groove(t)), [58, 42])
-  welt(form, hold, (a) => skin(a, line.mark[5]), 44, piping, thread)
+  welt(form, hold, (a) => skin(a, line.mark[5]), 0, piping, thread)
   seam(form, hold, folds, (17 / 32) * TAU, line.mark[9], line.mark[16], 22, paint('672120'), FLAX)
   for (let i = 0; i < 30; i++) {
     const [a, b] = [(i / 30) * TAU, ((i + 0.8) / 30) * TAU]
@@ -128,21 +111,17 @@ export function elder(head: Form): Crest {
     return v3(row[0] * Math.sin(a), row[1] + lift, row[2] * Math.cos(a))
   }
   ply(swung, Kind.Knit, low, rim, flat, 44, 132, () => dark(felt, 0.1), [84, 13])
-  welt(swung, low, (a) => flat(a, rim.mark[3]), 84, piping, thread, 0.42)
-  return { mid: form.frame(spine(line.length * 0.6)), tip: form.frame(spine(line.length * 0.8)) }
+  welt(swung, low, (a) => flat(a, rim.mark[3]), 46, piping, thread, 0.42)
 }
 
-export function tracker(form: Form): Crest {
+export function tracker(form: Form) {
   const felt = paint('396b97')
   const dome = outline([[0.1, -1, 0.1, 0], [15, -1, 14, 0], [16.6, 1, 15.6, 0], [16.25, 7, 15.25, 0], [15, 12, 14, 0], [12.7, 16, 11.8, 0], [9.3, 19.5, 8.7, 0.74], [5, 21.6, 4.3, 1.53], [0.1, 22.4, 0.1, 2.71]])
   const skin: Skin = (a, t) => {
     const row = dome.at(t)
     return v3(row[0] * Math.sin(a) + row[3], row[1], row[2] * Math.cos(a))
   }
-  const hold: Grip = (p) => {
-    const a = smooth(form.frame(v3(0, 13, 0)).y, form.frame(v3(0, 22, 0)).y, p.y)
-    return [[Bone.HatLow, 1 - a], [Bone.HatMid, a]]
-  }
+  const { hold } = form.hang(Bone.Hat, [v3(1.2, 16, -0.4), v3(1.6, 21, -0.8), v3(3.6, 29, -1.7)], [0.36], POMPOM)
   const rows = (dome.length - dome.mark[3]) / 0.94
   form.turn(Kind.Isle, hold, 70, 120, (a, v) => skin(a, mix(dome.mark[2], dome.length, v)), () => felt, [112, rows])
   const cuff = outline([[14, -1.6, 13, 0], [16.81, -1.98, 15.81, 0], [17.73, -1.41, 16.73, 0], [18.12, -0.5, 17.12, 0], [18.19, 1.34, 17.19, 0], [17.97, 3.65, 16.97, 0], [17.43, 4.91, 16.43, 0], [16.51, 5.12, 15.51, 0], [15.6, 4.6, 14.6, 0]])
@@ -153,15 +132,14 @@ export function tracker(form: Form): Crest {
   }
   ply(form, Kind.Knit, low, cuff, band, 30, 224, (a) => dark(light(felt, 0.09), 0.2 * (1 - Math.abs(Math.sin(a * 16)))), [64, 9])
   const top = v3(3.21, 24.9, -1.45)
-  pelt(form, { rows: 22, sides: 34, closed: true, long: 3.3, color: WOOL[0], tip: paint('fff6e2'), hold: only(Bone.HatMid), fall: v3(0, -0.25, 0), layers: 13, at: (a, v) => {
+  pelt(form, { rows: 22, sides: 34, closed: true, long: 3.3, color: WOOL[0], tip: paint('fff6e2'), hold, fall: v3(0, -0.25, 0), layers: 13, at: (a, v) => {
     const b = Math.PI * (v - 0.5)
     const ring = Math.max(1e-3, Math.cos(b))
     return v3(4.3 * ring * Math.sin(a), 3.9 * Math.sin(b), 4.2 * ring * Math.cos(a)).add(top)
   } })
-  return { mid: form.frame(v3(0, 13, 0)), tip: form.frame(v3(2, 21, -1)) }
 }
 
-export function scout(form: Form): Crest {
+export function scout(form: Form) {
   const felt = paint('407356')
   const hide = paint('73462c')
   const line = outline([[0.1, -1.5, 0.1, 0], [15.2, -1.4, 14.7, 0], [18.4, 0, 17.4, 0], [19.2, 3, 18.3, -1], [19.7, 7, 18.5, -1.7], [18.4, 11.8, 17, -2.5], [15.3, 15.5, 14, -3.3], [10, 18.9, 10, -4], [0.1, 20.5, 0.1, -4.8]], 0.7)
@@ -180,7 +158,7 @@ export function scout(form: Form): Crest {
     return v3(row[0] * Math.sin(a) + row[3], row[1], row[2] * Math.cos(a))
   }
   ply(form, Kind.Leather, low, belt, strap, 16, 90, () => hide, [1, 1])
-  welt(form, low, (a) => strap(a, belt.mark[3] + 0.3), 52, dark(hide, 0.35), FLAX, 0.36)
+  welt(form, low, (a) => strap(a, belt.mark[3] + 0.3), 0, dark(hide, 0.35), FLAX, 0.36)
   const peak = (a: number, k: number, lift: number) => {
     const x = 16.4 * Math.sin(a) * k
     const z = 14 + (Math.cos(a) > 0 ? 13.2 : 3) * Math.cos(a) * k
@@ -200,16 +178,12 @@ export function scout(form: Form): Crest {
   form.oval(Kind.Metal, low, pin, v3(3, 3.1, 1.4), GOLD, { tilt, sides: 30 })
   form.oval(Kind.Metal, low, pin.clone().add(v3(0.6, 0, 1.0)), v3(2.1, 2.2, 0.95), paint('6a2f24'), { tilt, sides: 26 })
   feather(form, pin)
-  return { mid: form.frame(v3(-2, 12, 0)), tip: form.frame(v3(-3, 18, 0)) }
 }
 
 function feather(form: Form, pin: Vector3) {
   const stem = (t: number) => pin.clone().add(v3(12.45 * t + 0.81 * Math.sin(t * Math.PI), 20.03 * t + 1.32 * Math.sin(t * Math.PI), 0.91 - 10.84 * t * t))
   const notches: Record<number, number[]> = { 1: [0.33, 0.62, 0.8], [-1]: [0.2, 0.47, 0.71] }
-  const hold: Grip = (p) => {
-    const a = smooth(form.frame(v3(0, 8, 0)).y, form.frame(v3(0, 22, 0)).y, p.y)
-    return [[Bone.HatLow, 1 - a], [Bone.HatMid, a]]
-  }
+  const { hold } = form.hang(Bone.Hat, Array.from({ length: 25 }, (_, i) => stem(i / 24)), [0.06, 0.5], QUILL)
   const vane = new Mesh()
   const seams = lattice(vane, 120, 32, (q, v) => {
     const [across, face] = [Math.sin(q * TAU), Math.cos(q * TAU)]
@@ -232,7 +206,7 @@ function feather(form: Form, pin: Vector3) {
   form.cord(Kind.Wood, hold, Array.from({ length: 41 }, (_, i) => stem(i / 40)), (t) => mix(0.3, 0.08, t), paint('ecd2a0'), 8)
 }
 
-export function trapper(form: Form): Crest {
+export function trapper(form: Form) {
   const hide = paint('9a6038')
   const [piping, thread] = [dark(hide, 0.42), FLAX]
   const line = outline([[0.1, -3, 0.1, 0], [15.77, -3.1, 15, 0], [17.31, -1.1, 16.64, 0], [17.65, 3.57, 16.8, 0], [17.98, 10.77, 16.86, 0], [17.19, 14.42, 16.46, 0], [14.55, 17.42, 14.14, 0], [10.21, 19.21, 10, 0], [5.41, 19.84, 5.1, 0], [0.1, 20.13, 0.1, 0]], 0.5)
@@ -245,7 +219,7 @@ export function trapper(form: Form): Crest {
   }
   ply(form, Kind.Leather, low, line, skin, 60, 120, () => dark(hide, 0.04), [1, 1])
   for (let i = 0; i < 4; i++) seam(form, low, skin, ((i + 0.5) / 4) * TAU, line.mark[3], line.mark[8], 13, piping, thread)
-  welt(form, low, (a) => skin(a, line.mark[2]), 46, piping, thread)
+  welt(form, low, (a) => skin(a, line.mark[2]), 0, piping, thread)
   const squash = (b: number, k: number) => Math.sign(b) * Math.abs(b) ** k
   pelt(form, { rows: 20, sides: 72, closed: true, long: 2.0, color: WOOL[0], tip: WOOL[1], hold: low, fall: v3(0, -0.55, 0.1), at: (a, v) => {
     const b = Math.PI * (v - 0.5)
@@ -257,7 +231,7 @@ export function trapper(form: Form): Crest {
   for (const side of [-1, 1]) {
     const center = v3(side * 17, -3.73, 0)
     const tilt = (p: Vector3) => turned(turned(p, v3(0, 0, 1), side * 0.22), v3(1, 0, 0), 0.18)
-    const hold: Grip = low
+    const { hold } = form.hang(Bone.Hat, [v3(0, 11.5, 0), v3(0, -12, 0)].map((p) => tilt(p).add(center)), [0.16], FLAP)
     pelt(form, { rows: 24, sides: 56, closed: true, long: 1.5, color: WOOL[0], tip: WOOL[1], hold, fall: v3(0, -0.5, 0), at: (a, v) => {
       const b = Math.PI * (v - 0.5)
       const ring = Math.max(1e-3, Math.cos(b)) ** 0.66
@@ -276,17 +250,16 @@ export function trapper(form: Form): Crest {
     form.oval(Kind.Leather, hold, tab, v3(0.56, 4.26, 1.87), dark(hide, 0.34), { tilt, square: 0.6, sides: 24 })
     form.oval(Kind.Metal, hold, tab.clone().add(v3(side * 0.54, -1.76, 0)), v3(0.5, 0.95, 0.95), GOLD, { sides: 16 })
   }
-  return { mid: form.frame(v3(0, 12, 0)), tip: form.frame(v3(0, 18, 0)) }
 }
 
-export function witch(form: Form): Crest {
+export function witch(form: Form) {
   const felt = paint('714686')
   const band = paint('3f3348')
   const { line, skin, spine } = curled([
     [0.1, -1.8, 0.1, 0], [20, -1.6, 20, 0], [24, -1.9, 23, 0], [25, -1.1, 24, 0], [24.6, 0, 23.5, 0], [20, 1.6, 19, 0], [16, 3, 15.5, 0], [14.5, 8, 14, 0], [11.6, 13, 11.2, 0.6], [10.3, 16, 10, 1.2], [7.5, 21, 7.8, 3.6],
     [5.2, 25, 5, 7.7], [3.5, 26.4, 4, 11], [2.3, 26.1, 2.8, 14], [1.4, 24.8, 1.4, 16], [0.1, 22.3, 0.1, 17.5],
   ], 9, 6, 2.82)
-  const hold = follow(form, spine, line.length)
+  const { hold } = form.hang(Bone.Hat, Array.from({ length: 41 }, (_, i) => spine((i / 40) * line.length)), [0.6, 0.8], FELT)
   const folds: Skin = (a, t) => {
     const s = t / line.length
     const inner = Math.max(0, Math.sin(a))
@@ -295,7 +268,7 @@ export function witch(form: Form): Crest {
   }
   ply(form, Kind.Wool, hold, line, folds, 160, 140, (_, t) => light(felt, 0.06 * smooth(line.length * 0.5, line.length, t)), [2 * Math.PI * 14 * 0.85, line.length * 0.89])
   seam(form, hold, folds, (19 / 32) * TAU, line.mark[8], line.mark[13], 12, dark(felt, 0.5), paint('b895bd'))
-  welt(form, low, (a) => skin(a, line.mark[3]), 72, dark(felt, 0.3), paint('d49860'), 0.42)
+  welt(form, low, (a) => skin(a, line.mark[3]), 38, dark(felt, 0.3), paint('d49860'), 0.42)
   const belt = outline([[15.2, 2.7, 15, 0], [16.4, 3.0, 15.9, 0], [16.2, 4.2, 15.7, 0], [14.6, 10.2, 14.2, 0], [12.6, 10.7, 12.3, 0]])
   const strap: Skin = (a, t) => {
     const row = belt.at(t)
@@ -315,5 +288,4 @@ export function witch(form: Form): Crest {
     center.z -= center.x * center.x * 0.032
     return center.addScaledVector(out, 1.4 * radius * Math.cos(a)).add(v3(0, 0.2, 0.68).multiplyScalar(radius * Math.sin(a)))
   }, () => paint('e0b060'))
-  return { mid: form.frame(spine(line.length * 0.72)), tip: form.frame(spine(line.length * 0.88)) }
 }

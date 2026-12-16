@@ -12,10 +12,12 @@ export enum Kind {
   Metal,
   Wood,
   Glow,
-  Eye,
+  Face,
   Knit,
   Felt,
   Fur,
+  Isle,
+  Eye,
 }
 
 export type Hold = [bone: number, weight: number][]
@@ -34,7 +36,7 @@ export interface Lump {
   chart?: (p: Vector3) => [number, number]
 }
 
-const hollow = new Set([Kind.Glow, Kind.Hair, Kind.Fur])
+const hollow = new Set([Kind.Glow, Kind.Hair, Kind.Fur, Kind.Eye])
 
 export class Model {
   readonly position: number[] = []
@@ -44,23 +46,13 @@ export class Model {
   readonly hold: Hold[] = []
   readonly uv: number[] = []
   readonly index: number[] = []
-  private scale = 1
-  private readonly origin = v3()
 
   get count() {
     return this.kind.length
   }
 
-  within(scale: number, origin: Vector3, build: () => void) {
-    this.scale = scale
-    this.origin.copy(origin)
-    build()
-    this.scale = 1
-    this.origin.set(0, 0, 0)
-  }
-
   private vertex(p: Vector3, n: Vector3, c: Rgb, kind: Kind, hold: Hold, u: number, v: number) {
-    this.position.push(p.x * this.scale + this.origin.x, p.y * this.scale + this.origin.y, p.z * this.scale + this.origin.z)
+    this.position.push(p.x, p.y, p.z)
     this.normal.push(n.x, n.y, n.z)
     this.color.push(...c)
     this.kind.push(kind)
@@ -79,15 +71,23 @@ export class Model {
     for (const i of faces) this.index.push(base + i)
   }
 
-  mesh(m: Mesh, kind: Kind, hold: Grip, seams: [number, number][] = []) {
+  mesh(m: Mesh, kind: Kind, hold: Grip, seams: [number, number][] = [], layer = 0) {
     m.smooth()
     for (const [a, b] of seams) for (let q = 0; q < 3; q++) m.normal[a * 3 + q] = m.normal[b * 3 + q] = (m.normal[a * 3 + q] + m.normal[b * 3 + q]) / 2
     const base = this.count
     for (let i = 0; i < m.count; i++) {
       const p = v3(m.position[i * 3], m.position[i * 3 + 1], m.position[i * 3 + 2])
-      this.vertex(p, v3(m.normal[i * 3], m.normal[i * 3 + 1], m.normal[i * 3 + 2]), [m.color[i * 4], m.color[i * 4 + 1], m.color[i * 4 + 2]], kind, hold(p), m.uv[i * 2], m.uv[i * 2 + 1])
+      this.vertex(p, v3(m.normal[i * 3], m.normal[i * 3 + 1], m.normal[i * 3 + 2]), [m.color[i * 4], m.color[i * 4 + 1], m.color[i * 4 + 2]], kind + layer * 0.9, hold(p), m.uv[i * 2], m.uv[i * 2 + 1])
     }
     for (const i of m.index) this.index.push(base + i)
+  }
+
+  add(other: Model) {
+    const base = this.count
+    for (const key of ['position', 'normal', 'color', 'uv', 'kind'] as const) for (const value of other[key]) this[key].push(value)
+    for (const hold of other.hold) this.hold.push(hold)
+    for (const i of other.index) this.index.push(base + i)
+    return base
   }
 
   shade(cell: number, spread: (p: Vector3, hold: Hold) => void): Float32Array {
@@ -123,7 +123,7 @@ export class Model {
     }
     for (let i = 0; i < this.index.length; i += 3) {
       const [a, b, c] = [this.index[i] * 3, this.index[i + 1] * 3, this.index[i + 2] * 3]
-      if (hollow.has(this.kind[this.index[i]])) continue
+      if (hollow.has(Math.floor(this.kind[this.index[i]]))) continue
       const span = Math.max(Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]), Math.hypot(p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]))
       const n = Math.ceil(span / (cell * 0.7))
       for (let u = 0; u <= n; u++)
@@ -164,7 +164,7 @@ export class Model {
     return out
   }
 
-  save(name: string, unit: number, open: Float32Array, { center = v3(), finest = 0.03, least = 900 } = {}) {
+  save(name: string, unit: number, open: Float32Array, { center = v3(), finest = 0.03, least = 900, moods = [] as Model[] } = {}) {
     const n = this.count
     const p = this.position
     const index = new Uint32Array(this.index.length)
@@ -201,7 +201,15 @@ export class Model {
         weights[i * 4 + k] = w / total
       })
     }
-    const { shape, count, levels } = thin({ position, normal, color, rest, uv: Float32Array.from(this.uv), bones, weights }, index.slice(0, faces), finest, least)
+    const moved = moods.flatMap((mood, k) => {
+      const [spots, lean] = [new Float32Array(n * 3), new Float32Array(n * 3)]
+      for (let i = 0; i < n; i++) {
+        spots.set([mood.position[i * 3 + 2] - center.z, mood.position[i * 3 + 1] - center.y, mood.position[i * 3] - center.x].map((v) => v * unit), i * 3)
+        lean.set([mood.normal[i * 3 + 2], mood.normal[i * 3 + 1], mood.normal[i * 3]], i * 3)
+      }
+      return [[`shape${k}`, spots], [`lean${k}`, lean]] as [string, Float32Array][]
+    })
+    const { shape, count, levels } = thin({ position, normal, color, rest, uv: Float32Array.from(this.uv), bones, weights, ...Object.fromEntries(moved) }, index.slice(0, faces), finest, least)
     const chunks = { ...shape, ...Object.fromEntries(levels.map((level, i) => [`index${i}`, level.index])) }
     mkdirSync('out', { recursive: true })
     const at: Record<string, [number, number]> = {}
@@ -214,7 +222,7 @@ export class Model {
       parts.push(bytes)
     }
     writeFileSync(`out/${name}.bin`, Buffer.concat(parts))
-    writeFileSync(`out/${name}.json`, JSON.stringify({ count, at, errors: levels.map((level) => level.error) }))
+    writeFileSync(`out/${name}.json`, JSON.stringify({ count, at, shapes: moods.length, errors: levels.map((level) => level.error) }))
     console.log(`${name}: ${n} -> ${count} vertices, ${faces / 3} -> ${levels.map((level) => `${level.index.length / 3}@${level.error.toFixed(2)}`).join(' ')}`)
   }
 }

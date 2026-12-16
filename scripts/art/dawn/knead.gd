@@ -37,7 +37,16 @@ func _knead(name: String, plan: Dictionary) -> void:
 		arrays[Mesh.ARRAY_WEIGHTS] = slice.call("weights").to_float32_array()
 	var flags := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	var clay := ImporterMesh.new()
-	clay.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], levels, null, name, flags)
+	clay.set_blend_shape_mode(Mesh.BLEND_SHAPE_MODE_NORMALIZED)
+	var shapes: Array[Array] = []
+	for index in header.shapes:
+		clay.add_blend_shape("Mood%d" % index)
+		var shape := []
+		shape.resize(Mesh.ARRAY_MAX)
+		shape[Mesh.ARRAY_VERTEX] = slice.call("shape%d" % index).to_vector3_array()
+		shape[Mesh.ARRAY_NORMAL] = slice.call("lean%d" % index).to_vector3_array()
+		shapes.append(shape)
+	clay.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, shapes, levels, null, name, flags)
 	var mesh := clay.get_mesh()
 	if plan.has("meta"):
 		mesh.set_meta(&"joints", _joints(plan.meta))

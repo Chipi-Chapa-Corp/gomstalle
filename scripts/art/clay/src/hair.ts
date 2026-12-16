@@ -1,167 +1,160 @@
 import { Vector3 } from 'three'
 import { Bone, sided } from './bones'
-import { egg, hoop, melt } from './field'
-import type { Face } from './face'
-import { blend, dye, hex, Mesh, TAU, v3, type Rgb } from './mesh'
-import { Kind, only, type Model } from './model'
-import { clamp, mix, seeded, smooth, type Rng } from './random'
-import { spline, strand } from './sheet'
+import { dark, light, lock, paint, type Form, type Paint } from './form'
+import { Mesh, TAU, v3 } from './mesh'
+import { Kind, only, type Grip } from './model'
+import { clamp, smooth } from './random'
+import { spline } from './sheet'
 
-export interface Beard {
-  long: number
-  wide: number
-  wedge: number
-  thick: number
-  count: number
-  curl: number
-  moustache: number
-  ring: boolean
+const WOOD = paint('e0a860')
+export const braid = (side: number) => v3(side * 13.47, -0.75, 7.27)
+
+const loose: Grip = (p) => {
+  const s = 0.5 * smooth(-0.06, -0.2, p.y) * smooth(0.02, -0.05, p.x)
+  return [[Bone.Head, 1 - s], [Bone.Torso, s]]
 }
 
-export interface Mane {
-  long: number
-  count: number
-  thick: number
-  flip: number
-  wave: number
-  front: number
-  bangs: number
-  sweep: number
-}
-
-const shades = (hair: Rgb, warm: Rgb, r: Rng) => (amount: number) => {
-  const k = 0.68 + 0.42 * r()
-  const tint = blend(hair, warm, amount * r())
-  return (t: number) => dye(tint, k * mix(0.6, 1.1, smooth(0, 0.45, t)))
-}
-
-export function beard(model: Model, f: Face, b: Beard, hair: Rgb, warm: Rgb, seed: number) {
-  const r = seeded(seed)
-  const within = (a: number, c: number) => a + (c - a) * r()
-  const shade = shades(hair, warm, r)
-  const m = new Mesh()
-  for (let i = 0; i < b.count; i++) {
-    const layer = r()
-    const a = within(-1, 1) * 1.74
-    const s = Math.abs(a) / 1.74
-    const inner = 0.06 + 0.026 * layer
-    const start = v3(0.028 + inner * Math.cos(a) * 1.06, -0.052 + 0.056 * s ** 1.6 - 0.012 * layer * (1 - s), inner * Math.sin(a) * 1.08 * f.width * b.wide ** 0.5)
-    const long = b.long * mix(1, 0.4, s ** 0.8) * within(0.78, 1.06)
-    const tie = v3(0.096, -0.04 - b.long * 0.9, 0)
-    const gather = smooth(0.8, 0.15, s) * b.wedge
-    const out = v3(Math.cos(a), 0, Math.sin(a) * 1.1 * b.wide)
-    const swirl = within(-0.02, 0.02)
-    const loose = mix(1, 0.4, s ** 1.5)
-    const bottom = start.clone().addScaledVector(out, (0.03 + 0.03 * layer) * loose).add(v3(0.012, -long, swirl))
-    const end = bottom.clone().lerp(tie.clone().add(v3(within(-0.014, 0.014), within(-0.06, -0.01), within(-0.02, 0.02))), gather * 0.82)
-    const path = spline([start, start.clone().addScaledVector(out, (0.03 + 0.02 * layer) * loose).add(v3(0, -0.02, 0)), start.clone().lerp(end, 0.5).addScaledVector(out, (0.028 + 0.016 * layer) * loose).add(v3(0, 0, swirl * 0.8)), end], 9)
-    const turn = within(0, TAU)
-    path.forEach((p, k) => p.add(v3(b.curl * 0.6 * Math.cos(k * 1.15 + turn), 0, b.curl * Math.sin(k * 0.95 + turn))))
-    strand(m, path, within(0.0036, 0.0064) * b.thick, 3, shade(0.6), 0.3)
+export function mane(form: Form, hair: Paint, { long, thin }: { long: boolean; thin: boolean }) {
+  const mesh = new Mesh()
+  form.oval(Kind.Hair, only(Bone.Head), v3(0, 9.55, 0), v3(14.6, 3.2, 14.1), dark(hair, 0.2), { square: 0.86 })
+  form.oval(Kind.Hair, only(Bone.Head), v3(0, 3, -4.5), v3(14.5, 14, 11.4), dark(hair, 0.42))
+  const count = thin ? 27 : 15
+  for (let i = 0; i < count; i++) {
+    const a = ((i - (count - 1) / 2) * 3.164) / (count - 1)
+    const root = v3(Math.sin(a), 0, -Math.cos(a)).multiplyScalar(12.6)
+    const drop = (long ? 17 : 9.4) + 1.4 * Math.sin(i * 8.15)
+    lock(mesh, { start: root.clone().add(v3(0, 11, 0)), bend: v3(root.x * 1.22, -5, root.z * 1.22 + 1.1), end: v3(root.x * 1.21 + 1.1, -drop, root.z * 1.21 - 0.63), wide: thin ? 2.13 : 3.22, deep: thin ? 1.6 : 2.16, color: dark(hair, 0.09 + 0.09 * Math.cos(i)), taper: thin ? 0.7 : 0.25 })
   }
-  for (const side of [1, -1])
-    for (let i = 0; i < 84; i++) {
-      const q = i / 83
-      const round = within(0, TAU)
-      const root = v3(0.112 + f.nose.long * 0.4 - 0.016 * q + 0.008 * Math.cos(round), -0.043 - 0.005 * q + 0.009 * Math.sin(round), side * (0.002 + 0.03 * q))
-      const span = mix(0.104, 0.07, q) * within(0.86, 1.1) * b.moustache
-      const path = spline([root, root.clone().add(v3(0.013 + 0.007 * Math.cos(round), -0.012 - 0.008 * q + 0.009 * Math.sin(round), side * span * 0.3)), root.clone().add(v3(0.003 + 0.006 * Math.cos(round + 0.8), -0.029 + 0.008 * Math.sin(round + 0.8), side * span * 0.74)), root.clone().add(v3(-0.018, -0.01 + 0.016 * r(), side * span * 1.12))], 9)
-      strand(m, path, within(0.0026, 0.0046) * b.thick, 4, shade(0.35), 0.42)
+  for (let layer = 0; layer < 2; layer++)
+    for (let i = 0, total = 9 + 6 * layer; i < total; i++) {
+      const spread = (2 * i) / (total - 1) - 1
+      const a = spread * (0.872 - 0.04 * layer) + 0.052 * Math.sin(1.38 * i + 2.3 * layer)
+      const out = v3(Math.sin(a), 0, -Math.cos(a))
+      const sweep = v3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(Math.sign(a + 0.27))
+      const drop = 4.6 + 1.81 * Math.sin(i * 1.64 + 1.9 * layer) + 1.7 * layer * Math.cos(2.7 * i) + (long ? 4.11 : 0)
+      lock(mesh, {
+        start: out.clone().multiplyScalar(13.79 + 0.55 * layer).addScaledVector(sweep, -1.46).add(v3(0, 9.38, 0)),
+        bend: out.clone().multiplyScalar(18.59 + 0.62 * layer).addScaledVector(sweep, 2.81 + 0.7 * layer).add(v3(0, 0.71 + Math.cos(i), 0)),
+        end: out.clone().multiplyScalar(15.92 + 0.9 * layer).addScaledVector(sweep, 1.83 + 1.1 * layer).add(v3(0, -drop, 0)),
+        wide: 2.31 - 0.6 * layer, deep: 1.23 - 0.3 * layer, color: dark(hair, 0.24 - 0.13 * layer + 0.09 * Math.sin(1.76 * i + layer)), taper: 0.3 + 0.5 * layer,
+      })
     }
-  model.mesh(m, Kind.Hair, (p) => {
-    const w = smooth(-0.05, -0.05 - b.long * 0.5, p.y)
-    return [[Bone.Head, 1 - w], [Bone.Beard, w]]
-  })
-  if (!b.ring) return
-  const c = v3(0.094, -0.045 - b.long * 0.78, 0)
-  model.lump({
-    lo: [c.x - 0.032, c.y - 0.02, -0.032], hi: [c.x + 0.032, c.y + 0.02, 0.032], cell: 0.0019, kind: Kind.Metal, hold: only(Bone.Beard), tone: () => hex('d9a349'),
-    field: melt(0.002, hoop([c.x, c.y, 0], 0.0205, 0.0205, 0.004, 0.009), hoop([c.x, c.y + 0.009, 0], 0.0215, 0.0215, 0.0035, 0.0035), hoop([c.x, c.y - 0.009, 0], 0.0215, 0.0215, 0.0035, 0.0035)),
-  })
+  for (const side of [-1, 1]) {
+    lock(mesh, { start: v3(side * 10.56, 12.12, 3.98), bend: v3(side * 14.77, 3.23, 4.27), end: v3(side * 14.01, -7.74, 2.7), wide: 3.22, deep: 3.1, color: dark(hair, 0.13), taper: 0.25 })
+    lock(mesh, { start: v3(side * 10.54, 9.12, 6.36), bend: v3(side * 14.23, 1.34, 6.51), end: v3(side * 12.57, -5.7, 7.72), wide: 2.58, deep: 2.3, color: hair, taper: 0.25 })
+    lock(mesh, { start: v3(side * 9.29, 11.35, 9.32), bend: v3(side * 10.66, 5.78, 10.21), end: v3(side * 13.36, 2.25, 8.75), wide: 1.71, deep: 1.54, color: light(hair, 0.08), strands: 2 })
+  }
+  form.place(mesh, Kind.Hair, loose)
 }
 
-export function mane(model: Model, f: Face, h: Mane, hair: Rgb, warm: Rgb, seed: number) {
-  const r = seeded(seed)
-  const within = (a: number, c: number) => a + (c - a) * r()
-  const shade = shades(hair, warm, r)
-  const m = new Mesh()
-  const w = f.width
-  for (let i = 0; i < h.count; i++) {
-    const a = within(h.front, 1) * Math.PI * (r() < 0.5 ? 1 : -1)
-    const high = r()
-    const out = v3(Math.cos(a), 0, Math.sin(a))
-    const root = v3(-0.006 + 0.093 * out.x, mix(-0.015, 0.06, high), 0.09 * w * out.z)
-    const long = (h.long + 0.05 * high) * within(0.82, 1.12)
-    const turn = within(-0.02, 0.02) * h.wave
-    const lift = 0.011 + 0.012 * r() * h.thick
-    const flip = h.flip * within(0.5, 1.3)
-    const path = spline([root, root.clone().addScaledVector(out, lift + 0.004).add(v3(0, -long * 0.33, turn * 0.5)), root.clone().addScaledVector(out, lift * 0.9).add(v3(0, -long * 0.7, turn)), root.clone().addScaledVector(out, lift * 0.6 + flip).add(v3(0, -long, turn * 1.6))], 8)
-    const phase = within(0, TAU)
-    path.forEach((p, k) => p.add(v3(0, 0, 0.004 * h.wave * Math.sin(k * 1.3 + phase))))
-    strand(m, path, within(0.0046, 0.0078) * h.thick, 4, shade(0.5), 0.35)
-  }
-  for (let i = 0; i < h.bangs; i++) {
-    const q = i / (h.bangs - 1)
-    const z = mix(-0.074, 0.074, q) * w
-    const part = h.sweep * 0.02
-    const away = Math.sign(z - part || 1)
-    const root = v3(Math.sqrt(Math.max(0, 1 - (z / (0.092 * w)) ** 2)) * 0.084 - 0.002, 0.084 + within(-0.004, 0.004), z)
-    const slide = (h.sweep ? -h.sweep * within(0.028, 0.052) * smooth(1, 0, Math.abs(z * h.sweep + 0.06) / 0.2) : away * within(0.008, 0.024)) + away * 0.008
-    const drop = within(0.032, 0.052) * (h.sweep ? mix(0.75, 1.25, clamp(0.5 - z * h.sweep * 6)) : 0.82 + 0.5 * Math.abs(q - 0.5))
-    const path = spline([root, root.clone().add(v3(0.014, -drop * 0.35, slide * 0.3)), root.clone().add(v3(0.012, -drop * 0.75, slide * 0.75)), root.clone().add(v3(0.004, -drop, slide * 1.1))], 7)
-    strand(m, path, within(0.0045, 0.0074) * h.thick, 4, shade(0.5), 0.4)
-  }
-  model.mesh(m, Kind.Hair, (p) => {
-    const s = 0.55 * smooth(-0.06, -0.06 - h.long, p.y)
-    return [[Bone.Head, 1 - s], [Bone.Torso, s]]
-  })
+type Curl = [start: number[], bend: number[], end: number[], wide: number, deep: number, color: Paint, strands?: number]
+export function fringe(form: Form, curls: Curl[]) {
+  const mesh = new Mesh()
+  for (const [start, bend, end, wide, deep, color, strands = 3] of curls) lock(mesh, { start: v3(...start), bend: v3(...bend), end: v3(...end), wide, deep, color, strands, taper: 0.2, rows: 18 })
+  form.place(mesh, Kind.Hair, only(Bone.Head))
 }
 
-export function braids(model: Model, f: Face, long: number, hair: Rgb, warm: Rgb, ribbon: Rgb) {
-  const r = seeded(91)
-  const shade = shades(hair, warm, r)
-  for (const side of [1, -1]) {
-    const top = v3(0.034, -0.018, side * 0.1 * f.width)
-    const spine = spline([top, top.clone().add(v3(0.014, -long * 0.3, side * 0.016)), top.clone().add(v3(0.022, -long * 0.7, side * 0.014)), top.clone().add(v3(0.026, -long, side * 0.006))], 60)
-    const hold = (p: Vector3): [number, number][] => {
-      const t = clamp((top.y - p.y) / long)
-      const a = smooth(0.02, 0.18, t)
-      const b = smooth(0.4, 0.75, t)
+const swing: Grip = (p) => {
+  const w = smooth(-0.07, -0.2, p.y)
+  return [[Bone.Head, 1 - w], [Bone.Beard, w]]
+}
+
+export function whiskers(form: Form, hair: Paint) {
+  form.oval(Kind.Hair, swing, v3(0, -11.4, 9.3), v3(12.2, 6.4, 6.9), dark(hair, 0.42))
+  const mesh = new Mesh()
+  for (let layer = 0; layer < 3; layer++)
+    for (let i = 0, count = [13, 16, 17][layer]; i < count; i++) {
+      const arch = (i / (count - 1) - 0.5) * (2.62 - 0.32 * layer) + 0.06 * Math.sin(i * 2.3 + layer)
+      const spread = Math.sin(arch)
+      const jitter = Math.sin(i * 5.17 + layer * 1.9)
+      const start = v3(12.5 * spread, -7.6 + 3.8 * Math.abs(arch) + 0.5 * layer, (14.1 + 1.0 * layer) * Math.cos(arch))
+      const end = v3(spread * (10.6 + 0.8 * layer) - 3.4 * Math.cos(arch) + 0.9 * jitter, -24.6 + 10.6 * Math.abs(arch) + 2.3 * layer + 1.5 * jitter, (16.4 + 1.1 * layer) * Math.cos(arch))
+      const bend = start.clone().add(end).multiplyScalar(0.5).add(v3(spread * 4.6 + 1.4 + 0.6 * jitter, -2.2, (5.4 + 0.7 * layer) * Math.cos(arch)))
+      const thick = [2.7, 2.1, 1.5][layer] * (0.9 + 0.2 * Math.sin(i * 7.31 + layer))
+      lock(mesh, { start, bend, end, wide: thick, deep: thick * 0.8, color: dark(hair, 0.28 - 0.13 * layer + 0.06 * Math.sin(i * 3.71 + layer)), taper: 0.72, strands: 4 - layer, rows: 16 })
+    }
+  form.place(mesh, Kind.Hair, swing)
+  const whisk = new Mesh()
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++)
+      lock(whisk, { start: v3(10.6 * side, -0.8 - 1.4 * i, 7.2 + 0.9 * i), bend: v3((15 - 0.6 * i) * side, -6 - 1.4 * i, 10.4 + 0.7 * i), end: v3((15 - 1.2 * i) * side, -13.6 - 1.4 * i, 6.4 + 1.6 * i), wide: 2.1 - 0.3 * i, deep: 1.9 - 0.3 * i, color: dark(hair, 0.12 - 0.05 * i), taper: 0.75 })
+    for (let i = 0; i < 6; i++) {
+      const s = i / 5
+      lock(whisk, {
+        start: v3(side * (0.3 + 0.8 * s), -5.7 - 1.3 * s, 17.3 - 0.5 * s), bend: v3(side * (6.2 + 0.4 * s), -9.2 - 2.6 * s, 21.8 - 1.5 * s), end: v3(side * (17.2 - 2.6 * s), -4.2 - 5.2 * s + 0.5 * side, 12.6 + 0.5 * s),
+        wide: 1.5 - 0.3 * s, deep: 1.4 - 0.3 * s, color: light(dark(hair, 0.05 * (i % 2)), 0.16 - 0.14 * s), taper: 0.6, strands: 2, rows: 18,
+      })
+    }
+  }
+  form.place(whisk, Kind.Hair, only(Bone.Head))
+}
+
+export function beard(form: Form, hair: Paint) {
+  form.oval(Kind.Hair, swing, v3(0, -11.7, 9.1), v3(12.4, 6.1, 6.9), dark(hair, 0.4))
+  const mesh = new Mesh()
+  lock(mesh, { start: v3(-1.36, -7.12, 14.99), bend: v3(-0.53, -10.32, 20.78), end: v3(2.26, -15.4, 19.43), wide: 3.0, deep: 1.85, color: light(hair, 0.06), strands: 4 })
+  for (let i = 0; i < 11; i++) {
+    const arch = (i - 5) * 0.252
+    const spread = Math.sin(arch)
+    const start = v3(12.63 * spread, -8.39 + 4 * Math.abs(arch), 14.58 * Math.cos(arch))
+    const end = v3(spread * 17.48, -19.4 + 3.81 * Math.abs(arch) + Math.sin(15.8 * arch), 16.6 * Math.cos(arch))
+    const bend = start.clone().add(end).multiplyScalar(0.5).add(v3(spread * 4.74 + 1.53, -2.34, 5.61 * Math.cos(arch)))
+    lock(mesh, { start, bend, end, wide: 3.5, deep: 3.0, color: dark(hair, 0.14 + 0.09 * Math.cos(i * 8)), strands: 5, taper: 0.5 })
+    lock(mesh, { start: start.clone().add(v3(0, 0, 1.37)), bend: bend.clone().add(v3(0, 0, 2.92)), end: end.clone().add(v3(0.91, -0.84, 0)), wide: 2.1, deep: 1.62, color: light(hair, 0.03), strands: 3, taper: 0.5 })
+  }
+  form.place(mesh, Kind.Hair, swing)
+  const whisk = new Mesh()
+  for (const side of [-1, 1]) {
+    lock(whisk, { start: v3(10.43 * side, -1.43, 7.72), bend: v3(14.91 * side, -5.96, 10.57), end: v3(15.52 * side, -14.2, 6.23), wide: 3.38, deep: 3.1, color: hair, strands: 4, taper: 0.45 })
+    lock(whisk, { start: v3(0, -5.18, 16.88), bend: v3(side * 6.32, -4.25, 20.14), end: v3(side * 15.2, -12.9, 12.16), wide: 2.91, deep: 2.52, color: light(hair, 0.09), strands: 5, taper: 0.25, rows: 20 })
+    lock(whisk, { start: v3(0, -5.45, 17.49), bend: v3(side * 6.32, -2.89, 23.55), end: v3(side * 13.56, -10.83, 12.16), wide: 1.38, deep: 1.53, color: light(hair, 0.16), strands: 2, taper: 0.25, rows: 20 })
+  }
+  form.place(whisk, Kind.Hair, only(Bone.Head))
+}
+
+export function braids(form: Form, hair: Paint) {
+  for (const side of [-1, 1]) {
+    const root = braid(side)
+    const [start, arc, knot] = [v3(-side * 0.93, 2.81, -0.51), v3(side * 2.69, -8.73, 4.61), v3(-side * 5.63, -17.48, 7.72)].map((p) => p.add(root))
+    const high = form.frame(start).y
+    const low = form.frame(knot).y
+    const hold: Grip = (p) => {
+      const t = clamp((high - p.y) / (high - low))
+      const a = smooth(0.02, 0.2, t)
+      const b = smooth(0.45, 0.8, t)
       return [[Bone.Head, 1 - a], [sided(Bone.BraidLeft, side), a * (1 - b)], [sided(Bone.BraidTipLeft, side), a * b]]
     }
-    const m = new Mesh()
+    const mesh = new Mesh()
     for (let s = 0; s < 3; s++)
-      for (let k = 0; k < 9; k++) {
-        const o = k === 0 ? v3() : v3(Math.cos(k * 0.785) * 0.0056, 0, Math.sin(k * 0.785) * 0.0056)
-        const path = spine.slice(0, 53).map((p, i) => {
-          const a = i * 0.36 + (s * TAU) / 3
-          const size = mix(1, 0.72, i / 52)
-          return p.clone().add(v3((0.0075 * Math.sin(2 * a) + o.x) * size, 0, (0.0118 * Math.sin(a) + o.z) * size))
-        })
-        m.tube(path, path.map((_, i) => 0.0046 * mix(1, 0.7, i / 52)), 5, shadeRow(shade(0.5)), { cap: true })
+      for (let k = 0; k < 4; k++) {
+        const path: Vector3[] = []
+        const thick: number[] = []
+        for (let i = 0; i <= 84; i++) {
+          const t = i / 84
+          const twist = TAU * (t * 1.56 + s / 3)
+          const size = (1 - 0.18 * t - 0.24 * smooth(0.92, 1, t)) * Math.max(0.002, smooth(0, 0.11, t))
+          const roll = (k / 4) * TAU + t * 5
+          path.push(start.clone().lerp(arc, t).lerp(arc.clone().lerp(knot, t), t).add(v3((side * 1.95 * Math.sin(twist) + 0.62 * Math.cos(roll)) * size, 0, (1.21 * Math.sin(2 * twist) + 0.55 * Math.sin(roll)) * size)))
+          thick.push(0.92 * size)
+        }
+        mesh.tube(path, thick, 8, (i) => linearRow(dark(light(hair, 0.05 * (k % 2)), 0.07 * s), i), { lane: 0 })
       }
-    for (let i = 0; i < 46; i++) {
-      const a = r() * TAU
-      const root = spine[51].clone()
-      const out = v3(Math.cos(a), 0, Math.sin(a))
-      strand(m, spline([root, root.clone().addScaledVector(out, 0.011).add(v3(0, -0.014, 0)), root.clone().addScaledVector(out, 0.013).add(v3(0, -0.03 - 0.014 * r(), 0))], 5), 0.0036, 4, shade(0.6), 0.35)
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.uv[i * 2] = mesh.uv[i * 2] * 2.4 + Math.floor(i / 766) * 5
+      mesh.uv[i * 2 + 1] *= 0.01
     }
-    model.mesh(m, Kind.Hair, hold)
-    const c = spine[50]
-    model.lump({ lo: [c.x - 0.026, c.y - 0.014, c.z - 0.026], hi: [c.x + 0.026, c.y + 0.014, c.z + 0.026], cell: 0.0022, kind: Kind.Felt, hold, tone: (p) => dye(ribbon, 0.85 + 0.25 * Math.sin(p.y * 900)), field: melt(0.003, hoop([c.x, c.y, c.z], 0.0145, 0.0155, 0.0042, 0.0042), hoop([c.x, c.y + 0.0062, c.z], 0.0145, 0.0155, 0.0038, 0.0036), hoop([c.x, c.y - 0.0062, c.z], 0.014, 0.015, 0.0038, 0.0036), egg([c.x, c.y, c.z], [0.0135, 0.009, 0.0145])) })
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU + 0.4
+      lock(mesh, { start: knot.clone(), bend: knot.clone().add(v3(1.9 * Math.cos(a), -3.4, 1.9 * Math.sin(a))), end: knot.clone().add(v3(1.3 * Math.cos(a) - side * 0.7, -6.9 - 0.8 * Math.sin(i * 3), 1.3 * Math.sin(a) - 0.4)), wide: 1.3, deep: 1.2, color: dark(hair, 0.05 * (i % 3)), strands: 2, taper: 0.3 })
+    }
+    form.place(mesh, Kind.Hair, hold)
+    const tilt = (p: Vector3) => p.applyAxisAngle(v3(0, 0, 1), -side * 0.41).applyAxisAngle(v3(1, 0, 0), -0.2)
+    form.turn(Kind.Wood, hold, 22, 30, (a, v) => {
+      const b = v * TAU
+      const r = 1.85 + 0.72 * Math.sign(Math.cos(b)) * Math.abs(Math.cos(b)) ** 0.7
+      return tilt(v3(r * Math.sin(a), 1.35 * Math.sign(Math.sin(b)) * Math.abs(Math.sin(b)) ** 0.7, r * 0.94 * Math.cos(a))).add(knot)
+    }, (_, v) => dark(WOOD, 0.18 * Math.abs(Math.sin(v * TAU))))
   }
 }
 
-const shadeRow = (tone: (t: number) => Rgb) => (i: number) => dye(tone(0.3 + i / 80), 0.86 + 0.22 * Math.sin(i * 0.72))
-
-export function fur(m: Mesh, at: (u: number, v: number) => { p: Vector3; n: Vector3 }, count: number, long: number, thick: number, hang: number, tones: [Rgb, Rgb], r: Rng) {
-  for (let i = 0; i < count; i++) {
-    const { p, n } = at(r(), r())
-    const lean = v3((r() - 0.5) * 0.8, -hang, (r() - 0.5) * 0.8).add(n).normalize()
-    const size = long * (0.65 + 0.7 * r())
-    const tip = p.clone().addScaledVector(lean, size).add(v3(0, -size * 0.35 * hang, 0))
-    const tint = dye(blend(tones[0], tones[1], r()), 0.8 + 0.35 * r())
-    const path = [p.clone().addScaledVector(n, -thick), p.clone().lerp(tip, 0.45).addScaledVector(n, size * 0.16), tip]
-    m.tube(path, [thick, thick * 0.8, thick * 0.08], 3, (k) => dye(tint, 0.62 + 0.28 * k))
-  }
-}
+const linearRow = (c: Paint, i: number) => dark(c, 0.1 + 0.1 * Math.sin(i * 0.23)).map((x) => x ** 2.2) as [number, number, number]

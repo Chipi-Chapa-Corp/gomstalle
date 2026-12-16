@@ -1,12 +1,13 @@
 import { Vector3 } from 'three'
 import { Bone, sided } from './bones'
 import { ball, carve, egg, hoop, limb, melt, press, slab, type Field } from './field'
-import { grain } from './face'
-import { fur } from './hair'
+import { Form, outline, pelt, type Paint } from './form'
 import { blend, dye, hex, Mesh, TAU, v3, type Rgb } from './mesh'
 import { Kind, only, wrapped, type Grip, type Hold, type Model } from './model'
 import { clamp, mix, perlin, seeded, smooth } from './random'
 import { lattice, ring, shell, spline } from './sheet'
+
+const grain = (p: Vector3, k: number, seed: number) => perlin(p.x * k + p.y * k * 0.7 + seed, p.z * k + p.y * k * 0.6, 256, seed) + perlin(p.x * k - p.y * k * 0.8, p.z * k * 0.8 + p.y * k + seed, 256, seed + 1)
 
 export const SHOULDER = v3(0, 0.4384, 0.114)
 export const ELBOW = 0.3358
@@ -427,30 +428,26 @@ export function cloak(model: Model, c: Cloak) {
   model.mesh(m, Kind.Felt, hold)
 }
 
-export function ruff(model: Model, x: number, y: number, low: number, reach: number, pelt: [Rgb, Rgb], count: number, long: number) {
-  const r = seeded(55)
-  const at = (u: number, v: number) => {
-    const a = u * TAU
-    const t = v
-    const q = mix(0.078, reach, Math.sin(t * 1.5) ** 0.9)
-    const wide = 1 + 0.3 * t ** 0.6 * Math.abs(Math.sin(a)) ** 1.5
-    return v3(x + q * Math.cos(a), y - (y - low) * t ** 1.5 + 0.006 * Math.sin(a * 3), q * wide * Math.sin(a))
-  }
-  const hold: Grip = (p) => {
-    const arm = 0.5 * smooth(0.085, 0.16, Math.abs(p.z)) * smooth(y, y - 0.06, p.y)
-    return [[Bone.Torso, 1 - arm], [sided(Bone.ArmLeft, p.z), arm]]
-  }
-  const base = new Mesh()
-  const seams = shell(base, 16, 90, at, 0.014, () => dye(pelt[0], 0.6), true)
-  model.mesh(base, Kind.Fur, hold, seams)
-  const m = new Mesh()
-  fur(m, (u, v) => {
-    const w = v ** 0.75
-    const p = at(u, w)
-    const n = at(u + 1e-3, w).sub(p).cross(at(u, Math.min(1, w + 1e-3) + (w > 0.998 ? -2e-3 : 0)).sub(p)).multiplyScalar(w > 0.998 ? -1 : 1).normalize()
-    return { p: p.addScaledVector(n, 0.006), n }
-  }, count, long, 0.0044, 0.75, pelt, r)
-  model.mesh(m, Kind.Fur, hold)
+export function ruff(model: Model, reach: number, long: number, color: Paint, tip: Paint) {
+  const form = new Form(model, (p) => v3(p.z, p.y + 25.84, p.x).multiplyScalar(0.01))
+  const line = outline([
+    [9.43, 17.6, 8.67, 0], [reach - 4.12, 16.27, 11.42, 0], [reach - 2.03, 16.42, 12.75, 0], [reach - 0.61, 17.32, 13.57, 0], [reach, 18.83, 13.87, 0], [reach - 0.51, 20.75, 13.66, 0], [reach - 2.12, 22.97, 13.05, 0],
+    [14.26, 24.36, 12.17, 0], [12.81, 25.81, 11.23, 0], [9.27, 26.77, 9.48, 0], [6.51, 26.54, 6.12, 0],
+  ], 0.5)
+  pelt(form, {
+    rows: 34, sides: 110, closed: true, long, color, tip, fall: v3(0, -0.6, 0),
+    hold: (p) => {
+      const arm = 0.5 * smooth(0.085, 0.16, Math.abs(p.z)) * smooth(0.49, 0.43, p.y)
+      return [[Bone.Torso, 1 - arm], [sided(Bone.ArmLeft, p.z), arm]]
+    },
+    at: (a, v) => {
+      const row = line.at(v * line.length)
+      const rise = 1 - smooth(17, 26, row[1])
+      const fold = Math.sin(a * 10 + 1.12 * rise) + 0.46 * Math.cos(14 * a)
+      const swell = fold * 0.5 * rise
+      return v3((row[0] + swell) * Math.sin(a), row[1] + (1.67 * Math.cos(2 * a) - 0.72 * fold - 0.215 * reach * smooth(16, 22, reach) * Math.abs(Math.sin(a)) - 1.83 * Math.abs(Math.sin(a))) * rise, (row[2] + swell) * Math.cos(a))
+    },
+  })
 }
 
 export function knapsack(model: Model, g: Garb, hide: Rgb, blanket: Rgb, stripe: Rgb) {

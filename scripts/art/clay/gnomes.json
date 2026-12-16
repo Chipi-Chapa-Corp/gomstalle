@@ -68,5 +68,25 @@
 	"witch_hat": {
 		"skinned": false,
 		"path": "res://scenes/dawn/gnomes/folk/witch_hat.res"
+	},
+	"redcap_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/redcap_face.res"
+	},
+	"bluecap_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap_face.res"
+	},
+	"scout_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/scout_face.res"
+	},
+	"trapper_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/trapper_face.res"
+	},
+	"witch_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/witch_face.res"
 	}
 }

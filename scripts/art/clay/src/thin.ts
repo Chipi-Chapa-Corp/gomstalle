@@ -15,7 +15,7 @@ export interface Skeletal {
   weights: Float32Array
 }
 
-const widths: Record<keyof Skeletal, number> = { position: 3, normal: 3, color: 4, rest: 4, uv: 2, bones: 4, weights: 4 }
+const widths: Record<string, number> = { position: 3, normal: 3, color: 4, rest: 4, uv: 2, bones: 4, weights: 4 }
 
 const traits = (mesh: Skeletal, count: number) => {
   const out = new Float32Array(count * 7)
@@ -26,20 +26,20 @@ const traits = (mesh: Skeletal, count: number) => {
   return out
 }
 
-export function thin(mesh: Skeletal, index: Uint32Array, finest: number, least: number) {
+export function thin<T extends Skeletal>(mesh: T, index: Uint32Array, finest: number, least: number) {
   const weights = [HUE, HUE, HUE, HUE * 0.5, BEND, BEND, BEND]
   const coarse = (shape: Skeletal, faces: Uint32Array, share: number, error: number) =>
     MeshoptSimplifier.simplifyWithAttributes(faces, shape.position, 3, traits(shape, shape.position.length / 3), 7, weights, null, Math.floor((faces.length * share) / 3) * 3, error, ['ErrorAbsolute'])
   const base = coarse(mesh, index, 0, finest)[0]
   const [remap, count] = MeshoptSimplifier.compactMesh(base)
   const shape = Object.fromEntries(
-    Object.entries(widths).map(([key, width]) => {
-      const from = mesh[key as keyof Skeletal]
+    Object.entries(mesh).map(([key, from]) => {
+      const width = widths[key] ?? 3
       const to = new (from.constructor as Float32ArrayConstructor)(count * width)
       for (let i = 0; i < remap.length; i++) if (remap[i] !== 0xffffffff) for (let k = 0; k < width; k++) to[remap[i] * width + k] = from[i * width + k]
       return [key, to]
     }),
-  ) as unknown as Skeletal
+  ) as unknown as T
   const levels: { error: number; index: Uint32Array }[] = [{ error: 0, index: base }]
   while (levels.at(-1)!.index.length / 3 > least) {
     const last = levels.at(-1)!

@@ -24,11 +24,13 @@ const CHEERS := [&"pump", &"leap", &"clap", &"stomp", &"salute"]
 const RESTS := [&"hang", &"hang", &"hang", &"thumbs", &"hang"]
 const SPELLS := [7.3, 6.1, 6.7, 8.4, 7.7]
 const PIVOT := Vector3(0, 0.0, 0.13)
-const LID_TRAVEL := 0.92
+
+enum Mood { SHUT, FOCUS, STARTLE, CHEEK, FRIGHT, SMILE, STRAIN }
 
 var frame: Node3D
 var figure: Vector3
 var figured := Figure.new()
+var visage := MeshInstance3D.new()
 var torso := Node3D.new()
 var head := Node3D.new()
 var hat := Node3D.new()
@@ -98,6 +100,10 @@ func setup(index: int) -> void:
 	_joint(torso, cape, Bone.TORSO, Bone.CAPE)
 	_joint(torso, head, Bone.TORSO, Bone.HEAD)
 	_joint(head, hat, Bone.HEAD, Bone.HAT_LOW)
+	visage.mesh = load(WARDROBE % (FOLK[index] + "_face"))
+	visage.material_override = Figure.cloth
+	visage.set_instance_shader_parameter(&"identity", index)
+	head.add_child(visage)
 	for slot in 2:
 		brows.append(_joint(head, Node3D.new(), Bone.HEAD, Bone.BROW + slot))
 		braids.append(_joint(head, Node3D.new(), Bone.HEAD, Bone.BRAID + slot))
@@ -138,14 +144,16 @@ func _flesh() -> void:
 	var mantle := home * cape.global_transform
 	figured.set_bone_pose(Bone.CAPE, mantle)
 	figured.follow(Bone.CAPE_TIP, mantle, Bone.CAPE, Basis.from_euler(Vector3(1.4 * drag.x + sway.x, 0, drag.y + sway.z)))
-	var squint := 0.16 * gaze.w - 0.22 * mood.x + 0.12 * mood.y
+	visage.set_instance_shader_parameter(&"gaze", Vector2(gaze.x, gaze.y) * 0.62)
+	visage.set_blend_shape_value(Mood.SHUT, 1.0 - gaze.z)
+	visage.set_blend_shape_value(Mood.FOCUS, gaze.z * gaze.w)
+	visage.set_blend_shape_value(Mood.STARTLE, gaze.z * mood.x)
+	visage.set_blend_shape_value(Mood.CHEEK, gaze.z * mood.y)
+	visage.set_blend_shape_value(Mood.FRIGHT, mood.x)
+	visage.set_blend_shape_value(Mood.SMILE, mood.y)
+	visage.set_blend_shape_value(Mood.STRAIN, mood.z)
 	for index in 2:
-		var side := 2 * index - 1
 		figured.set_bone_pose(Bone.BROW + index, home * brows[index].global_transform)
-		figured.follow(Bone.LID + index, skull, Bone.HEAD, Basis(Vector3.RIGHT, maxf(0.0, lerpf(LID_TRAVEL, squint - 0.1 * gaze.y, gaze.z))))
-		figured.follow(Bone.EYE + index, skull, Bone.HEAD, Basis.from_euler(Vector3(-0.3 * gaze.y, 0.34 * gaze.x, 0)))
-		var corner := Vector3(side * 0.22 * mood.y, 0.62 * mood.y - 0.58 * mood.x, -0.1 * mood.y)
-		figured.set_bone_pose(Bone.MOUTH + index, skull * Transform3D(Basis.IDENTITY, figured.span(Bone.HEAD, Bone.MOUTH + index) + corner))
 		var plait := home * braids[index].global_transform
 		figured.set_bone_pose(Bone.BRAID + index, plait)
 		figured.follow(Bone.BRAID_TIP + index, plait, Bone.BRAID + index, Basis.from_euler(Vector3(1.8 * sway.x, 0, 1.5 * sway.z)))
@@ -204,7 +212,7 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	var watch := sin(age * 0.96 + variant * 0.52)
 	gaze = Vector4(0.7 * glance, 0.08 + 0.31 * breath + 0.31 * watch, blink, focus)
 	mood = Vector3(trapped, cheering + temper.z, reaching)
-	hat.rotation = Vector3(-0.076 * moving + 0.046 * bounce, 0.026 * glance, 0.02 - 0.037 * swing)
+	hat.rotation = Vector3(-0.076 * moving + 0.046 * bounce, 0.026 * glance, 0.052 - 0.037 * swing)
 	var grasp := clampf(0.64 + 0.45 * moving - 0.63 * trapped - 0.56 * reaching, 0.03, 1.0)
 	for index in 2:
 		var side := index * 2 - 1

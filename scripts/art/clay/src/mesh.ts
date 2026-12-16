@@ -20,6 +20,7 @@ export class Mesh {
   phase: number[] = []
   uv: number[] = []
   index: number[] = []
+  readonly pinned = new Map<number, Vector3>()
 
   get count() {
     return this.phase.length
@@ -101,6 +102,7 @@ export class Mesh {
       this.normal[i + 1] = n[i + 1] / l
       this.normal[i + 2] = n[i + 2] / l
     }
+    this.pinned.forEach((normal, i) => normal.toArray(this.normal, i * 3))
     return this
   }
 }

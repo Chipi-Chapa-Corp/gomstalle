@@ -120,7 +120,7 @@ func _draw_face(index: int, center: Vector2) -> void:
 		draw_style_box(_halo, frame.grow(-2))
 	draw_style_box(get_theme_stylebox("normal", &"TileChosen" if player else &"Button"), frame.grow(-3))
 	var caught := _captive[index]
-	Portrait.draw(self, center + Vector2(0, 5), diameter - 11, _hats[index], _time + index * 2.67, caught)
+	Portrait.draw(self, center, diameter - 10, _hats[index], _time + index * 2.67, caught)
 	var mark := center + Vector2(29, 27)
 	draw_circle(mark, 11, DawnTheme.INK, true, -1, true)
 	draw_circle(mark, 9, DawnTheme.BRASS, true, -1, true)

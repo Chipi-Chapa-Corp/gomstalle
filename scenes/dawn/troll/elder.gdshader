@@ -27,6 +27,7 @@ const int CRYSTAL = 88;
 const int FIRE = 96;
 const int ELDER_KIN = 0;
 const int CRAG_KIN = 1;
+const vec3 SKYLIGHT = vec3(0.02, 0.06, 0.16);
 
 vec3 scatter(vec3 cell) {
 	vec3 seed = fract(cell * vec3(0.1031, 0.11369, 0.13787));
@@ -308,10 +309,13 @@ void fragment() {
 	}
 	ALBEDO = surface;
 	NORMAL = relief(VERTEX, NORMAL, cut, angularity);
+	float open_sky = 0.5 + 0.5 * (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+	float graze = pow(1.0 - max(0.0, dot(NORMAL, VIEW)), 3.0);
+	vec3 sheen = SKYLIGHT * open_sky * (1.0 - stone) * (0.9 * surface + (1.0 - roughness) * (0.16 + 0.6 * graze));
 	SPECULAR = 0.35;
 	RIM = 0.14 * (1.0 - stone);
 	RIM_TINT = 0.74;
 	ROUGHNESS = roughness;
 	METALLIC = metal;
-	EMISSION = glow;
+	EMISSION = glow + sheen;
 }

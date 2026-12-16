@@ -16,6 +16,8 @@ const CROWN_REACH := 1.75
 const SAMPLES := 16
 const WIDTH := 0.25
 const PITCH := 0.09
+const SAG := 0.05
+const SHOULDER := 2.45
 const LEVELS := 17
 const DAMPING := 8.0
 const FREQUENCY := 11.0
@@ -188,7 +190,8 @@ func _trace(axis: Vector2, delta: float) -> float:
 					if fingers and point.y < -0.40:
 						continue
 					rays[index] = (pose * point).x
-					samples[column] = maxf(samples[column], rays[index])
+					if ray.y < SHOULDER:
+						samples[column] = maxf(samples[column], rays[index])
 	var depth := 0.0
 	for column in SAMPLES:
 		if samples[column] <= -1.85:
@@ -216,7 +219,8 @@ func _trace(axis: Vector2, delta: float) -> float:
 			if point.y < 1.35 or point.y > 2.81 or point.x < -1.9 or absf(point.z) >= 2.0:
 				continue
 			var column := floori(point.z / WIDTH + 8.0)
-			samples[column] = maxf(samples[column], point.x)
+			if point.y < SHOULDER:
+				samples[column] = maxf(samples[column], point.x)
 			var from_stem := Vector2(point.x, point.z).length()
 			occupied = occupied or from_stem < FOOTPRINT
 			if grazing and from_stem < CROWN_REACH:
@@ -229,9 +233,10 @@ func _trace(axis: Vector2, delta: float) -> float:
 			return 0.0
 		depth = maxf(flex.z / LEAN, 0.001)
 	for i in SAMPLES:
-		var neighbor := maxf(samples[maxi(i - 1, 0)], samples[mini(i + 1, SAMPLES - 1)])
-		var side := maxf(samples[maxi(i - 2, 0)], samples[mini(i + 2, SAMPLES - 1)])
-		var target := maxf(samples[i], maxf(neighbor - 0.045, side - 0.215)) + 0.105
+		var target := -2.0
+		for j in SAMPLES:
+			target = maxf(target, samples[j] - SAG * (i - j) * (i - j))
+		target += 0.105
 		profile[i] = maxf(target, profile[i] - delta * 4.5) if flex.w > 0.15 else target
 	return depth
 

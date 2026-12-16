@@ -73,30 +73,20 @@ void fold(inout vec3 point, inout vec3 normal) {
 	float first = limit_at(index);
 	float second = limit_at(index + 1);
 	float limit = mix(first, second, smoothstep(0.0, 1.0, phase));
-	float incline = (second - first) * 24.0 * phase * (1.0 - phase);
 	float side = dot(point, across);
 	float reach = dot(point, direction);
 	float overlap = limit + sqrt(max(0.0, 2.25 - side * side));
-	float nominal = clamp(overlap, 0.02, 0.42);
-	float hinge = min(limit + 0.1 + nominal, 0.05);
+	float give = clamp(overlap, 0.02, 0.42) + 0.1;
+	float hinge = min(limit + give, 0.05);
+	give = max(hinge - limit, 0.08);
 	float run = max(0.0, hinge - reach);
-	float radius = min(nominal, max(hinge - limit - 0.1, 0.08));
-	float loose = radius / max(flex.w, 0.001);
-	float angle = min(run / loose, 2.4);
-	float c = cos(angle);
-	float s = sin(angle);
-	float layer = local.y - 1.52;
-	float furled = mix(layer, layer * loose / (loose + max(layer, 0.0)), smoothstep(0.0, 1.0, angle));
-	if (run > 0.0) {
-		float straight = max(0.0, run - angle * loose);
-		point += direction * (hinge - reach + s * (furled - loose) - c * straight);
-		point.y += loose * (1.0 - c) + furled * c - layer + s * straight;
-	}
+	float crush = give * (1.0 - exp(-run / give));
+	float bulge = (run - crush) * flex.w;
+	point += direction * bulge;
+	point.y += 0.34 * bulge * smoothstep(-0.1, 0.5, local.y - 1.52);
 	float along = dot(normal, direction);
-	float face = c * along + s * normal.y;
-	normal.y = c * normal.y - s * along;
-	normal += direction * (face - along);
-	normal = normalize(normal + across * (incline * (along - face)));
+	normal += direction * along * (1.0 / mix(1.0, max(exp(-run / give), 0.12), flex.w) - 1.0);
+	normal = normalize(normal);
 }
 
 void arch(inout vec3 point, inout vec3 normal) {

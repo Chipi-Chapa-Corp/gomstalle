@@ -179,7 +179,7 @@ func _bracken(plant: Canopy, origin: Vector3, count: int, size: float, fiddlehea
 			var point := foot.lerp(origin + axis * reach, pow(along, 1.68))
 			point += Vector3.UP * height * sin(turn * along) + side * twist * along * along
 			spine.append(point)
-		_stem(plant, spine, 0.016, tint.lerp(GILT, 0.64))
+		_stem(plant, spine, 0.01, tint.lerp(GILT, 0.3))
 		for step in range(2, 15):
 			var along := step / 15.0
 			var forward := spine[step].direction_to(spine[step + 1])

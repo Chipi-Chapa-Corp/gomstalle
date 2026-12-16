@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
 import { Vector3 } from 'three'
 import { Mesh, surfaceNet, v3, type Rgb } from './mesh'
+import { pack } from './pack'
 import type { Field, Triple } from './field'
 import type { Strand } from './strand'
 import { thin } from './thin'
@@ -213,18 +213,7 @@ export class Model {
     })
     const { shape, count, levels } = thin({ position, normal, color, rest, uv: Float32Array.from(this.uv), bones, weights, ...Object.fromEntries(moved) }, index.slice(0, faces), finest, least)
     const chunks = { ...shape, ...Object.fromEntries(levels.map((level, i) => [`index${i}`, level.index])) }
-    mkdirSync('out', { recursive: true })
-    const at: Record<string, [number, number]> = {}
-    let size = 0
-    const parts: Buffer[] = []
-    for (const [key, data] of Object.entries(chunks)) {
-      const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
-      at[key] = [size, bytes.length]
-      size += bytes.length
-      parts.push(bytes)
-    }
-    writeFileSync(`out/${name}.bin`, Buffer.concat(parts))
-    writeFileSync(`out/${name}.json`, JSON.stringify({ count, at, shapes: moods.length, errors: levels.map((level) => level.error) }))
+    pack(name, chunks, { count, shapes: moods.length, errors: levels.map((level) => level.error) })
     console.log(`${name}: ${n} -> ${count} vertices, ${faces / 3} -> ${levels.map((level) => `${level.index.length / 3}@${level.error.toFixed(2)}`).join(' ')}`)
   }
 }

@@ -69,7 +69,7 @@ float surface_height(vec2 point, vec2 pressure, sampler2D pattern) {
 	float swell = textureLod(pattern, point * 0.217, 1.0).r;
 	vec2 warp = vec2(textureLod(pattern, point * 0.9, 2.0).r, textureLod(pattern, point.yx * 0.9 + 0.37, 2.0).r) - 0.5;
 	float heap = clods(point * 5.5 + warp);
-	float loose = -0.012 + 0.055 * (swell - 0.5) + heap * (0.018 + 0.038 * smoothstep(0.35, 0.7, swell));
+	float loose = -0.012 + 0.055 * (swell - 0.5) + heap * (0.005 + 0.012 * smoothstep(0.35, 0.7, swell));
 	float packed = -0.052 + 0.01 * (swell - 0.5);
 	return strength * (mix(loose, packed, pressure.x) + pressure.y * (0.042 + 0.07 * heap));
 }

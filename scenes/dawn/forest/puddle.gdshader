@@ -17,15 +17,17 @@ void vertex() {
 	world = VERTEX;
 }
 
-vec3 mirrored(vec3 start, vec3 ray, mat4 project, mat4 unproject) {
+vec3 mirrored(vec3 start, vec3 ray, mat4 project, mat4 unproject, vec3 heaven) {
 	float stride = 0.06;
 	vec3 point = start;
 	vec2 spot = vec2(0.5);
+	float lost = 0.0;
 	for (int step = 0; step < STEPS; step++) {
 		point += ray * stride;
 		vec4 clip = project * vec4(point, 1.0);
 		vec2 next = clip.xy / clip.w * 0.5 + 0.5;
 		if (clip.w <= 0.0 || next.x < 0.0 || next.x > 1.0 || next.y < 0.0 || next.y > 1.0) {
+			lost = 1.0;
 			break;
 		}
 		spot = next;
@@ -36,7 +38,8 @@ vec3 mirrored(vec3 start, vec3 ray, mat4 project, mat4 unproject) {
 		}
 		stride *= 1.33;
 	}
-	return textureLod(screen, spot, 0.0).rgb;
+	vec2 margin = min(spot, 1.0 - spot);
+	return mix(textureLod(screen, spot, 0.0).rgb, heaven, max(lost, 1.0 - smoothstep(0.0, 0.12, min(margin.x, margin.y))));
 }
 
 void fragment() {
@@ -54,8 +57,6 @@ void fragment() {
 	float facing = clamp(dot(VIEW, surface), 0.0, 1.0);
 	vec3 ray = reflect(-VIEW, surface);
 	vec3 rise = (INV_VIEW_MATRIX * vec4(ray, 0.0)).xyz;
-	vec2 crowns = point + rise.xz / max(rise.y, 0.2) * 3.0;
-	float gap = smoothstep(0.42, 0.66, 0.65 * textureLod(grain, crowns * 0.05, 2.0).r + 0.35 * textureLod(grain, crowns.yx * 0.17, 3.0).r);
-	ALBEDO = mirrored(VERTEX, ray, PROJECTION_MATRIX, INV_PROJECTION_MATRIX) * 1.15 + air * 1.5 * gap;
+	ALBEDO = mirrored(VERTEX, ray, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, air * mix(0.9, 0.45, clamp(rise.y, 0.0, 1.0)));
 	ALPHA = shore * near * (0.2 + 0.76 * pow(1.0 - facing, 1.6));
 }

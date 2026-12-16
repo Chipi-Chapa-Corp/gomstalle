@@ -2,9 +2,12 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords;
 
 #include "res://scenes/dawn/meadow/pressure.gdshaderinc"
-#include "res://scenes/dawn/materials/stains.gdshaderinc"
+#include "res://scenes/dawn/flora/flora.gdshaderinc"
 #include "res://scenes/dawn/forest/pools.gdshaderinc"
 
+uniform sampler2D clay : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D litter : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D moss : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D meadow_shade : hint_default_white, repeat_disable, filter_linear_mipmap;
 varying vec3 world;
 varying float contact;
@@ -21,60 +24,93 @@ void vertex() {
 	contact = 1.0 - 0.81 * player_contact.z * falloff * falloff * falloff;
 }
 
-float ground_height(vec2 point, float fineness) {
-	vec2 pressure = soil_pressure(trail_at(point));
-	return surface_height(point, pressure, grain) + 0.009 * fineness * clods(point * 15.0) * (1.0 - 0.92 * pressure.x);
+float ground_height(vec2 point) {
+	return surface_height(point, soil_pressure(trail_at(point)), grain);
+}
+
+float lateral(float cover) {
+	return 0.05 + 2.05 * (0.5 - sin(asin(clamp(2.0 * cover - 1.0, -1.0, 1.0)) / 3.0));
+}
+
+vec4 twice(sampler2D sheet, vec2 point, float weight) {
+	return mix(texture(sheet, point), texture(sheet, mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * point * 0.63 + 0.37), smoothstep(0.35, 0.65, weight));
+}
+
+float rutted(float across) {
+	float rut = (across - 0.52) / 0.115;
+	return exp(-rut * rut);
 }
 
 void fragment() {
 	vec2 point = world.xz;
-	float footprint = sqrt(abs(determinant(mat2(dFdx(point), dFdy(point)))));
-	vec2 crosswise = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * point;
-	float broad = texture(grain, point * 0.021).r;
-	float patch;
-	float brim = basin(point, COLOR.r, patch);
-	float tuft = texture(grain, point * 0.363 + 0.073 * patch).r;
+	float away = length(VERTEX);
+	vec3 slope = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	vec4 broad = texture(noise, point / 11.0);
+	vec4 close = texture(noise, point / 2.7);
+	vec4 vast = texture(noise, point / 47.0);
 	vec4 imprint = trail_at(point);
 	vec2 pressure = soil_pressure(imprint);
 	float compact = pressure.x;
-	float displaced = pressure.y;
-
-	float span = clamp(footprint * 1.5, 0.014, 0.08);
-	float fineness = 1.0 - smoothstep(0.008, 0.024, footprint);
-	float level = ground_height(point, fineness);
-	vec2 tilt = vec2(ground_height(point + vec2(span, 0.0), fineness), ground_height(point + vec2(0.0, span), fineness)) - level;
-	tilt /= span;
-
-	float wear = COLOR.r + 0.4 * (patch - 0.5) + 0.34 * (tuft - 0.5);
-	Stain bed = stain_flat(STAIN_EARTH, point * 0.43);
-	Stain far = stain_flat(STAIN_EARTH, crosswise * 0.137);
-	bed.color *= mix(vec3(1.0, 0.96, 1.02), vec3(1.75, 1.66, 1.5), 0.6 * far.height + 0.4 * broad);
-	bed.color = mix(bed.color, bed.color * vec3(0.82, 0.74, 0.78), compact);
-	bed.tilt *= 1.0 - 0.75 * compact;
-
-	float depth = brim - level - 0.03 * (bed.height - 0.5);
-	float water = smoothstep(-0.001, 0.004, depth);
-	float damp = max(smoothstep(-0.055, 0.0, depth), 0.55 * compact);
-
-	float growth = smoothstep(-0.12, 0.2, 0.2 + 0.5 * (broad - 0.5) + 0.5 * (tuft - 0.5) - wear) * (1.0 - compact) * (1.0 - damp);
-	if (growth > 0.0) {
-		Stain moss = stain_flat(STAIN_MOSS, point * 0.71);
-		moss.color *= mix(vec3(0.62, 0.8, 0.86), vec3(1.16, 1.06, 0.72), 0.5 * patch + 0.5 * tuft);
-		moss.tilt *= 0.6;
-		moss.open = mix(moss.open, 1.0, 0.4);
-		bed = mix_stain(bed, moss, grown(growth, bed.height, moss.height));
+	float patch;
+	float brim = basin(point, COLOR.r, patch);
+	vec2 tilt = vec2(0.0);
+	if (imprint.z > 0.0) {
+		float span = clamp(away * 0.004, 0.014, 0.08);
+		tilt = (vec2(ground_height(point + vec2(span, 0.0)), ground_height(point + vec2(0.0, span))) - ground_height(point)) / span;
 	}
+
+	float across = lateral(COLOR.r);
+	float road = smoothstep(0.3, -0.24, across - 0.92 + (broad.r - 0.5) * 0.95 + (close.g - 0.5) * 0.5);
+	float rut = rutted(across + 0.04 * (close.r - 0.5)) * road;
+	float lip = (exp(-pow((across - 0.72) / 0.07, 2.0)) + exp(-pow((across - 0.33) / 0.07, 2.0))) * road;
+	vec4 bare = twice(clay, point / 2.2, broad.g);
+	vec4 fallen = twice(litter, point / 1.9, broad.b);
+	vec4 pelt = twice(moss, point / 1.15, broad.g);
+	float growth = smoothstep(0.3, 0.6, broad.g * 0.55 + vast.r * 0.5 + 0.06 - 0.16 * COLOR.b);
+	vec4 bed = mix(fallen, pelt, smoothstep(-0.12, 0.12, growth - 0.5 + 0.35 * (pelt.a - fallen.a)));
+	bed.rgb = mix(bed.rgb, mix(vec3(0.045, 0.07, 0.02), vec3(0.12, 0.13, 0.04), vast.r) * (0.6 + 0.8 * broad.r), 0.4);
+	float edge = smoothstep(0.3, 0.7, clamp(road + 0.5 * (bare.a - bed.a) * (1.0 - abs(road * 2.0 - 1.0)), 0.0, 1.0));
+	edge = max(edge, compact);
+	bare.rgb *= mix(vec3(1.02, 1.1, 1.22), vec3(1.72, 1.68, 1.6), smoothstep(0.35, 0.7, broad.r + 0.2 * (close.g - 0.5)));
+	bare.rgb *= 1.0 - 0.52 * rut * smoothstep(0.2, 0.6, close.r + 0.3) + 0.14 * lip;
+	vec3 color = mix(bed.rgb, bare.rgb, edge);
+	float height = mix(bed.a * 1.2, bare.a, edge);
+	float steep = smoothstep(0.82, 0.62, slope.y + 0.12 * (close.r - 0.5));
+	color = mix(color, vec3(0.12, 0.115, 0.11) * (0.5 + broad.r) * (0.6 + 0.8 * close.g), steep);
+
+	float depth = brim - world.y;
+	float water = smoothstep(-0.001, 0.004, depth);
+	float damp = max(smoothstep(-0.03, 0.0, depth), 0.55 * compact);
 	float shadow = texture(meadow_shade, 0.5 + 0.5 * point / FIELD).r;
 	shadow = mix(shadow, 1.0, 0.84 * imprint.z);
 	vec2 margin = abs(point) - FIELD;
 	shadow = mix(shadow, 1.0, smoothstep(-0.05, 0.05, max(margin.x, margin.y)));
-	vec3 ground = bed.color * bed.open * shadow * COLOR.g * (1.0 - 0.38 * COLOR.b);
-	ground *= mix(0.8 + 0.3 * smoothstep(-0.03, 0.05, level), 1.0, compact);
-	ground *= 1.0 + 0.45 * displaced;
-	ground *= mix(vec3(1.0), vec3(0.5, 0.46, 0.5), damp);
-	vec3 slope = (bed.tilt - vec3(tilt.x, 0.0, tilt.y)) * (1.0 - 0.6 * water);
-	NORMAL = lean(NORMAL, (VIEW_MATRIX * vec4(slope, 0.0)).xyz, 1.0);
-	ALBEDO = ground * (1.0 - 0.45 * water);
-	ROUGHNESS = mix(mix(bed.rough, 0.42, damp), 0.2, water);
-	SPECULAR = 0.22 + 0.2 * damp;
+	color *= shadow * COLOR.g * (1.0 - 0.38 * COLOR.b) * (1.0 - 0.45 * damp) * (1.0 + 0.45 * pressure.y);
+
+	float fade = smoothstep(18.0, 5.0, away) * (1.0 - 0.6 * damp);
+	vec3 relief = vec3(0.0);
+	if (fade > 0.01) {
+		const vec2 NUDGE = vec2(0.006, 0.0);
+		vec3 rise;
+		if (edge > 0.5) {
+			rise = vec3(texture(clay, point / 2.2).a, texture(clay, (point + NUDGE.xy) / 2.2).a, texture(clay, (point + NUDGE.yx) / 2.2).a);
+		} else if (growth > 0.5) {
+			rise = vec3(texture(moss, point / 1.15).a, texture(moss, (point + NUDGE.xy) / 1.15).a, texture(moss, (point + NUDGE.yx) / 1.15).a);
+		} else {
+			rise = vec3(texture(litter, point / 1.9).a, texture(litter, (point + NUDGE.xy) / 1.9).a, texture(litter, (point + NUDGE.yx) / 1.9).a);
+		}
+		relief.xz = (rise.xx - rise.yz) / NUDGE.x * 0.022 * fade * abs(edge * 2.0 - 1.0);
+	}
+	float groove = (rutted(across + 0.05) - rutted(across - 0.05)) * 0.5;
+	vec2 outward = vec2(dFdx(across), dFdy(across));
+	vec3 rightward = dFdx(VERTEX), downward = dFdy(VERTEX);
+	vec3 bank = (rightward * outward.x / max(dot(rightward, rightward), 0.0000001) + downward * outward.y / max(dot(downward, downward), 0.0000001));
+	bank *= min(1.0, 1.0 / max(length(bank), 0.0001));
+	vec3 lean = (VIEW_MATRIX * vec4(relief - vec3(tilt.x, 0.0, tilt.y), 0.0)).xyz + bank * groove * road;
+	NORMAL = normalize(NORMAL + lean * (1.0 - 0.6 * water));
+	ALBEDO = color * (1.0 - 0.45 * water);
+	ROUGHNESS = mix(mix(0.85, 0.42, damp), 0.2, water);
+	SPECULAR = 0.15 + 0.27 * damp;
+	AO = min(1.0, mix(1.0, 0.55 + 0.6 * height, 0.75 * fade) * mix(0.72, 1.0, edge));
+	AO_LIGHT_AFFECT = 0.5;
 }

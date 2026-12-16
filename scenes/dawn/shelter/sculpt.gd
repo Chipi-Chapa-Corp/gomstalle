@@ -19,6 +19,7 @@ var phase: float
 var maturity: float
 var surface := SurfaceTool.new()
 var count := 0
+var crowns: Array[Vector4] = []
 
 func build(key: Vector2i, material: ShaderMaterial) -> ArrayMesh:
 	random.seed = key.x * 159 + key.y
@@ -34,7 +35,9 @@ func build(key: Vector2i, material: ShaderMaterial) -> ArrayMesh:
 		2: _tree()
 		3: _stone()
 	surface.generate_normals()
-	return Bole.levels(surface.commit())
+	var mesh := Bole.levels(surface.commit())
+	mesh.set_meta(&"crowns", crowns)
+	return mesh
 
 func _point(position: Vector3, color: Color, style: int = PLAIN, uv := Vector2.ZERO, light := 0.0) -> void:
 	surface.set_color(color)
@@ -116,8 +119,8 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 	var steps := 104 if large else 17
 	var lean := _radial(angle) * (0.239 - 0.09 * maturity if large else random.randf_range(0.11, 0.54))
 	var width := 1.0 if large else random.randf_range(0.49, 0.89)
-	var stalk := Color("ce9b66") if large else Color("ffc47a")
-	var cap := Color("9d1c1e").lerp(Color("db6029"), 0.65 * maturity + 0.32 * random.randf())
+	var stalk := Color("e2c6a0") if large else Color("ffc47a")
+	var cap := Color("a3161a").lerp(Color("c93a1c"), 0.65 * maturity + 0.32 * random.randf())
 	var trunk := [
 		Vector2(0.55, -0.14), Vector2(0.55, 0.039), Vector2(0.502, 0.19), Vector2(0.414, 0.36),
 		Vector2(0.365, 0.57), Vector2(0.337, 0.78), Vector2(0.297, 0.97), Vector2(0.268, 1.12),
@@ -126,8 +129,8 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 	for row in trunk.size():
 		var radius_height: Vector2 = trunk[row]
 		var height := radius_height.y
-		var shade := stalk.lerp(Color("57402c"), clampf(1.0 - height * 2.30, 0, 1))
-		shade = shade.lerp(Color("573221"), smoothstep(0.78, 1.09, height) * 0.72)
+		var shade := stalk.lerp(Color("94734f"), clampf(1.0 - height * 2.30, 0, 1))
+		shade = shade.lerp(Color("a87c52"), smoothstep(0.78, 1.09, height) * 0.5)
 		shade = shade.lerp(Color("ffb757"), smoothstep(1.12, 1.49, height))
 		for column in steps + 1:
 			var turn := column * TAU / steps
@@ -141,7 +144,7 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 	if large:
 		_collar(lean)
 	var center := base + _stalk(lean, 1.54) * size
-	var height_scale := lerpf(0.777, 0.58, maturity) if large else lerpf(1.12, 0.61, maturity)
+	var height_scale := lerpf(1.12, 0.92, maturity) if large else lerpf(1.12, 0.61, maturity)
 	var gill_steps := 180 if large else steps
 	var gill_rows := 10 if large else 3
 	for row in gill_rows:
@@ -154,7 +157,7 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 			var rib := smoothstep(0.1, 1.0, flute) * (0.81 + 0.19 * cos(turn * 18))
 			var arc := sin(length * PI)
 			var height := -0.051 + 0.075 * arc - rib * arc * 0.107
-			turn += arc * (0.028 * sin(turn * 13 + angle) + 0.034 * sin(length * TAU))
+			turn += arc * (0.006 * sin(turn * 13 + angle) + 0.008 * sin(length * TAU))
 			var point := _cap_point(turn, radius, height, angle)
 			var shade := Color("ffb452").lerp(Color("d47737"), rib * 0.49)
 			var glow := lerpf(2.07, 0.67, length) * (1.0 - 0.64 * rib)
@@ -165,7 +168,7 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 	var freckles := 0.5 + 0.5 * sin(angle * 4.93 + size * 11.6)
 	for row in rows:
 		var pitch := (row - 3.0) * PI * 0.5 / (rows - 4.0)
-		var shade := cap.lerp(Color("5b1d1c"), 0.69 * (1.0 - smoothstep(-0.15, 0.61, pitch)))
+		var shade := cap.lerp(Color("c8401c"), 0.5 * (1.0 - smoothstep(-0.15, 0.4, pitch)))
 		for column in steps + 1:
 			var turn := column * TAU / steps
 			var point := _pileus(turn, pitch, angle, height_scale)
@@ -173,7 +176,7 @@ func _mushroom(base: Vector3, size: float, angle: float, large: bool) -> void:
 				var radius: float = [1.56, 1.606, 1.654][row]
 				var height: float = [0.0, -0.067, -0.038][row]
 				point = _cap_point(turn, radius, height, angle)
-				shade = [Color("c27840"), Color("aa5831"), Color("7a3726")][row]
+				shade = [Color("e08a42"), Color("cf5a28"), Color("b93a1e")][row]
 			var uv := Vector2(float(column) / steps + angle / TAU, pitch)
 			shade.a = freckles
 			_point(center + point * size * Vector3(width, 1, width), shade, CROWN if large else CAP, uv)
@@ -241,21 +244,22 @@ func _pileus(turn: float, pitch: float, angle: float, scale: float) -> Vector3:
 
 func _wart(center: Vector3, turn: float, pitch: float, size: float, scale: float) -> void:
 	var normal := (_radial(turn) * cos(pitch) + Vector3.UP * sin(pitch) * 1.67).normalized()
-	var tint := Color("f5dba7").lerp(Color("bf915c"), random.randf() * 0.74 + maturity * 0.21)
-	var distort := random.randf_range(0.48, 1.17)
+	var tint := Color("f7e6c4").lerp(Color("d9bb8a"), random.randf() * 0.6 + maturity * 0.15)
+	var distort := random.randf_range(0.7, 1.05)
 	var twist := random.randf() * TAU
-	for row in 5:
-		var radius: float = [1.0, 0.98, 0.86, 0.5, 0.0][row]
-		var lift: float = [-0.02, 0.014, 0.032, 0.04, 0.043][row]
-		for column in 14:
-			var offset := column * TAU / 14
-			var extent := radius * size * (1.0 + 0.21 * sin(offset * 3 + twist) + 0.093 * cos(offset * 5))
+	var columns := 12 if size < 0.05 else 24
+	for row in 7:
+		var radius: float = [1.0, 1.02, 0.97, 0.84, 0.62, 0.33, 0.0][row]
+		var lift: float = [-0.02, 0.012, 0.03, 0.047, 0.06, 0.068, 0.07][row]
+		for column in columns:
+			var offset := column * TAU / columns
+			var extent := radius * size * (1.0 + 0.1 * sin(offset * 3 + twist) + 0.04 * cos(offset * 5))
 			var angle := turn + (cos(offset) + 0.32 * sin(offset) * cos(twist)) * extent / (1.67 * cos(pitch))
 			var level := pitch + sin(offset) * extent * distort / (1.0 + 0.52 * sin(pitch))
 			var point := _pileus(angle, level, phase, scale) + normal * lift * (0.61 + 3.67 * size)
 			_point(center + point, tint.darkened(0.31 * pow(radius, 5)), WART)
 		if row:
-			_band(14)
+			_band(columns)
 
 func _log() -> void:
 	const RIBS := 15
@@ -507,7 +511,7 @@ func _tree() -> void:
 		center += lean * (0.87 * sin(7 * climb + 0.64) * climb)
 		trunk.append(center)
 		widths.append(1.13 + 0.13 * cos(climb * 10) - climb * climb * 0.91)
-	_limb(trunk, widths, 26, 6, true, Vector3.ZERO, 0.15)
+	_limb(trunk, widths, 26, 6, true, Vector3.ZERO, 0.06)
 	for root in 3:
 		var rotation := Basis(Vector3.UP, root * TAU / 3)
 		var fern_side := -1 if (root + int(phase)) % 2 else 1
@@ -520,7 +524,7 @@ func _tree() -> void:
 		]
 		for step in path.size():
 			path[step] = rotation * path[step]
-		_limb(path, [0.49, 0.62, 0.57, 0.55, 0.46, 0.48, 0.38, 0.24, 0.12], 13, 6, false, rotation.z, 0.16)
+		_limb(path, [0.49, 0.62, 0.57, 0.55, 0.46, 0.48, 0.38, 0.24, 0.12], 13, 6, false, rotation.z, 0.06)
 		var spur: Array[Vector3] = [
 			Vector3(0.26, 3.45, 0.46), Vector3(0.33, 2.67, 1.08),
 			Vector3(-0.24, 2.07, 1.71), Vector3(-0.78, 1.58, 1.79),
@@ -529,7 +533,7 @@ func _tree() -> void:
 		]
 		for step in spur.size():
 			spur[step] = rotation * spur[step]
-		_limb(spur, [0.38, 0.43, 0.45, 0.43, 0.46, 0.42, 0.31, 0.13], 12, 6, false, rotation.z, 0.16)
+		_limb(spur, [0.38, 0.43, 0.45, 0.43, 0.46, 0.42, 0.31, 0.13], 12, 6, false, rotation.z, 0.06)
 		_limb([path[4], path[5] + rotation * Vector3(0.31, 0.14, -0.09), rotation * Vector3(1.89, 0.31, 1.78), rotation * Vector3(2.24, 0.07, 2.04), rotation * Vector3(2.87, -0.16, 2.01)], [0.25, 0.31, 0.29, 0.15, 0.07], 6, 3)
 		_limb([spur[4], rotation * Vector3(-0.95, 0.49, 2.06), rotation * Vector3(-0.82, 0.23, 2.44), rotation * Vector3(-0.93, 0.08, 2.7), rotation * Vector3(-0.78, -0.18, 3.27)], [0.25, 0.29, 0.24, 0.16, 0.08], 6, 3)
 		_limb([spur[3], rotation * Vector3(-1.21, 1.52, 1.67), rotation * Vector3(-1.49, 0.98, 1.49), rotation * Vector3(-1.24, 0.61, 1.23), rotation * Vector3(-1.18, -0.26, 1.09)], [0.25, 0.28, 0.24, 0.21, 0.11], 7, 3)
@@ -542,7 +546,7 @@ func _tree() -> void:
 				var point := Vector3((0.23 + 0.86 * sin(sweep * 1.97)) * side + braid * 0.19, 2.48 - sweep * 2.64, 1.44 + 0.91 * sweep + 0.18 * cos(sweep * TAU * 1.42 + phase))
 				vine.append(rotation * point)
 				depth.append(0.136 + 0.035 * braid)
-			_limb(vine, depth, 4)
+			_limb(vine, depth, 4, 3)
 			var shoulder := path[3] if side > 0 else spur[3]
 			var face := shoulder + rotation.z * (0.47 if side > 0 else 0.36)
 			for runner in random.randi_range(0, 3):
@@ -574,9 +578,9 @@ func _tree() -> void:
 		var twist := direction.cross(Vector3.UP) * random.randf_range(-1, 1)
 		var stem := origin + direction * random.randf_range(2.31, 3.32) + Vector3.UP * 2.17 + twist
 		var elbow := origin + direction * 1.45 + Vector3.UP * 0.74
-		_limb([origin, origin + direction * 0.87 + Vector3.UP * 0.28, elbow, stem - Vector3.UP * 0.98, stem], [0.58, 0.48, 0.36, 0.25, 0.13], 8, 4, false, Vector3.ZERO, 0.14)
+		_limb([origin, origin + direction * 0.87 + Vector3.UP * 0.28, elbow, stem - Vector3.UP * 0.98, stem], [0.58, 0.48, 0.36, 0.25, 0.13], 8, 4, false, Vector3.ZERO, 0.05)
 		var twig := stem - direction * 1.14 - twist + Vector3.UP * 0.76
-		_limb([elbow, twig - Vector3.UP * 0.71, twig], [0.29, 0.24, 0.12], 5)
+		_limb([elbow, twig - Vector3.UP * 0.71, twig], [0.29, 0.24, 0.12], 5, 4)
 		_crown(stem, 1.87)
 		_crown(twig, 1.41)
 	_crown(trunk.back(), 2.18)
@@ -585,6 +589,8 @@ func _limb(path: Array[Vector3], radii: Array[float], ribs: int, precision := 1,
 	var axis := Vector3.BACK
 	var mantle: Array[Transform3D] = []
 	var distance := 0.0
+	var wraps := maxi(1, roundi(ribs * 0.156))
+	var weave := 0.0
 	var tint := Color("754b36").lerp(Color("5a4138"), random.randf())
 	var last := path.size() - 1
 	var previous := path.front() as Vector3
@@ -598,9 +604,10 @@ func _limb(path: Array[Vector3], radii: Array[float], ribs: int, precision := 1,
 		var tangent := (path[segment + 1] - before).lerp(after - path[segment], offset).normalized()
 		var right := tangent.cross(axis).normalized()
 		axis = right.cross(tangent)
-		distance += previous.distance_to(center)
-		previous = center
 		var girth := lerpf(radii[segment], radii[segment + 1], offset)
+		distance += previous.distance_to(center)
+		weave += previous.distance_to(center) * wraps / (TAU * girth)
+		previous = center
 		if facing != Vector3.ZERO and center.y < 2.84 and center.y > 1.07:
 			var outward := (facing + Vector3.UP * 0.58).slide(tangent).normalized()
 			mantle.append(Transform3D(Basis(tangent, outward, tangent.cross(outward)).scaled(Vector3.ONE * girth), center))
@@ -623,7 +630,7 @@ func _limb(path: Array[Vector3], radii: Array[float], ribs: int, precision := 1,
 			if carve > 0.0:
 				var lichen := smoothstep(0.06, 0.2, growth.get_noise_3dv(point * 0.75)) * (1.0 - wood.y)
 				color = Bole.SHADED.lerp(Bole.BARK, clampf(wood.x + 0.45, 0.0, 1.0)).lerp(Bole.LICHEN, lichen * 0.9)
-			_point(point, color.darkened(shadow), BARK, Vector2(turn * maxi(1, roundi(ribs * 0.156)), distance), glow)
+			_point(point, color.darkened(shadow), BARK, Vector2(turn * wraps, weave), glow)
 		if row:
 			_band(ribs * 4 + 1, false)
 	if mantle:
@@ -717,29 +724,7 @@ func _fern(base: Vector3, direction: Vector3, size: float) -> void:
 		_blade(origin, origin + (along - Vector3.UP * height) * length * 0.16, Vector3.UP, length * 0.028, tint, PINNA)
 
 func _crown(center: Vector3, size: float) -> void:
-	var color := Color("2c5138").lerp(Color("77813a"), random.randf())
-	var volume := Vector3(1, 0.62, 1) * size
-	for cluster in roundi(size * 15.0):
-		var direction := Vector3(random.randfn(), random.randfn(), random.randfn()).normalized()
-		var heart := center + volume * direction * random.randf_range(0.45, 1.0)
-		var shade := color.darkened(random.randf_range(0.0, 0.3) - 0.14 * direction.y)
-		if random.randf() < 0.045:
-			shade = Color("9a6a2c")
-		for leaf in 9:
-			var axis := _radial(leaf * 2.4 + cluster) + Vector3.UP * random.randf_range(-0.7, 0.25) + direction * 0.5
-			var base := heart + axis * random.randf_range(0.02, 0.16)
-			_lobed(base, base + axis.normalized() * random.randf_range(0.25, 0.42), random.randf_range(0.11, 0.17), shade)
-
-func _lobed(base: Vector3, tip: Vector3, width: float, color: Color) -> void:
-	var along := tip - base
-	var across := along.cross(Vector3.UP).normalized() * width
-	var lift := across.cross(along).normalized() * width * 0.3
-	var middle := count
-	_point(base + along * 0.5 + lift, color.lightened(0.08), SKY_LEAVES)
-	for corner in Bole.LEAF:
-		_point(base + along * corner.y + across * corner.x, color.darkened(0.28 - 0.34 * corner.y), SKY_LEAVES, corner)
-	for corner in Bole.LEAF.size():
-		_triangle(middle, middle + 1 + corner, middle + 1 + (corner + 1) % Bole.LEAF.size())
+	crowns.append(Vector4(center.x, center.y, center.z, size))
 
 func _stone() -> void:
 	var tint := Color("61697d").lerp(Color("897d79"), random.randf() * 0.68)

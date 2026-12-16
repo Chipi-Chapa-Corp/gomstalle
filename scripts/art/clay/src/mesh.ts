@@ -170,6 +170,36 @@ export function facet(x: number, y: number, z: number): number {
   return out
 }
 
+export function rock(r: Rng, detail: number, seed: number): Mesh {
+  const m = new Mesh()
+  const c = chisel(v3(), v3(1, 1, 1), r, 11 + Math.floor(r() * 5))
+  const squash = v3(0.85 + 0.3 * r(), 0.58 + 0.22 * r(), 0.85 + 0.3 * r())
+  const rows = detail
+  const cols = detail * 2
+  for (let j = 0; j <= rows; j++)
+    for (let i = 0; i <= cols; i++) {
+      const b = (j / rows) * Math.PI
+      const a = (i / cols) * TAU
+      const d = v3(Math.sin(b) * Math.cos(a), Math.cos(b), Math.sin(b) * Math.sin(a))
+      const radius = (1 / gauge(c, d.x, d.y, d.z)) * (1 + 0.12 * facet(d.x * 0.9 + seed, d.y * 0.9, d.z * 0.9) + 0.03 * perlin(d.x * 3 + seed, d.y * 3 + d.z * 2.3, 256, 3) + 0.022 * perlin(d.x * 9 + seed, d.y * 9 + d.z * 7, 256, 5))
+      const p = d.clone().multiplyScalar(radius).multiply(squash)
+      m.vertex(p, d, dye(stoneTone(p, seed), 0.62 + 0.4 * clamp(p.y + 0.6)))
+    }
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < cols; i++) {
+      const k = j * (cols + 1) + i
+      m.quad(k, k + 1, k + cols + 2, k + cols + 1)
+    }
+  m.smooth()
+  for (let j = 0; j <= rows; j++)
+    for (let q = 0; q < 3; q++) {
+      const a = (j * (cols + 1)) * 3 + q
+      const b = a + cols * 3
+      m.normal[a] = m.normal[b] = (m.normal[a] + m.normal[b]) / 2
+    }
+  return m
+}
+
 const BLOCK = 4
 const STEEP = 2.5
 

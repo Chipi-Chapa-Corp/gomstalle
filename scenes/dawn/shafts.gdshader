@@ -15,5 +15,5 @@ void fog() {
 	float cover = smoothstep(1.2, 5.0, point.y + 1.4 * eddy);
 	float treetops = 1.0 - smoothstep(7.5, 16.0, point.y);
 	DENSITY = 0.002 + 0.016 * low + cover * treetops * (0.002 + 0.085 * beam);
-	ALBEDO = vec3(0.72, 0.74, 1.0);
+	ALBEDO = vec3(0.66, 0.84, 1.0);
 }

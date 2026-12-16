@@ -21,7 +21,7 @@ void vertex() {
 	VERTEX.y -= 0.5 * height * swing * swing;
 	NORMAL.xz += direction * (swing * NORMAL.y);
 	NORMAL = normalize(NORMAL);
-	pigment = COLOR.rgb * mix(0.58, 1.05, smoothstep(0.03, 0.89, height));
+	pigment = COLOR.rgb * mix(0.76, 1.05, smoothstep(0.03, 0.89, height));
 	float force = length(tread);
 	if (force > 0.001) {
 		vec2 foot = (MODEL_MATRIX * vec4(UV2.x, 0.0, UV2.y, 1.0)).xz;
@@ -80,7 +80,8 @@ void fragment() {
 	}
 	float foreground = smoothstep(0.7, 3.0, length(VERTEX));
 	tint = mix(vec3(dot(tint, vec3(0.3, 0.55, 0.15))) * vec3(0.82, 0.95, 1.08), tint, 0.6 + 0.4 * foreground);
-	ALBEDO = clamp(tint, 0.0, 1.0) * mix(0.4, 1.0, foreground);
+	ALBEDO = clamp(tint, 0.0, 1.0) * mix(0.6, 1.0, foreground);
 	BACKLIGHT = sqrt(max(ALBEDO, 0.0)) * vec3(1.39, 1.11, 0.61) * light * foreground * foreground;
+	NORMAL = normalize(NORMAL + 0.4 * VIEW + 0.3 * (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	SPECULAR = 0.12;
 }

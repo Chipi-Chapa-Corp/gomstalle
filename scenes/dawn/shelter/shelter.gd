@@ -3,11 +3,12 @@ extends Node3D
 const Sculpt := preload("sculpt.gd")
 const Elder := preload("../troll/troll.gd")
 const Stains := preload("../materials/stains.gd")
+const Flora := preload("../flora/flora.gd")
 const PAINT := preload("paint.gdshader")
 const ROOT := 2
 const ROOT_PATH := "res://scenes/dawn/shelter/root_%d.res"
 const VARIANTS := 4
-const SECTION := AABB(Vector3(-1.85, 1.26, -1.85), Vector3(3.7, 1.15, 3.7))
+const SECTION := AABB(Vector3(-1.85, 1.26, -1.85), Vector3(3.7, 1.51, 3.7))
 const MAX_ANGLE := 14.8 * PI / 180.0
 const LEAN := 0.34
 const FOOTPRINT := 1.5
@@ -15,7 +16,7 @@ const CROWN_REACH := 1.75
 const SAMPLES := 16
 const WIDTH := 0.25
 const PITCH := 0.09
-const LEVELS := 13
+const LEVELS := 17
 const DAMPING := 8.0
 const FREQUENCY := 11.0
 const STIFFNESS := DAMPING * DAMPING + FREQUENCY * FREQUENCY
@@ -28,6 +29,7 @@ static var surfaces: Dictionary[Mesh, TriangleMesh] = {}
 static var supports: Dictionary[Mesh, PackedVector3Array] = {}
 static var rings: Dictionary[Mesh, PackedVector2Array] = {}
 static var material := ShaderMaterial.new()
+static var leaves := Flora.dyed(preload("../flora/tree.gdshader"), ["noise", "foliage"], {"young": Vector3(0.16, 0.6, 1.9), "old": Vector3(0.34, 0.72, 1.2), "glow": 0.6})
 static var sculpt_hash: String
 var model := MeshInstance3D.new()
 var glow: OmniLight3D
@@ -44,6 +46,7 @@ var _parts: Array[MeshInstance3D] = []
 static func _static_init() -> void:
 	material.shader = PAINT
 	Stains.soak(material)
+	Flora.soak(material, ["noise"])
 	var script: Script = Sculpt
 	if script.has_source_code():
 		sculpt_hash = script.source_code.sha256_text()
@@ -63,6 +66,11 @@ func setup(kind: int, variant: int) -> void:
 		meshes[key] = _mesh(key)
 	model.mesh = meshes[key]
 	add_child(model)
+	if kind == ROOT:
+		var places: Array[Transform3D] = []
+		for crown: Vector4 in model.mesh.get_meta(&"crowns"):
+			places.append(Transform3D(Basis(Vector3.UP, crown.x + crown.z).scaled(Vector3.ONE * crown.w), Vector3(crown.x, crown.y, crown.z)))
+		Flora.plant(self, Flora.strain("bough", 3)[key.y % 3], places, leaves, true)
 	if kind == 0:
 		model.extra_cull_margin = 0.85
 		if not rings.has(model.mesh):
@@ -94,10 +102,10 @@ func setup(kind: int, variant: int) -> void:
 		glow.position = Vector3(0, GLOW_HEIGHT, 0 if kind == 0 else 0.94)
 		glow.light_color = Color("ffac56")
 		glow.light_specular = 0.0
-		glow.light_energy = 4.8 if kind == 0 else 0.65
-		glow.light_volumetric_fog_energy = 1.6
+		glow.light_energy = 5.0 if kind == 0 else 0.65
+		glow.light_volumetric_fog_energy = 0.7
 		glow.omni_range = 4.54 if kind == 0 else 2.2
-		glow.omni_attenuation = 0.9
+		glow.omni_attenuation = 2.0
 		glow.shadow_enabled = kind == 0
 		glow.shadow_caster_mask = CASTER_LAYER
 		glow.shadow_blur = 2.0
@@ -186,7 +194,7 @@ func _trace(axis: Vector2, delta: float) -> float:
 		if samples[column] <= -1.85:
 			continue
 		var side := (column - 7.5) * WIDTH
-		for row in range(14, 27):
+		for row in range(14, 14 + LEVELS):
 			var reach := rays[column * LEVELS + row - 14]
 			if reach <= -1.85:
 				continue
@@ -205,7 +213,7 @@ func _trace(axis: Vector2, delta: float) -> float:
 		if not SECTION.grow(0.44).intersects(pose * part.get_aabb()):
 			continue
 		for point in pose * supports[part.mesh]:
-			if point.y < 1.35 or point.y > 2.45 or point.x < -1.9 or absf(point.z) >= 2.0:
+			if point.y < 1.35 or point.y > 2.81 or point.x < -1.9 or absf(point.z) >= 2.0:
 				continue
 			var column := floori(point.z / WIDTH + 8.0)
 			samples[column] = maxf(samples[column], point.x)

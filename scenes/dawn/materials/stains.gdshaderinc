@@ -10,7 +10,7 @@ const float STAIN_EARTH = 5.0;
 const float STAIN_LEAF = 6.0;
 const float STAIN_FROND = 7.0;
 
-const vec3 STAIN_TONES[4] = {vec3(0.107, 0.056, 0.044), vec3(0.381, 0.15, 0.05), vec3(0.074, 0.1, 0.015), vec3(0.179, 0.161, 0.177)};
+const vec3 STAIN_TONES[4] = {vec3(0.098, 0.063, 0.042), vec3(0.381, 0.15, 0.05), vec3(0.074, 0.1, 0.015), vec3(0.165, 0.172, 0.165)};
 
 struct Stain {
 	vec3 color;

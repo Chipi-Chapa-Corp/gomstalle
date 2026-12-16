@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, cull_disabled;
 
 #include "res://scenes/dawn/materials/stains.gdshaderinc"
+#include "res://scenes/dawn/flora/flora.gdshaderinc"
 
 instance uniform float wake = 0.0;
 instance uniform vec4 flex = vec4(0.0);
@@ -164,10 +165,6 @@ void fragment() {
 	float light = max(0.0, UV2.y);
 	int style = int(round(UV2.x));
 	float individual = grain(MODEL_MATRIX[3].xz * 3.7);
-	if (style == 11) {
-		vec3 hue = mix(vec3(1.0, 0.36, 0.07), vec3(0.74, 0.08, 0.035), individual) * max(tint.r, max(tint.g, tint.b));
-		tint = mix(tint, hue, 0.6);
-	}
 	vec3 facing = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	vec3 tilt = vec3(0.0);
 	float crust = 1.0;
@@ -175,20 +172,26 @@ void fragment() {
 		vec3 sawn = tint;
 		float turn = UV.x;
 		if (barrel > 0.5) {
-			turn = 0.75 + atan(local.z, local.y - 0.74) / TAU;
-			float wrapped = fract(turn + 0.5) - 0.5;
-			turn = fwidth(turn) < fwidth(wrapped) ? turn : wrapped;
+			turn = atan(local.z, local.y - 0.74) / TAU;
 		}
 		bool rind = COLOR.a > 0.5;
-		Stain wood = stain_along(rind ? STAIN_BARK : STAIN_WOOD, vec2(turn * (barrel > 0.5 ? rind ? 4.0 : 3.0 : 1.0), UV.y * 0.6), VERTEX, NORMAL);
-		float shade = clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * (barrel > 0.5 && rind ? 25.0 : 6.4), 0.42, 1.7) * (rind ? 1.55 : 1.0);
-		crust = wood.height;
-		tilt = wood.tilt;
-		tint = mix(wood.color * shade, vec3(0.72, 0.24, 0.048), min(0.5, light * 0.5) * wood.height);
-		value = wood.open;
+		vec3 skin = facing;
+		if (rind) {
+			float shade = clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * (barrel > 0.5 ? 25.0 : 6.4), 0.5, 1.5);
+			tint = barked((barrel > 0.5 ? vec3(0.27, 0.145, 0.08) : vec3(0.2, 0.125, 0.085)) * shade, barrel > 0.5 ? vec2(turn * 5.0, UV.y * 0.42) : vec2(turn * 2.0, UV.y * 1.45), habitat, 0.1 * COLOR.a * (1.0 - smoothstep(0.0, 0.26, light)), -girdle(habitat, skin, turn), skin);
+			tint = mix(tint, vec3(0.72, 0.24, 0.048), min(0.4, light * 0.4));
+			value = 1.0;
+			ROUGHNESS = 0.8;
+		} else {
+			Stain wood = stain_along(STAIN_WOOD, vec2(turn * (barrel > 0.5 ? 3.0 : 1.0), UV.y * 0.6), VERTEX, NORMAL);
+			tint = mix(wood.color * clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * 6.4, 0.42, 1.7), vec3(0.72, 0.24, 0.048), min(0.5, light * 0.5) * wood.height);
+			tilt = wood.tilt;
+			value = wood.open;
+			ROUGHNESS = wood.rough;
+		}
+		NORMAL = normalize((VIEW_MATRIX * vec4(skin, 0.0)).xyz);
 		relief = 0.0;
-		ROUGHNESS = wood.rough;
-		SPECULAR = 0.2;
+		SPECULAR = 0.15;
 		float rib = 15.0 * turn;
 		if (UV2.y < 0.0) {
 			float end = smoothstep(0.0, 1.0, -UV2.y);
@@ -223,24 +226,21 @@ void fragment() {
 		value *= 1.0 + 0.09 * sin(UV.x * TAU * 42.0 + 2.0 * strokes);
 		value *= 1.0 - 0.22 * smoothstep(0.0, 0.02, edge + 0.038) * (1.0 - spots);
 	} else if (style == 3) {
-		float rib = max(0.0, cos(UV.x * TAU * 36.0 + 0.19 * sin(UV.y * TAU)));
-		float minor = max(0.0, cos(UV.x * TAU * 72.0 + 0.47 * strokes));
-		value *= 1.03 - 0.31 * rib - minor * smoothstep(0.25, 1.0, UV.y) * 0.33;
-		tint = mix(tint, vec3(1.0, 0.32, 0.045), 0.33 + 0.25 * rib);
-	} else if (style == 5) {
-		vec2 spray = local.xz * vec2(4.3, 5.6) + local.y * vec2(1.7, 3.2);
-		float shade = brush(spray + 0.47 * broad);
-		float tips = brush(plane * vec2(19.0, 9.7) + vec2(1.17 * shade, 0.24 * strokes));
-		float leaves = smoothstep(0.47, 0.57, 0.61 * tips + 0.39 * broad);
-		value *= 0.66 + 0.38 * smoothstep(0.22, 0.67, shade) + 0.32 * leaves;
-		tint = mix(tint, vec3(0.151, 0.169, 0.037), 0.38 * shade * leaves);
+		float wander = 0.012 * sin(UV.x * TAU * 5.0) * UV.y;
+		float span = fwidth(UV.x) * 108.0;
+		float blade = mix(pow(abs(cos((UV.x + wander) * TAU * 54.0)), 1.6), 0.5, smoothstep(0.3, 1.0, span));
+		float heat = exp(-1.7 * UV.y);
+		tint = vec3(0.62, 0.36, 0.16) * (0.5 + 0.5 * blade);
+		value = 1.0;
+		light = 0.0;
+		EMISSION = mix(vec3(1.0, 0.3, 0.055), vec3(1.0, 0.56, 0.2), heat) * (0.35 + 1.15 * blade) * (0.35 + 1.5 * heat) * 0.75;
 	} else if (style == 6 || style == 7) {
-		Stain stone = stain_around(STAIN_ROCK, habitat * 0.62, facing);
-		tint = stone.color * clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * 4.0, 0.45, 1.3);
-		value = stone.open;
-		tilt = (VIEW_MATRIX * vec4(stone.tilt, 0.0)).xyz;
+		vec3 skin = facing;
+		tint = hewn(vec3(0.22, 0.21, 0.19) * clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * 4.0, 0.6, 1.3), habitat * 0.7, 0.4 * near_detail, skin);
+		NORMAL = normalize((VIEW_MATRIX * vec4(skin, 0.0)).xyz);
+		value = 1.0;
 		relief = 0.0;
-		ROUGHNESS = stone.rough;
+		ROUGHNESS = 0.7;
 		if (style == 6 && abs(local.z) > 0.465) {
 			vec2 point = vec2(abs(local.x), local.y);
 			float stem = line(point, vec2(0.0, 0.445), vec2(0.0, 1.647));
@@ -256,30 +256,31 @@ void fragment() {
 			light = inlay * mix(0.11, 3.82, filled) + 0.86 * exp(-11.0 * stroke) * step(1.0, wake);
 		}
 	} else if (style == 8 || style == 9) {
-		Stain flesh = stain_along(STAIN_STROKE, vec2(UV.x * (style == 8 ? 5.0 : 9.0), UV.y * 0.85), VERTEX, NORMAL);
-		value = (0.5 + 2.4 * flesh.color.r) * flesh.open;
-		tilt = flesh.tilt * 0.8;
-		relief = 0.0;
+		float streak = texture(noise, vec2(UV.x * 5.6, UV.y * 0.16)).r;
+		float fine = texture(noise, vec2(UV.x * 19.5, UV.y * 0.6)).g;
+		value = 0.62 + 0.5 * streak + 0.25 * fine;
+		relief = 0.004 * streak + 0.002 * fine;
+		ROUGHNESS = 0.6;
 		if (style == 8) {
-			float dirt = 1.0 - smoothstep(0.04, 0.42, UV.y + 0.26 * (broad - 0.5) + 0.5 * (flesh.height - 0.5));
-			tint = mix(tint, vec3(0.102, 0.043, 0.023), dirt * 0.81);
+			tint = mix(tint, vec3(0.16, 0.085, 0.045), 0.6 * (1.0 - smoothstep(0.02, 0.4, UV.y + 0.3 * (streak - 0.5))));
+			tint *= 1.0 - 0.6 * smoothstep(0.75, 1.45, UV.y);
 		}
 	} else if (style == 10) {
-		Stain flake = stain_around(STAIN_STROKE, local * 1.1, facing);
-		value = (0.7 + 1.4 * flake.color.r) * flake.open;
-		tilt = (VIEW_MATRIX * vec4(flake.tilt, 0.0)).xyz * 0.25;
+		value = 0.7 + 0.5 * texture(noise, local.xz * 1.7 + local.y).g;
 		relief = 0.0;
+		ROUGHNESS = 0.65;
 	} else if (style == 11) {
-		Stain skin = stain_along(STAIN_STROKE, vec2(UV.x * 4.0, UV.y * 0.62), VERTEX, NORMAL);
-		float weather = smoothstep(0.42, 0.66, 0.7 * broad + 0.6 * skin.height - 0.12);
-		float rim = 1.0 - smoothstep(0.0, 0.42, UV.y);
-		tint = mix(tint, tint * vec3(1.35, 1.9, 1.6) + vec3(0.012, 0.004, 0.002), 0.45 * weather);
-		tint = mix(tint, vec3(0.5, 0.15, 0.04), 0.3 * rim * weather);
-		value = (0.5 + 2.1 * skin.color.r) * skin.open;
-		tilt = skin.tilt * 0.3;
-		relief = 0.0;
-		ROUGHNESS = 0.58 + 0.2 * weather;
-		SPECULAR = 0.3;
+		float mottle = texture(noise, local.xz * 0.9 + local.y * 0.3).r;
+		float fine = texture(noise, local.xz * 4.0 + local.y * 1.7).g;
+		float margin = 1.0 - smoothstep(0.0, 0.45, UV.y);
+		float comb = texture(noise, vec2(UV.x * 9.0, UV.y * 0.12)).g;
+		tint *= mix(vec3(0.72, 0.6, 0.7), vec3(1.22, 1.24, 1.1), smoothstep(0.25, 0.75, mottle)) * mix(vec3(0.94, 0.8, 0.9), vec3(1.05, 1.15, 1.0), individual);
+		tint *= 0.7 * mix(1.0, 0.55 + 0.9 * comb, margin);
+		value = 0.82 + 0.36 * fine;
+		relief = 0.002 * fine + 0.004 * comb * margin;
+		ROUGHNESS = 0.52 - 0.16 * fine;
+		SPECULAR = 0.5;
+		light = 0.04 + 0.24 * margin * margin;
 	} else if (style == 12) {
 		light = 2.63 + 1.81 * sin(TIME * 1.93 + 13.0 * local.x);
 	} else if (style == 13) {
@@ -303,11 +304,11 @@ void fragment() {
 		relief = (0.0011 * vein + 0.00036 * rib) * taper + 0.00017 * stipple;
 		ROUGHNESS = 0.62 + 0.16 * strokes;
 	}
-	if (style == 1 || style == 4 || style == 7) {
+	if (style == 4 || style == 7) {
 		float shade = brush((habitat.xz + vec2(0.62, -0.75) * habitat.y) * 1.64 + broad * 0.38);
 		float damp = 0.48 * shade + 0.21 * slope + 0.16 * (1.0 - smoothstep(0.07, 0.94, local.y));
 		float clump = pile(local * 2.3 + 0.5 * broad);
-		float amount = style == 4 ? 2.0 : smoothstep(0.46, 0.86, 0.5 * clump + 0.42 * facing.y + 0.2 * damp) * COLOR.a * (1.0 - smoothstep(0.0, 0.26, abs(UV2.y)));
+		float amount = style == 4 ? 2.0 : smoothstep(0.46, 0.86, 0.5 * clump + 0.42 * facing.y + 0.2 * damp) * COLOR.a * 1.0;
 		if (amount > 0.0) {
 			Stain moss = stain_around(STAIN_MOSS, habitat * 0.9, facing);
 			float cover = grown(amount, crust, moss.height);
@@ -329,7 +330,8 @@ void fragment() {
 	float determinant = dot(edge_x, screen_x);
 	vec3 gradient = dFdx(relief) * screen_x + dFdy(relief) * screen_y;
 	NORMAL = normalize(NORMAL - sign(determinant) * gradient / max(abs(determinant), 0.000002));
-	float lantern = style == 3 ? 0.42 : style == 8 || style == 9 ? 0.6 : 1.0;
-	ALBEDO = tint * value * lantern;
-	EMISSION = tint * light * value * lantern;
+	ALBEDO = tint * value;
+	if (style != 3) {
+		EMISSION = tint * light * value * (style == 8 || style == 9 ? 0.6 : 1.0);
+	}
 }

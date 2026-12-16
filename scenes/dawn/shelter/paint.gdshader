@@ -178,7 +178,7 @@ void fragment() {
 		vec3 skin = facing;
 		if (rind) {
 			float shade = clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * (barrel > 0.5 ? 25.0 : 6.4), 0.5, 1.5);
-			tint = barked((barrel > 0.5 ? vec3(0.27, 0.145, 0.08) : vec3(0.2, 0.125, 0.085)) * shade, barrel > 0.5 ? vec2(turn * 5.0, UV.y * 0.42) : vec2(turn * 2.0, UV.y * 1.45), habitat, 0.1 * COLOR.a * (1.0 - smoothstep(0.0, 0.26, light)), -girdle(habitat, skin, turn), skin);
+			tint = barked((barrel > 0.5 ? vec3(0.2, 0.086, 0.036) : vec3(0.25, 0.135, 0.075)) * shade, barrel > 0.5 ? vec2(turn * 9.0, UV.y * 0.5) : vec2(turn * 2.0, UV.y * 1.45), habitat, 0.1 * COLOR.a * (1.0 - smoothstep(0.0, 0.26, light)), -girdle(habitat, skin, turn), skin);
 			tint = mix(tint, vec3(0.72, 0.24, 0.048), min(0.4, light * 0.4));
 			value = 1.0;
 			ROUGHNESS = 0.8;
@@ -230,10 +230,10 @@ void fragment() {
 		float span = fwidth(UV.x) * 108.0;
 		float blade = mix(pow(abs(cos((UV.x + wander) * TAU * 54.0)), 1.6), 0.5, smoothstep(0.3, 1.0, span));
 		float heat = exp(-1.7 * UV.y);
-		tint = vec3(0.62, 0.36, 0.16) * (0.5 + 0.5 * blade);
+		tint = vec3(0.3, 0.16, 0.065) * (0.3 + 0.7 * blade);
 		value = 1.0;
 		light = 0.0;
-		EMISSION = mix(vec3(1.0, 0.3, 0.055), vec3(1.0, 0.56, 0.2), heat) * (0.35 + 1.15 * blade) * (0.35 + 1.5 * heat) * 0.75;
+		EMISSION = mix(vec3(1.0, 0.3, 0.055), vec3(1.0, 0.56, 0.2), heat) * (0.2 + 1.15 * blade) * (0.35 + 1.1 * heat) * 0.62;
 	} else if (style == 6 || style == 7) {
 		vec3 skin = facing;
 		tint = hewn(vec3(0.22, 0.21, 0.19) * clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * 4.0, 0.6, 1.3), habitat * 0.7, 0.4 * near_detail, skin);

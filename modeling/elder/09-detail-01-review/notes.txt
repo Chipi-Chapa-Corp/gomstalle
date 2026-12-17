@@ -1,0 +1,3 @@
+Top exposes a dark central disk and an almost circular fringe. Back-right shows straight pointed leaves in even tiers. High shows the pale tips competing with eyes and the orange sprigs evenly spaced like ornaments. The short top cover repeats the same radial direction as the long guards. Make the top sweep diagonally from the nape, interrupt the lower ranks with varied lateral bends, gather the autumn growth into pockets and darken the base. Maintain clearance for ears, skull and bag.
+
+Unchanged model from the preceding capture. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

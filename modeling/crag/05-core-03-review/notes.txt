@@ -1,0 +1,7 @@
+Fresh inventory from clay and color. Hem with inner wall, trousers, bowed knee rolls, tongue, six lace loops, crossed cords and sole sandwich. Curled hand, spread hand, cracked proximal and distal arm masses. Humped back, short neck, cheek and nose ridges, recessed slits with heavy brows, tapered ears, lip, tongue, tusks, tuft.
+01–02 Shell and seat: back drops into waist folds and hem covers both hip pivots even as grab knees part. Good. 03–04 Throat: head held ahead of shoulder by thick neck. Nose and flared jaw frame dark cavity. Good. 05–06 Eye expression, cartilage and jaw: reflected edges on cups, gaze visible in high, roots remain in lip as jaw opens. Chin tuft stays below lip. Good. 07–08 Tapered wrist and weighted fingers: bare clay beside palm confirms bar enters grip, east hand above boot. No stray nails visible. Good.
+09 Bottom has continuous tread. Quarter study removes the shoe. At ankle, narrow shaft meets upper, but tongue and upper ties dive into trouser leg at the front. Closure inaccessible. Move lacing to outer calf away from knee flex, keep lower footprint narrow and recheck underside across motion. No inventory additions.
+detail.png from front 1170x660+706+1750
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

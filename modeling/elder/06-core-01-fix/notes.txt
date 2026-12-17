@@ -1,0 +1,3 @@
+Left now shows cloth over both former thigh patches. The turned lining fills the underside down to the breeches. Back and front no longer carry orphan fittings. Extended the coat across the hip and added a return instead of thinning the legs. Retained the hidden gear meshes for the rig with the new lamp link and patch. Checked all 12 alpha masks at native resolution for clipping and isolated islands larger than five pixels.
+
+Source and GLB in this step’s Git commit. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

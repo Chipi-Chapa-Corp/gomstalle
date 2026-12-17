@@ -1,0 +1,5 @@
+09 Before: shafts reached −.29116 at idle and −.45683 at grab in foot space, below even the heel at −.261. Store the quarter material nearer the pivot, bias its front toward the outside and taper the lower returns. Same bottom crop is now unbroken. Test minimum −.18892 across the sampled actions, no contact failures. Both quarters still have 17 connected parts. Front shows the crouched thigh now covers the upper end of each tongue. Re-evaluate the closure. 01–08 no sculpt changes. Top view has no pixel changes above threshold.
+detail.png from front 1170x660+706+1750
+sole.png from bottom 1330x960+700+1000
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

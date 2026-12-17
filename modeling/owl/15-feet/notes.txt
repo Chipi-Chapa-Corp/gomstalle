@@ -1,0 +1,15 @@
+Work list — R, R1–R6, P, S, K, FW/FM/FE, M1–M4 ACCEPTED. AW/AE, W1–W4, E1–E4 open.
+
+Lead visual read (15-feet):
+- f1_front..f7_breath, fi1_top..fi5_rear: Bare central perch clearance between M1 and M2 is clean, no wood pokes through knuckles, and all 8 toes wrap the perch. However, the shanks look too starkly white and mechanically fluted, the sole underside (fi2_under) shows intersecting toe tubes and protruding side tabs, and the toe-to-talon junction still shows a small step and 1px specular rim glints (f4_left, fi3_endon_e).
+
+Independent Feet Construction Review (15-feet, f88f5069):
+- PASS: Bare central perch clearance from moss.
+- OPEN: (1) Plantar underside self-intersection, straight horizontal mid-sole cutoff, protruding lateral collar tabs, and overlapping flap on right foot (fi2_under); (2) Abrupt step-down ledge and bright specular dots at claw bases (f4_left, fi3_endon_e, fi4_endon_w, fi5_rear); (3) Fluted shank bottom rim drops to plantar tangent/clips bark, breath-stretch needs rear/side views; (4) Right-foot rear toes underside tangent occluded in f3_right/f4_left.
+
+Independent Feet Art Review (15-feet, fd673c33):
+- OPEN: (1) Rigid stark-white fluted-column shanks read as carved pillars instead of warm soft feathered cuffs; (2) Interpenetrating sole tubes & missing plantar/phalangeal pad anatomy (fi2_under); (3) Smooth banana-tube toes lacking knuckle bends/scutes; (4) Stubby talons with step-down collar and bright pixel glints; (5) Near-bilateral mirror symmetry and symmetric C-clamp arch.
+- Note on toe count: Art reviewer flagged 3-front vs 2-front against sentinel.png; per 01-design/notes.txt, 2-front + 2-rear zygodactyl grip is intentional to eliminate the baseline's parallel comb teeth (||| |||) — retain 2+2 while making toes compact, natural, and strongly asymmetric.
+
+Decision:
+- Rebuild AW/AE and W1–4/E1–4 in 16-feet: unified fleshy plantar sole bridge (zero crossing tubes/side tabs), continuous single-loft toe+sheath+curved-talon (zero collar step/glints), real phalangeal knuckle bends & dorsal scutes & cushioned sole pads, warm rounded soft-feathered shanks raised clear of bark, stronger left/right & front/rear asymmetry, plus unobstructed rear-west and front/back/side max-breath views.

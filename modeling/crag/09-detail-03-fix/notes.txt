@@ -1,0 +1,4 @@
+12 Established the front end at belt height, narrowed and compressed it into the waistband and transitioned into the conforming strap above. Same low crop no longer shows piping hanging over the skirt. The pin and keeper retain their positions. Measured rail elevations above the return are .06886–.07678 clear of body surface. attachments.py checks the return height, face clearance, connected patches within each joint and repetitions. 486 distinct, no disconnected groups. Other geometry unchanged.
+detail.png from low 1030x630+995+1500
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

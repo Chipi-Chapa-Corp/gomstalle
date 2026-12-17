@@ -2,6 +2,7 @@ shader_type spatial;
 
 uniform float stone;
 uniform float ground;
+uniform vec3 sack_travel;
 uniform float charge;
 uniform int kin;
 varying vec3 local;
@@ -9,6 +10,9 @@ varying vec3 world;
 
 const int SKIN = 7;
 const int LEATHER = 13;
+const int APRON = 15;
+const int LEAD = 16;
+const int COIL = 25;
 const int BARK = 17;
 const int HEMP = 23;
 const int MOSS = 28;
@@ -83,12 +87,28 @@ vec3 relief(vec3 point, vec3 smooth_normal, float cut, float angularity) {
 }
 
 void vertex() {
-	if (int(round(100.0 * COLOR.a)) == FUR && VERTEX.z < -0.78) {
+	int material = int(round(100.0 * COLOR.a));
+	if (material == FUR && VERTEX.z < -0.78) {
 		float shoulder = 1.0 - smoothstep(0.36, 0.73, abs(VERTEX.x - 0.54));
 		float tuck = shoulder * (1.0 - smoothstep(1.05, 1.92, VERTEX.y));
 		VERTEX.z = mix(VERTEX.z, -0.78, tuck);
 	}
 	local = VERTEX;
+	if (material == LEAD) {
+		VERTEX += (1.0 - smoothstep(0.31, 0.43, VERTEX.y)) * sack_travel;
+	}
+	if (material == APRON || material == COIL) {
+		vec2 up = vec2(MODEL_MATRIX[1].y, MODEL_MATRIX[2].y);
+		vec2 forward = vec2(-up.y, up.x);
+		float radius = 0.103;
+		float height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y - ground;
+		float travel = max(0.0, radius + 0.031 - height);
+		float angle = min(travel / radius, PI * 0.5);
+		float lift = travel - radius * sin(angle);
+		float advance = travel - radius * angle + radius * (1.0 - cos(angle));
+		VERTEX.yz += (up * lift + forward * advance) / dot(up, up);
+		NORMAL.yz = mat2(vec2(cos(angle), -sin(angle)), vec2(sin(angle), cos(angle))) * NORMAL.yz;
+	}
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world.y -= ground;
 }
@@ -138,7 +158,7 @@ void fragment() {
 				surface *= mix(vec3(1.06, 1.04, 0.92), vec3(0.46, 0.5, 0.32), blotch);
 				roughness = 0.3 + 0.16 * hide.z;
 			}
-		} else if (material == LEATHER) {
+		} else if (material == LEATHER || material == APRON || material == LEAD) {
 			float crease = 1.0 - smoothstep(0.0, 0.038, abs(hide.x + tooth.y * 0.12 - 0.65));
 			float wear = smoothstep(0.55, 0.94, 0.52 * stain.z + 0.23 * hide.z + 0.38 * tooth.z);
 			surface *= 0.72 + 0.56 * hide.y - 0.36 * crease;
@@ -166,7 +186,7 @@ void fragment() {
 			surface = mix(surface, vec3(0.094, 0.124, 0.039) * (0.31 + tooth.y), moss);
 			cut += 0.01 * hide.x - 0.012 * groove + 0.006 * lip + moss * 0.01;
 			angularity = 0.54;
-		} else if (material == HEMP) {
+		} else if (material == HEMP || material == COIL) {
 			vec3 thread = sin(local * 287.0 + hide * 2.5);
 			float weave = dot(thread * thread.yzx, vec3(0.35, 0.35, 0.3)) * detail;
 			surface *= 0.88 + 0.31 * weave + 0.25 * tooth.x;

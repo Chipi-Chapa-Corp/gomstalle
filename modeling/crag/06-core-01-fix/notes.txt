@@ -1,0 +1,5 @@
+01 Isolated rear shell and right now show a continuous shoulder-to-nape arc after redistributing four back stations. Reduced and varied compression under belt. 02–05 Same anchored seat, eyes and cheek shelves. 06 Added dark return to hinge and raised tongue, nine tapered rooted chin locks replace spike. Inspect throat at bellow before accepting. 07 Reduced radial lobes at elbows. 08 Compensated wider west thumb and nail for the common handle dimensions during Hook only. Same palm angle, both missing sectors now hit, contact_test.gd reports zero failures across lowered, raised and tucked bar. 09 Seven vertices each under heel and ball on each boot. No separate alpha islands over five pixels in any of twelve views.
+detail.png from front 740x650+364+1280
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

@@ -1,0 +1,3 @@
+Front shows both flat straps sunk into their welts, without daylight at the sides. Thinned and advanced the leather across the ball and shaped the ends inward. Right shows a muscular nape between collar and skull. High shows the pleat split has contracted to a pinhole. Inspect the remaining termination from above. Twelve masks checked without frame clipping or separate islands over five pixels.
+
+Source and GLB in this step’s Git commit. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

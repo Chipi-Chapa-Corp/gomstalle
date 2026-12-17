@@ -1,0 +1,8 @@
+Extra core review after the first three corrections. Fresh read. Front-left shows short snout and long hanging nose tip, russet ear lining, heavy scowl, crimped grey braid, thick wrist and cupped palm. Side has a hard ledge behind the ear. Feet planted in bottom. Curled hand profile shows a triangular point sticking out by the outer finger, easiest to see in hand.png and curl.
+A–C Face matches baseline, mouth roof and ear continuous. D Pelt still to fit. E Fail despite stable grip. Web spans ±.404 before scale, but finger bases wrap a narrower handle. Bring the web to the arc so the skin does not double back. Taper broad flat neck cap into skull. F, H Flex, bend, calf and ankle show gathered ends under full flexion. All motion, first-person grip, arm clearance and ability tests passed. G, I, J for dress. No new parts.
+detail.png from front-left 1340x1130+520+760
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+neck.png from left 980x1010+1590+553
+hand.png from front-left 520x440+933+1448
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

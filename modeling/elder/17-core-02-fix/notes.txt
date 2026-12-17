@@ -1,0 +1,3 @@
+Right, the heel now rolls into the back seam below the ankle. Front, two bounded quarters each side sit over a lighter tongue. The opening broadens towards the knee. The sole retains the heel, arch and forefoot span. Left and rear keep the lamp clear. Check rim winding on the bare mesh next.
+
+GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

@@ -1,0 +1,5 @@
+Foot inventory from the new views
+Front, both toe boxes spread at the ball, but little contour breaks the broad vamp. Right, the back of each upper swells above the ankle like a second heel. Bottom, the continuous dark sole narrows at the arch and widens at both load areas. Left, the shaft sinks abruptly into the foot. Front, its closed rim gives no way to widen the throat. No tongue or opening in section. Replace quarters and lower the heel.
+Low, belt blank stays behind the strap, still awaiting a closure. Back, four pads reach around the bar but two barely show above it. Left, opposing thumb turns across the end. Nails disappear into pads. Frame arms meet the end stops. Retain the mantle, braid and arm guards above these joints. The missing throat is the additional structural requirement.
+
+GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

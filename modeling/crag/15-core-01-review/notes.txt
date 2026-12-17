@@ -1,0 +1,10 @@
+Review 1 from rendered shapes. Olive scowling face with a thin scar, triangular ear cups, prominent nose, tiny slits and chomping jaw behind a grey tied beard. Round shoulder hump covered by plain hide, small brown pant seat. Bulging arms, clenched carrying hand, long free fingers. Rolled shin edges and wide rocker toes.
+A Forehead fails. Uppermost wrinkle is loose at GLB (.01,.57,.532) in a separate group. Nose and cheek roots join head.
+B Scowl matches front. Fail close inspection, three translated tufts per brow, matching pupils and highlights, stacked eye ovals. Ear stud needs a fitted piercing.
+C Throat shows gum line, one rooted pair and lined opening. Braid under center-left has a real crimp. Inspect the shifted tongue at full opening.
+D No pelt or crystals yet. E Clay shows rounded deltoid and covered elbows, palm and curl fit in three poses. F Shell closes above seat, bottom shows concealed hip pivots. G, I, J await dress.
+H Fail. Study knees, right of picture. The inside front of the upper rim cuts through the sole at grab .55. At tick 33 the offending shin-local vertex is (-.340,-.019,.324), boot-local y −.438, versus arch at −.21. Run and roar also fail near mid-shaft. Heel and ball both return seven contacts. Cut the rolled rim around the bend and sweep the shaft back. Fix H first, A and B remain open.
+detail.png from front 1240x640+721+1740
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

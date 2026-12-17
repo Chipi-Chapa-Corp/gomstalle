@@ -1,0 +1,3 @@
+First assembly. Added the forged frame with narrow pivot, hide folds, eyed pin, three pierced holes in a tapered strap, bound edges and leather keeper. Section shows actual triangle cuts at .301 and .382, gold for bronze and russet for leather. Diagnose strap ends, pin seating and keeper next. Both boots now carry rolled upper bindings, crossing waxed cord through four pairs of dark loops, transverse toe creases, heel strips and welt. Right shows an abrupt counter ending. Front shows crowded lacing. Grip and lamp unchanged.
+
+GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

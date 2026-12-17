@@ -73,13 +73,14 @@ class Joint:
         self.world = self.offset.copy()
         self.children = []
         self.parts = []
+        self.uv = []
         self.poses = {}
         if parent:
             parent.children.append(len(nodes))
             self.world += parent.world
         nodes.append(self)
 
-    def strips(self, verts, color, mark=0, loop=False, reverse=False, shade=1):
+    def strips(self, verts, color, mark=0, loop=False, reverse=False, shade=1, caps=()):
         length, width = verts.shape[:2]
         ids = np.arange(length * width).reshape((length, width))
         above = np.roll(ids, -1, axis=0)
@@ -89,6 +90,10 @@ class Joint:
         if not loop:
             tris = tris[:-1]
         tris = tris.reshape((-1, 3))
+        for end in caps:
+            ring = ids[end, ::1 if end == 0 else -1]
+            cap = np.column_stack((np.full(width - 2, ring[0]), ring[1:-1], ring[2:]))
+            tris = np.vstack((tris, cap))
         if reverse:
             tris = tris[:, ::-1]
         cols = np.zeros((length, width, 4))
@@ -96,7 +101,7 @@ class Joint:
         cols[:, :, 3] = mark
         self.parts.append((verts.reshape((-1, 3)), tris, cols.reshape((-1, 4))))
 
-    def form(self, color, sections, faces=20, steps=1, mark=0, shape=1, warp=None):
+    def form(self, color, sections, faces=20, steps=1, mark=0, shape=1, warp=None, caps=()):
         data = sample([tuple(row) + (0,) * (5 - len(row)) for row in sections], steps, False)
         height, width, depth, forward, side = data.T[:, :, None]
         theta = np.arange(faces)[None, :] * tau / faces
@@ -110,7 +115,7 @@ class Joint:
         )
         if warp:
             warp(verts, theta, np.linspace(0, 1, len(data))[:, None])
-        self.strips(verts, color, mark)
+        self.strips(verts, color, mark, caps=caps)
 
     def oval(self, color, center, size, faces=14, rings=8, tilt=0, mark=0, shape=1, yaw=0):
         elevation = np.linspace(-pi / 2, pi / 2, rings + 1)[:, None]
@@ -171,8 +176,7 @@ class Joint:
         self.parts = baseline
 
 
-def occlude(quality):
-    meshes = [node for node in nodes if node.parts]
+def occlude(quality, meshes, reach):
     scene = rtcore_scene.EmbreeScene()
     vertices = []
     normals = []
@@ -183,7 +187,7 @@ def occlude(quality):
         normals.append(node.normals)
     vertices = np.concatenate(vertices)
     normals = np.concatenate(normals).astype("f")
-    offset = vertices + normals * 0.008
+    offset = vertices + normals * (reach * (0.008 / 0.17))
     total = np.zeros(len(vertices))
     for index in range(quality):
         height = 2 * (index + 0.5) / quality - 1
@@ -192,7 +196,7 @@ def occlude(quality):
         direction = np.array([horizontal * cos(angle), height, horizontal * sin(angle)], dtype="f")
         rays = unit(normals + direction)
         distance = scene.run(offset, rays, query="DISTANCE")
-        total += np.exp(-np.maximum(0, distance) / 0.17)
+        total += np.exp(-np.maximum(0, distance) / reach)
     index = 0
     for node in meshes:
         count = len(node.verts)
@@ -202,7 +206,7 @@ def occlude(quality):
         node.colors[:, :3] *= 1 - (occlusion * strength)[:, None] * [0.85, 0.94, 1.0]
 
 
-def export(path, quality=64):
+def export(path, quality=64, *, separate=False, reach=0.17):
     doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [], "meshes": [], "buffers": [], "bufferViews": [], "accessors": []}
     binary = bytearray()
 
@@ -231,7 +235,9 @@ def export(path, quality=64):
         if node.parts:
             node.assemble()
     print("Triangles", sum(len(node.triangles) for node in nodes if node.parts))
-    occlude(quality)
+    meshes = [node for node in nodes if node.parts]
+    for group in ([[node] for node in meshes] if separate else [meshes]):
+        occlude(quality, group, reach)
     for node in nodes:
         entry = {"name": node.name, "translation": node.offset.tolist()}
         if node.children:
@@ -246,6 +252,10 @@ def export(path, quality=64):
                 "indices": data(node.triangles.ravel(), "H"),
             }
             mesh = {"name": node.name, "primitives": [primitive]}
+            if node.uv:
+                uv = np.vstack(node.uv)
+                assert uv.shape == (len(node.verts), 2)
+                primitive["attributes"]["TEXCOORD_0"] = data(uv, "f")
             if node.poses:
                 uv = node.verts[:, :2] + node.verts[:, 2, None] * [0.31, 0.43]
                 primitive["attributes"]["TEXCOORD_0"] = data(uv, "f")

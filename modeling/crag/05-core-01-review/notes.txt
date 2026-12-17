@@ -1,0 +1,15 @@
+Fresh inventory in the images
+Front: low skull and nose folds, two sloping eyes, ear cups, upturned tusks, moving lower lip and pointed beard. Three-quarter clay: bulky arm lobes, four curled fingers with separate thumb, free opposite hand. Rear shell: humped collar, gathered waist, returned skirt. Low: two trouser legs, split boots, ties, sole, heel counter. No hardware other than the diagnostic bar.
+01 Isolated shell shows a horizontal step under the hump and a second distracting horizontal band around mid-back. Both look harder than the leather. Fail.
+02 Underside shows trouser bridge covering hips, thighs nested in boots. Knees remain joined at grab .55. Pass.
+03–04 Right and throat show the neck entering the skull, connected cheeks, flared nose and cut socket. Pass.
+05 Both eye slits visible, rim and unequal ear returns read in clay. Bare brow shape clear. Pass.
+06 Fang roots disappear behind the lip. Jaw opens in throat but dark void has no fleshy lining, tiny central beard point reads like a spike. Fail.
+07 Articulation caps cover the elbow but front shows a pinched seam between inflated arm lobes. Improve the taper.
+08 Curl and palm show an opening, not proof of load. contact_test.gd rays from the actual bar miss the thumb at +.25 sectors 11 and 12. Crag's thumb was still transformed by its wider hand scale while the finger sections compensate it. Fail.
+09 Heel and ball both rest within .000001 of floor. Rear quarter swallows laces in profile at some bends, inspect separately. Shoe perimeter and sole connected, both turn up at ends.
+Comparison: core 01–09 present. Hidden mouth cavity needs a liner attached at jaw hinge, soft red-purple tissue with muted wet lip. All decorative items 10–16 deferred. No approval.
+detail.png from front 740x650+364+1280
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

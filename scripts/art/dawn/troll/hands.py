@@ -1,8 +1,8 @@
 from math import cos, sin, tau
 
 import numpy as np
-
-from palette import NAIL, SKIN, SKIN_TONE
+from kin import PLANS
+from palette import BOG, CRAG, ELDER, NAIL, SKIN, SKIN_TONE
 from sculpt import Joint, rgb, rounded, unit
 
 
@@ -17,7 +17,7 @@ def nail(hand, center, axis, outward, radius, length):
     colors[2:4, 2:5, :3] = rgb("c3ad89")
 
 
-def thumb(hand, side, grip, claw):
+def thumb(hand, side, grip, carrying):
     turn = grip / 3
     points = np.array(
         [
@@ -33,6 +33,16 @@ def thumb(hand, side, grip, claw):
             (-0.424 + 0.447 * turn, -0.578, -0.218),
         ]
     )
+    if carrying:
+        points[3:] = [
+            (-0.388, -0.212, -0.213),
+            (-0.352, -0.201, -0.312),
+            (-0.29, -0.224, -0.384),
+            (-0.201, -0.198, -0.412),
+            (-0.12, -0.156, -0.431),
+            (-0.058, -0.155, -0.435),
+            (-0.02, -0.166, -0.442),
+        ]
     points[:, 0] *= side
     width = np.array([0.136, 0.174, 0.159, 0.119, 0.122, 0.103, 0.112, 0.101, 0.082, 0.021])
     axis = unit(np.gradient(points, axis=0))
@@ -42,10 +52,18 @@ def thumb(hand, side, grip, claw):
     phase = np.arange(10)[None, :, None] * tau / 10
     section = lateral[:, None, :] * rounded(np.cos(phase), 0.777) + normals[:, None, :] * rounded(np.sin(phase), 0.698)
     hand.strips(points[:, None, :] + section * width[:, None, None], SKIN_TONE, SKIN, reverse=True, shade=np.array([0.7, 0.86, 1, 0.91, 1, 0.91, 1.1, 0.98, 0.89, 0.73])[:, None])
-    nail(hand, points[7], axis[7], normals[7], 0.102, 0.079 * claw)
+    nail(hand, points[7], axis[7], normals[7], 0.102, 0.079)
 
 
-def fingers(hand, side, grip, knotted, claw):
+def hand_scale(kind):
+    return np.prod([PLANS[kind][joint] for joint in ("Body", "Arm", "Fore", "Hand")], axis=0)
+
+
+def fingers(hand, side, grip, kind):
+    knotted = kind != BOG
+    carrying = knotted and side < 0 and grip == 2
+    if carrying:
+        scale = hand_scale(kind)
     sections = np.array(
         [
             (0.247, 0.016, 0.018, -0.003),
@@ -76,6 +94,15 @@ def fingers(hand, side, grip, knotted, claw):
         forward = 0.023 + 0.031 * lane * lane + depth * (1 if index <= 16 else -1)
         web.append([0.404 * side * lane, height, forward])
     web = np.array(web)
+    if carrying and kind == CRAG:
+        for index, bend in enumerate((0.23, 0.62, 1)):
+            edge = palm[index - 3]
+            edge[:, 0] *= 1 - 0.194 * bend
+            edge[:, 1] += 0.062 * bend
+            edge[:, 2] -= 0.093 * bend
+        web[:, 0] *= 0.333 / (0.404 * scale[0])
+        web[:, 1] = -0.371 / scale[1] + (web[:, 1] + 0.458) * 0.34
+        web[:, 2] = -0.118 / scale[2] + (web[:, 2] - 0.033) * 0.64
     palm.append(web)
     hand.strips(np.array(palm), SKIN_TONE, SKIN, reverse=side > 0)
     for digit in range(4):
@@ -96,33 +123,46 @@ def fingers(hand, side, grip, knotted, claw):
         sizes = (1.096, 1.009, 0.877, 0.937, 1.026, 0.941, 0.804, 0.84, 0.824, 0.781, 0.614, 0.071)
         last = 0
         for index, progress in enumerate((0.051, 0.15, 0.325, 0.396, 0.489, 0.576, 0.676, 0.745, 0.815, 0.929, 0.984, 1.018)):
-            angle = angles[index]
-            lateral = np.array([side * cos(splay), sin(splay), 0])
-            down = np.array([side * sin(splay), -cos(splay), 0])
-            axis = down * cos(angle) - np.array([0, 0, sin(angle)])
-            normal = down * sin(angle) + np.array([0, 0, cos(angle)])
-            center += axis * length * (progress - last)
             radius = width * sizes[index]
+            if carrying:
+                angle = (-0.08, 0.34, 0.78, 1.24, 1.7, 2.19, 2.71, 3.19, 3.67, 4.12, 4.54, 4.82)[index]
+                angle += (-0.13, 0.07, -0.24, -0.61)[digit] * progress
+                normal = np.array([0, -sin(angle), cos(angle)]) / scale
+                axis = np.array([0, -cos(angle), -sin(angle)]) / scale
+                center = np.array([(digit - 1.5) * 0.166, -0.461, -0.267]) / scale + normal * (0.067 + radius)
+                lateral = np.array([side, 0, 0])
+            else:
+                angle = angles[index]
+                lateral = np.array([side * cos(splay), sin(splay), 0])
+                down = np.array([side * sin(splay), -cos(splay), 0])
+                axis = down * cos(angle) - np.array([0, 0, sin(angle)])
+                normal = down * sin(angle) + np.array([0, 0, cos(angle)])
+                center += axis * length * (progress - last)
             ring = lateral * rounded(np.cos(phase), 0.71) * 0.931 + normal * rounded(np.sin(phase), 0.685)
             rows.append(center + ring * radius)
             last = progress
-            if index == 8:
-                nail(hand, center + axis * length * 0.012, axis, normal, radius, length * 0.145 * claw)
-            if knotted and index in (1, 5):
-                hand.oval(
-                    "4f4436", center + normal * radius * 0.38 + lateral * radius * 0.12 * (digit - 1.5), (radius * 0.84, radius * 0.8, radius * 0.84), 10, 6, mark=SKIN, shape=0.82
-                )
+            if carrying and index == 9:
+                nail(hand, center, axis, normal, radius * 1.085, length * 0.127)
+            elif not carrying and index == 8:
+                nail(hand, center + axis * length * 0.012, axis, normal, radius, length * 0.145)
+            if knotted and not (carrying and index >= 8):
+                ridge = np.maximum(0, np.sin(phase)) ** 3
+                swelling = 0.27 if index in (1, 5) else 0.07
+                rows[-1] += normal * radius * ridge * (swelling + 0.06 * np.sin(phase * 5 + digit + side))
         hand.strips(np.array(rows), SKIN_TONE, SKIN, reverse=side > 0, shade=np.array([1.0, 1, 0.96, 0.89, 0.961, 1.086, 0.99, 0.943, 1.0, 0.946, 0.91, 0.9, 0.893])[:, None])
         tone = hand.parts[-1][2].reshape((-1, 12, 4))
         tone[1, 2:5, :3] *= 1.16
         tone[4, 2:5, :3] *= 0.786
         tone[5, 2:5, :3] *= 1.148
         tone[7, 2:5, :3] *= 0.8
-    thumb(hand, side, grip, claw)
+    thumb(hand, side, grip, carrying)
+    if carrying:
+        for vertices, _, _ in hand.parts[-2:]:
+            vertices *= hand_scale(ELDER) / scale
 
 
-def sculpt_hand(tag, forearm, side, knotted, claw):
+def sculpt_hand(tag, forearm, side, kind):
     hand = Joint("Hand" + tag, forearm, (0, -0.959, 0))
-    fingers(hand, side, 1, knotted, claw)
+    fingers(hand, side, 1, kind)
     for grip, label in ((0, "Open"), (2, "Hook"), (3, "Fist")):
-        hand.pose(label, fingers, side, grip, knotted, claw)
+        hand.pose(label, fingers, side, grip, kind)

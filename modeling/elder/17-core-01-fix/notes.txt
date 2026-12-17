@@ -1,0 +1,3 @@
+Rear and left show the four fingers returning onto the bar. Each now covers the near face, underside and far face. The 12 initial rays pass. At .25 the opposing thumb rests .067 above the axis. Skin contact covers the load direction. Nail plates still sink into the knuckles in back, and the exposed strip of brass is wide. Refine the fingertips and check actual bar clearance in detail. Bail, lamp chamber and hanging link retain their alignment. Boot rear and shaft still need reshaping. Belt remains a blank.
+
+GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

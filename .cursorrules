@@ -1,30 +1,18 @@
+Read the global instructions in `~/.codex/AGENTS.md` first, then follow these project-specific rules.
+
 PROJECT DESCRIPTION
 - Godot 4.5.1
 - Steam multiplayer
 - Hide & Seek game
 
-STRICTLY FOLLOW THESE INSTRUCTIONS:
-- Always use latest Godot syntax
-- Always use a single tab for indentation
-- Always do minimal changes to the codebase to achieve the task
-- Always write production-grade code
-- Always only write what is needed right now. Keep all your edits as minimal and
-  concise as possible to perform a task. Always start by a small research and
-  implementation plan, proceed only after confirmation
-- Never write your plan when requested to do something, do it right away
-- Never use `cond ? expr : else-expr` syntax. Godot uses Python-like `expr if cond else else-expr` syntax
-- Never write any comments
-- Never create .md files unless explicitly requested to
-- Never bloat README with too many technical details, keep it concise and simple
-- Never use single-letter variables, instead use only descriptive names. This applies to all variables including lambda arguments
-- Never create relay/empty functions
-- Never write "just in case" code which is not necessary (such as extra nullifying)
-- Do not create or edit Godot UIDs by hand; generate them only via Godot import
-- Avoid defensive null checks on critical objects; if something essential is missing, fail fast instead of hiding the issue
+GODOT
+- Use the latest GDScript syntax supported by the project's Godot version.
+- Indent GDScript with one tab per level.
+- Use `expr if cond else else_expr` for conditional expressions.
+- Generate UIDs only through Godot import. Never create or edit them by hand.
 
-STRICTLY FOLLOW THESE COMMIT CONVENTIONS:
-- Always use `feat: message` for new features. Never add "implement" or "add", write the feature right after feat:
-- Always use `fix: message` for bug fixes. Never add "fix", write the bug right after fix:
-- Always use `chore: message` for chore updates. Never add "update", write the chore right after chore:
-- Always write short commit messages that are easy to understand and explain the changes
-- Never describe every single change in the commit message, write only a general description of all changes
+MODELING
+For every new model, rework or placement, strictly follow [MODELING.md](MODELING.md). The lead agent must personally open and visually inspect every element and connection, including after fixes. Require fresh independent visual reviews. Tests, render generation, written reports and delegation cannot fulfill the lead's inspection duty.
+
+ANIMATION
+When animating a model, strictly follow [ANIMATION.md](ANIMATION.md).

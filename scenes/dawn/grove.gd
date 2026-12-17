@@ -104,7 +104,7 @@ func _ready() -> void:
 	house.position = Map.point(Map.BURROW)
 	tree.position = Map.point(Map.SPRUCE)
 	marsh.position = Vector3(14, 0, -1)
-	owl.position = Vector3(7.7, 0, 4)
+	owl.position = Vector3(10.6, 0, 5.6)
 	mill.position = Map.point(Map.MILL)
 	pantry.position.y = 30
 	pen.position = Map.point(Map.DEN)

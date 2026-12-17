@@ -1,0 +1,88 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.5 system-ui, sans-serif;
+  color: #eef0ed;
+  background: #101518;
+  --line: #2b3338;
+  --accent: #ffca80;
+  --muted: #99a8af;
+  scrollbar-color: #445159 transparent;
+  scrollbar-width: thin;
+}
+* { box-sizing: border-box }
+body { margin: 0; display: grid; grid-template-columns: 252px 1fr; height: 100dvh }
+aside, main { min-width: 0; min-height: 0; display: flex; flex-direction: column }
+aside { background: #151b1f; border-right: 1px solid var(--line); padding: 0 16px }
+header { display: flex; align-items: center; gap: 12px; min-height: 78px }
+aside header { font-size: 18px; font-weight: 600; line-height: 1.3 }
+svg, header small { color: var(--accent) }
+small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .16em; font-weight: 700 }
+#count { margin: 26px 8px 10px; color: var(--muted) }
+#steps { display: none }
+button, select {
+  font: inherit;
+  color: inherit;
+  background: #20282d;
+  cursor: pointer;
+  padding: 8px 12px;
+  border: 1px solid #354047;
+  border-radius: 7px;
+}
+button:enabled:hover, select:enabled:hover { background-color: #2b343a }
+button:disabled, select:disabled { opacity: .5; cursor: default }
+nav { overflow-y: auto; padding-bottom: 12px }
+nav button { width: 100%; text-align: left; background: none; border: 0; padding: 8px; color: #c6d0d5 }
+nav span { display: inline-block; font: 12px monospace; color: var(--muted); width: 33px }
+nav button[aria-current=true], nav button[aria-current=true] span { background: #39322a; color: var(--accent) }
+main header { padding: 0 24px }
+h1 { margin: 0 auto 0 0; font-size: 20px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#compare { max-width: 42% }
+section {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+  background: radial-gradient(ellipse at center, #33434d, #1d272e 70%, #1a2228);
+  border-block: 1px solid var(--line);
+}
+#stage { position: absolute; inset: 0; display: flex; align-items: stretch }
+#stage > * { flex: 1; min-width: 0; display: grid; place-items: center; position: relative; color: var(--muted) }
+#stage > * + * { border-left: 1px solid #ffffff20 }
+#stage a { cursor: zoom-in }
+#stage img { position: absolute; width: 100%; height: 100%; object-fit: contain; padding: 30px }
+#stage small { position: absolute; top: 16px; text-align: center; color: white; text-shadow: 0 1px 5px #000 }
+section button {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: #11181cb3;
+  font: 26px/1 sans-serif;
+  width: 40px;
+  height: 40px;
+  padding: 0 0 3px;
+}
+#previous { left: 16px }
+#next { right: 16px }
+#caption { position: absolute; bottom: 10px; width: 100%; text-align: center; pointer-events: none; text-shadow: 0 1px 4px #000 }
+footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 16px; overflow-y: auto; max-height: 26vh }
+footer button { background: #26323c; padding: 0; width: clamp(52px, 5vw, 88px); aspect-ratio: 1; overflow: hidden }
+footer span { display: block; width: 100%; height: 100%; background: center / contain no-repeat }
+footer [aria-current=true] { border-color: var(--accent); outline: 1px solid var(--accent) }
+dialog { padding: 26px; width: min(660px, 94vw); border-radius: 12px; background: #192126; border: 1px solid #43505a }
+dialog::backdrop { background: #080c10b8 }
+form { float: right }
+h2 { margin: 0 0 20px }
+article { white-space: pre-wrap; overflow-wrap: anywhere; color: #cdd7dc; line-height: 1.7 }
+@media (max-width: 800px) {
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr }
+  aside { display: grid; grid-template-columns: 1fr 1.5fr; gap: 10px; padding: 12px }
+  nav, #count, aside header, h1 { display: none }
+  #steps { display: block }
+  select { min-width: 0 }
+  main header { min-height: 54px; padding: 0 12px 12px }
+  #compare { flex: 1; max-width: none }
+  #stage img { padding: 32px 0 }
+  #previous { left: 4px }
+  #next { right: 4px }
+  footer { padding: 10px; gap: 6px }
+}

@@ -1,0 +1,5 @@
+F, G Take the rear apron to the unoccupied side. Move front leaf and bight outside the swept knee envelope. Fit the waist to support them, turn frame pin over the line. In the 252 samples, rope against thigh, rear against sack and both front against thigh pairs each fall to zero, braid still clear. Stride and bow show the separation. These are moving edge versus static triangle checks, not proof for every pair. Front-right now shows an excessively sharp ledge around the hips and bow reveals a flap below the feet. A separate probe finds an east thigh crossing of the belt cord in loaded leap tick 15. Further fitting required.
+detail.png from front 1400x870+661+1401
+Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55, stride .8 and stoop .55 when dressed.
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

@@ -1,0 +1,12 @@
+Work list — R, R1–R6, P, S, K ACCEPTED (lead + Art + Construction). Next step: sculpt and compare shelf fungi (FW, FM, FE — 0 vs 2 vs 3 shelves) and bark-hugging moss mats (M1–M4) in 11-dressing.
+
+Lead visual read (10-wood):
+- a3.webp (lower-left): Dark underside fold completely removed; smooth transition from P underside into R back wall.
+- a4.webp (upper-right) & a4w.webp: Stepped corner eliminated; clean watertight collar wireframe with smooth concave arch into trunk.
+- front.webp, crotch.png: Crisp linear-space split bark grain, fibrous non-spoke broken caps, sturdy perch collar, 4 asymmetric buttresses, 3D out-of-plane S and K.
+
+Independent Art Review (08-wood, 879f57d4): ACCEPT for R, R1–R6, P, S, K.
+Independent Construction Review (10-wood, ccd11708): ACCEPT for R, R1–R6, P, S, K (confirmed a3, a4, a4w, crotch, front clean with zero regressions).
+
+Decision:
+- R, R1–R6, P, S, K: ACCEPTED on 10-wood. Proceed to dressing (FW/FM/FE, M1–M4).

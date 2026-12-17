@@ -1,0 +1,15 @@
+Step 5 — Head Assembly (76-head) LOCKED
+
+Measurements & Verification:
+- Exported mesh: modeling/owl/study.glb (172,280 triangles total)
+- Head shells: 692 closed, consistently outward-oriented, positive-volume manifolds (bad=0)
+- Self-intersections: 0 nonadjacent triangle crossings across all 692 Head shells (si=0)
+- Physical attachment: 1 single connected attachment group (comps=1), collar roots embedded 4.6..5.4 mm inside cranium
+- Collar outward projection: max 3.686 mm radial / 2.943 mm outward surface distance (direct 5-point dome-sampled 2b2 plumes, zero Catmull-Rom overshoot)
+- Motion clearance: continuous facial + cheek-merge clearance verified across pitch +0.39, yaw [-2.32, +2.32], roll [-0.15, +0.15] at both Breast.scale.y = 1.0 and 1.041 (0 collisions)
+- Proportions: head width 377.456 mm < shoulder width 401.731 mm; crown top 2.6788 m
+- Eyes & blink: deep recessed honey-amber iris with subtle upper-lid shadow, feathered directional eyelid texture, clean unobstructed half & full blink closure, sealed side temples, zero facial-disc ruff breakthroughs
+
+Independent Reviews:
+- Art & Realism Verify (76-head): ACCEPT (all prior silhouette, collar, eye, blink, ruff, brow, crown, and throat findings resolved with zero regressions)
+- Construction Verify (76-head): All geometry, topology, self-intersection, attachment, outward flare (2.943 mm), continuous motion clearance, proportion, temple, ruff, and blink checks passed (only note was expected -5.42 mm inward root embedding)

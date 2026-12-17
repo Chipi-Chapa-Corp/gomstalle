@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gömställe · Model archive</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/gallery.css">
+  <script type="module" src="/gallery.js"></script>
+</head>
+<body>
+  <aside>
+    <header>
+      <svg viewBox="0 0 32 36" width="32" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M16 1 31 9.5V26.5L16 35 1 26.5V9.5Z M1 9.5 16 18 31 9.5 M16 18V35 M8.5 5.25 23.5 13.75V22.25"/>
+      </svg>
+      <div><small>Gömställe</small>Model archive</div>
+    </header>
+    <select id="models" aria-label="Model"></select>
+    <select id="steps" aria-label="Iteration"></select>
+    <small id="count"></small>
+    <nav aria-label="Iterations"></nav>
+  </aside>
+  <main>
+    <header>
+      <h1>Loading…</h1>
+      <select id="compare" aria-label="Compare with"></select>
+      <button id="notes" disabled>Notes</button>
+    </header>
+    <section aria-label="Model views">
+      <div id="stage"></div>
+      <button id="previous" aria-label="Previous view" title="Previous view (←)">‹</button>
+      <button id="next" aria-label="Next view" title="Next view (→)">›</button>
+      <div id="caption"></div>
+    </section>
+    <footer aria-label="Choose view"></footer>
+  </main>
+  <dialog>
+    <form method="dialog"><button aria-label="Close notes">×</button></form>
+    <h2></h2>
+    <article></article>
+  </dialog>
+</body>
+</html>

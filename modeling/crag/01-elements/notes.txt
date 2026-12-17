@@ -1,0 +1,21 @@
+Design inventory. Units are generator coordinates before kin.proportion unless marked joint-local GLB. +Z front, West −X. Keep Body at 1.58, game scale 1.08 and head scale .865. Use PLANS[CRAG] and the existing limb pivots. Describe the new cut, compare with the baseline silhouettes.
+
+01 Torso. Rear-heavy chest about 2.6 wide at 1.83 with arched shoulder line tapering into 1.82 waist, heavy umber leather jerkin with compressed underarm folds, returned skirt and darker underside. Replace the slashed cape and floating scraps with a continuous flared mantle. Shallow satin crests, deep occluded valleys.
+02 Seat. Hidden folded trouser yoke about 1.76 by 1.06 at pelvis down to −.33, two creased russet thighs gathered inside the boots. Matte.
+03 Neck. Bent exposed thick tendon bridge from chest to skull around z .8, width 1 at mid-height. Grey fissured hide.
+04 Skull. Head pivot (0,2.1,1.228) GLB. Low wedge, broad cheek shelves, recessed sockets, compressed wrinkling, iron-red nose wings and dark nostrils. About 1.5 across. Lit ridge over recessed crease.
+05 Paired eyes at ±.317,.129,.621 GLB, hot amber limbus, recessed slit and narrowed corners. Heavy rising dark brows with separate wiry locks, lower eyelid folds. Paired swept, unequal ear shells at ±.608,.089,.242, folded rim, flushed cup, east pierced hoop.
+06 Jaw at (0,−.287,.201) GLB. Thick underbite, dark oral seam, split color lip, two unequal rising ivory tusks, short black whiskers and swinging chin tuft. Keep face clear.
+07 Arms. Scapular overlaps at ±1.330,1.921 GLB, deltoid and elbow caps, radial forearm bulge, wrist taper. Pebbly grey stone skin, fractured scales concentrated over outer load surfaces.
+08 Hands. Palm heel tucked into wrist at −.997 GLB. Four webbed fingers, three joint folds each, opposed thumb, narrow worn nail beds, thick pads. West curl about .067 bar, East articulated reach. Shorten legacy projecting nail blades.
+09 Boots. Articulated ankle at −.586 GLB. Tall split quarters, padded tongue, rolled lip, two eyelet banks and cross ties, shaped counter, cracked vamp over curled toe, contrast welt and buried stitch returns. Stacked sole with heel and ball at −.261 GLB, recessed arch and raised ends. Dull hide with rubbed edges.
+10 Crystal beds. Dark cleaved rock shelves merging into each shoulder near ±.95,2.27 and at skull apex. Radiating uneven blue shards with biased terminals, dark roots, pale chipped growth zones. Distinct from the old identical spear tips and bark-marked discs.
+11 Mane. Short dark slate locks over scalp, temple curtains behind ears, longer overlapping ridge over upper back, with fine catching edges. Remove buried metal fringe.
+12 Waist. Swayed belt at .31, broad double-layer strap, punched tongue, pin, frame, sewn return and keeper. Bronze high spots. Replace spare cord coil and disconnected trophies with coherent harness.
+13 Wrists. Tapered layered wraps following −.48 to −.91, bound hems, cut mineral splints and sunk fasteners. No unrestrained rope circles.
+14 Back. Crooked branch from lumbar socket to west crook above mane, fibrous bark, two lined seats and securing turns, reinforced foot, hanger and small amber caged light clear of hair. Retain the high arch and warm counterpoint.
+15 Sack. Anchor (.646,.294,−.936) GLB, hollow folded coarse cloth mouth, dark liner, swaying pinched bottom, braided cinch, bridles, saddler's patch and stitches. Warm diffuse tan.
+16 Hand light. West grip, capped fluted brass bar, iron arms, transverse pin and loop, bell top, rolled seams, crossed braces, hot amber panes and dished floor. About .66 wide in GLB. Dark against bright glass.
+detail.png from front 1180x760+730+650
+
+GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

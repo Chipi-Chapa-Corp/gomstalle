@@ -1,0 +1,160 @@
+[gd_scene load_steps=21 format=3]
+
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/trail.res" id="1"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/cap.res" id="2"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/crags.res" id="3"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/timber.res" id="4"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/lamp.res" id="5"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/globe.res" id="6"]
+[ext_resource type="Shader" path="res://scripts/art/lantern_hollow/surface.gdshader" id="7"]
+[ext_resource type="Texture2D" path="res://scripts/art/lantern_hollow/loam.png" id="8"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/undergrowth.res" id="9"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/litter.res" id="10"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/fern_glade.res" id="11"]
+[ext_resource type="ArrayMesh" path="res://scripts/art/lantern_hollow/lichen.res" id="12"]
+[ext_resource type="Script" path="res://scripts/art/lantern_hollow/camera.gd" id="13"]
+[ext_resource type="Shader" path="res://scripts/art/lantern_hollow/puddle.gdshader" id="14"]
+
+[sub_resource type="Environment" id="Dusk"]
+background_mode = 1
+background_color = Color(0.32, 0.38, 0.59, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.58, 0.66, 0.87, 1)
+ambient_light_energy = 0.41
+tonemap_mode = 2
+tonemap_exposure = 0.88
+ssao_enabled = true
+ssao_radius = 0.42
+ssao_intensity = 2.8
+ssao_power = 1.6
+fog_enabled = true
+fog_light_color = Color(0.245, 0.31, 0.54, 1)
+fog_mode = 1
+fog_depth_begin = 6.0
+fog_depth_end = 22.0
+fog_depth_curve = 1.45
+fog_density = 0.85
+fog_sky_affect = 0.0
+glow_enabled = true
+glow_intensity = 0.48
+
+[sub_resource type="ShaderMaterial" id="Surface"]
+shader = ExtResource("7")
+shader_parameter/grain = ExtResource("8")
+
+[sub_resource type="StandardMaterial3D" id="Glass"]
+albedo_color = Color(1, 0.59, 0.2, 1)
+emission_enabled = true
+emission = Color(1, 0.57, 0.18, 1)
+emission_energy_multiplier = 2.4
+
+[sub_resource type="ViewportTexture" id="ReflectedScene"]
+viewport_path = NodePath("Reflection")
+
+[sub_resource type="ShaderMaterial" id="Water"]
+resource_local_to_scene = true
+shader = ExtResource("14")
+shader_parameter/reflection = SubResource("ReflectedScene")
+
+[sub_resource type="PlaneMesh" id="Pool"]
+resource_local_to_scene = true
+material = SubResource("Water")
+size = Vector2(1.07, 0.72)
+
+[node name="LanternHollow" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Dusk")
+
+[node name="Skylight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-48, -32, 0)
+light_color = Color(0.69, 0.79, 1, 1)
+light_energy = 0.37
+light_angular_distance = 3.0
+shadow_enabled = true
+shadow_blur = 1.8
+directional_shadow_max_distance = 23.0
+
+[node name="Trail" type="MeshInstance3D" parent="."]
+layers = 2
+mesh = ExtResource("1")
+material_override = SubResource("Surface")
+
+[node name="Mushroom" type="MeshInstance3D" parent="."]
+layers = 5
+mesh = ExtResource("2")
+material_override = SubResource("Surface")
+
+[node name="Cave" type="MeshInstance3D" parent="."]
+mesh = ExtResource("3")
+material_override = SubResource("Surface")
+
+[node name="Forest" type="MeshInstance3D" parent="."]
+mesh = ExtResource("4")
+material_override = SubResource("Surface")
+
+[node name="Lantern" type="MeshInstance3D" parent="."]
+mesh = ExtResource("5")
+material_override = SubResource("Surface")
+
+[node name="Glass" type="MeshInstance3D" parent="Lantern"]
+mesh = ExtResource("6")
+material_override = SubResource("Glass")
+cast_shadow = 0
+
+[node name="Flame" type="OmniLight3D" parent="Lantern"]
+position = Vector3(-0.85, 0.485, -2.22)
+light_color = Color(1, 0.65, 0.33, 1)
+light_energy = 0.58
+light_size = 0.1
+omni_range = 4.35
+omni_attenuation = 1.05
+
+[node name="Bounce" type="OmniLight3D" parent="Lantern"]
+position = Vector3(-1.32, 0.88, -2.91)
+light_color = Color(1, 0.644, 0.326, 1)
+light_energy = 0.49
+light_cull_mask = 4
+omni_range = 2.45
+omni_attenuation = 0.58
+
+[node name="Puddle" type="MeshInstance3D" parent="."]
+position = Vector3(0.454, 0.032, -1.445)
+mesh = SubResource("Pool")
+cast_shadow = 0
+layers = 2
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 0.43, 0)
+rotation_degrees = Vector3(5.8, 0, 0)
+fov = 54.0
+near = 0.018
+far = 75.0
+script = ExtResource("13")
+
+[node name="Undergrowth" type="MeshInstance3D" parent="."]
+mesh = ExtResource("9")
+material_override = SubResource("Surface")
+
+[node name="Litter" type="MeshInstance3D" parent="."]
+layers = 2
+mesh = ExtResource("10")
+material_override = SubResource("Surface")
+
+[node name="FernGlade" type="MeshInstance3D" parent="."]
+mesh = ExtResource("11")
+material_override = SubResource("Surface")
+
+[node name="Moss" type="MeshInstance3D" parent="."]
+mesh = ExtResource("12")
+material_override = SubResource("Surface")
+
+[node name="Reflection" type="SubViewport" parent="."]
+size = Vector2i(640, 360)
+render_target_update_mode = 2
+
+[node name="Mirror" type="Camera3D" parent="Reflection"]
+cull_mask = 1
+fov = 54.0
+near = 0.018
+far = 75.0

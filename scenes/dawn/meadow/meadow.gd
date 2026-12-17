@@ -14,6 +14,7 @@ const RADIUS := 0.47
 
 var _random := RandomNumberGenerator.new()
 var _material := ShaderMaterial.new()
+var _soil: ShaderMaterial
 var _contacts := PackedVector4Array()
 var _trails := PackedVector4Array()
 
@@ -32,7 +33,7 @@ func setup() -> void:
 func set_trail(texture: Texture2D) -> void:
 	_material.set_shader_parameter(&"trodden", texture)
 
-func bend(feet: PackedVector3Array) -> void:
+func bend(feet: PackedVector3Array, slot: int) -> void:
 	var spring := exp(-get_physics_process_delta_time() * 6.7)
 	for index in _contacts.size():
 		var foot := feet[index]
@@ -48,8 +49,10 @@ func bend(feet: PackedVector3Array) -> void:
 		_trails[index] = Vector4(drift.x, drift.y, 1.0 / (drift.length_squared() + 0.0001), 0.0)
 	_material.set_shader_parameter(&"contacts", _contacts)
 	_material.set_shader_parameter(&"trails", _trails)
+	_soil.set_shader_parameter(&"player_contact", _contacts[slot] if slot != Night.TROLL else Vector4.ZERO)
 
 func _plant(terrain: Forest) -> void:
+	_soil = terrain.soil
 	var patches := FastNoiseLite.new()
 	patches.frequency = 0.46
 	patches.fractal_octaves = 3
@@ -86,8 +89,8 @@ func _plant(terrain: Forest) -> void:
 			shade.blend_rect(root, stamp, pixel - stamp.get_center())
 	shade.convert(Image.FORMAT_R8)
 	shade.generate_mipmaps()
-	terrain.soil.set_shader_parameter(&"meadow_shade", ImageTexture.create_from_image(shade))
-	_material.set_shader_parameter(&"fibres_map", terrain.soil.get_shader_parameter(&"grain"))
+	_soil.set_shader_parameter(&"meadow_shade", ImageTexture.create_from_image(shade))
+	_material.set_shader_parameter(&"fibres_map", _soil.get_shader_parameter(&"grain"))
 	_random.seed = 154432
 	var levels := {0.003: _ribbons(2), 0.009: _ribbons(4), 0.018: _ribbons(6)}
 	var tufts: Array[ArrayMesh] = []

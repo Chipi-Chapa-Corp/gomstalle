@@ -10,11 +10,11 @@ func setup(variant: int) -> void:
 		var glow := OmniLight3D.new()
 		glow.position = carving.lantern(side, high, variant)
 		glow.light_color = Color("ffac56")
-		glow.light_energy = 0.21 if high else 0.14
-		glow.omni_range = 1.16
+		glow.light_energy = 1.04 if high else 0.54
+		glow.omni_range = 3.5 if high else 2.4
 		glow.omni_attenuation = 0.91
 		glow.light_size = 0.12
-		glow.light_volumetric_fog_energy = 0.0
+		glow.light_volumetric_fog_energy = 0.55
 		add_child(glow)
 	var finish := ShaderMaterial.new()
 	finish.shader = preload("enamel.gdshader")

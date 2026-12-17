@@ -7,7 +7,9 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D faults : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D meadow_shade : hint_default_white, repeat_disable, filter_linear_mipmap;
 uniform sampler2D cover_map : repeat_disable, filter_linear;
+uniform vec4 player_contact;
 varying vec3 world;
+varying float contact;
 
 void vertex() {
 	if (all(lessThanEqual(abs(VERTEX.xz), FIELD))) {
@@ -16,6 +18,9 @@ void vertex() {
 		VERTEX.y += surface_height(VERTEX.xz, soil_pressure(trail_at(VERTEX.xz)), grain);
 	}
 	world = VERTEX;
+	vec2 offset = world.xz - player_contact.xy;
+	float falloff = max(0.0, 1.0 - dot(offset, offset) * player_contact.w);
+	contact = 1.0 - 0.81 * player_contact.z * falloff * falloff * falloff;
 }
 
 vec4 scatter(vec2 cell) {
@@ -105,17 +110,17 @@ void fragment() {
 	float trail = smoothstep(0.26, 0.86, wear);
 	float moss = smoothstep(-0.1, 0.17, 0.22 + 0.45 * (broad - 0.5) + 0.34 * seam - wear);
 	float crown = smoothstep(-0.045, 0.34, seam);
-	vec3 velvet = mix(vec3(0.125, 0.203, 0.096), vec3(0.323, 0.393, 0.13), 0.48 * broad + 0.52 * patch + 0.31 * (tuft - 0.5));
+	vec3 velvet = mix(vec3(0.163, 0.232, 0.163), vec3(0.365, 0.43, 0.215), 0.48 * broad + 0.52 * patch + 0.31 * (tuft - 0.5));
 	velvet *= 0.61 + 0.32 * crown + 0.21 * fibre + 0.27 * flecks;
 	float pressed = smoothstep(0.16, 0.39, seam + 0.21 * (sand - 0.5));
 	float cracks = (1.0 - smoothstep(0.003, 0.049, abs(seam))) * smoothstep(0.43, 0.69, fibre);
-	vec3 clay = mix(vec3(0.272, 0.179, 0.119), vec3(0.438, 0.319, 0.231), trail);
+	vec3 clay = mix(vec3(0.278, 0.213, 0.172), vec3(0.507, 0.394, 0.293), trail);
 	clay *= 0.737 + 0.236 * broad + 0.194 * patch + 0.079 * pressed + 0.216 * (tuft - 0.5) - 0.16 * cracks;
 	float crumbs = smoothstep(0.344, 0.543, flecks + 0.56 * (sand - 0.5));
-	vec3 ground = mix(clay, velvet, moss) * (0.863 + 0.102 * fibre + 0.149 * sand + 0.187 * crumbs);
+	vec3 ground = mix(clay, velvet, moss) * (0.91 + 0.091 * fibre + 0.11 * sand + 0.12 * crumbs);
 	float height = (0.025 * tuft + 0.0071 * fibre + 0.0024 * sand) * (1.0 - 0.42 * trail);
 	height += moss * (0.024 * crown + 0.005 * flecks) + 0.0023 * crumbs + 0.004 * pressed - 0.0024 * cracks;
-	float abundance = 0.345 + 0.44 * (1.0 - trail) * (1.0 - 0.92 * moss) + 1.12 * (patch - 0.5) + 0.8 * (tuft - 0.5);
+	float abundance = 0.13 + 0.55 * (1.0 - trail) * (1.0 - 0.92 * moss) + 1.12 * (patch - 0.5) + 0.8 * (tuft - 0.5);
 	float detail = 1.0 - smoothstep(0.0017, 0.011, footprint);
 	float ridge = fragments + 0.56 * (grit - 0.5);
 	float rind = smoothstep(0.02, 0.193, ridge);
@@ -139,22 +144,24 @@ void fragment() {
 	vec2 tilt = vec2(ground_height(point + vec2(span, 0.0), fineness), ground_height(point + vec2(0.0, span), fineness)) - level;
 	tilt /= span;
 	vec3 loam = clay * (0.74 + 0.2 * sand + 0.14 * fragments + 0.2 * (patch - 0.5));
-	ground *= mix(0.76 + 0.36 * smoothstep(-0.03, 0.05, level), 1.0, compact);
+	ground *= mix(0.86 + 0.22 * smoothstep(-0.03, 0.05, level), 1.0, compact);
 	ground = mix(ground, loam * vec3(0.94, 0.8, 0.72), 0.93 * compact);
 	ground = mix(ground, clay * vec3(1.28, 1.14, 0.96) * (0.86 + 0.3 * crumbs), 0.75 * min(1.0, displaced));
 	ground *= 1.0 - 0.3 * displaced * cracks;
 	height *= 1.0 - 0.9 * compact;
-	ground *= COLOR.g * (1.0 - 0.38 * COLOR.b);
+	ground *= COLOR.g * (1.0 - 0.34 * COLOR.b);
+	height *= 1.0 - 0.71 * trail;
 	vec3 across = dFdx(VERTEX);
 	vec3 along = dFdy(VERTEX);
-	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz);
+	NORMAL = normalize(NORMAL - (VIEW_MATRIX * vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz * (1.0 - 0.66 * trail));
 	vec3 slope = cross(dFdx(height) * along - dFdy(height) * across, NORMAL) / dot(cross(across, along), NORMAL);
 	NORMAL = normalize(NORMAL - slope * inversesqrt(1.0 + 3.0 * dot(slope, slope)));
 	vec2 margin = abs(point) - FIELD;
 	float shade = texture(meadow_shade, 0.5 + 0.5 * point / FIELD).r;
 	shade = mix(shade, 1.0, 0.84 * imprint.z);
 	float outside = smoothstep(-0.05, 0.05, max(margin.x, margin.y));
-	ALBEDO = pow(clamp(ground, 0.0, 1.0), vec3(2.2)) * mix(shade, 1.0, outside);
-	ROUGHNESS = 1.0 - 0.38 * compact;
-	SPECULAR = 0.35 * compact;
+	ALBEDO = pow(clamp(ground, 0.0, 1.0), vec3(2.2)) * mix(shade, 1.0, outside) * contact;
+	float damp = max(compact, trail * smoothstep(0.38, 0.71, patch + 0.24 * (tuft - 0.5)));
+	ROUGHNESS = mix(0.97, 0.58, damp);
+	SPECULAR = 0.24 * damp;
 }

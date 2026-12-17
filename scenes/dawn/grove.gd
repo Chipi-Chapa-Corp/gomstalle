@@ -10,9 +10,11 @@ const DEFAULT_PITCH := -37.0 * PI / 180.0
 const CAP_PROFILES := [0, 3, 1, 3, 2, 1, 2, 0, 3, 1, 2, 0, 1, 2, 0, 3, 1, 2]
 const DISPLAY := [Vector3(1.25, 0, 1.16), Vector3(0.94, 0, 2.15), Vector3(3.68, 0, 2.65), Vector3(0.62, 0, 3.07), Vector3(2.8, 0, 2.88)]
 const GNOME_TURN_RATE := 13.0
+const PLAYER_LAYER := 18
 const TURN := [2.45, 1.15, -1.48, 0.9, -0.57]
 
 var lights := preload("light.gd").new()
+var player_fill := DirectionalLight3D.new()
 var lens := Camera3D.new()
 var flare := preload("glints/flare.gd").new()
 var moths := preload("glints/moths.gd").new()
@@ -70,6 +72,12 @@ var _launch := PackedVector3Array()
 func _ready() -> void:
 	add_child(lights)
 	add_child(lens)
+	player_fill.light_cull_mask = 1 << (PLAYER_LAYER - 1)
+	player_fill.light_volumetric_fog_energy = 0.0
+	player_fill.light_specular = 0.18
+	player_fill.light_color = Color("e1e4ff")
+	player_fill.rotation_degrees = Vector3(-23, -66, 0)
+	lens.add_child(player_fill)
 	lens.add_child(flare)
 	lens.add_child(petrify)
 	add_child(moths)
@@ -165,6 +173,7 @@ func compose(eye: Vector3, focus: Vector3, angle: float) -> void:
 	lens.look_at(focus)
 
 func stall(hunter: bool, hat: int) -> void:
+	player_fill.hide()
 	flare.hide()
 	petrify.hide()
 	moths.hide()
@@ -174,7 +183,7 @@ func stall(hunter: bool, hat: int) -> void:
 	pantry.visible = hunter
 	cutaway.reset()
 	lens.set_cull_mask_value(19, true)
-	lens.set_cull_mask_value(18, true)
+	lens.set_cull_mask_value(PLAYER_LAYER, true)
 	hands.hide()
 	sleeves.hide()
 	drawcord.hide()
@@ -236,7 +245,7 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	elder.dress(night.kind)
 	for index in villagers.size():
 		for part: MeshInstance3D in villagers[index].find_children("*", "MeshInstance3D", true, false):
-			part.layers = 1 << 17 if index == slot else 1
+			part.layers = 1 << (PLAYER_LAYER - 1) if index == slot else 1
 			if index == slot:
 				_player_meshes.append(part)
 	if slot != Night.TROLL:
@@ -393,7 +402,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	snare.pose(night, snare.Look.BRUSH if slot == Night.TROLL else snare.Look.OPEN, villagers)
 	for mushroom in mushrooms:
 		mushroom.bend(elder, delta)
-	meadow.bend(_feet)
+	meadow.bend(_feet, slot)
 	thicket.flatten(night.flattened, delta)
 	audio.knot(pull if local.pos.distance_squared_to(giant.pos) < 36 else 0.0)
 	for index in stones.size():
@@ -433,13 +442,15 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		hands.pose(local.velocity.length(), &"grab" if stashing else local.action, 1.0 - local.phase if stashing else local.phase, delta, target)
 	else:
 		_follow(slot, local, yaw, zoom, delta, lead)
+	player_fill.visible = slot != Night.TROLL and lens.get_cull_mask_value(PLAYER_LAYER)
+	player_fill.light_energy = 0.42 * (1.0 - daylight)
 	flare.aim(daylight)
 	petrify.creep(night.seconds if hands.visible else Night.DURATION, delta)
 	moths.brush(night, slot, delta, audio)
 	effects.play(night, delta, audio)
 
 func _fade_player(amount: float) -> void:
-	lens.set_cull_mask_value(18, amount < 1.0)
+	lens.set_cull_mask_value(PLAYER_LAYER, amount < 1.0)
 	var transition := amount > 0.0 and amount < 1.0
 	if not transition and not _fading:
 		return

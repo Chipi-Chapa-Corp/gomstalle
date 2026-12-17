@@ -74,9 +74,7 @@ void fragment() {
 		float vein = (1.0 - smoothstep(0.015, 0.086, abs(UV.x))) * smoothstep(0.02, 0.24, UV.y);
 		float side = UV.y * 7.0 - abs(UV.x) * 1.45 + brush * 0.23;
 		float stripes = (1.0 - smoothstep(0.025, 0.12, abs(fract(side) - 0.5))) * (1.0 - smoothstep(0.14, 0.52, fwidth(side)));
-		float leaf = smoothstep(0.0, 0.13, paint.g - paint.r);
-		paint *= mix(vec3(1.0), vec3(0.96, 0.87, 0.89), leaf);
-		paint *= 0.73 + brush * 0.32 + fleck * 0.16 + 0.14 * vein + 0.09 * stripes;
+		paint *= 0.69 + brush * 0.36 + fleck * 0.21 + 0.22 * vein + 0.116 * stripes;
 	}
 	if (COLOR.a >= 0.8) {
 		ALBEDO = pow(clamp(paint, 0.0, 1.0), vec3(2.2));

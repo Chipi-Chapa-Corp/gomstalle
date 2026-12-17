@@ -9,6 +9,7 @@ uniform sampler2D clay : source_color, repeat_enable, filter_linear_mipmap_aniso
 uniform sampler2D litter : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D moss : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D meadow_shade : hint_default_white, repeat_disable, filter_linear_mipmap;
+uniform vec4 player_contact;
 varying vec3 world;
 varying float contact;
 
@@ -108,7 +109,7 @@ void fragment() {
 	bank *= min(1.0, 1.0 / max(length(bank), 0.0001));
 	vec3 lean = (VIEW_MATRIX * vec4(relief - vec3(tilt.x, 0.0, tilt.y), 0.0)).xyz + bank * groove * road;
 	NORMAL = normalize(NORMAL + lean * (1.0 - 0.6 * water));
-	ALBEDO = color * (1.0 - 0.45 * water);
+	ALBEDO = color * (1.0 - 0.45 * water) * contact;
 	ROUGHNESS = mix(mix(0.85, 0.42, damp), 0.2, water);
 	SPECULAR = 0.15 + 0.27 * damp;
 	AO = min(1.0, mix(1.0, 0.55 + 0.6 * height, 0.75 * fade) * mix(0.72, 1.0, edge));

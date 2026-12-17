@@ -135,7 +135,6 @@ func larder(pantry: Vector3) -> void:
 	environment.volumetric_fog_density = 0.025
 	sun.light_angular_distance = 0.2
 	sky_material.set_shader_parameter(&"daylight", 0.0)
-	environment.glow_enabled = false
 	environment.adjustment_enabled = false
 	environment.volumetric_fog_enabled = true
 	environment.tonemap_exposure = 0.78
@@ -171,7 +170,6 @@ func night(daylight: float, keen: bool) -> void:
 	environment.ssao_enabled = false
 	sun.light_angular_distance = 0.0
 	sky_material.set_shader_parameter(&"daylight", daylight)
-	environment.glow_enabled = true
 	environment.adjustment_enabled = true
 	environment.tonemap_exposure = lerpf(1.5 if keen else 1.2, 0.95, daylight)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY

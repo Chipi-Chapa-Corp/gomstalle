@@ -10,14 +10,14 @@ const DEFAULT_PITCH := -37.0 * PI / 180.0
 const CAP_PROFILES := [0, 3, 1, 3, 2, 1, 2, 0, 3, 1, 2, 0, 1, 2, 0, 3, 1, 2]
 const DISPLAY := [Vector3(1.25, 0, 1.16), Vector3(0.94, 0, 2.15), Vector3(3.68, 0, 2.65), Vector3(0.62, 0, 3.07), Vector3(2.8, 0, 2.88)]
 const GNOME_TURN_RATE := 13.0
-const PLAYER_LAYER := 1 << 17
+const PLAYER_LAYER := 18
+const PLAYER_MASK := 1 << (PLAYER_LAYER - 1)
 const LEASH := 1.45
 const TURN := [2.45, 1.15, -1.48, 0.9, -0.57]
 
 var lights := preload("light.gd").new()
 var player_fill := DirectionalLight3D.new()
 var lens := Camera3D.new()
-var portrait := OmniLight3D.new()
 var flare := preload("glints/flare.gd").new()
 var moths := preload("glints/moths.gd").new()
 var petrify := preload("glints/petrify.gd").new()
@@ -78,7 +78,7 @@ var _launch := PackedVector3Array()
 func _ready() -> void:
 	add_child(lights)
 	add_child(lens)
-	player_fill.light_cull_mask = 1 << (PLAYER_LAYER - 1)
+	player_fill.light_cull_mask = PLAYER_MASK
 	player_fill.light_volumetric_fog_energy = 0.0
 	player_fill.light_specular = 0.18
 	player_fill.light_color = Color("e1e4ff")
@@ -86,14 +86,6 @@ func _ready() -> void:
 	lens.add_child(player_fill)
 	lens.add_child(flare)
 	lens.add_child(petrify)
-	lens.add_child(portrait)
-	portrait.position = Vector3(-0.7, 0.45, -0.5)
-	portrait.light_color = Color("ffd9b8")
-	portrait.light_energy = 0.3
-	portrait.light_specular = 0.2
-	portrait.light_volumetric_fog_energy = 0.0
-	portrait.omni_range = 3.6
-	portrait.light_cull_mask = PLAYER_LAYER
 	add_child(moths)
 	lens.near = 0.045
 	lens.far = 170
@@ -266,7 +258,7 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 		part.layers |= Shelter.CASTER_LAYER
 	for index in villagers.size():
 		for part: MeshInstance3D in villagers[index].find_children("*", "MeshInstance3D", true, false):
-			part.layers = (PLAYER_LAYER if index == slot else 1) | Shelter.CASTER_LAYER
+			part.layers = (PLAYER_MASK if index == slot else 1) | Shelter.CASTER_LAYER
 			if index == slot:
 				_player_meshes.append(part)
 	if slot != Night.TROLL:

@@ -1,0 +1,87 @@
+Lantern Hollow    /    Forest floor
+
+One lead owns the integrated Blender file, light, exposure and camera. Work on
+copies. Keep after_rain.blend as the rejected calibration scene. Keep Embercap
+III, Waylight, both cameras and 0.8 m per unit. Prove the existing floor before
+starting the cave. The cave in the target is our stone reference.
+
+Start here on this Mac, from the checkout
+
+    art="$HOME/.codex/art/lantern-hollow"
+    source_dir=scripts/art/lantern_hollow/source
+    "$art/review" inspect "$source_dir/after_rain.blend"
+
+This calibration must block eight reflection lights and both unchanged banks.
+The target, inputs, source receipts and reviews stay private under $art.
+The local launcher uses the shared heavy job lock. Elsewhere run review.py
+with Python 3.12, Pillow, Blender 5.3 on PATH and HOLLOW_HOME pointing to
+a private folder containing the approved target.png. HOLLOW_LOCK selects a
+machine lock. Never upload private references or use paid services by default.
+
+Build the bank and water together
+
+1. Study target.png at full size and both bank crops. In the actual scene
+   compare a deliberately sculpted plane and fracture structure with an
+   adapted scan. Check the clay faces from both angles before shading.
+   Use blender-core and blender-sculpting for operations on copies. Source
+   scans with polyhaven. Five checked meshes are in inputs/rock-library.blend.
+   Adapt silhouette, edge wear, scale and burial. Keep the path readable.
+2. Use blender-pbr-materials for scanned maps. Use build-reference-pbr for
+   authored, registered height, roughness and normal maps. Use the Python
+   environment at ~/.codex/art/venv. The mossy_rock tile spans 3 m. Inspect
+   highlights and seams under neutral light. Build hanging moss as geometry.
+   Use blender-geometry-nodes for distinct plants and tapered growth driven
+   by the stone surface, shelter and moisture. Share the waterline with soil.
+3. Remove the reflection helpers. Inspect the real sky, bank and lamp from
+   moving viewpoints. Let an impossible painted glint go. Check the flower
+   base, leaf contact, fork scale and repeated fern silhouettes in context.
+4. Use blender-asset-qa on individual assets and neighboring contacts. Read
+   skipped checks and warnings. Label replacement meshes with the Blender
+   custom property hollow_role set to stone, earth, water, leaf or support.
+   Use evaluated meshes for checks. Realize relevant instances on the review
+   copy. Keep unrelated ribs out of leaf support. Pack textures and localize
+   dependencies. Preserve source, license and modifications for each asset.
+
+Review the saved file
+
+    "$art/review" draft "$candidate"
+    "$art/review" pair "$first_packet" "$second_packet"
+    "$art/review" capture "$candidate"
+    "$art/review" verify "$candidate" "$packet"
+
+Before relying on a critic, give it only $art/calibration/blind and its
+brief. Compare the returned reasons to the private key in calibration/.
+It must catch both rejected floors, distinguish the mushroom revisions
+and recognize what works on the lantern. A critic that accepts everything
+or rejects everything needs recalibration. Use fresh context for new work.
+
+Each run prints its evidence directory. Drafts are quick diagnostics. Pair
+is for comparing distinct alternatives at matching quality. Give the critic
+only A and B. Use the key afterward. A preference cannot approve a candidate.
+Inspect audit.json for light sources, weak contact patches, penetration and raised
+spans. Follow up with a side view. Curled ends can be intentional. The depth
+test detects unchanged sampled geometry. A difference says nothing about
+quality. Check for light cards, painted effects and cheating from other angles.
+Every lamp should have an explanation. Remove unmotivated fills and check
+the result against the sky and visible sources. Neutral is diagnostic only.
+
+For a moving camera, render a short continuous section with the most demanding
+foliage and highlights first. Inspect the encoded motion at playback speed.
+Two Cycles samples and independent per-frame denoising produced visible
+flicker in Brook. Increase source sampling and check for unstable light,
+edge shimmer and texture loss. If using temporal denoising, reset it at
+every cut. Recheck the glass and its reflection from the reverse view.
+
+Capture stops at technical blockers. For a clean capture give a fresh reviewer
+only views/ and the blank verdict.json, without process history or version
+labels. Ask for pass, fail or inconclusive in each region against the target,
+including the cave stone. Evidence starts with a candidate PNG filename, a
+space, then the precise visible reason. Record the reviewer's identity and
+actual findings. Never self-certify or invent a missing verdict. The script
+checks the record and file integrity. The lead checks the judgment.
+
+Carry each unresolved finding to its owner with the view that will prove the
+fix. After the same failure twice, switch technique and document the change.
+Reopen the saved scene and repeat after any edit. Verify the reviewed file
+before handoff. Show work in progress occasionally. Keep Blender acceptance
+separate from later Godot import, playability, network and performance tests.

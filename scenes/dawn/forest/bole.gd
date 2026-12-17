@@ -3,7 +3,7 @@ extends RefCounted
 const BARK := Color("b0784c")
 const SHADED := Color("87604a")
 const LICHEN := Color("bccb98")
-const RIB_WIDTH := 0.3
+const LOOP := 1.7
 const LEAF: Array[Vector2] = [Vector2(0, 0), Vector2(0.55, 0.2), Vector2(0.42, 0.34), Vector2(1.0, 0.52), Vector2(0.62, 0.65), Vector2(0.72, 0.82), Vector2(0, 1.04),
 	Vector2(-0.72, 0.82), Vector2(-0.62, 0.65), Vector2(-1.0, 0.52), Vector2(-0.42, 0.34), Vector2(-0.55, 0.2)]
 
@@ -53,7 +53,7 @@ func tube(path: Array[Vector4], step: float, columns: int, buttresses := PackedF
 	for girth in girths:
 		thickest = maxf(thickest, girth)
 	var nominal := minf(thickest, 2.0)
-	var ribs := maxi(4, roundi(thickest * TAU / RIB_WIDTH))
+	var loops := maxi(1, roundi(thickest * TAU / LOOP))
 	var axis := Vector3.BACK
 	var distance := 0.0
 	var shades := PackedColorArray()
@@ -83,7 +83,7 @@ func tube(path: Array[Vector4], step: float, columns: int, buttresses := PackedF
 			var crevice := exp(-seam * seam)
 			radius += carve * (wood.x - crevice * 1.6)
 			points.append(center + (right * sin(angle) + axis * cos(angle)) * radius)
-			uvs.append(Vector2(float(column) / columns * ribs / 15.0, distance))
+			uvs.append(Vector2(float(column) / columns * loops, distance))
 			shades.append(Color(BARK.lerp(SHADED, smoothstep(-0.3, 0.3, _drift.get_noise_2d(angle, distance * 0.4))).darkened(maxf(wood.y * 0.42, crevice * 0.7)), 1.0))
 	for row in centers.size():
 		for column in columns + 1:

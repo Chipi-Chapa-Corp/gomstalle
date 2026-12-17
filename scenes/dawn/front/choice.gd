@@ -6,7 +6,7 @@ enum Icon { GNOME, TROLL, PLAY, HOST, JOIN, KEYS, QUIT, BACK, NONE }
 const DawnTheme := preload("res://theme/dawn/dawn_theme.gd")
 const ICONS := preload("icons.svg")
 const Portrait := preload("../hud/portrait.gd")
-const ELDER := preload("elder.svg")
+const ELDER := preload("elder.png")
 const INKS := ["font_color", "font_pressed_color", "font_hover_color", "font_disabled_color", "font_hover_pressed_color"]
 
 var kind: Kind
@@ -84,7 +84,7 @@ func _draw() -> void:
 	draw_string(font, origin, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points, tint)
 
 func _face(center: Vector2) -> void:
-	Portrait.draw(self, center, size.x * 1.03, hat)
+	Portrait.draw(self, center, size.x - 6.0, hat)
 	if selected:
 		var mark := size - Vector2(5, 5)
 		draw_circle(mark, 13, DawnTheme.INK, true, -1, true)

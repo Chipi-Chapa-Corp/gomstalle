@@ -30,7 +30,7 @@ void fragment() {
 	} else if (COLOR.a < 0.4) {
 		float velvet = texture(grain, brush * 14.0).r;
 		color *= 0.78 + 0.47 * velvet;
-		color += vec3(0.11, 0.065, 0.023) * pow(1.0 - abs(dot(VIEW, NORMAL)), 3.0);
+		color += vec3(0.11, 0.065, 0.023) * pow(1.0 - min(abs(dot(VIEW, NORMAL)), 1.0), 3.0);
 	} else if (COLOR.a < 0.7) {
 		float spoke = abs(fract(UV.x * 14.0 + 0.53 + 0.065 * paint) - 0.5);
 		float rib = 1.0 - smoothstep(0.0, 0.031 + fwidth(spoke), spoke);
@@ -50,5 +50,5 @@ void fragment() {
 	} else if (COLOR.a < 0.95) {
 		EMISSION = color * color * vec3(0.63, 1.9, 4.5) * (1.13 - UV.y);
 	}
-	ALBEDO = pow(color, vec3(2.2));
+	ALBEDO = pow(max(color, 0.0), vec3(2.2));
 }

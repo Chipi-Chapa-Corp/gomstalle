@@ -2,6 +2,7 @@ extends Node3D
 
 const Map := preload("../clearing.gd")
 const Shape := preload("../forest/forest.gd").Shape
+const Stains := preload("../materials/stains.gd")
 const DOCK := 0.35
 const FROND := 0.65
 const REED := 1.0
@@ -36,6 +37,7 @@ func setup() -> void:
 	_random.seed = 42047
 	var leaves := ShaderMaterial.new()
 	leaves.shader = preload("canopy.gdshader")
+	Stains.soak(leaves)
 	leaves.set_shader_parameter(&"grain", ImageTexture.create_from_image(preload("../forest/grain.res")))
 	_pressure.resize(Map.THICKETS.size())
 	for index in Map.THICKETS.size():
@@ -104,7 +106,7 @@ func _burdock(plant: Canopy, origin: Vector3, count: int, size: float) -> void:
 			var along := step / 6.0
 			path.append(foot.lerp(joint, along) - axis * (0.094 * size * sin(PI * along)))
 		_stem(plant, path, 0.026 * size, Color("7d8746"))
-		var age := _random.randf_range(0.55, 1.35)
+		var age := _random.randf_range(0.5, 1.05)
 		var length := (_random.randf_range(0.87, 0.99) - reach * 0.78 - tier * 0.081) * size * age
 		var breadth := length * _random.randf_range(0.46, 0.61)
 		var droop := _random.randf_range(0.08, 0.42) * size * age
@@ -177,7 +179,7 @@ func _bracken(plant: Canopy, origin: Vector3, count: int, size: float, fiddlehea
 			var point := foot.lerp(origin + axis * reach, pow(along, 1.68))
 			point += Vector3.UP * height * sin(turn * along) + side * twist * along * along
 			spine.append(point)
-		_stem(plant, spine, 0.016, tint.lerp(GILT, 0.64))
+		_stem(plant, spine, 0.01, tint.lerp(GILT, 0.3))
 		for step in range(2, 15):
 			var along := step / 15.0
 			var forward := spine[step].direction_to(spine[step + 1])
@@ -188,7 +190,7 @@ func _bracken(plant: Canopy, origin: Vector3, count: int, size: float, fiddlehea
 				var tip := base + (wing * (0.23 * width) + forward * (0.047 + 0.062 * along)) * size
 				var arch := (Vector3.UP * 0.029 * width - forward * 0.021) * size
 				var shade := tint * _random.randf_range(0.82, 1.08) * (0.68 + 0.41 * along)
-				_blade(plant, base, tip, arch, forward, (0.016 + 0.036 * width) * size, shade, FROND)
+				_blade(plant, base, tip, arch, forward, (0.022 + 0.048 * width) * size, shade, FROND)
 		_blade(plant, spine[-2], spine[-1] + spine[-2].direction_to(spine[-1]) * 0.091 * size, Vector3.UP * 0.021 * size, side, 0.033 * size, tint, FROND)
 		plant.attach(foot)
 	for shoot in fiddleheads:

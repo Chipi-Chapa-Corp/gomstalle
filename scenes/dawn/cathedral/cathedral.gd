@@ -1,10 +1,12 @@
 extends Node3D
 
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
 const Sculpt := preload("sculpt.gd")
 
 func setup() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = preload("spruce.gdshader")
+	Stains.soak(material)
 	material.set_shader_parameter(&"grain", ImageTexture.create_from_image(preload("grain.res")))
 	var tree := MeshInstance3D.new()
 	tree.mesh = Sculpt.new().build()
@@ -16,6 +18,7 @@ func setup() -> void:
 	lantern.mesh = carving.bake()
 	var enamel := ShaderMaterial.new()
 	enamel.shader = preload("../beacon/enamel.gdshader")
+	Stains.soak(enamel)
 	lantern.material_override = enamel
 	lantern.position = Vector3(-0.85, -0.90, 0.39)
 	lantern.scale = Vector3.ONE * 1.32

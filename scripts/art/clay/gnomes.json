@@ -1,0 +1,92 @@
+{
+	"redcap": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/redcap.res",
+		"meta": "redcap_rig"
+	},
+	"redcap_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/redcap_arms.res",
+		"meta": "redcap_rig"
+	},
+	"redcap_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/redcap_hat.res"
+	},
+	"bluecap": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap.res",
+		"meta": "bluecap_rig"
+	},
+	"bluecap_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap_arms.res",
+		"meta": "bluecap_rig"
+	},
+	"bluecap_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap_hat.res"
+	},
+	"scout": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/scout.res",
+		"meta": "scout_rig"
+	},
+	"scout_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/scout_arms.res",
+		"meta": "scout_rig"
+	},
+	"scout_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/scout_hat.res"
+	},
+	"trapper": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/trapper.res",
+		"meta": "trapper_rig"
+	},
+	"trapper_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/trapper_arms.res",
+		"meta": "trapper_rig"
+	},
+	"trapper_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/trapper_hat.res"
+	},
+	"witch": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/witch.res",
+		"meta": "witch_rig"
+	},
+	"witch_arms": {
+		"skinned": true,
+		"path": "res://scenes/dawn/gnomes/folk/witch_arms.res",
+		"meta": "witch_rig"
+	},
+	"witch_hat": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/witch_hat.res"
+	},
+	"redcap_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/redcap_face.res"
+	},
+	"bluecap_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/bluecap_face.res"
+	},
+	"scout_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/scout_face.res"
+	},
+	"trapper_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/trapper_face.res"
+	},
+	"witch_face": {
+		"skinned": false,
+		"path": "res://scenes/dawn/gnomes/folk/witch_face.res"
+	}
+}

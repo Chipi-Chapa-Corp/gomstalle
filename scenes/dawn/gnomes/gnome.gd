@@ -1,7 +1,12 @@
 extends Node3D
 
-const Headwear := preload("headwear.gd")
-const Pattern := preload("pattern.gd")
+const Figure := preload("figure.gd")
+const Tresses := preload("tresses.gd")
+const Bone := Figure.Bone
+const FOLK: Array[StringName] = [&"redcap", &"bluecap", &"scout", &"trapper", &"witch"]
+const WARDROBE := "res://scenes/dawn/gnomes/folk/%s.res"
+const HOLDERS := [Vector3(-10.0, 6.6, -12.0), Vector3(10.0, 6.6, -12.0)]
+const SPOOL := Vector3(0, 6.2, -14.1)
 const RELEASE := [0.34, 0.645]
 const CAST := Vector3(0.245, 0.46, 0.198)
 const GRIPS := [Vector3(2.45, -10.84, 0.65), Vector3(-2.45, -10.84, 0.65)]
@@ -20,23 +25,24 @@ const CHEERS := [&"pump", &"leap", &"clap", &"stomp", &"salute"]
 const RESTS := [&"hang", &"hang", &"hang", &"thumbs", &"hang"]
 const SPELLS := [7.3, 6.1, 6.7, 8.4, 7.7]
 const PIVOT := Vector3(0, 0.0, 0.13)
+const BREEZE := Vector3(0.9, 0, 0.5)
 
-static var cloth := ShaderMaterial.new()
-static var millinery: Dictionary[int, ArrayMesh] = {}
-static var patterns: Dictionary[Vector2i, Pattern] = {}
+enum Mood { SHUT, FOCUS, STARTLE, CHEEK, FRIGHT, SMILE, STRAIN }
 
 var frame: Node3D
 var figure: Vector3
-var torso: MeshInstance3D
-var head: MeshInstance3D
-var hat: Node3D
+var figured := Figure.new()
+var tresses: Tresses
+var visage := MeshInstance3D.new()
+var torso := Node3D.new()
+var head := Node3D.new()
+var hat := Node3D.new()
+var gaze := Vector4(0, 0, 1, 0)
+var mood := Vector3.ZERO
 var brows: Array[Node3D] = []
-var expression: ShaderMaterial
-var cape: MeshInstance3D
 var arms: Array[Node3D] = []
 var elbows: Array[Node3D] = []
 var knuckles: Array[Node3D] = []
-var braids: Array[Node3D] = []
 var thighs: Array[Node3D] = []
 var shins: Array[Node3D] = []
 var boots: Array[Node3D] = []
@@ -56,29 +62,18 @@ var caging := 0.0
 var dazing := 0.0
 var manner: Vector3
 var variant: int
-var outfit := Pattern.Outfit.KAFTAN
-var pattern: Pattern
-var sway := Vector3.ZERO
-var sway_speed := Vector3.ZERO
 var footing: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var slips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var prints: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var catches := Vector2.ZERO
-var _crown := Vector3.INF
-var _crown_speed := Vector3.ZERO
 var _drawn := false
-
-
-static func _static_init() -> void:
-	cloth.shader = preload("felt.gdshader")
+var _elapsed := 0.0
 
 
 static func make_hat(index: int) -> MeshInstance3D:
-	if not millinery.has(index):
-		millinery[index] = Headwear.new(index, Pattern.CAPS[index]).bake()
 	var piece := MeshInstance3D.new()
-	piece.mesh = millinery[index]
-	piece.material_override = cloth
+	piece.mesh = load(WARDROBE % (FOLK[index] + "_hat"))
+	piece.material_override = Figure.cloth
 	piece.scale = Vector3.ONE * 0.01
 	return piece
 
@@ -88,10 +83,6 @@ func setup(index: int) -> void:
 	manner = MANNERS[index]
 	var offset := get_index() - index
 	age = index * 2.371 + offset * 1.317
-	var look := Vector2i(index, outfit)
-	if not patterns.has(look):
-		patterns[look] = Pattern.new(index, outfit)
-	pattern = patterns[look]
 	frame = Node3D.new()
 	add_child(frame)
 	var breadth: float = [1.05, 1.0, 0.95, 1.13, 0.95][index]
@@ -100,45 +91,71 @@ func setup(index: int) -> void:
 	frame.scale = figure
 	stride_scale = 1.0 / figure.z
 	stride = fposmod(index * 0.382 + offset * 0.219, 1.0)
-	torso = _dress(frame, pattern.coat)
-	if pattern.mantle:
-		cape = _dress(torso, pattern.mantle, Vector3(0, 22.72, -8.86))
-	head = _dress(torso, pattern.face, Vector3(0, 33.4, 8.6) if index == 0 else Vector3.UP * 37.86)
-	expression = ShaderMaterial.new()
-	expression.shader = preload("expression.gdshader")
-	expression.set_shader_parameter(&"identity", index)
-	head.material_override = expression
-	head.scale = Vector3(0.878, 0.896, 0.878)
-	_dress(head, pattern.features)
-	hat = make_hat(index)
-	head.add_child(hat)
-	hat.scale = Vector3(0.95, 1.0, 0.96)
-	hat.position.y = 9.4
+	frame.add_child(figured)
+	figured.wear(load(WARDROBE % FOLK[index]))
+	tresses = Tresses.new(figured)
+	_joint(frame, torso, Bone.TORSO, Bone.TORSO)
+	_joint(torso, head, Bone.TORSO, Bone.HEAD)
+	_joint(head, hat, Bone.HEAD, Bone.HAT)
+	visage.mesh = load(WARDROBE % (FOLK[index] + "_face"))
+	visage.material_override = Figure.cloth
+	visage.set_instance_shader_parameter(&"identity", index)
+	head.add_child(visage)
 	for slot in 2:
-		var side := 2 * slot - 1
-		brows.append(_dress(head, pattern.brows[slot], Vector3(side * 6.05, 5.13, 13.13)))
-		if variant == 2:
-			braids.append(_dress(head, pattern.braids[slot], Vector3(side * 13.47, -0.75, 7.27)))
-		arms.append(_dress(torso, pattern.sleeves[slot], Vector3(side * 11.4, 18, 0)))
-		elbows.append(_dress(arms[slot], pattern.cuffs[slot], Vector3.DOWN * 10.26))
-		knuckles.append(_dress(elbows[slot], pattern.fingers[slot], Vector3(0, -11.21, 0.13)))
-		thighs.append(_dress(frame, pattern.trouser))
-		shins.append(_dress(frame, pattern.shins[slot]))
-		boots.append(_dress(frame, pattern.shoe))
+		brows.append(_joint(head, Node3D.new(), Bone.HEAD, Bone.BROW + slot))
+		arms.append(_joint(torso, Node3D.new(), Bone.TORSO, Bone.ARM + slot))
+		elbows.append(_joint(arms[slot], Node3D.new(), Bone.ARM + slot, Bone.FORE + slot))
+		knuckles.append(_joint(elbows[slot], Node3D.new(), Bone.FORE + slot, Bone.HAND + slot))
+		thighs.append(_joint(frame, Node3D.new(), Bone.THIGH + slot, Bone.THIGH + slot))
+		shins.append(_joint(frame, Node3D.new(), Bone.SHIN + slot, Bone.SHIN + slot))
+		boots.append(_joint(frame, Node3D.new(), Bone.BOOT + slot, Bone.BOOT + slot))
 	animate(0.0, 0.0, &"idle", 0.0)
+	_flesh()
 
 
-func _dress(parent: Node3D, mesh: ArrayMesh, at := Vector3.ZERO) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	piece.mesh = mesh
-	piece.material_override = cloth
-	piece.position = at
-	parent.add_child(piece)
-	return piece
+func _joint(parent: Node3D, pivot: Node3D, from: int, to: int) -> Node3D:
+	pivot.position = figured.span(from, to)
+	parent.add_child(pivot)
+	return pivot
+
+
+func _process(_delta: float) -> void:
+	if is_visible_in_tree():
+		_flesh()
+
+
+func _flesh() -> void:
+	var home := frame.global_transform.affine_inverse()
+	var chest := home * torso.global_transform
+	var skull := home * head.global_transform
+	figured.set_bone_pose(Bone.TORSO, chest)
+	figured.set_bone_pose(Bone.HEAD, skull)
+	figured.set_bone_pose(Bone.HAT, home * hat.global_transform)
+	visage.set_instance_shader_parameter(&"gaze", Vector2(gaze.x, gaze.y) * 0.62)
+	visage.set_blend_shape_value(Mood.SHUT, 1.0 - gaze.z)
+	visage.set_blend_shape_value(Mood.FOCUS, gaze.z * gaze.w)
+	visage.set_blend_shape_value(Mood.STARTLE, gaze.z * mood.x)
+	visage.set_blend_shape_value(Mood.CHEEK, gaze.z * mood.y)
+	visage.set_blend_shape_value(Mood.FRIGHT, mood.x)
+	visage.set_blend_shape_value(Mood.SMILE, mood.y)
+	visage.set_blend_shape_value(Mood.STRAIN, mood.z)
+	for index in 2:
+		figured.set_bone_pose(Bone.BROW + index, home * brows[index].global_transform)
+		figured.set_bone_pose(Bone.ARM + index, home * arms[index].global_transform)
+		figured.set_bone_pose(Bone.FORE + index, home * elbows[index].global_transform)
+		var palm := home * knuckles[index].global_transform
+		figured.set_bone_pose(Bone.HAND + index, palm)
+		figured.follow(Bone.TIP + index, palm, Bone.HAND + index, Basis(Vector3.BACK, 1.1 * knuckles[index].rotation.z))
+		figured.set_bone_pose(Bone.THIGH + index, thighs[index].transform)
+		figured.set_bone_pose(Bone.SHIN + index, shins[index].transform)
+		figured.set_bone_pose(Bone.BOOT + index, boots[index].transform)
+	tresses.sway(figured, _elapsed, BREEZE * (0.6 + 0.5 * sin(0.8 * age) * sin(0.47 * age + global_position.x)))
+	_elapsed = 0.0
 
 
 func animate(delta: float, speed: float, action: StringName, phase: float) -> void:
 	_drawn = false
+	_elapsed += delta
 	age += delta
 	var blend := 1.0 - exp(-delta * 12.0 * manner.x)
 	pace = lerpf(pace, speed, 1.0 - exp(-delta * 23.0))
@@ -180,15 +197,14 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	var calm := maxf(0.0, 1.0 - focus - trapped - cheering - jumping - caging - dazing)
 	var temper: Vector3 = TEMPER[variant] * calm
 	var watch := sin(age * 0.96 + variant * 0.52)
-	expression.set_shader_parameter(&"gaze", Vector4(0.7 * glance, 0.08 + 0.31 * breath + 0.31 * watch, blink, focus))
-	expression.set_shader_parameter(&"mood", Vector3(trapped, cheering + temper.z, reaching))
-	var brim := -0.97 if variant == 0 else 0.0
-	hat.rotation = Vector3(-0.076 * moving + 0.046 * bounce, brim + 0.026 * glance, 0.052 - 0.037 * swing)
+	gaze = Vector4(0.7 * glance, 0.08 + 0.31 * breath + 0.31 * watch, blink, focus)
+	mood = Vector3(trapped, cheering + temper.z, reaching)
+	hat.rotation = Vector3(-0.076 * moving + 0.046 * bounce, 0.026 * glance, 0.052 - 0.037 * swing)
 	var grasp := clampf(0.64 + 0.45 * moving - 0.63 * trapped - 0.56 * reaching, 0.03, 1.0)
 	for index in 2:
 		var side := index * 2 - 1
 		brows[index].rotation.z = side * (temper.x + 0.083 * focus - 0.31 * trapped - 0.18 * cheering) + 0.05 * glance
-		brows[index].position.y = 5.04 + side * (temper.y + 0.21 * glance) + 0.88 * trapped + 0.54 * cheering - 0.15 * focus
+		brows[index].position.y = figured.span(Bone.HEAD, Bone.BROW + index).y + side * (temper.y + 0.21 * glance) + 0.88 * trapped + 0.54 * cheering - 0.15 * focus
 		var drive := (0.64 + 0.14 * sprint - 0.31 * sneaking) * side * swing * manner.y
 		var pitch := 0.08 + side * 0.03 * glance + (drive + 0.21 * moving) * (1.0 - dashing)
 		knuckles[index].rotation.z = -side * grasp
@@ -197,16 +213,9 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 		arms[index].position.z = reaching * (4.68 + side * 1.36 * cos(age * 9.8))
 		var spread := 0.32 + 0.04 * breath - 0.06 * side * settle + sneaking * 0.31 + jumping * (0.83 + 0.09 * side) + trapped * (1.85 + side * strain * 0.42)
 		arms[index].basis = Basis(Vector3.BACK, side * spread) * Basis(Vector3.RIGHT, pitch)
-		if variant == 2:
-			braids[index].rotation = Vector3(
-				-0.19 + 0.17 * moving + 0.12 * shift + 0.12 * strain * trapped, 0, side * (0.14 + 0.13 * bounce) + 0.065 * glance
-			)
 		var flex := 0.54 + 0.13 * sprint - 0.22 * drive + 0.07 * shift * side
 		elbows[index].rotation = Vector3.LEFT * (0.29 + flex * moving * (1.0 - dashing) + 0.31 * sneaking + 0.16 * trapped * strain + 0.29 * reaching)
 		_step(index, side, cadence, lift, phase, delta)
-	if cape:
-		cape.rotation = Vector3(0.33 + 0.23 * moving + 0.062 * bounce + 0.027 * glance, 0.04 * swing, 0.026 * swing)
-		cape.set_instance_shader_parameter(&"curl", Vector2(0.08 + 0.28 * moving + 0.14 * sneaking, 0.09 * shift))
 	var clock := age * manner.x
 	var spell: float = SPELLS[variant]
 	var turn := floori(clock / spell)
@@ -221,8 +230,6 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_perform(&"brace", clock, sneaking * still)
 	_tumble(phase if action == &"stun" else 1.0)
 	_perform(&"daze", phase if action == &"stun" else 1.0, dazing)
-	_follow(delta)
-	_hem()
 
 
 func _perform(cue: StringName, time: float, weight: float) -> void:
@@ -495,11 +502,8 @@ func _perform(cue: StringName, time: float, weight: float) -> void:
 	torso.position += Vector3(sway_x, rise, 0) * weight
 	torso.rotation += Vector3(bow, twist, tilt) * weight
 	head.rotation += Vector3(nod - 0.6 * bow, look - twist, cock) * weight
-	var gaze: Vector4 = expression.get_shader_parameter(&"gaze")
 	gaze.z *= 1.0 - shut * weight
-	expression.set_shader_parameter(&"gaze", gaze)
-	var mood: Vector3 = expression.get_shader_parameter(&"mood")
-	expression.set_shader_parameter(&"mood", mood + Vector3(worry, joy, 0) * weight)
+	mood += Vector3(worry, joy, 0) * weight
 	for index in 2:
 		var boot := boots[index]
 		_leg(index, index * 2 - 1, boot.position + feet[index] * weight, boot.rotation.x + toes[index] * weight)
@@ -517,29 +521,6 @@ func _tumble(phase: float) -> void:
 	frame.position = PIVOT - spin * PIVOT
 
 
-func _follow(delta: float) -> void:
-	var crown := head.global_position
-	var steps := ceili(delta * 120.0)
-	if delta == 0.0 or crown.distance_to(_crown) > 0.5:
-		_crown = crown
-		_crown_speed = Vector3.ZERO
-		steps = 0
-	if steps > 0:
-		var velocity := (crown - _crown) / delta
-		var push := (head.global_basis.orthonormalized().inverse() * (velocity - _crown_speed) / delta).limit_length(14.0)
-		_crown = crown
-		_crown_speed = velocity
-		var tick := delta / steps
-		for step in steps:
-			sway_speed += (Vector3(-push.z, 0, push.x) * 2.6 - sway * 227.0 - sway_speed * 7.5) * tick
-			sway += sway_speed * tick
-	hat.rotation += Vector3(sway.x, 0, sway.z)
-	for braid in braids:
-		braid.rotation += Vector3(1.6 * sway.x, 0, 1.3 * sway.z)
-	if cape:
-		cape.rotation += Vector3(1.2 * sway.x, 0, 0.6 * sway.z)
-
-
 func clench(phase: float) -> void:
 	var held := smoothstep(0.54, 0.587, phase) * (1.0 - smoothstep(0.905, 0.99, phase))
 	var dip := 1.0 - smoothstep(0.587, 0.674, phase)
@@ -549,9 +530,8 @@ func clench(phase: float) -> void:
 	torso.rotation = torso.rotation.lerp(Vector3(0.08 + 0.17 * dip, 0.12 * twist, 0.063 * kick), held)
 	head.rotation = head.rotation.lerp(Vector3(0.67 * dip - 0.68, 0.16 + 0.19 * kick, -0.17 * twist), held)
 	hat.rotation.x += held * (0.11 * twist - 0.08 * dip)
-	var gaze: Vector4 = expression.get_shader_parameter(&"gaze")
-	expression.set_shader_parameter(&"gaze", gaze.lerp(Vector4(0.24 - 0.32 * kick, 0.51 - 0.89 * dip, 1.0 - dip * 0.93, 0), held))
-	expression.set_shader_parameter(&"mood", Vector3(maxf(trapped, held), 0, dip * held))
+	gaze = gaze.lerp(Vector4(0.24 - 0.32 * kick, 0.51 - 0.89 * dip, 1.0 - dip * 0.93, 0), held)
+	mood = Vector3(maxf(trapped, held), 0, dip * held)
 	for index in 2:
 		var side := 2 * index - 1
 		var effort := side * kick
@@ -566,7 +546,6 @@ func clench(phase: float) -> void:
 		var ankle := Vector3(side * (7.5 + 1.2 * effort), torso.position.y - 16.6 + 2.1 * effort, 8.3 + 2.6 * side + 6.0 * effort)
 		var boot := boots[index]
 		_leg(index, side, boot.position.lerp(ankle, held), lerpf(boot.rotation.x, 0.1 - 0.54 * effort, held))
-	_hem()
 
 
 func plant(phase: float) -> void:
@@ -588,9 +567,8 @@ func plant(phase: float) -> void:
 	torso.rotation += Vector3(0.22 * dip + 0.13 * absf(stroke) - 0.19 * tension, -0.28 * stroke, -0.12 * stroke)
 	head.rotation += Vector3(0.64 * dip + 0.13 * hold + 0.22 * tension, 0.53 * watch + 0.28 * stroke, 0.09 * stroke)
 	hat.rotation.x += 0.11 * recoil - 0.09 * tension
-	var gaze: Vector4 = expression.get_shader_parameter(&"gaze")
-	expression.set_shader_parameter(&"gaze", gaze.lerp(Vector4(0.64 * watch, -0.19 - 0.69 * dip, gaze.z, 1.0), hold))
-	expression.set_shader_parameter(&"mood", Vector3(0, 0.28 * tension, 0.52 * recoil))
+	gaze = gaze.lerp(Vector4(0.64 * watch, -0.19 - 0.69 * dip, gaze.z, 1.0), hold)
+	mood = Vector3(0, 0.28 * tension, 0.52 * recoil)
 	for index in 2:
 		var side := 2 * index - 1
 		brows[index].rotation.z += side * 0.22 * recoil
@@ -602,12 +580,11 @@ func plant(phase: float) -> void:
 		ankle.y += 2.51 * sin(PI * stride_weight)
 		_leg(index, side, ankle, boot.rotation.x * (1.0 - stride_weight))
 		_cast_arm(index, side, phase, beat, hold, tension)
-	_hem()
 
 
 func _cast_arm(index: int, side: int, phase: float, beat: float, hold: float, tension: float) -> void:
 	var lift := smoothstep(0.15, 0.211, phase)
-	var draw := torso.to_global(Pattern.HOLDERS[index] + Vector3.UP * (12.57 * lift))
+	var draw := torso.to_global(HOLDERS[index] + Vector3.UP * (12.57 * lift))
 	var stroke := clampf(1.0 + beat / 0.062, 0.0, 1.0)
 	var sweep := Vector3(0.111, 0.407, 0.155).bezier_interpolate(Vector3(0.093, 0.374, 0.14), Vector3(0.133, 0.38, 0.11), CAST, stroke)
 	var follow := 1.0 - clampf(beat / 0.031, 0.0, 1.0)
@@ -625,11 +602,11 @@ func _cast_arm(index: int, side: int, phase: float, beat: float, hold: float, te
 func peg_position(index: int) -> Vector3:
 	if _drawn:
 		return elbows[index].to_global(GRIPS[index])
-	return torso.to_global(Pattern.HOLDERS[index])
+	return torso.to_global(HOLDERS[index])
 
 
 func coil_position() -> Vector3:
-	return torso.to_global(Pattern.SPOOL)
+	return torso.to_global(SPOOL)
 
 
 func ritual(stone: Vector3, progress: float) -> void:
@@ -642,8 +619,7 @@ func ritual(stone: Vector3, progress: float) -> void:
 	torso.position += Vector3(0, 1.2 * draw - 0.8, 1.6 * draw) * reaching
 	torso.rotation += Vector3(0.1 * draw - 0.12, 0.4 * bearing, 0.02 * sin(time * 1.3)) * reaching
 	head.rotation += Vector3(-0.22 - 0.06 * draw, 0.45 * bearing, 0) * reaching
-	var gaze: Vector4 = expression.get_shader_parameter(&"gaze")
-	expression.set_shader_parameter(&"gaze", gaze.lerp(Vector4(0.0, 0.42, gaze.z * (1.0 - 0.5 * surge * draw), 1.0), reaching))
+	gaze = gaze.lerp(Vector4(0.0, 0.42, gaze.z * (1.0 - 0.5 * surge * draw), 1.0), reaching)
 	for index in 2:
 		var side := index * 2 - 1
 		var boot := boots[index]
@@ -651,7 +627,6 @@ func ritual(stone: Vector3, progress: float) -> void:
 		var palm := Vector3(side * (7.5 - 1.5 * draw) + 4.0 * bearing, 25.5 + 3.0 * draw + 2.0 * surge, 16.5 + 3.5 * draw)
 		palm += Vector3(0.5 * sin(time * 7.1 + index * 2.0), 0.5 * sin(time * 6.3 + index), 0) * surge
 		_grip(index, torso.to_global(palm), reaching, side * (0.7 + 0.2 * draw), 0.08 + 0.25 * (1.0 - draw))
-	_hem()
 
 
 func untie(brace: Vector3, pull: Vector3, progress: float) -> void:
@@ -672,16 +647,14 @@ func untie(brace: Vector3, pull: Vector3, progress: float) -> void:
 	torso.rotation = torso.rotation.lerp(Vector3(0.16 - 0.31 * twist - 0.21 * snap, twist, -0.12 + 0.2 * yank), focus)
 	head.rotation = head.rotation.lerp(Vector3(0.39 + 0.12 * tug - 0.53 * snap, 0.18 * pinch - twist, 0.1 - 0.21 * yank), focus)
 	hat.rotation.x += focus * (0.18 * snap - 0.09 * tug)
-	var gaze: Vector4 = expression.get_shader_parameter(&"gaze")
-	expression.set_shader_parameter(&"gaze", gaze.lerp(Vector4(0.65 * pinch, -0.81 + 1.37 * snap, gaze.z, 1.0 - snap), focus))
-	expression.set_shader_parameter(&"mood", Vector3(snap * 0.65, 0, reaching + 0.52 * tug))
+	gaze = gaze.lerp(Vector4(0.65 * pinch, -0.81 + 1.37 * snap, gaze.z, 1.0 - snap), focus)
+	mood = Vector3(snap * 0.65, 0, reaching + 0.52 * tug)
 	for index in 2:
 		var side := index * 2 - 1
 		var boot := boots[index]
 		_leg(index, side, boot.position, boot.rotation.x)
 		brows[index].rotation.z += focus * side * (0.22 * tug - 0.51 * snap)
 		brows[index].position.y += focus * (side * 0.38 + 1.1 * snap)
-	_hem()
 	var hold := alignment * (1.0 - release)
 	_grip(0, brace, hold * plant, -0.18 - 0.21 * tug, smoothstep(0.13, 0.24, progress))
 	_grip(1, pull, hold * pinch, -0.58 + 0.78 * pinch + 0.45 * tug + 0.69 * yank, smoothstep(0.24, 0.34, progress))
@@ -716,15 +689,6 @@ func _grip(index: int, point: Vector3, weight: float, roll: float, curl: float) 
 	shoulder.basis = shoulder.basis.slerp(sleeve, weight)
 	joint.basis = joint.basis.slerp(sleeve.transposed() * wrist, weight)
 	knuckles[index].rotation.z = lerpf(knuckles[index].rotation.z, -side * (0.09 + 1.29 * curl), weight)
-
-
-func _hem() -> void:
-	var hem := Vector2.ZERO
-	var frame_to_torso := torso.transform.affine_inverse()
-	for index in 2:
-		var knee := frame_to_torso * shins[index].position
-		hem[index] = smoothstep(-9.0, 0.0, knee.y) * smoothstep(1.0, 8.0, knee.z)
-	torso.set_instance_shader_parameter(&"hem", hem)
 
 
 func _step(index: int, side: int, cadence: float, lift: float, phase: float, delta: float) -> void:
@@ -787,13 +751,7 @@ func _leg(index: int, side: int, ankle: Vector3, roll: float) -> void:
 	var outward := Vector3.RIGHT.slide(shin_axis.normalized()).normalized() * side
 	var splay := 0.083 + 0.54 * sneaking + 0.28 * dashing
 	var knee := (hip + ankle) * 0.5 + (pole * cos(splay) + outward * sin(splay)) * bend
-	_segment(thighs[index], hip, knee)
-	_segment(shins[index], knee, ankle)
+	thighs[index].transform = Figure.segment(hip, knee)
+	shins[index].transform = Figure.segment(knee, ankle)
 	boots[index].position = ankle
 	boots[index].rotation = Vector3(roll, 0.125 * side, 0)
-
-
-func _segment(segment: Node3D, start: Vector3, end: Vector3) -> void:
-	var offset := end - start
-	segment.position = start
-	segment.basis = Basis(Quaternion(Vector3.DOWN, offset.normalized())).scaled_local(Vector3(1, offset.length() / 8.8, 1))

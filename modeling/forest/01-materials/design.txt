@@ -1,0 +1,20 @@
+PAINTED MATERIALS: one set of eight layers for every surface of the forest
+
+Every surface used to invent its own noise in its own shader, which read as soap. Now a surface only says which painted layer
+it wears, how it is laid on and how moss grows over it.
+
+Layer     Worn by                                            Laid on
+Bark      logs, roots, oaks, firs, spruce, pen, beams        along the trunk, whole turns, no seam
+Wood      log hollow, planks, mill, lantern posts            along the board
+Moss      everything that faces up and stays damp            from three sides, grows out of the cracks by height
+Rock      cliffs, boulders, rune stones, cave, mill          from three sides
+Earth     paths, clods                                       from above, mixed with itself at a second scale
+Stroke    mushroom skin, stalk, veil, reeds                  along the growth, neutral grey, only tints
+Leaf      burdock                                            once per leaf
+Frond     bracken                                            once per pinna, the gaps are really cut out
+
+Colour    Painted in strokes, flattened like a brush would, no photographic grain.
+Height    Kept next to the colour, so moss, water and dirt meet the surface below in its own shape.
+Puddles   Fill the low ground of the paths. They mirror what is on screen, and the sky through the crowns where nothing is.
+
+Source    scripts/art/dawn/materials.py paints, scripts/art/dawn/stain.gd packs.

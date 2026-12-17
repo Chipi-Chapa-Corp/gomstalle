@@ -7,6 +7,7 @@ const TICKS := [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN]
 
 enum Icon { HIDE, SPRINT, DASH, GRAB, SNIFF, LEAF, WRIGGLE, RUNE, DAWN, ROAR, LEAP }
 
+const REDRAWS := 20.0
 const POWERS: Array[Icon] = [Icon.SNIFF, Icon.ROAR, Icon.LEAP]
 
 var reach_point := Vector2.INF
@@ -29,6 +30,8 @@ var _time: float
 var _display: Font
 var _strong: Font
 var _halo := StyleBoxFlat.new()
+var _reticle := Control.new()
+var _drawn := -1
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,6 +42,9 @@ func _ready() -> void:
 	_strong = get_theme_font("font", &"Strong")
 	_halo.set_corner_radius_all(9)
 	_halo.draw_center = false
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle.draw.connect(_draw_aim)
+	add_child(_reticle)
 
 func setup(hunter: bool, hats: Array[int]) -> void:
 	_hunter = hunter
@@ -69,19 +75,23 @@ func refresh(seconds: float, night_length: float, captive: Array[bool], stamina:
 	var pulse := danger * (0.8 + 0.2 * sin(_time * 9))
 	_halo.shadow_color = Color(DawnTheme.GOLD, 0.62).lerp(DawnTheme.RED, pulse)
 	_halo.shadow_size = roundi(11 + pulse * 11)
-	queue_redraw()
+	_reticle.queue_redraw()
+	var beat := floori(_time * REDRAWS)
+	if beat != _drawn:
+		_drawn = beat
+		queue_redraw()
+
+func _aiming() -> bool:
+	return _hunter and Rect2(Vector2.ZERO, size).grow(-17).has_point(reach_point)
 
 func _draw() -> void:
-	var aiming := _hunter and Rect2(Vector2.ZERO, size).grow(-17).has_point(reach_point)
-	if aiming:
-		_draw_aim(reach_point)
 	for index in _hats.size():
 		_draw_face(index, Vector2(67 + 84 * index, 65))
 	_draw_clock(Vector2(size.x - 156, 53))
 	var action := size - Vector2(74, 83)
 	var ability := Icon.DASH
 	if _hunter:
-		_draw_action(action - Vector2(105, 0), Icon.GRAB, tr("LMB"), _grab_progress, aiming and _can_grab)
+		_draw_action(action - Vector2(105, 0), Icon.GRAB, tr("LMB"), _grab_progress, _can_grab and _aiming())
 		ability = POWERS[kind]
 	elif _captive[0]:
 		ability = Icon.WRIGGLE
@@ -110,7 +120,7 @@ func _draw_face(index: int, center: Vector2) -> void:
 		draw_style_box(_halo, frame.grow(-2))
 	draw_style_box(get_theme_stylebox("normal", &"TileChosen" if player else &"Button"), frame.grow(-3))
 	var caught := _captive[index]
-	Portrait.draw(self, center + Vector2(0, 5), diameter - 11, _hats[index], _time + index * 2.67, caught)
+	Portrait.draw(self, center, diameter - 10, _hats[index], _time + index * 2.67, caught)
 	var mark := center + Vector2(29, 27)
 	draw_circle(mark, 11, DawnTheme.INK, true, -1, true)
 	draw_circle(mark, 9, DawnTheme.BRASS, true, -1, true)
@@ -131,13 +141,15 @@ func _draw_clock(center: Vector2) -> void:
 	_label(center + Vector2(-13, 0), tr("Dawn"), _display, 28, DawnTheme.MUTED)
 	_label(center + Vector2(73, 0), "%02d:%02d" % [floori(_seconds / 60.0), _seconds % 60], _strong, 30, DawnTheme.RED if _seconds <= 10 else DawnTheme.CREAM)
 
-func _draw_aim(center: Vector2) -> void:
+func _draw_aim() -> void:
+	if not _aiming():
+		return
 	var close := smoothstep(0.0, 0.37, _grab_progress)
 	var release := smoothstep(0.37, 0.61, _grab_progress) - smoothstep(0.61, 1.0, _grab_progress)
 	var gap := 6.0 if _can_grab else lerpf(10.0, 3.5, close) + 3.0 * release
 	var tint := DawnTheme.GOLD if _can_grab else Color(DawnTheme.CREAM, 0.52 + 0.36 * _grab_progress)
 	for direction: Vector2 in TICKS:
-		var tip := center + direction * gap
+		var tip := reach_point + direction * gap
 		var heel := tip + direction * 5.0
 		var tick: PackedVector2Array
 		if _can_grab:
@@ -145,8 +157,8 @@ func _draw_aim(center: Vector2) -> void:
 			tick = PackedVector2Array([heel + wing, tip, heel - wing])
 		else:
 			tick = PackedVector2Array([tip, heel])
-		draw_polyline(tick, DawnTheme.INK, 4.0, true)
-		draw_polyline(tick, tint, 2.0, true)
+		_reticle.draw_polyline(tick, DawnTheme.INK, 4.0, true)
+		_reticle.draw_polyline(tick, tint, 2.0, true)
 
 func _draw_action(center: Vector2, icon: Icon, key: String, amount := 1.0, active := false) -> void:
 	draw_circle(center + Vector2(0, 3), 47, Color(DawnTheme.INK, 0.5), true, -1, true)

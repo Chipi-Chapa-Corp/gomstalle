@@ -20,6 +20,8 @@ func _bake(source: Node3D, signature: String, check: bool) -> Error:
 		piece.owner = source
 		if piece is Light3D:
 			piece.name = "Light%d" % piece.get_index()
+		else:
+			Village.Joinery.Stains.rinse(piece.mesh.surface_get_material(0))
 	if not check:
 		var packed := PackedScene.new()
 		packed.resource_name = signature

@@ -31,9 +31,10 @@ float interlace(vec2 band) {
 
 #include "res://scenes/dawn/cutaway.gdshaderinc"
 #include "res://scenes/dawn/relief.gdshaderinc"
+#include "res://scenes/dawn/materials/stains.gdshaderinc"
 void fragment() {
 	clear_sight(VERTEX, VIEW_MATRIX, FRAGCOORD.xy);
-	vec3 face = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
+	vec3 face = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)) + NORMAL * 0.000000001);
 	vec2 point = local.xy + local.z * vec2(-0.49, 0.71);
 	float wash = texture(grain, point * 0.143).r;
 	float chip = texture(grain, point * 0.6 + wash * 0.044).r;
@@ -49,38 +50,31 @@ void fragment() {
 		}
 		paint *= 0.08;
 	} else if (finish > 0.76) {
-		NORMAL = normalize(mix(NORMAL, face, 0.83));
-		vec3 weight = upward * upward;
-		weight *= weight;
-		weight /= dot(weight, vec3(1.0));
-		chip = triplanar_grain(grain, local * 0.6 + wash * 0.044, weight);
-		speck = triplanar_grain(grain, local * 3.5, weight);
-		float vein = texture(grain, (local.xz + local.y * vec2(0.82, -0.75)) * vec2(0.14, 0.39) + chip * 0.03).r;
-		paint *= 0.54 + 0.17 * smoothstep(0.39, 0.45, wash) + 0.26 * chip + 0.29 * speck + 0.12 * smoothstep(0.49, 0.57, vein);
-		paint *= 1.0 - 0.29 * smoothstep(0.76, 0.84, vein);
+		Stain rock = stain_around(STAIN_ROCK, local * 0.5, upward);
+		vec3 coat = rock.color * clamp(dot(paint, vec3(0.3, 0.6, 0.1)) * 2.4, 0.5, 1.5);
 		if (finish > 0.87 && local.z > 0.83) {
 			vec2 radius = (local.xy - vec2(0.0, 1.68)) * vec2(1.0, 0.9);
 			vec2 band = vec2(atan(radius.x, radius.y) * 3.82, length(radius) - 2.42 + (chip - 0.5) * 0.035);
-			float lower = interlace(band - vec2(0.0, 0.02));
-			float cut = interlace(band);
-			paint *= 1.0 + lower * 0.42 - cut * 0.85;
+			coat *= 1.0 + interlace(band - vec2(0.0, 0.02)) * 0.6 - interlace(band) * 0.9;
 		}
-		float moss = smoothstep(0.96, 1.11, 0.56 * upward.y + 0.72 * wash + 0.53 * chip + 0.28 * speck);
-		vec3 lichen = mix(vec3(0.17, 0.195, 0.068), vec3(0.53, 0.58, 0.21), speck * chip * 1.96);
-		paint = mix(paint, lichen, moss * smoothstep(-0.7, 0.7, local.z) * smoothstep(0.2, 0.91, local.y));
-		float detail = 1.0 - smoothstep(1.8, 5.3, length(VERTEX));
-		float grit = triplanar_grain(grain, local * 8.63 + 0.021 * speck, weight);
-		float flint = smoothstep(0.61, 0.71, speck + 0.33 * (grit - 0.5));
-		float pores = 1.0 - smoothstep(0.24, 0.37, grit + 0.21 * (chip - 0.5));
-		paint *= 1.0 + detail * (0.19 * flint - 0.15 * pores + 0.23 * (grit - 0.5));
-		float height = 0.006 * chip + 0.0019 * speck + 0.0003 * (grit + flint - pores);
-		NORMAL = surface_relief(NORMAL, VERTEX, height, 0.68 * detail, 2.4);
-		paint *= 0.4 + 0.6 * smoothstep(-1.9, 1.04, local.z);
-		ROUGHNESS = 0.68 + 0.23 * moss - 0.14 * detail * flint;
+		float growth = smoothstep(0.72, 1.06, 0.62 * upward.y + 0.5 * wash + 0.3 * chip) * smoothstep(-0.7, 0.7, local.z) * smoothstep(0.1, 0.8, local.y);
+		rock.color = coat;
+		if (growth > 0.0) {
+			Stain moss = stain_around(STAIN_MOSS, local * 0.85, upward);
+			rock = mix_stain(rock, moss, grown(growth, rock.height, moss.height));
+		}
+		NORMAL = lean(normalize(mix(NORMAL, face, 0.4)), (VIEW_MATRIX * MODEL_MATRIX * vec4(rock.tilt, 0.0)).xyz, 1.0);
+		rock.color *= rock.open * (0.4 + 0.6 * smoothstep(-1.9, 1.04, local.z));
+		paint = pow(rock.color, vec3(1.0 / 2.2));
+		ROUGHNESS = rock.rough;
 	} else if (finish > 0.56 || (finish > 0.29 && finish < 0.4)) {
-		float streak = texture(grain, UV * vec2(2.4, 0.25) + chip * 0.052).r;
-		paint *= 0.17 + 0.37 * chip + 0.85 * streak + 0.21 * speck;
-		paint = mix(paint, vec3(0.24, 0.285, 0.07), smoothstep(0.58, 0.81, wash * 0.47 + chip * 0.25 + speck * 0.23 + 0.16 * upward.y));
+		bool rind = finish > 0.56;
+		Stain wood = stain_along(rind ? STAIN_BARK : STAIN_WOOD, UV * vec2(1.3, 0.7), VERTEX, NORMAL);
+		vec3 coat = 0.8 * dyed(pow(paint, vec3(2.2)), rind ? STAIN_BARK : STAIN_WOOD, wood);
+		NORMAL = lean(NORMAL, wood.tilt, 1.0);
+		ROUGHNESS = wood.rough;
+		float growth = smoothstep(0.5, 0.8, wash * 0.5 + chip * 0.35 + 0.3 * upward.y);
+		paint = pow(mix(coat, vec3(0.06, 0.075, 0.015), 0.8 * growth * wood.height), vec3(1.0 / 2.2));
 	} else if (finish > 0.41) {
 		paint *= 0.33 + 0.28 * speck;
 		METALLIC = 0.63;

@@ -2,6 +2,7 @@ extends SceneTree
 
 const Night := preload("night.gd")
 const Map := preload("clearing.gd")
+const Shelter := preload("shelter/shelter.gd")
 const STEP := 1.0 / 60.0
 const HATS: Array[int] = [0, 1, 2, 3, 4, 0]
 var game: Node
@@ -19,8 +20,8 @@ func _run() -> void:
 	var lens: Camera3D = game.grove.lens
 	_expect(lens.get_cull_mask_value(18), "Gnome missing in shoulder view")
 	var fill: DirectionalLight3D = game.grove.player_fill
-	_expect(fill.visible and fill.light_cull_mask == game.grove.villagers[0].torso.layers, "Shoulder light must be confined to the player")
-	_expect((fill.light_cull_mask & game.grove.villagers[1].torso.layers) == 0, "Shoulder light reveals other gnomes")
+	_expect(fill.visible and fill.light_cull_mask == (game.grove.villagers[0].visage.layers & ~Shelter.CASTER_LAYER), "Shoulder light must be confined to the player")
+	_expect((fill.light_cull_mask & game.grove.villagers[1].visage.layers) == 0, "Shoulder light reveals other gnomes")
 	for step in 5:
 		_mouse(MOUSE_BUTTON_WHEEL_UP)
 	var transition := false

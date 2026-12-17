@@ -71,7 +71,7 @@ func _hunt(night: Night, plan: Plan) -> void:
 	if not night.sack.is_empty():
 		plan.task = Task.CARRY
 		plan.focus = -1
-		plan.move = night.paths.path(troll.pos, Map.DEN, true)
+		plan.move = night.paths.path(troll.pos, _stash_spot(night, troll.pos), true)
 		plan.aim = plan.move
 		return
 	var target := -1
@@ -157,12 +157,22 @@ func _hunt(night: Night, plan: Plan) -> void:
 			if not night.den.is_empty() and _random.randf() < GUARD:
 				plan.goal = Map.DEN + Vector2.from_angle(_random.randf_range(-1.2, 1.2)) * _random.randf_range(4.0, 7.0)
 		var whiff := night.kind == Abilities.ELDER and plan.task != Task.SLAP and night.scented()
-		if (plan.task == Task.PATROL or whiff) and troll.cooldown <= 0.0 and night.elapsed > Night.SCENT_AGE and troll.remaining <= 0 and night.kind != Abilities.BOG:
+		if (night.kind == Abilities.CRAG and plan.task == Task.PATROL or whiff) and troll.cooldown <= 0.0 and night.elapsed > Night.SCENT_AGE and troll.remaining <= 0:
 			plan.flags = Night.POWER
 			return
 	plan.move = night.paths.path(troll.pos, plan.goal, true)
 	if target < 0:
 		plan.aim = plan.move
+
+func _stash_spot(night: Night, at: Vector2) -> Vector2:
+	var spot := Map.DEN
+	var nearest := INF
+	for turn in 16:
+		var candidate: Vector2 = Map.DEN + Vector2.from_angle(turn * TAU / 16) * (Night.STASH_RANGE - 0.5)
+		if candidate.distance_to(at) < nearest and night.paths.slide(candidate, Vector2.ZERO, true) == candidate:
+			spot = candidate
+			nearest = candidate.distance_to(at)
+	return spot
 
 func _log_at(point: Vector2, margin: float) -> int:
 	for index in Map.LOGS.size():
@@ -191,6 +201,10 @@ func _evade(night: Night, slot: int, plan: Plan) -> void:
 		return
 	var distance := actor.pos.distance_to(troll.pos)
 	var danger := distance < 8.5 and night.paths.clear(actor.pos, troll.pos)
+	if troll.action == &"roar" and troll.phase < Abilities.ROAR_BLAST and distance < Abilities.ROAR_RANGE + 1.0 and not night.paths.tunnel(actor.pos):
+		plan.move = night.paths.path(actor.pos, actor.pos + troll.pos.direction_to(actor.pos) * Abilities.ROAR_RANGE, false)
+		plan.flags = Night.RUN | (Night.POWER if actor.cooldown <= 0.0 else 0)
+		return
 	if actor.action == &"plant":
 		return
 	if not actor.hidden and not night.sack.is_empty() and night.vine_cooldown <= 0:

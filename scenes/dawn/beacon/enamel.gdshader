@@ -22,6 +22,7 @@ void vertex() {
 }
 
 #include "res://scenes/dawn/cutaway.gdshaderinc"
+#include "res://scenes/dawn/materials/stains.gdshaderinc"
 void fragment() {
 	clear_sight(VERTEX, VIEW_MATRIX, FRAGCOORD.xy);
 	vec3 tint = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
@@ -61,14 +62,10 @@ void fragment() {
 		SPECULAR = 0.42;
 		relief = (grain + 0.54 * stain) * 0.00155;
 	} else if (COLOR.a > 0.25) {
-		vec2 wood = UV * vec2(42.0, 5.2);
-		vec2 knot = (UV - vec2(0.015, 0.083)) * vec2(48.0, 17.0);
-		wood.x += 1.12 * brush(wood * 0.39) + 0.085 * grain + knot.x * 2.45 * exp(-dot(knot, knot));
-		float ring = brush(wood);
-		float fiber = brush(wood * vec2(4.4, 1.13));
-		float split = smoothstep(0.62, 0.8, ring + 0.29 * (fiber - 0.5));
-		tint *= 0.34 + 0.47 * ring + 0.75 * fiber + 0.33 * flecks - 0.69 * split;
-		relief = (ring + 0.33 * fiber - 0.68 * split) * 0.004;
+		Stain wood = stain_along(STAIN_WOOD, UV * vec2(2.2, 0.8), VERTEX, NORMAL);
+		tint = dyed(tint, STAIN_WOOD, wood);
+		NORMAL = lean(NORMAL, wood.tilt, 1.0);
+		ROUGHNESS = wood.rough;
 		float pattern;
 		if (COLOR.a < 0.3) {
 			float margin = abs(UV.x) - 0.088 + 0.004 * sin(UV.y * 19.0);

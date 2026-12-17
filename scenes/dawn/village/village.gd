@@ -4,10 +4,10 @@ const Joinery := preload("res://scenes/dawn/village/joinery.gd")
 const OldOak := preload("res://scenes/dawn/village/old_oak.gd")
 const Suspension := preload("res://scenes/dawn/village/suspension.gd")
 const SCENE := "res://scenes/dawn/village/village.scn"
-const OAK := Color("9c5e40")
+const OAK := Color("9c6c45")
 const EDGE := Color("c28552")
-const WALNUT := Color("663934")
-const BARK := Color("754434")
+const WALNUT := Color("664a36")
+const BARK := Color("74553c")
 const BRASS := Color("d69247")
 const GILT := Color("efbf75")
 const ENAMEL := Color("32837c")
@@ -30,6 +30,8 @@ func setup() -> void:
 		for piece in baked.get_children():
 			piece.owner = null
 			piece.reparent(self, false)
+			if piece is MeshInstance3D:
+				Joinery.Stains.soak(piece.mesh.surface_get_material(0))
 		baked.free()
 	else:
 		grow()
@@ -370,7 +372,7 @@ func _lamp(center: Vector3, size: float, cellar: bool) -> void:
 	if cellar:
 		_pool(source, 0.57 * size, 2.73 * size, 1.04)
 	else:
-		_pool(source, 0.94 * size, 2.24 * size)
+		_pool(source, 2.1 * size, 3.3 * size)
 
 func _pool(center: Vector3, energy: float, radius: float, falloff := 1.45) -> void:
 	var light := OmniLight3D.new()

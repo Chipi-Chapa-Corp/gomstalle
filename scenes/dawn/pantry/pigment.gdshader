@@ -139,7 +139,7 @@ void fragment() {
 		}
 		shade *= 0.99 + 0.045 * sin(UV.y * 183.0 + 1.81 * wash);
 	} else if (kind == HONEY) {
-		float edge = pow(1.0 - max(dot(VIEW, NORMAL), 0.0), 2.5);
+		float edge = pow(1.0 - clamp(dot(VIEW, NORMAL), 0.0, 1.0), 2.5);
 		float bubble = smoothstep(0.86, 0.94, brush(plane * 57.0));
 		float amber = 1.0 - smoothstep(0.05, 0.74, UV.y);
 		EMISSION = tint * vec3(1.0, 0.56, 0.4) * (0.32 + amber * 1.45 + edge + 1.98 * bubble) * shade;

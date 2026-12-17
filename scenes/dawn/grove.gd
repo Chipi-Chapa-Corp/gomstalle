@@ -11,6 +11,8 @@ const CAP_PROFILES := [0, 3, 1, 3, 2, 1, 2, 0, 3, 1, 2, 0, 1, 2, 0, 3, 1, 2]
 const DISPLAY := [Vector3(1.25, 0, 1.16), Vector3(0.94, 0, 2.15), Vector3(3.68, 0, 2.65), Vector3(0.62, 0, 3.07), Vector3(2.8, 0, 2.88)]
 const GNOME_TURN_RATE := 13.0
 const PLAYER_LAYER := 18
+const PLAYER_MASK := 1 << (PLAYER_LAYER - 1)
+const LEASH := 1.45
 const TURN := [2.45, 1.15, -1.48, 0.9, -0.57]
 
 var lights := preload("light.gd").new()
@@ -33,6 +35,9 @@ var owl := preload("owl/owl.gd").new()
 var tracks := preload("tracks/tracks.gd").new()
 var pressure := preload("tracks/pressure.gd").new()
 var meadow := preload("meadow/meadow.gd").new()
+var forest := preload("forest/forest.gd").new()
+var wildwood := preload("flora/wildwood.gd").new()
+var undergrowth := preload("flora/undergrowth.gd").new()
 var thicket := preload("thicket/thicket.gd").new()
 var _feet := PackedVector3Array()
 var scent := preload("scent/scent.gd").new()
@@ -53,6 +58,7 @@ var tilt := 0.0
 var _distance := 2.0
 var _clearance := 0.0
 var _carry := 0.0
+var _leash := 0.0
 var has_trail := false
 var mill := preload("mill/mill.gd").new()
 var elapsed := 0.0
@@ -72,7 +78,7 @@ var _launch := PackedVector3Array()
 func _ready() -> void:
 	add_child(lights)
 	add_child(lens)
-	player_fill.light_cull_mask = 1 << (PLAYER_LAYER - 1)
+	player_fill.light_cull_mask = PLAYER_MASK
 	player_fill.light_volumetric_fog_energy = 0.0
 	player_fill.light_specular = 0.18
 	player_fill.light_color = Color("e1e4ff")
@@ -84,15 +90,20 @@ func _ready() -> void:
 	lens.near = 0.045
 	lens.far = 170
 	lens.current = true
+	lens.cull_mask &= ~Shelter.CASTER_LAYER
 	add_child(deck)
 	deck.position = Map.DECK
-	var forest := preload("forest/forest.gd").new()
 	add_child(forest)
 	forest.setup()
+	add_child(wildwood)
+	wildwood.setup(forest)
+	add_child(undergrowth)
+	undergrowth.setup(forest)
 	add_child(meadow)
 	meadow.setup()
 	pressure.clear()
 	forest.set_trail(pressure.texture)
+	undergrowth.set_trail(pressure.texture)
 	meadow.set_trail(pressure.texture)
 	add_child(thicket)
 	thicket.setup()
@@ -243,9 +254,11 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	elder.show()
 	dress(hats)
 	elder.dress(night.kind)
+	for part: MeshInstance3D in elder.find_children("*", "MeshInstance3D", true, false):
+		part.layers |= Shelter.CASTER_LAYER
 	for index in villagers.size():
 		for part: MeshInstance3D in villagers[index].find_children("*", "MeshInstance3D", true, false):
-			part.layers = 1 << (PLAYER_LAYER - 1) if index == slot else 1
+			part.layers = (PLAYER_MASK if index == slot else 1) | Shelter.CASTER_LAYER
 			if index == slot:
 				_player_meshes.append(part)
 	if slot != Night.TROLL:
@@ -277,6 +290,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	var giant := night.actors[Night.TROLL]
 	var daylight := 1.0 - smoothstep(0.0, 20.0, night.seconds)
 	lights.night(daylight, slot != Night.TROLL)
+	forest.glaze(lights.environment.fog_light_color)
 	elder.set_captives(night.sack.size())
 	if night.sack.size() > _caught:
 		_lifting = night.sack.back()
@@ -472,6 +486,9 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 	var blend := 1.0 if delta == 0 else 1.0 - exp(-delta * 16)
 	_carry = lerpf(_carry, 1.0 if local.captive else smoothstep(0, Night.AIR_TIME, _escape[slot]), blend)
 	var hero := villagers[slot]
+	var behind := elder.rotation.y + PI
+	_leash = lerpf(_leash, clampf(angle_difference(behind, yaw), -LEASH, LEASH), 1.0 if delta == 0 else 1.0 - exp(-delta * 9.0))
+	yaw = lerp_angle(yaw, behind + _leash, _carry)
 	var height := 0.68 - hero.sneaking * 0.16 + 0.32 * hero.position.y
 	var focus := Map.point(local.pos + local.velocity * lead, height) + Vector3.RIGHT.rotated(Vector3.UP, yaw) * 0.32
 	var bag := elder.to_global(elder.sack_position()) + Vector3.UP * 0.32

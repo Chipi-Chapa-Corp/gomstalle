@@ -1,0 +1,4 @@
+compare, face, hair, hat, proportions .jpg  owner's option sheets with their picks: whole A, face A, hat 4 for the elder, beard A or 1
+mutants.png                                  owner's rejection of the sculpted realistic faces (top original, bottom rejected)
+../00-original                               original gnomes at revision 073e2b8, scenes/dawn/gnomes/{portrait,headwear,pattern}.gd
+../01-rejected                               rejected heads at revision 7082a98

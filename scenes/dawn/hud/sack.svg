@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+	<defs>
+		<linearGradient id="leather" x1=".19" y1=".16" x2=".88" y2=".59">
+			<stop stop-color="#ad6031"/><stop offset=".46" stop-color="#824025"/><stop offset="1" stop-color="#472635"/>
+		</linearGradient>
+		<linearGradient id="fur" x1=".18" y1=".15" x2=".82" y2=".88">
+			<stop stop-color="#edd4a1"/><stop offset=".55" stop-color="#ba8e5f"/><stop offset="1" stop-color="#865438"/>
+		</linearGradient>
+		<linearGradient id="brass" x2=".7" y2="1">
+			<stop stop-color="#fff2b0"/><stop offset=".3" stop-color="#ffc46c"/><stop offset=".75" stop-color="#ac5329"/><stop offset="1" stop-color="#632938"/>
+		</linearGradient>
+	</defs>
+	<g stroke="#391f27" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+		<path d="M85 65L53 26L96 14L118 29L161 9L189 26L167 72L214 127L227 198L185 231L66 231L20 202L34 132Z" fill="url(#leather)"/>
+		<path d="M98 73L57 146L51 198L81 213L69 174L112 98L93 179L119 202L130 122L164 211L184 187L147 86L147 54L168 17L121 52L98 29Z" fill="url(#fur)" stroke="none"/>
+		<path d="M138 93L127 197L161 225" fill="none" stroke-width="5"/>
+		<path d="M69 55L129 65L181 54L189 78L130 94L63 79Z" fill="url(#brass)"/>
+		<path d="M107 67L96 81M139 70L130 85M168 65L159 81" stroke-width="6"/>
+		<path d="M116 117L151 120M114 146L146 148M111 173L143 174M119 202L151 198" fill="none" stroke="#ffe4a6" stroke-width="10"/>
+	</g>
+</svg>

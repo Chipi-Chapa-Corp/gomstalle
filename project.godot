@@ -14,7 +14,8 @@ config/name="Gomstalle"
 config/version="0.1s.0"
 run/main_scene="res://scenes/dawn/scene.tscn"
 config/features=PackedStringArray("4.5", "Forward Plus")
-boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/bg_color=Color(0.035, 0.047, 0.094, 1)
+boot_splash/image="res://scenes/dawn/front/splash.png"
 config/icon="uid://j52aeb25mk4h"
 config/windows_native_icon="res://icon.ico"
 
@@ -136,4 +137,5 @@ skill_1={
 [rendering]
 
 anti_aliasing/quality/msaa_3d=2
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3

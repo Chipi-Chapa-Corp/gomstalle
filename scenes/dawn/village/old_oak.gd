@@ -1,6 +1,6 @@
 extends "res://scenes/dawn/village/joinery.gd"
 
-const WOOD := Color("754434")
+const WOOD := Color("74553c")
 const IVY := Color("748e3e")
 const LICHEN := Color("a99d51")
 const SAP := Color("b76c3d")

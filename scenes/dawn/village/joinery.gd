@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
+
 enum { MATTE, TIMBER, BARK, GLOW, METAL, STONE, LINEN, LEAF, PLANK, CABLE, ENAMEL }
 const FINISH := [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0, 0.49, 0.84, 0.22, 0.1, 0.28, 0.155, 0.425]
 const EDGES := [
@@ -31,6 +33,7 @@ func bake() -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://scenes/dawn/village/grain.gdshader")
+	Stains.soak(material)
 	mesh.surface_set_material(0, material)
 	return mesh
 

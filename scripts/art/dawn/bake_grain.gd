@@ -25,7 +25,6 @@ func _bake(check: bool) -> Error:
 		"marsh/grain": _field(512, 0.038, 5),
 		"mill/grain": _field(384, 0.037, 6),
 		"forest/grain": _field(512, 0.023, 5),
-		"forest/faults": _field(512, 0.024, 6, true),
 	}
 	for field in fields:
 		var path := "res://scenes/dawn/%s.res" % field

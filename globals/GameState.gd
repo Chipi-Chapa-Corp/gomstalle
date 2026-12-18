@@ -3,12 +3,16 @@ extends Node
 @onready var world_scene := "res://scenes/world/scene.tscn"
 @onready var main_scene := "res://scenes/main/scene.tscn"
 
-const player_spawn_center: Vector3 = Vector3.ZERO
-const player_spawn_radius: float = 4.0
+const SUNSTONES_REQUIRED := 3
+const NIGHT_DURATION := 240.0
+const ENDGAME_DURATION := 45.0
+const MAX_CAPTURES_BEFORE_SPIRIT := 3
 
 signal state_changed(state: State)
-
-var is_paused: bool = false
+signal match_phase_changed(phase: MatchPhase)
+signal loadouts_changed()
+signal match_settings_changed()
+signal match_finished(gnomes_won: bool, summary: Dictionary)
 
 enum State {
 	IDLE,
@@ -16,13 +20,47 @@ enum State {
 	STARTED,
 }
 
+enum MatchPhase {
+	WAITING,
+	RITUAL,
+	ENDGAME,
+	FINISHED,
+}
+
+enum KnightArchetype {
+	OLD_MOSS,
+	CRAG_HOWLER,
+	BOG_LEAPER,
+	ROYAL_KNIGHT,
+}
+
+var is_paused: bool = false
 var hunter_peer_id: int = 0
+var hunter_peer_ids: Array[int] = []
 var room_id: int = 0
 var game_state: State = State.IDLE
+var match_phase: MatchPhase = MatchPhase.WAITING
 var start_positions: Dictionary = {}
-var portal_active: bool = false
-var portal_position: Vector3 = Vector3.ZERO
-var portal_cinematic_active: bool = false
+var peer_perks: Dictionary = {}
+var peer_roles: Dictionary = {}
+var peer_archetypes: Dictionary = {}
+var peer_hats: Dictionary = {}
+var desired_hunter_count: int = 0
+var fill_with_bots: bool = true
+var solo_practice_mode: bool = false
+var local_role_preference: String = "auto"
+var local_knight_archetype: int = KnightArchetype.ROYAL_KNIGHT
+var local_gnome_hat: int = 0
+var local_gnome_perks: Array[StringName] = PerkCatalog.default_loadout(false)
+var local_knight_perks: Array[StringName] = PerkCatalog.default_loadout(true)
+
+var sunstone_progress: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var burrow_open: bool = false
+var phase_timer: float = NIGHT_DURATION
+var escaped_peer_ids: Array[int] = []
+var captured_counts: Dictionary = {}
+var match_winner: String = ""
+var last_match_summary: Dictionary = {}
 
 var _pending_lobby_request := false
 
@@ -32,6 +70,7 @@ func _ready() -> void:
 func create_and_join_lobby(callback: Callable) -> void:
 	if _pending_lobby_request:
 		return
+	solo_practice_mode = false
 	_pending_lobby_request = true
 	NetworkManager.lobby_created.connect(func(error):
 		_pending_lobby_request = false
@@ -46,6 +85,7 @@ func create_and_join_lobby(callback: Callable) -> void:
 func join_lobby(lobby_id: int, callback: Callable) -> void:
 	if _pending_lobby_request:
 		return
+	solo_practice_mode = false
 	_pending_lobby_request = true
 	GameState.room_id = lobby_id
 	NetworkManager.lobby_joined.connect(func(error):
@@ -58,22 +98,118 @@ func join_lobby(lobby_id: int, callback: Callable) -> void:
 		callback.call(true), Object.CONNECT_ONE_SHOT)
 	NetworkManager.join_lobby(lobby_id)
 
+func start_solo_practice(play_as_knight: bool) -> void:
+	NetworkManager.reset()
+	Spawner.reset_path()
+	reset(State.IDLE)
+	solo_practice_mode = true
+	fill_with_bots = true
+	local_role_preference = "knight" if play_as_knight else "gnome"
+	enter_lobby()
+
 func enter_lobby() -> void:
 	get_tree().change_scene_to_file(world_scene)
 	_set_state(State.LOBBY)
 
+func is_peer_hunter(target_peer_id: int) -> bool:
+	return hunter_peer_ids.has(target_peer_id) or target_peer_id == hunter_peer_id
+
+func resolved_hunter_count(total_players: int) -> int:
+	if desired_hunter_count == 1:
+		return 1
+	if desired_hunter_count == 2:
+		return 2 if total_players >= 3 else 1
+	return 2 if total_players >= 6 else 1
+
+func set_local_perks(is_knight: bool, perks: Array) -> void:
+	var clean := PerkCatalog.sanitize_loadout(is_knight, perks)
+	if is_knight:
+		local_knight_perks = clean
+	else:
+		local_gnome_perks = clean
+	var local_id := _local_peer_id()
+	peer_perks[local_id] = {
+		"gnome": local_gnome_perks.duplicate(),
+		"knight": local_knight_perks.duplicate(),
+	}
+	loadouts_changed.emit()
+	if not solo_practice_mode and multiplayer.multiplayer_peer != null and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		_sync_peer_loadout.rpc(local_id, _names_to_strings(local_gnome_perks), _names_to_strings(local_knight_perks), local_role_preference, local_knight_archetype, local_gnome_hat)
+
+func get_peer_perks(target_peer_id: int, is_knight: bool) -> Array[StringName]:
+	var entry: Dictionary = peer_perks.get(target_peer_id, {})
+	var key := "knight" if is_knight else "gnome"
+	if entry.has(key):
+		return PerkCatalog.sanitize_loadout(is_knight, entry[key])
+	if target_peer_id == _local_peer_id():
+		return local_knight_perks if is_knight else local_gnome_perks
+	return PerkCatalog.default_loadout(is_knight)
+
 func start_game() -> Error:
-	if not NetworkManager.is_host():
+	if not solo_practice_mode and not NetworkManager.is_host():
 		return ERR_UNAUTHORIZED
-	var peer_ids := NetworkManager.get_connected_peer_ids()
+	var peer_ids: Array[int] = []
+	if solo_practice_mode:
+		peer_ids.append(1)
+	else:
+		peer_ids = NetworkManager.get_connected_peer_ids()
 	if peer_ids.is_empty():
 		return FAILED
-	var index = randi() % peer_ids.size()
-	hunter_peer_id = peer_ids[index]
-	_calculate_positions()
-	NetworkManager.set_match_started(true)
-	rpc("_notify_game_start", hunter_peer_id, start_positions)
-	_apply_game_start(hunter_peer_id, start_positions)
+	var total_actors := maxi(peer_ids.size(), 6 if fill_with_bots else peer_ids.size())
+	var hunter_quota := resolved_hunter_count(total_actors)
+	hunter_peer_ids = _pick_hunters(peer_ids, hunter_quota)
+	hunter_peer_id = hunter_peer_ids[0] if not hunter_peer_ids.is_empty() else 0
+	_calculate_positions(peer_ids)
+	sunstone_progress = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	burrow_open = false
+	phase_timer = NIGHT_DURATION
+	escaped_peer_ids.clear()
+	captured_counts.clear()
+	match_winner = ""
+	if not solo_practice_mode:
+		NetworkManager.set_match_started(true)
+		rpc("_notify_game_start", hunter_peer_ids, start_positions, peer_perks)
+	_apply_game_start(hunter_peer_ids, start_positions, peer_perks)
+	return OK
+
+func lit_sunstone_count() -> int:
+	var count := 0
+	for progress in sunstone_progress:
+		if progress >= 1.0:
+			count += 1
+	return count
+
+func set_match_phase(next_phase: MatchPhase) -> void:
+	if match_phase == next_phase:
+		return
+	match_phase = next_phase
+	if next_phase == MatchPhase.ENDGAME:
+		burrow_open = true
+		phase_timer = ENDGAME_DURATION
+	match_phase_changed.emit(match_phase)
+
+func finish_match(gnomes_won: bool, reason: String, extra_stats: Dictionary = {}) -> void:
+	if match_phase == MatchPhase.FINISHED:
+		return
+	var summary := {
+		"gnomes_won": gnomes_won,
+		"reason": reason,
+		"sunstones": lit_sunstone_count(),
+		"escaped": escaped_peer_ids.size(),
+	}
+	for stat_key in extra_stats.keys():
+		summary[stat_key] = extra_stats[stat_key]
+	if not solo_practice_mode and NetworkManager.is_host():
+		rpc("_notify_match_finished", gnomes_won, summary)
+	_apply_match_finished(gnomes_won, summary)
+
+func return_to_lobby() -> Error:
+	if not solo_practice_mode and not NetworkManager.is_host():
+		return ERR_UNAUTHORIZED
+	if not solo_practice_mode:
+		NetworkManager.set_match_started(false)
+		rpc("_notify_return_to_lobby")
+	_apply_return_to_lobby()
 	return OK
 
 func reset(state: State) -> void:
@@ -81,16 +217,22 @@ func reset(state: State) -> void:
 	_pending_lobby_request = false
 	start_positions.clear()
 	hunter_peer_id = 0
+	hunter_peer_ids.clear()
 	room_id = 0
-	portal_active = false
-	portal_position = Vector3.ZERO
-	portal_cinematic_active = false
+	burrow_open = false
+	phase_timer = NIGHT_DURATION
+	sunstone_progress = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	escaped_peer_ids.clear()
+	captured_counts.clear()
+	match_winner = ""
+	last_match_summary.clear()
+	match_phase = MatchPhase.WAITING
 	_set_state(state)
 
 func quit(_multiplayer_api: MultiplayerAPI) -> void:
 	NetworkManager.reset()
-	Generator.reset()
 	Spawner.reset_path()
+	solo_practice_mode = false
 	reset(State.IDLE)
 	get_tree().change_scene_to_file(main_scene)
 
@@ -100,36 +242,131 @@ func set_local_paused(new_is_paused: bool) -> void:
 func _on_server_disconnected() -> void:
 	if game_state == State.IDLE:
 		return
-	Generator.reset()
 	Spawner.reset_path()
+	solo_practice_mode = false
 	reset(State.IDLE)
 	get_tree().change_scene_to_file(main_scene)
 
-# --------- UTILS ---------
 func _set_state(state: State) -> void:
 	game_state = state
 	state_changed.emit(game_state)
 
-@rpc("authority", "call_remote", "reliable")
-func _notify_game_start(new_hunter_peer_id: int, new_positions: Dictionary) -> void:
-	_apply_game_start(new_hunter_peer_id, new_positions)
+func _local_peer_id() -> int:
+	if solo_practice_mode or multiplayer.multiplayer_peer == null:
+		return 1
+	return multiplayer.get_unique_id()
 
-func _apply_game_start(new_hunter_peer_id: int, new_positions: Dictionary) -> void:
-	hunter_peer_id = new_hunter_peer_id
-	start_positions = new_positions
+func _names_to_strings(items: Array[StringName]) -> PackedStringArray:
+	var result := PackedStringArray()
+	for item in items:
+		result.append(String(item))
+	return result
+
+@rpc("any_peer", "call_remote", "reliable")
+func _sync_peer_loadout(sender_peer_id: int, gnome_list: PackedStringArray, knight_list: PackedStringArray, role_pref: String, archetype: int, hat_index: int) -> void:
+	peer_perks[sender_peer_id] = {
+		"gnome": PerkCatalog.sanitize_loadout(false, Array(gnome_list)),
+		"knight": PerkCatalog.sanitize_loadout(true, Array(knight_list)),
+	}
+	peer_roles[sender_peer_id] = role_pref
+	peer_archetypes[sender_peer_id] = archetype
+	peer_hats[sender_peer_id] = hat_index
+	loadouts_changed.emit()
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_game_start(new_hunter_ids: Array, new_positions: Dictionary, synced_perks: Dictionary) -> void:
+	var typed_hunters: Array[int] = []
+	for item in new_hunter_ids:
+		typed_hunters.append(int(item))
+	_apply_game_start(typed_hunters, new_positions, synced_perks)
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_match_finished(gnomes_won: bool, summary: Dictionary) -> void:
+	_apply_match_finished(gnomes_won, summary)
+
+@rpc("authority", "call_remote", "reliable")
+func _notify_return_to_lobby() -> void:
+	_apply_return_to_lobby()
+
+func _apply_game_start(new_hunter_ids: Array[int], new_positions: Dictionary, synced_perks: Dictionary) -> void:
+	is_paused = false
+	hunter_peer_ids = new_hunter_ids.duplicate()
+	hunter_peer_id = hunter_peer_ids[0] if not hunter_peer_ids.is_empty() else 0
+	start_positions = new_positions.duplicate()
+	if not synced_perks.is_empty():
+		peer_perks = synced_perks.duplicate(true)
+	burrow_open = false
+	phase_timer = NIGHT_DURATION
+	sunstone_progress = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	escaped_peer_ids.clear()
+	captured_counts.clear()
+	match_winner = ""
+	last_match_summary.clear()
+	match_phase = MatchPhase.RITUAL
+	match_phase_changed.emit(match_phase)
 	_set_state(State.STARTED)
 
-func _calculate_positions() -> Dictionary:
+func _apply_match_finished(gnomes_won: bool, summary: Dictionary) -> void:
+	if match_phase == MatchPhase.FINISHED:
+		return
+	is_paused = false
+	match_winner = "gnomes" if gnomes_won else "knights"
+	match_phase = MatchPhase.FINISHED
+	last_match_summary = summary.duplicate(true)
+	match_phase_changed.emit(match_phase)
+	match_finished.emit(gnomes_won, last_match_summary)
+
+func _apply_return_to_lobby() -> void:
+	is_paused = false
+	hunter_peer_id = 0
+	hunter_peer_ids.clear()
 	start_positions.clear()
-	start_positions[hunter_peer_id] = player_spawn_center
-	var hider_ids: Array[int] = NetworkManager.get_connected_peer_ids().filter(func(id): return id != hunter_peer_id)
-	var hider_count := hider_ids.size()
-	if hider_count == 0:
-		return start_positions
-	var angle_step := TAU / float(hider_count)
-	for index in hider_count:
-		var peer_id := hider_ids[index]
-		var angle := angle_step * index
-		var player_position := player_spawn_center + Vector3(cos(angle), 0.0, sin(angle)) * player_spawn_radius
-		start_positions[peer_id] = player_position
+	burrow_open = false
+	phase_timer = NIGHT_DURATION
+	sunstone_progress = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	escaped_peer_ids.clear()
+	captured_counts.clear()
+	match_winner = ""
+	last_match_summary.clear()
+	match_phase = MatchPhase.WAITING
+	match_phase_changed.emit(match_phase)
+	_set_state(State.LOBBY)
+
+func _pick_hunters(peer_ids: Array[int], hunter_quota: int) -> Array[int]:
+	var chosen: Array[int] = []
+	var preferred_knights: Array[int] = []
+	var flexible_peers: Array[int] = []
+	var local_id := _local_peer_id()
+	peer_roles[local_id] = local_role_preference
+	for candidate_id in peer_ids:
+		var pref: String = peer_roles.get(candidate_id, "auto")
+		if pref == "knight":
+			preferred_knights.append(candidate_id)
+		elif pref != "gnome":
+			flexible_peers.append(candidate_id)
+	preferred_knights.shuffle()
+	flexible_peers.shuffle()
+	for candidate_id in preferred_knights:
+		if chosen.size() < hunter_quota:
+			chosen.append(candidate_id)
+	if solo_practice_mode and local_role_preference == "gnome":
+		return chosen
+	for candidate_id in flexible_peers:
+		if chosen.size() < hunter_quota and not chosen.has(candidate_id):
+			chosen.append(candidate_id)
+	if chosen.is_empty() and not (solo_practice_mode and local_role_preference == "gnome"):
+		chosen.append(peer_ids[randi() % peer_ids.size()])
+	return chosen
+
+func _calculate_positions(peer_ids: Array[int]) -> Dictionary:
+	start_positions.clear()
+	var knight_index := 0
+	var gnome_index := 0
+	for target_peer_id in peer_ids:
+		if is_peer_hunter(target_peer_id):
+			start_positions[target_peer_id] = BazaarLayout.KNIGHT_SPAWNS[knight_index % BazaarLayout.KNIGHT_SPAWNS.size()]
+			knight_index += 1
+		else:
+			start_positions[target_peer_id] = BazaarLayout.GNOME_SPAWNS[gnome_index % BazaarLayout.GNOME_SPAWNS.size()]
+			gnome_index += 1
 	return start_positions

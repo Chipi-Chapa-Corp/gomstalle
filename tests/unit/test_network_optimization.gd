@@ -1,8 +1,6 @@
 extends GutTest
 
 const PlayerScene = preload("res://scenes/player/scene.tscn")
-const ChairScene = preload("res://scenes/chair/scene.tscn")
-const DoorScene = preload("res://scenes/door/scene.tscn")
 
 var _created_nodes: Array[Node] = []
 var _original_metadata: Array[Dictionary] = []
@@ -10,7 +8,6 @@ var _original_metadata: Array[Dictionary] = []
 func before_each() -> void:
 	_original_metadata = NetworkManager.connected_players_metadata.duplicate(true)
 	NetworkManager.connected_players_metadata.clear()
-	Generator.reset()
 
 func after_each() -> void:
 	for node in _created_nodes:
@@ -20,7 +17,6 @@ func after_each() -> void:
 	NetworkManager.connected_players_metadata.clear()
 	for metadata in _original_metadata:
 		NetworkManager.connected_players_metadata.append(metadata)
-	Generator.reset()
 
 func test_network_manager_ready_world_peers_cleanup_on_disconnect() -> void:
 	NetworkManager._ready_world_peers = [10, 20]
@@ -48,34 +44,24 @@ func test_local_backend_lobby_joinable_and_leave_cleanup() -> void:
 	assert_eq(backend._pending_join_lobby_id, 0, "Leaving lobby should clear pending join id")
 	assert_null(backend._peer, "Leaving lobby should close and clear peer")
 
-func test_generator_deterministic_seed_and_pile_override_tracking() -> void:
-	var grid_map := GridMap.new()
-	add_child(grid_map)
-	_created_nodes.append(grid_map)
-	var floor_cells: Array[Vector3i] = []
-	for cell_x in range(0, 12):
-		for cell_z in range(0, 12):
-			floor_cells.append(Vector3i(cell_x, 0, cell_z))
+func test_player_before_spawn_assigns_authority_for_human_and_bot() -> void:
+	var human_player := PlayerScene.instantiate()
+	human_player._on_before_spawn({"peer_id": 42, "is_bot": false, "is_hunter": false, "position": Vector3(2.0, 0.0, 3.0)})
+	add_child(human_player)
+	_created_nodes.append(human_player)
 
-	var first_list := Generator._build_spawn_list(grid_map, floor_cells, 123456)
-	var second_list := Generator._build_spawn_list(grid_map, floor_cells, 123456)
-	assert_eq(first_list, second_list, "Same seed must produce identical spawn list")
-	assert_true(first_list.size() > 0, "Spawn list should populate entries")
+	assert_eq(human_player.peer_id, 42, "Human player must retain assigned peer_id")
+	assert_eq(human_player.get_multiplayer_authority(), 42, "Human player authority must match its peer_id")
+	assert_false(human_player.is_bot, "Human player must not be flagged as bot")
 
-	Generator.record_pile_amount(3, 5)
-	assert_eq(Generator._pile_amount_overrides.get(3), 5, "Server should record modified pile amount")
-	Generator.reset()
-	assert_true(Generator._pile_amount_overrides.is_empty(), "Reset should clear pile overrides")
+	var bot_player := PlayerScene.instantiate()
+	bot_player._on_before_spawn({"peer_id": 9001, "is_bot": true, "is_hunter": true, "position": Vector3(-2.0, 0.0, 1.0)})
+	add_child(bot_player)
+	_created_nodes.append(bot_player)
 
-func test_player_inventory_has_deterministic_name_and_server_authority() -> void:
-	var player := PlayerScene.instantiate()
-	player.peer_id = 42
-	player.set_multiplayer_authority(42)
-	add_child(player)
-	_created_nodes.append(player)
-
-	assert_eq(player.inventory.name, "Inventory", "Inventory node must have deterministic name")
-	assert_eq(player.inventory.get_multiplayer_authority(), MultiplayerPeer.TARGET_PEER_SERVER, "Inventory must be server-authoritative")
+	assert_true(bot_player.is_bot, "Bot player must be flagged as bot")
+	assert_true(bot_player.is_hunter, "Bot knight must keep hunter flag")
+	assert_eq(bot_player.get_multiplayer_authority(), 1, "Bot authority must remain on server peer 1")
 
 func test_player_remote_interpolation_converges_and_snaps_on_teleport() -> void:
 	var player := PlayerScene.instantiate()
@@ -92,35 +78,3 @@ func test_player_remote_interpolation_converges_and_snaps_on_teleport() -> void:
 	player._remote_target_position = Vector3(10.0, 0.0, 0.0)
 	player._process(0.016)
 	assert_eq(player.position, Vector3(10.0, 0.0, 0.0), "Remote player should snap on large teleports")
-
-func test_chair_prevents_double_pickup_and_unauthorized_drop() -> void:
-	var chair_root := ChairScene.instantiate()
-	add_child(chair_root)
-	_created_nodes.append(chair_root)
-	var chair := chair_root.get_node("RigidBody3D")
-
-	var first_hider := PlayerScene.instantiate()
-	first_hider.peer_id = 10
-	add_child(first_hider)
-	_created_nodes.append(first_hider)
-
-	var second_hider := PlayerScene.instantiate()
-	second_hider.peer_id = 20
-	add_child(second_hider)
-	_created_nodes.append(second_hider)
-
-	assert_true(chair._can_interact(true, {"peer_id": 10}), "Unheld chair should allow pickup")
-	chair._holder_peer_id = 10
-	assert_false(chair._can_interact(true, {"peer_id": 20}), "Held chair must reject second player pickup")
-	assert_false(chair._can_interact(false, {"peer_id": 20}), "Non-holder must not be able to drop held chair")
-	assert_true(chair._can_interact(false, {"peer_id": 10}), "Holder must be allowed to drop held chair")
-
-func test_door_does_not_broadcast_redundant_interaction_rpc() -> void:
-	var door_root := DoorScene.instantiate()
-	add_child(door_root)
-	_created_nodes.append(door_root)
-	var door := door_root.get_node("Receiver")
-	var synchronizer: MultiplayerSynchronizer = door_root.get_node("MultiplayerSynchronizer")
-
-	assert_false(door._should_broadcast_interaction(), "Door relies on MultiplayerSynchronizer and must skip redundant broadcast RPC")
-	assert_false(synchronizer.public_visibility, "Door synchronizer must gate visibility until client world is ready")

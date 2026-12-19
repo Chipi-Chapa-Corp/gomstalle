@@ -636,8 +636,9 @@ func _build_materials() -> void:
 	vine_mat.emission_energy_multiplier = 1.6
 	_materials["vine"] = vine_mat
 	for color_index in range(CURTAIN_COLORS.size()):
-		var curtain_mat := _make_material(CURTAIN_COLORS[color_index], 0.92, 0.0)
-		curtain_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var curtain_mat := ShaderMaterial.new()
+		curtain_mat.shader = preload("res://scenes/map/bazaar_curtain.gdshader")
+		curtain_mat.set_shader_parameter("dye", CURTAIN_COLORS[color_index])
 		_materials["curtain_%d" % color_index] = curtain_mat
 
 func _make_material(albedo: Color, roughness: float, metallic: float) -> StandardMaterial3D:
@@ -927,7 +928,7 @@ func _build_curtains() -> void:
 		var stall_id: String = stall_def["id"]
 		var stall_pos: Vector3 = stall_def["pos"]
 		var stall_size: Vector3 = stall_def["size"]
-		var curtain_mat: StandardMaterial3D = _materials["curtain_%d" % (stall_index % CURTAIN_COLORS.size())]
+		var curtain_mat: ShaderMaterial = _materials["curtain_%d" % (stall_index % CURTAIN_COLORS.size())]
 
 		var holder := Node3D.new()
 		holder.name = stall_id
@@ -952,7 +953,7 @@ func _build_curtains() -> void:
 		canopy_mesh.position = Vector3(0.0, stall_size.y - 0.10, 0.0)
 		holder.add_child(canopy_mesh)
 
-		var fascia_mesh := _make_box_mesh(Vector3(stall_size.x - 0.12, 0.24, stall_size.z - 0.12), _materials["wood_light"])
+		var fascia_mesh := _make_box_mesh(Vector3(stall_size.x - 0.12, 0.24, stall_size.z - 0.60), _materials["wood_light"])
 		fascia_mesh.position = Vector3(0.0, BazaarLayoutScript.CRAWL_CLEARANCE + header_height * 0.55, 0.0)
 		holder.add_child(fascia_mesh)
 
@@ -968,32 +969,45 @@ func _build_curtains() -> void:
 			side_panel.position = Vector3(side_sign * (stall_size.x * 0.5 - 0.09), stall_size.y * 0.5, 0.0)
 			holder.add_child(side_panel)
 
-		var cloth_height := stall_size.y - 0.28
-		var cloth_width := stall_size.x - 0.42
-		var pivot_y := stall_size.y - 0.18
-
-		var front_pivot := Node3D.new()
-		front_pivot.name = "FrontCurtainPivot"
-		front_pivot.position = Vector3(0.0, pivot_y, -stall_size.z * 0.5 + 0.05)
-		holder.add_child(front_pivot)
-		var front_cloth := _make_box_mesh(Vector3(cloth_width, cloth_height, 0.05), curtain_mat)
-		front_cloth.position = Vector3(0.0, -cloth_height * 0.5, 0.0)
-		front_pivot.add_child(front_cloth)
-
-		var back_pivot := Node3D.new()
-		back_pivot.name = "BackCurtainPivot"
-		back_pivot.position = Vector3(0.0, pivot_y, stall_size.z * 0.5 - 0.05)
-		holder.add_child(back_pivot)
-		var back_cloth := _make_box_mesh(Vector3(cloth_width, cloth_height, 0.05), curtain_mat)
-		back_cloth.position = Vector3(0.0, -cloth_height * 0.5, 0.0)
-		back_pivot.add_child(back_cloth)
+		var panel := QuadMesh.new()
+		panel.size = Vector2((stall_size.x - 0.44) * 0.5, stall_size.y - 0.30)
+		panel.subdivide_width = 48
+		panel.subdivide_depth = 14
+		curtain_mat.set_shader_parameter("panel_size", panel.size)
+		var rod_height := stall_size.y - 0.25
+		var pivots: Array[Node3D] = []
+		for facing: float in [-1.0, 1.0]:
+			var pivot := Node3D.new()
+			pivot.name = "FrontCurtainPivot" if facing < 0.0 else "BackCurtainPivot"
+			pivot.position = Vector3(0.0, rod_height, facing * (stall_size.z * 0.5 - 0.04))
+			holder.add_child(pivot)
+			pivots.append(pivot)
+			var rod := _make_cylinder_mesh(0.055, 0.055, stall_size.x - 0.25, _materials["brass"])
+			rod.rotation.z = PI * 0.5
+			rod.position = pivot.position
+			holder.add_child(rod)
+			for side: float in [-1.0, 1.0]:
+				var drape := MeshInstance3D.new()
+				drape.mesh = panel
+				drape.material_override = curtain_mat
+				drape.position = Vector3(side * panel.size.x * 0.5, -panel.size.y * 0.5, 0.0)
+				drape.rotation.y = PI if facing < 0.0 else 0.0
+				drape.set_instance_shader_parameter("side", side * facing)
+				pivot.add_child(drape)
+				var upright := _make_box_mesh(Vector3(0.24, rod_height, 0.24), _materials["wood_light"])
+				upright.position = Vector3(side * (stall_size.x * 0.5 - 0.12), rod_height * 0.5, pivot.position.z)
+				holder.add_child(upright)
+				for course: float in [0.19, rod_height - 0.16]:
+					var cuff := _make_box_mesh(Vector3(0.26, 0.12, 0.26), _materials["iron"])
+					cuff.position = Vector3(upright.position.x, course, upright.position.z)
+					holder.add_child(cuff)
 
 		_curtains[stall_id] = {
 			"id": stall_id,
 			"pos": stall_pos,
 			"size": stall_size,
-			"front_pivot": front_pivot,
-			"back_pivot": back_pivot,
+			"front_pivot": pivots[0],
+			"back_pivot": pivots[1],
 			"front_timer": 0.0,
 			"back_timer": 0.0,
 		}
@@ -1341,8 +1355,12 @@ func _update_curtain_angles(stall_entry: Dictionary) -> void:
 	var back_pivot: Node3D = stall_entry["back_pivot"]
 	var front_timer: float = stall_entry["front_timer"]
 	var back_timer: float = stall_entry["back_timer"]
-	front_pivot.rotation.x = _curtain_sway_angle(front_timer, 1.0)
-	back_pivot.rotation.x = _curtain_sway_angle(back_timer, -1.0)
+	for pivot: Node3D in [front_pivot, back_pivot]:
+		var direction := 1.0 if pivot == front_pivot else -1.0
+		var angle := _curtain_sway_angle(front_timer if pivot == front_pivot else back_timer, direction)
+		pivot.rotation.x = angle * 0.6
+		for panel: MeshInstance3D in pivot.get_children():
+			panel.set_instance_shader_parameter("brush", angle * direction)
 
 func _curtain_sway_angle(remaining: float, direction_sign: float) -> float:
 	if remaining <= 0.0:

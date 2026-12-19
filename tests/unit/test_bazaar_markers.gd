@@ -49,3 +49,38 @@ func test_repeated_toast_refreshes_without_occupying_another_row() -> void:
 	hud._process(4.0)
 	assert_true(hud._toast_entries.is_empty())
 	await wait_process_frames(2)
+
+func test_active_rune_replaces_the_prompt_then_restores_it() -> void:
+	var hud := MatchHud.new()
+	add_child_autofree(hud)
+	hud.set_prompt("Ударить Камень")
+	assert_true(hud._prompt_panel.visible)
+	hud.set_skill_check(true, 0.4, 0.4, 0.7, 0.4, 0.45)
+	hud.set_prompt("Удерживайте [E]")
+	assert_true(hud._skill_panel.visible)
+	assert_false(hud._prompt_panel.visible)
+	hud.set_skill_check(false, 0.0, 0.4, 0.7, 0.4, 0.45)
+	assert_true(hud._prompt_panel.visible)
+	assert_eq(hud._prompt_label.text, "Удерживайте [E]")
+	await wait_process_frames(2)
+
+func test_first_rune_frame_reserves_the_centered_panel_before_layout() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(960, 540)
+	add_child_autofree(viewport)
+	var hud := MatchHud.new()
+	viewport.add_child(hud)
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	hud.set_hud_visible(true)
+	hud.set_prompt("Удерживайте [E] — Зарядить Камень (45%)")
+	await wait_process_frames(3)
+	var target := camera.project_position(Vector2(722, 401), 5.0)
+	var markers: Array[Dictionary] = [{"pos": target, "label": "Камень 3", "color": Color.CYAN, "clamp": true}]
+	hud.set_skill_check(true, 0.48, 0.52, 0.70, 0.52, 0.56)
+	hud.update_markers(camera, markers)
+	await wait_process_frames(3)
+	var marker: PanelContainer = hud._marker_pool[0]["panel"]
+	assert_true(marker.visible)
+	assert_true(hud._skill_panel.is_visible_in_tree())
+	assert_false(marker.get_global_rect().intersects(hud._skill_panel.get_global_rect().grow(4.0)))

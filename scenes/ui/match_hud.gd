@@ -240,14 +240,12 @@ func set_player_loadout(is_knight: bool, perks: Array, role_subtitle: String = "
 
 func set_prompt(text: String) -> void:
 	var clean_text := text.strip_edges()
-	_prompt_panel.visible = not clean_text.is_empty()
 	_prompt_label.text = clean_text
+	_prompt_panel.visible = not _skill_panel.visible and not clean_text.is_empty()
 
 func set_skill_check(active: bool, cursor: float, zone_start: float, zone_end: float, great_start: float, great_end: float) -> void:
-	var prompt_height := 0.53 if active else 0.68
-	_prompt_center.anchor_top = prompt_height
-	_prompt_center.anchor_bottom = prompt_height
 	_skill_panel.visible = active
+	_prompt_panel.visible = not active and not _prompt_label.text.is_empty()
 	if not active:
 		return
 	_skill_bar.cursor_value = cursor
@@ -325,7 +323,10 @@ func update_markers(camera: Camera3D, markers: Array[Dictionary]) -> void:
 	var occupied: Array[Rect2] = [Rect2(center - Vector2(48, 34), Vector2(96, 34 + viewport_size.y * 0.17))]
 	for overlay: Control in [_prompt_panel, _skill_panel]:
 		if overlay.visible:
-			occupied.append(overlay.get_global_rect().grow(6))
+			var holder := overlay.get_parent() as CenterContainer
+			var extent := overlay.get_combined_minimum_size().ceil()
+			var origin := holder.get_global_rect().get_center() - extent * 0.5
+			occupied.append(Rect2(origin.floor(), extent).grow(6))
 	if not _toast_entries.is_empty():
 		var feed := _toast_column.get_global_rect()
 		feed.size.y = _toast_column.get_combined_minimum_size().y
@@ -673,10 +674,9 @@ func _build_center_elements() -> void:
 	_hud_group.add_child(_crosshair_dot)
 
 	_prompt_center = CenterContainer.new()
-	_prompt_center.anchor_left = 0.0
-	_prompt_center.anchor_right = 1.0
-	_prompt_center.offset_top = 0.0
-	_prompt_center.offset_bottom = 48.0
+	_prompt_center.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_prompt_center.offset_top = -154.0
+	_prompt_center.offset_bottom = -106.0
 	_prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_group.add_child(_prompt_center)
 
@@ -693,12 +693,9 @@ func _build_center_elements() -> void:
 
 func _build_skill_check_overlay() -> void:
 	var holder := CenterContainer.new()
-	holder.anchor_left = 0.0
-	holder.anchor_right = 1.0
-	holder.anchor_top = 0.65
-	holder.anchor_bottom = 0.65
-	holder.offset_top = 0.0
-	holder.offset_bottom = 86.0
+	holder.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	holder.offset_top = -192.0
+	holder.offset_bottom = -106.0
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_group.add_child(holder)
 
@@ -718,19 +715,20 @@ func _build_skill_check_overlay() -> void:
 	column.add_child(title_row)
 
 	var skill_label := Label.new()
-	skill_label.text = "[SPACE] ПОЙМАЙ РУНУ!"
+	skill_label.text = "ДЕРЖИТЕ [E]  ·  [SPACE] В ЗОНЕ"
 	skill_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	skill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	skill_label.add_theme_font_size_override("font_size", 14)
 	skill_label.add_theme_color_override("font_color", COLOR_GOLD)
 	title_row.add_child(skill_label)
 
-	var legend_label := Label.new()
-	legend_label.text = "■ Успех   ■ Идеал"
-	legend_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	legend_label.add_theme_font_size_override("font_size", 12)
-	legend_label.add_theme_color_override("font_color", COLOR_TEXT_MUTED)
-	title_row.add_child(legend_label)
+	for result: String in ["■ Успех", "■ Идеал"]:
+		var legend_label := Label.new()
+		legend_label.text = result
+		legend_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		legend_label.add_theme_font_size_override("font_size", 12)
+		legend_label.add_theme_color_override("font_color", COLOR_GNOME if result == "■ Успех" else COLOR_GOLD)
+		title_row.add_child(legend_label)
 
 	_skill_bar = SkillCheckBar.new()
 	_skill_bar.custom_minimum_size = Vector2(360.0, 26.0)

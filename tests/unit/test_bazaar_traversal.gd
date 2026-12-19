@@ -40,6 +40,20 @@ func test_rescue_and_north_stair_leave_both_lanes_clear() -> void:
 		assert_true(_can_cross(BazaarLayout.PEN_POS, release, knight))
 		assert_true(_can_cross(Vector3(1.5, 0, 3.0), Vector3(1.5, 0, 1.0), knight))
 
+func test_pen_pillar_masonry_stays_inside_the_camera_blockers() -> void:
+	for index in 4:
+		var pillar: Node3D = level.get_node("CellarAndPen/PenPillarStone_%d" % index)
+		var blocker: CollisionShape3D = level.get_node("CellarAndPen/PenPillar_%d" % index).get_child(0)
+		var half_size: Vector3 = blocker.shape.size * 0.5
+		var meshes := pillar.find_children("*", "MeshInstance3D", true, false)
+		assert_false(meshes.is_empty())
+		for mesh: MeshInstance3D in meshes:
+			var bounds := blocker.global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
+			assert_gte(bounds.position.x, -half_size.x)
+			assert_gte(bounds.position.z, -half_size.z)
+			assert_lte(bounds.end.x, half_size.x)
+			assert_lte(bounds.end.z, half_size.z)
+
 func test_buttress_reaches_gallery_without_a_beam_across_the_steps() -> void:
 	for knight: bool in [false, true]:
 		assert_true(_can_cross(Vector3(9, 3.5, -5.8), Vector3(9, 4.3, -7.8), knight))

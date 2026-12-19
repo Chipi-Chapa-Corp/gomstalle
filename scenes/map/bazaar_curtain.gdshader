@@ -18,7 +18,7 @@ void vertex() {
 	float seam = pow(max(1.0 - cloth.x, 0.0), 3.0) * smoothstep(0.50, 1.0, drop);
 	float pull = drop * drop * brush;
 	VERTEX.x += side * seam * (0.46 + 0.16 * abs(brush));
-	VERTEX.y += seam * 0.30 + drop * drop * (0.045 + 0.036 * cos(phase)) + 0.4 * pull * brush;
+	VERTEX.y += seam * 0.40 + drop * drop * (0.045 + 0.036 * cos(phase) * (1.0 - seam)) + 0.4 * pull * brush;
 	VERTEX.z += amplitude * fold + 0.08 * drop * drop + pull * (0.60 + 0.16 * sin(phase + drop * 4.0));
 	float slope = amplitude * 5.0 * TAU * (cos(phase) + 0.44 * cos(phase * 2.0 + 1.0)) / panel_size.x;
 	NORMAL = normalize(vec3(-slope * side, drop * (0.1 + 0.6 * brush), 1.0));
@@ -36,6 +36,9 @@ void fragment() {
 	float thread = max(stitch(border - 0.037, 0.006), stitch(hem - 0.19, 0.007));
 	float rhombus = abs(fract(cloth.x * 11.0) - 0.5) * 0.19 + abs(hem - 0.113);
 	thread = max(thread, stitch(rhombus - 0.055, 0.008));
+	if (!FRONT_FACING) {
+		thread *= 0.24;
+	}
 	vec2 yarn = woven * 86.0;
 	vec2 weave = sin(yarn * TAU) * (1.0 - smoothstep(vec2(0.12), vec2(0.5), fwidth(yarn)));
 	vec3 color = dye.rgb * mix(0.38, 1.04, backing);

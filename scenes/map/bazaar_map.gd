@@ -410,7 +410,9 @@ func _build_cellar_and_pen() -> void:
 		var offset: Vector2 = pen_pillar_offsets[pillar_idx]
 		var p_pos := Vector3(pen_pos.x + offset.x, cellar_y, pen_pos.z + offset.y)
 		_add_static_box(group, "PenPillar_%d" % pillar_idx, Vector3(p_pos.x, wall_mid_y, p_pos.z), Vector3(0.65, wall_h, 0.65), _materials["stone_dark"], false)
-		_spawn_prop_scene(group, Q_VILLAGE + "Corner_ExteriorWide_Brick.gltf", "PenPillarStone_%d" % pillar_idx, p_pos, Vector3(0.0, float(pillar_idx) * 90.0, 0.0), 1.05, 0.0)
+		var pillar := _spawn_prop_scene(group, Q_VILLAGE + "Corner_ExteriorWide_Brick.gltf", "PenPillarStone_%d" % pillar_idx, p_pos, Vector3(0.0, float(pillar_idx) * 90.0, 0.0), 0.85, 0.0)
+		pillar.scale.y = 1.05
+		pillar.translate_object_local(Vector3(0.134, 0.0, -0.156))
 	var pen_ring_outer := MeshInstance3D.new()
 	pen_ring_outer.name = "PenFloorIronRing"
 	var pen_iron_torus := TorusMesh.new()
@@ -670,7 +672,7 @@ func _build_plaza_and_clocktower() -> void:
 		_add_static_box(group, "ButtressPier_%d" % pier_idx, Vector3(9.0, (buttress_y - 0.3) * 0.5, pier_z), Vector3(1.1, buttress_y - 0.3, 0.85), _materials["stone_dark"])
 		_spawn_prop_scene(group, Q_VILLAGE + "Corner_ExteriorWide_Brick.gltf", "ButtressQuoin_%d" % pier_idx, Vector3(8.55, 0.0, pier_z), Vector3.ZERO, 1.04, 0.0)
 	_add_walkable_stairs(group, "ButtressRampEast", Vector3(14.3, ground_y, -4.5), Vector3(10.2, buttress_y, -4.5), 2.0, 12, _materials["stone_trim"])
-	_add_walkable_stairs(group, "ButtressRampSouthWest", Vector3(2.8, ground_y, 4.8), Vector3(7.8, buttress_y, 4.8), 1.9, 11, _materials["stone_trim"])
+	_add_walkable_stairs(group, "ButtressRampSouthWest", Vector3(3.35, ground_y, 4.8), Vector3(7.8, buttress_y, 4.8), 1.9, 11, _materials["stone_trim"])
 	_add_walkable_stairs(group, "ButtressToBanquetLink", Vector3(9.0, buttress_y, -5.8), Vector3(9.0, BazaarLayout.GALLERY_Y, -7.8), 1.6, 4, _materials["oak_warm"])
 
 	var well_top := BazaarLayout.PEN_WELL_TOP

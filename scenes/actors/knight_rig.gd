@@ -2,8 +2,13 @@ extends Node3D
 class_name KnightRig
 
 const KNIGHT_SCENE_PATH := "res://assets/characters/knight_stylized.glb"
+const GRIPS_PATH := "res://scenes/actors/knight_grips.glb"
 const LANTERN_PROP_PATH := "res://assets/cc0_polyhaven/Lantern_01/Lantern_01_1k.gltf"
 const SWORD_PROP_PATH := "res://assets/quaternius/props/Sword_Bronze.gltf"
+const LANTERN_HANDLE_HEIGHT := 0.294
+const LANTERN_GRIP := Vector3(0.033, 0.087, 0.0)
+const SWORD_GRIP := Vector3(-0.033, 0.087, 0.0)
+const SWORD_HILT := Vector3(-0.7353, 1.31, 0.0027)
 const HIDDEN_KNIGHT_PARTS: Array[String] = [
 	"Icosphere",
 ]
@@ -40,6 +45,8 @@ var first_person_root: Node3D
 var fp_left_pivot: Node3D
 var fp_right_pivot: Node3D
 var sack_mesh: Node3D
+var lantern_pivot: Node3D
+var lantern_hand: int
 var lantern_omni: OmniLight3D
 var lantern_spot: SpotLight3D
 var archetype_ring: MeshInstance3D
@@ -58,12 +65,16 @@ var current_archetype: int = 3
 var current_anim_name: String = ""
 var is_built: bool = false
 var rig_clock: float = 0.0
+var stride_phase: float = 0.0
 
 func _ready() -> void:
 	if not is_built:
 		setup(current_archetype)
 
 func _process(delta: float) -> void:
+	if first_person_mode:
+		var camera := get_viewport().get_camera_3d()
+		first_person_root.global_transform = camera.global_transform.scaled_local(Vector3.ONE * 0.28)
 	if aura_remaining > 0.0:
 		aura_remaining = maxf(aura_remaining - delta, 0.0)
 		if aura_remaining <= 0.0:
@@ -153,10 +164,11 @@ func set_aura(color: Color, duration: float) -> void:
 
 func animate(delta: float, move_speed: float, action: StringName, phase: float) -> void:
 	rig_clock += delta
+	stride_phase = fmod(stride_phase + delta * move_speed * TAU / 3.1, TAU)
 	var blend_weight: float = clampf(delta * 14.0, 0.0, 1.0)
 	var speed_ratio: float = clampf(move_speed / 5.2, 0.0, 1.4)
 
-	var desired_anim := "Idle"
+	var desired_anim := "Idle_Torch"
 	var anim_speed := 1.0
 	var target_root_y := 0.0
 	var target_root_rot := Vector3.ZERO
@@ -212,13 +224,18 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 		var pulse_scale: float = 1.0 + sin(rig_clock * wriggle_freq * 1.4) * (0.04 + wriggle_intensity * 0.05)
 		sack_mesh.scale = Vector3(pulse_scale, 2.0 - pulse_scale, pulse_scale)
 
-	if first_person_mode and first_person_root != null:
-		var bob_wave := sin(phase) * 0.035 * speed_ratio
-		var swing_kick := sin(phase * PI) if (action == &"attack" or action == &"smash") else 0.0
-		fp_left_pivot.position = Vector3(-0.36, 1.56 + bob_wave, -0.52)
-		fp_left_pivot.rotation = Vector3(sin(rig_clock * 2.4) * 0.05, 0.12, cos(rig_clock * 2.1) * 0.06)
-		fp_right_pivot.position = Vector3(0.42, 1.52 - bob_wave, -0.50 - swing_kick * 0.18)
-		fp_right_pivot.rotation = Vector3(-0.25 - swing_kick * 1.15, -0.18 + swing_kick * 0.45, -0.12)
+	var sway := sin(stride_phase) * speed_ratio
+	var breath := sin(rig_clock * 2.4)
+	lantern_pivot.rotation = Vector3(0.15 * sway - 0.16 * speed_ratio, 0.0, 0.05 * breath + 0.10 * sway)
+	if first_person_mode:
+		var strike := phase if action == &"attack" or action == &"smash" else 0.0
+		var windup := smoothstep(0.0, 0.22, strike) * (1.0 - smoothstep(0.22, 0.45, strike))
+		var cut := smoothstep(0.22, 0.53, strike) * (1.0 - smoothstep(0.57, 1.0, strike))
+		var lift := 0.013 * sway + 0.006 * breath
+		fp_left_pivot.position = Vector3(-0.532 - 0.022 * cut, 0.012 + lift, -0.57 - 0.018 * sway)
+		fp_left_pivot.rotation = Vector3(0.045 * sway, 0.12, -0.04 * breath + 0.075 * sway)
+		fp_right_pivot.position = Vector3(0.427 + 0.055 * windup - 0.16 * cut, -0.22 - lift + 0.08 * windup, -0.51 - 0.13 * cut)
+		fp_right_pivot.rotation = Vector3(-0.56 + 0.32 * windup - 0.63 * cut, -0.10 + 0.46 * cut, -0.21 - 0.3 * windup + 0.66 * cut)
 
 func _build_rig() -> void:
 	body_root = Node3D.new()
@@ -250,54 +267,30 @@ func _build_rig() -> void:
 			anim_player.advance(0.1)
 			current_anim_name = initial_idle
 
-	var lantern_host: Node3D = body_root
-	var sack_host: Node3D = body_root
-	if skeleton != null:
-		var lantern_bone := _first_existing_bone(skeleton, ["hand_l", "handslot.l", "hand.l", "spine_03"])
-		if lantern_bone != "":
-			var lantern_attach := BoneAttachment3D.new()
-			lantern_attach.name = "LanternBoneAttachment"
-			lantern_attach.bone_name = lantern_bone
-			skeleton.add_child(lantern_attach)
-			lantern_host = lantern_attach
-		var sack_bone := _first_existing_bone(skeleton, ["spine_03", "chest", "spine_02", "pelvis"])
-		if sack_bone != "":
-			var sack_attach := BoneAttachment3D.new()
-			sack_attach.name = "SackBoneAttachment"
-			sack_attach.bone_name = sack_bone
-			skeleton.add_child(sack_attach)
-			sack_host = sack_attach
+	var sword: MeshInstance3D = skeleton.get_node("Knight_Sword")
+	var skin := sword.skin.duplicate() as Skin
+	var alignment := Basis(Vector3.RIGHT, PI / 2.0)
+	for bind in skin.get_bind_count():
+		if skin.get_bind_name(bind) == &"hand_r":
+			skin.set_bind_pose(bind, Transform3D(alignment, SWORD_GRIP - alignment * SWORD_HILT))
+			break
+	sword.skin = skin
 
-	if ResourceLoader.exists(LANTERN_PROP_PATH):
-		var lantern_scene: PackedScene = load(LANTERN_PROP_PATH)
-		if lantern_scene != null:
-			var lantern_prop := lantern_scene.instantiate() as Node3D
-			lantern_prop.name = "HeldLanternProp"
-			lantern_prop.scale = Vector3.ONE * 1.55
-			lantern_prop.position = Vector3(0.0, -0.36, 0.05) if lantern_host != body_root else Vector3(-0.52, 0.92, -0.35)
-			lantern_host.add_child(lantern_prop)
-			var flame_mat := StandardMaterial3D.new()
-			flame_mat.albedo_color = Color("ffd573")
-			flame_mat.emission_enabled = true
-			flame_mat.emission = Color("ffba49")
-			flame_mat.emission_energy_multiplier = 4.2
-			var flame_mesh := SphereMesh.new()
-			flame_mesh.radius = 0.055
-			flame_mesh.height = 0.11
-			var flame_node := MeshInstance3D.new()
-			flame_node.mesh = flame_mesh
-			flame_node.material_override = flame_mat
-			flame_node.position = Vector3(0.0, 0.14, 0.0)
-			flame_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			lantern_prop.add_child(flame_node)
+	lantern_hand = skeleton.find_bone("hand_l")
+	lantern_pivot = Node3D.new()
+	lantern_pivot.name = "LanternPivot"
+	skeleton.add_child(lantern_pivot)
+	lantern_pivot.add_child(_make_lantern(1.40))
+	skeleton.skeleton_updated.connect(_hang_lantern)
+	_hang_lantern()
 
 	lantern_omni = OmniLight3D.new()
 	lantern_omni.name = "LanternOmniLight"
 	lantern_omni.light_color = Color("ffbe66")
 	lantern_omni.light_energy = 2.8
 	lantern_omni.omni_range = 14.0
-	lantern_omni.position = Vector3(0.0, -0.20, 0.0) if lantern_host != body_root else Vector3(-0.52, 1.12, -0.35)
-	lantern_host.add_child(lantern_omni)
+	lantern_omni.position = Vector3(0.0, -0.28, 0.0)
+	lantern_pivot.add_child(lantern_omni)
 
 	lantern_spot = SpotLight3D.new()
 	lantern_spot.name = "LanternPiercingSpot"
@@ -309,6 +302,10 @@ func _build_rig() -> void:
 	lantern_spot.visible = false
 	body_root.add_child(lantern_spot)
 
+	var sack_host := BoneAttachment3D.new()
+	sack_host.name = "SackBoneAttachment"
+	sack_host.bone_name = "spine_03"
+	skeleton.add_child(sack_host)
 	sack_mesh = Node3D.new()
 	sack_mesh.name = "BurlapGnomeSack"
 	var sack_mat := StandardMaterial3D.new()
@@ -321,7 +318,7 @@ func _build_rig() -> void:
 	sack_body.mesh = sphere_mesh
 	sack_body.material_override = sack_mat
 	sack_mesh.add_child(sack_body)
-	sack_mesh.position = Vector3(0.0, -0.10, 0.14) if sack_host != body_root else Vector3(-0.28, 1.08, 0.36)
+	sack_mesh.position = Vector3(0.0, -0.10, 0.14)
 	sack_mesh.visible = false
 	sack_host.add_child(sack_mesh)
 
@@ -341,35 +338,42 @@ func _build_rig() -> void:
 	archetype_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(archetype_ring)
 
+func _hang_lantern() -> void:
+	lantern_pivot.position = skeleton.get_bone_global_pose(lantern_hand) * LANTERN_GRIP
+
+func _make_lantern(size: float) -> Node3D:
+	var scene: PackedScene = load(LANTERN_PROP_PATH)
+	var prop := scene.instantiate() as Node3D
+	prop.name = "HeldLanternProp"
+	prop.scale = Vector3.ONE * size
+	prop.position.y = -LANTERN_HANDLE_HEIGHT * size
+	var glass: MeshInstance3D = prop.get_node("Lantern_01_glass")
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("ffac46")
+	glow.roughness = 0.27
+	glow.emission_enabled = true
+	glow.emission = Color("ff9327")
+	glow.emission_energy_multiplier = 2.3
+	glass.material_override = glow
+	return prop
+
 func _build_first_person_rig() -> void:
-	first_person_root = Node3D.new()
+	var gloves: PackedScene = load(GRIPS_PATH)
+	first_person_root = gloves.instantiate() as Node3D
 	first_person_root.name = "FirstPersonView"
 	first_person_root.visible = false
 	add_child(first_person_root)
 
-	fp_left_pivot = Node3D.new()
-	fp_left_pivot.name = "FPLanternPivot"
-	fp_left_pivot.position = Vector3(-0.36, 1.56, -0.52)
-	first_person_root.add_child(fp_left_pivot)
-	if ResourceLoader.exists(LANTERN_PROP_PATH):
-		var lantern_scene: PackedScene = load(LANTERN_PROP_PATH)
-		if lantern_scene != null:
-			var lantern_node := lantern_scene.instantiate() as Node3D
-			lantern_node.scale = Vector3.ONE * 1.2
-			lantern_node.position = Vector3(0.0, -0.26, 0.0)
-			fp_left_pivot.add_child(lantern_node)
-
-	fp_right_pivot = Node3D.new()
-	fp_right_pivot.name = "FPSwordPivot"
-	fp_right_pivot.position = Vector3(0.42, 1.52, -0.50)
-	first_person_root.add_child(fp_right_pivot)
-	if ResourceLoader.exists(SWORD_PROP_PATH):
-		var sword_scene: PackedScene = load(SWORD_PROP_PATH)
-		if sword_scene != null:
-			var sword_node := sword_scene.instantiate() as Node3D
-			sword_node.scale = Vector3.ONE * 0.72
-			sword_node.rotation_degrees = Vector3(-18.0, 12.0, -8.0)
-			fp_right_pivot.add_child(sword_node)
+	fp_left_pivot = first_person_root.get_node("FPLanternPivot")
+	fp_left_pivot.add_child(_make_lantern(1.03))
+	fp_right_pivot = first_person_root.get_node("FPSwordPivot")
+	var sword_scene: PackedScene = load(SWORD_PROP_PATH)
+	var sword := sword_scene.instantiate() as Node3D
+	sword.scale = Vector3.ONE * 0.78
+	sword.position.y = 0.073
+	fp_right_pivot.add_child(sword)
+	for mesh in first_person_root.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_aura() -> void:
 	aura_material = StandardMaterial3D.new()
@@ -417,12 +421,6 @@ func _resolve_anim_name(target_name: String) -> String:
 			return candidate
 	var all_anims: PackedStringArray = anim_player.get_animation_list()
 	return all_anims[0] if all_anims.size() > 0 else ""
-
-func _first_existing_bone(skel: Skeleton3D, names: Array[String]) -> String:
-	for candidate in names:
-		if skel.find_bone(candidate) >= 0:
-			return candidate
-	return ""
 
 func _find_node_of_type(root_node: Node, target_type: Variant) -> Node:
 	if is_instance_of(root_node, target_type):

@@ -348,7 +348,6 @@ func test_first_escape_still_wins_if_the_escaped_player_leaves() -> void:
 func test_escape_cancels_the_fourth_rune_and_keeps_the_carried_relic() -> void:
 	var guest := _player(22)
 	guest.set_held_relic(true, 1)
-	guest.is_interacting = true
 	GameState.sunstone_progress = PackedFloat32Array([1.0, 1.0, 1.0, 0.33])
 	var last_stone: Vector3 = BazaarLayout.SUNSTONES[3].pos
 	guest.teleport_to(last_stone + Vector3.RIGHT)
@@ -362,3 +361,23 @@ func test_escape_cancels_the_fourth_rune_and_keeps_the_carried_relic() -> void:
 	assert_false(_world._can_reach_stone(guest, last_stone))
 	assert_almost_eq(GameState.sunstone_progress[3], 0.33, 0.001)
 	assert_true(guest.held_relic)
+
+func test_sparks_warn_about_noise_but_allow_a_relic_or_an_ordinary_charge() -> void:
+	var guest := _player(22)
+	GameState.sunstone_progress[0] = 0.69
+	assert_false(_world._compute_local_prompt(guest, [guest]).contains("шумно"))
+	_world._sunstone_spark_timers[0] = 4.0
+	var warning: String = _world._compute_local_prompt(guest, [guest])
+	assert_string_contains(warning, "[E]")
+	assert_string_contains(warning, "69%")
+	assert_string_contains(warning, "шумно")
+	guest.set_held_relic(true, 1)
+	var deposit: String = _world._compute_local_prompt(guest, [guest])
+	assert_string_contains(deposit, "+40%")
+	assert_string_contains(deposit, "шумно")
+	guest.set_held_relic(false)
+	guest.is_interacting = true
+	_world._step_sunstones_and_skill_checks(0.1, [guest])
+	assert_gt(GameState.sunstone_progress[0], 0.69)
+	assert_eq(_world._sunstone_spark_timers[0], 0.0)
+	assert_false(_world._compute_local_prompt(guest, [guest]).contains("шумно"))

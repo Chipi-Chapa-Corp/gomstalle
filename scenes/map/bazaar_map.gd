@@ -17,6 +17,7 @@ const Q_NATURE := "res://assets/quaternius/nature/"
 const Q_CUSTOM := "res://assets/quaternius/custom/"
 
 static var _materials: Dictionary = {}
+static var _metal_variants: Dictionary[Array, StandardMaterial3D] = {}
 var _surface_maps: Dictionary[String, Texture2D] = {}
 var _sunstone_entries: Array[Dictionary] = []
 var _burrow_visual: Dictionary = {}
@@ -146,22 +147,32 @@ func _init_materials() -> void:
 	_materials["kitchen_tile"] = _make_quaternius_mat("T_Brick", Color("c0b9a6"), 0.77, 0.42)
 	_materials["forge_floor"] = _make_quaternius_mat("T_UnevenBrick", Color("8b8492"), 0.86, 0.34)
 	_materials["slate_roof"] = _make_quaternius_mat("T_RoundTiles", Color("6177ad"), 0.77, 0.28)
-	_materials["iron_dark"] = _make_mat(Color("536378"), 0.50, 0.60)
+	var iron := ShaderMaterial.new()
+	iron.shader = preload("res://scenes/map/bazaar_iron.gdshader")
+	iron.set_shader_parameter("patina", _surface_texture(Q_VILLAGE + "T_Plaster_BaseColor.png"))
+	_materials["iron_dark"] = iron
 	_materials["brass_gold"] = _make_mat(Color(0.82, 0.64, 0.26), 0.32, 0.88)
-	_materials["awning_crimson"] = _make_tex_mat(Q_CUSTOM + "awning_crimson.png", Color.WHITE, 0.86, 0.0, Vector3(1.0, 1.0, 1.0))
-	_materials["awning_saffron"] = _make_tex_mat(Q_CUSTOM + "awning_saffron.png", Color.WHITE, 0.86, 0.0, Vector3(1.0, 1.0, 1.0))
-	_materials["awning_teal"] = _make_tex_mat(Q_CUSTOM + "awning_teal.png", Color.WHITE, 0.86, 0.0, Vector3(1.0, 1.0, 1.0))
-	_materials["curtain_crimson"] = _make_mat(Color(0.56, 0.14, 0.20), 0.90, 0.0)
-	_materials["curtain_saffron"] = _make_mat(Color(0.74, 0.50, 0.16), 0.90, 0.0)
-	_materials["curtain_teal"] = _make_mat(Color(0.14, 0.44, 0.48), 0.90, 0.0)
+	_materials["awning_crimson"] = _make_tex_mat(Q_CUSTOM + "awning_crimson.png", Color.WHITE, 0.86, 0.0, Vector3(3.0, 2.0, 1.0))
+	_materials["awning_saffron"] = _make_tex_mat(Q_CUSTOM + "awning_saffron.png", Color.WHITE, 0.86, 0.0, Vector3(3.0, 2.0, 1.0))
+	_materials["awning_teal"] = _make_tex_mat(Q_CUSTOM + "awning_teal.png", Color.WHITE, 0.86, 0.0, Vector3(3.0, 2.0, 1.0))
+	_materials["curtain_crimson"] = _materials["awning_crimson"]
+	_materials["curtain_saffron"] = _materials["awning_saffron"]
+	_materials["curtain_teal"] = _materials["awning_teal"]
 	_materials["curtain_plum"] = _make_mat(Color(0.40, 0.16, 0.46), 0.90, 0.0)
 	_materials["rope_hemp"] = _make_mat(Color(0.62, 0.52, 0.34), 0.94, 0.0)
 	_materials["leather_brown"] = _make_mat(Color(0.36, 0.22, 0.14), 0.78, 0.05)
 	_materials["root_bark"] = _make_quaternius_mat("T_WoodTrim", Color("705444"), 0.94, 0.42)
-	_materials["moss_green"] = _make_mat(Color(0.16, 0.32, 0.22), 0.94, 0.0)
+	_materials["moss_green"] = _make_quaternius_mat("T_Plaster", Color("53845d"), 0.91, 0.48)
 	_materials["carpet_royal"] = _make_tex_mat(Q_CUSTOM + "royal_carpet.png", Color.WHITE, 0.88, 0.0, Vector3(3.0, 1.0, 1.0))
-	_materials["ember_glow"] = _make_emissive_mat(Color(1.0, 0.44, 0.12), Color(1.0, 0.46, 0.14), 3.0)
-	_materials["lantern_glow"] = _make_emissive_mat(Color(1.0, 0.86, 0.50), Color(1.0, 0.74, 0.32), 2.8)
+	var embers := ShaderMaterial.new()
+	embers.shader = preload("res://scenes/map/bazaar_firelight.gdshader")
+	embers.set_shader_parameter("coals", _surface_texture(Q_VILLAGE + "T_UnevenBrick_BaseColor.png"))
+	embers.set_shader_parameter("relief", _surface_texture(Q_VILLAGE + "T_UnevenBrick_Normal.png"))
+	_materials["ember_glow"] = embers
+	var lantern := ShaderMaterial.new()
+	lantern.shader = embers.shader
+	lantern.set_shader_parameter("lantern", true)
+	_materials["lantern_glow"] = lantern
 	_materials["window_warm"] = _make_emissive_mat(Color(1.0, 0.76, 0.34), Color(1.0, 0.68, 0.22), 1.65)
 	_materials["fountain_water"] = _make_emissive_mat(Color(0.26, 0.76, 0.92), Color(0.24, 0.68, 0.90), 1.55)
 	_materials["moon_disc"] = _make_emissive_mat(Color(0.95, 0.97, 1.0), Color(0.88, 0.94, 1.0), 2.4)
@@ -173,13 +184,35 @@ func _init_materials() -> void:
 	sky_material.set_shader_parameter("panorama", preload("res://assets/textures/moonlit_castle_sky.exr"))
 	sky_material.set_shader_parameter("mist", _surface_texture(Q_VILLAGE + "T_Plaster_BaseColor.png"))
 	_materials["sky"] = sky_material
+	if RenderingServer.get_current_rendering_driver_name() == "metal":
+		RenderingServer.frame_post_draw.connect(_retain_metal_variants.bind(get_parent()), CONNECT_ONE_SHOT)
+
+func _retain_metal_variants(world: Node) -> void:
+	for node in world.find_children("*", "MeshInstance3D", true, false):
+		var visual := node as MeshInstance3D
+		for surface in visual.get_surface_override_material_count():
+			var material := visual.get_active_material(surface) as StandardMaterial3D
+			if material == null or material.cull_mode != BaseMaterial3D.CULL_DISABLED:
+				continue
+			var features := [
+				material.shading_mode, material.transparency, material.vertex_color_use_as_albedo,
+				material.normal_enabled, material.roughness_texture_channel, material.emission_enabled,
+			]
+			if _metal_variants.has(features):
+				continue
+			var variant := material.duplicate() as StandardMaterial3D
+			for channel in BaseMaterial3D.TEXTURE_MAX:
+				variant.set_texture(channel, null)
+			variant.get_rid()
+			_metal_variants[features] = variant
 
 func _surface_texture(path: String) -> Texture2D:
 	if not _surface_maps.has(path):
 		var source := load(path) as Texture2D
 		var image := source.get_image()
 		if not image.has_mipmaps():
-			image.shrink_x2()
+			if image.get_width() > 1024:
+				image.shrink_x2()
 			image.generate_mipmaps(path.ends_with("_Normal.png"))
 			source = ImageTexture.create_from_image(image)
 		_surface_maps[path] = source
@@ -199,6 +232,10 @@ func _make_quaternius_mat(tex_prefix: String, tint: Color, roughness: float, til
 	mat.set_shader_parameter("roughness", roughness)
 	mat.set_shader_parameter("timber", tex_prefix == "T_WoodTrim")
 	mat.set_shader_parameter("plaster", plaster)
+	if tex_prefix == "T_UnevenBrick":
+		mat.set_shader_parameter("paving", true)
+		mat.set_shader_parameter("lining", _surface_texture(Q_VILLAGE + "T_Brick_BaseColor.png"))
+		mat.set_shader_parameter("lining_relief", _surface_texture(Q_VILLAGE + "T_Brick_Normal.png"))
 	return mat
 
 func _make_tex_mat(albedo_path: String, tint: Color, roughness: float, metallic: float, uv_scale: Vector3) -> StandardMaterial3D:
@@ -207,8 +244,12 @@ func _make_tex_mat(albedo_path: String, tint: Color, roughness: float, metallic:
 	mat.roughness = roughness
 	mat.metallic = metallic
 	mat.uv1_scale = uv_scale
-	if ResourceLoader.exists(albedo_path):
-		mat.albedo_texture = load(albedo_path)
+	mat.albedo_texture = _surface_texture(albedo_path)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if albedo_path.contains("awning"):
+		mat.normal_enabled = true
+		mat.normal_texture = _surface_texture(Q_PROPS + "T_Trim_Cloth_Normal.png")
+		mat.normal_scale = 0.24
 	return mat
 
 func _make_mat(albedo: Color, roughness: float, metallic: float) -> StandardMaterial3D:
@@ -237,14 +278,14 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("8ba7cd")
-	env.ambient_light_energy = 0.52
+	env.ambient_light_color = Color("90acd0")
+	env.ambient_light_energy = 0.62
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ssao_enabled = true
 	env.ssao_radius = 0.75
 	env.ssao_intensity = 2.1
-	env.ssao_power = 1.65
-	env.ssao_light_affect = 0.52
+	env.ssao_power = 1.5
+	env.ssao_light_affect = 0.58
 	env.fog_enabled = true
 	env.fog_light_color = Color("547895")
 	env.fog_light_energy = 0.90
@@ -263,7 +304,7 @@ func _build_environment() -> void:
 	moon_light.light_color = Color("99ccff")
 	moon_light.light_energy = 1.52
 	moon_light.shadow_enabled = true
-	moon_light.shadow_blur = 1.25
+	moon_light.shadow_blur = 1.5
 	moon_light.shadow_bias = 0.03
 	moon_light.directional_shadow_blend_splits = true
 	moon_light.directional_shadow_max_distance = 70.0
@@ -1090,7 +1131,8 @@ func _build_landmarks_lighting() -> void:
 		{"name": "CellarWineLantern", "pos": Vector3(-12.0, -1.35, 14.0), "color": amber, "energy": 4.8, "range": 8.0, "fixture": true},
 		{"name": "CellarMouseLantern", "pos": Vector3(-9.5, -1.35, 9.5), "color": warm_gold, "energy": 3.8, "range": 6.5, "fixture": true},
 		{"name": "CellarEastLantern", "pos": Vector3(7.0, -1.35, 12.0), "color": amber, "energy": 5.4, "range": 9.0, "fixture": true},
-		{"name": "CellarUnderpassLantern", "pos": Vector3(-13.1, -1.3, -5.3), "color": amber, "energy": 5.2, "range": 9.0, "fixture": true},
+		{"name": "CellarUnderpassLantern", "pos": Vector3(-15.9, -1.3, -4.25), "color": amber, "energy": 5.4, "range": 8.0, "fixture": true},
+		{"name": "CellarCooperLantern", "pos": Vector3(-4.85, -1.24, 13.75), "color": warm_gold, "energy": 3.2, "range": 5.6, "fixture": true},
 		{"name": "PenCrimsonBeacon", "pos": BazaarLayout.PEN_POS + Vector3(0.0, 2.1, 0.0), "color": crimson, "energy": 3.0, "range": 6.0, "fixture": false},
 	]
 	for light_idx in lantern_points.size():
@@ -1107,6 +1149,35 @@ func _build_landmarks_lighting() -> void:
 			cap_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var bulb_mesh := _add_visual_cylinder(group, "%s_Bulb" % item["name"], pos, 0.13, 0.13, 0.26, _materials["lantern_glow"])
 			bulb_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_light_burrow()
+
+func _light_burrow() -> void:
+	var light: OmniLight3D = _burrow_visual["light"]
+	light.light_color = Color("45d993")
+	light.omni_attenuation = 1.85
+	light.light_specular = 0.45
+	var iris := GradientTexture2D.new()
+	iris.fill = GradientTexture2D.FILL_RADIAL
+	iris.fill_from = Vector2(0.5, 0.5)
+	iris.fill_to = Vector2(1.0, 0.5)
+	iris.gradient = Gradient.new()
+	iris.gradient.offsets = PackedFloat32Array([0.0, 0.2, 0.69, 0.81, 0.86, 0.94, 1.0])
+	iris.gradient.colors = PackedColorArray([
+		Color("ceffdb"), Color("5bb79e"), Color("133f45"), Color("27565c"),
+		Color("d2efbf"), Color("19453f"), Color("051f24"),
+	])
+	var disc: StandardMaterial3D = _burrow_visual["portal_mat"]
+	disc.uv1_scale = Vector3(2.0, 2.0, 1.0)
+	disc.albedo_texture = iris
+	disc.emission_texture = iris
+	disc.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	for part in ["beam", "beam_outer", "ground_ring"]:
+		var glow := ShaderMaterial.new()
+		glow.shader = preload("res://scenes/map/bazaar_beacon.gdshader")
+		glow.set_shader_parameter("strength", 0.3 if part == "beam_outer" else 1.0)
+		glow.set_shader_parameter("ground_ring", part == "ground_ring")
+		var visual: MeshInstance3D = _burrow_visual[part]
+		visual.material_override = glow
 
 func _build_stylized_architecture_and_dressing() -> void:
 	var group := _make_group("StylizedCastleDressing")

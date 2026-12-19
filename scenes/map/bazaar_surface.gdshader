@@ -5,13 +5,19 @@ uniform sampler2D pigment : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D finish : filter_linear_mipmap, repeat_enable;
 uniform sampler2D weathering : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D lining : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D lining_relief : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 tint : source_color;
 uniform float tiles_per_meter;
 uniform float roughness;
 uniform bool timber;
 uniform bool plaster;
+uniform bool paving;
+
+varying float underside;
 
 void vertex() {
+	underside = float(paving && NORMAL.y < -0.95);
 	vec3 axis = abs(NORMAL);
 	if (axis.y > max(axis.x, axis.z)) {
 		TANGENT = normalize(cross(NORMAL, vec3(0.0, 0.0, 1.0)));
@@ -51,19 +57,31 @@ void fragment() {
 	}
 	vec2 across = dFdx(UV) * frequency;
 	vec2 down = dFdy(UV) * frequency;
-	vec3 albedo = textureGrad(pigment, sample_uv, across, down).rgb;
-	vec3 normal_map = textureGrad(relief, sample_uv, across, down).rgb;
-	vec2 surface = textureGrad(finish, sample_uv, across, down).rg;
-	float grain = surface.r;
-	if (plaster) {
-		AO = surface.r;
-		grain = surface.g;
+	vec3 albedo;
+	vec3 normal_map;
+	float grain;
+	if (underside > 0.5) {
+		albedo = textureGrad(lining, sample_uv, across, down).rgb;
+		normal_map = textureGrad(lining_relief, sample_uv, across, down).rgb;
+		grain = 0.93;
+	} else {
+		albedo = textureGrad(pigment, sample_uv, across, down).rgb;
+		normal_map = textureGrad(relief, sample_uv, across, down).rgb;
+		vec2 surface = textureGrad(finish, sample_uv, across, down).rg;
+		grain = surface.r;
+		if (plaster) {
+			AO = surface.r;
+			grain = surface.g;
+		}
 	}
 	ALBEDO = albedo * tint * mix(vec3(0.65, 0.75, 0.70), vec3(1.10, 1.06, 1.02), dry) * pigment_scale;
 	NORMAL_MAP = normal_map;
 	NORMAL_MAP_DEPTH = 0.62;
-	if (timber) {
-		NORMAL_MAP_DEPTH = 0.54;
+	ROUGHNESS = clamp(roughness + 0.42 * (grain - 0.65) - 0.10 * (1.0 - dry), 0.46, 1.0);
+	if (paving || timber) {
+		NORMAL_MAP_DEPTH = 0.46;
 	}
-	ROUGHNESS = clamp(roughness + 0.42 * (grain - 0.65) - 0.15 * (1.0 - dry), 0.35, 1.0);
+	if (paving) {
+		ROUGHNESS = max(ROUGHNESS, 0.64);
+	}
 }

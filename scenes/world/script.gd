@@ -75,6 +75,7 @@ var _match_elapsed: float = 0.0
 var _total_captures: int = 0
 var _snapshot_accumulator: float = 0.0
 var _hud_accumulator: float = 0.0
+var _pending_profile_shown := false
 var _relic_anim_time: float = 0.0
 var _practice_paused := false
 var _cached_lobby_peers: Array[Dictionary] = []
@@ -482,6 +483,7 @@ func _on_loadouts_changed() -> void:
 	_sync_local_loadout_hud()
 
 func _reset_match_runtime_state() -> void:
+	_pending_profile_shown = false
 	_snapshot_accumulator = 0.0
 	_skill_check_serial = 0
 	_last_attempted_check = 0
@@ -973,7 +975,11 @@ func _check_phase_and_win_conditions(players: Array) -> void:
 			GameState.finish_match(false, "Ночь закончилась до пробуждения 3 Солнечных Камней!", match_stats)
 		elif GameState.match_phase == GameState.MatchPhase.ENDGAME:
 			if escaped_gnomes > 0:
-				GameState.finish_match(true, "Рассвет наступил — %d гномов спаслись!" % escaped_gnomes, match_stats)
+				var result := "Рассвет! До Норы добрался один гном."
+				if escaped_gnomes > 1:
+					var runners := "гнома" if escaped_gnomes <= 4 else "гномов"
+					result = "Рассвет! До Норы добрались %d %s." % [escaped_gnomes, runners]
+				GameState.finish_match(true, result, match_stats)
 			else:
 				GameState.finish_match(false, "Обвал Ночи! Никто не успел добежать до Норы!", match_stats)
 
@@ -1466,6 +1472,9 @@ func _sync_local_loadout_hud() -> void:
 	if local_player.is_hunter:
 		subtitle = _archetype_name(local_player.knight_archetype)
 	match_hud.set_player_loadout(local_player.is_hunter, local_player.active_perks, subtitle)
+	if not _pending_profile_shown and GameState.has_pending_local_profile():
+		_pending_profile_shown = true
+		match_hud.push_toast("Охота началась с прежним выбором. Новый применится при возврате в лобби.", COLOR_GOLD)
 
 func _refresh_local_hud() -> void:
 	if match_hud == null:

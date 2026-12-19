@@ -64,6 +64,11 @@ func _player(peer_id: int, knight: bool = false) -> CharacterBody3D:
 	actor.action_requested.connect(_world._on_player_action_requested)
 	return actor
 
+func _record_host() -> void:
+	var session := RecordedSession.new()
+	session.local_id = 1
+	get_tree().set_multiplayer(session, _world.player_container.get_path())
+
 func test_guest_hold_charges_and_release_stops_without_motion() -> void:
 	var guest := _player(22)
 	guest._request_action(GameState.match_id, 0, &"interact", 0.0)
@@ -134,6 +139,25 @@ func test_a_delayed_press_still_channels_without_repeating_the_tap() -> void:
 		_world._step_sunstones_and_skill_checks(1.0 / 60.0, [guest])
 	assert_almost_eq(GameState.sunstone_progress[0], 0.2, 0.0001)
 	assert_true(_world._active_skill_checks.has(22))
+
+func test_wine_cask_press_cannot_finish_the_ritual_from_the_previous_pose() -> void:
+	var guest := _player(22)
+	_world.interactables_controller = add_child_autofree(InteractablesController.new())
+	GameState.sunstone_progress = PackedFloat32Array([1.0, 1.0, 0.0, 0.7])
+	GameState.phase_timer = 0.0
+	var prior := Vector3(-8, -3.5, 18.1)
+	var press := prior + Vector3.BACK * 0.102
+	guest.teleport_to(prior)
+	guest.set_held_relic(true, 1)
+	guest._receive_kinematics(GameState.match_id, 1, 100, prior, 0.0, 6.1, false, &"run")
+	guest._request_action(GameState.match_id, 1, &"interact", 0.0, 101, 0, press)
+	_world._step_sunstones_and_skill_checks(1.0 / 60.0, [guest])
+	_world._check_phase_and_win_conditions([guest])
+	assert_eq(_world.interactables_controller.get_cask_state("cask_b"), "dropped")
+	assert_true(guest.held_relic)
+	assert_eq(GameState.lit_sunstone_count(), 2)
+	assert_eq(GameState.match_winner, "knights")
+	assert_eq(guest.position, prior)
 
 func test_one_interaction_deposits_the_relic_and_keeps_the_catalyst() -> void:
 	var guest := _player(22)
@@ -225,9 +249,7 @@ func test_a_rejected_lunge_and_old_dash_cannot_move_the_owner() -> void:
 func test_dry_boots_follow_the_approved_movement_frames() -> void:
 	var runner := _player(22)
 	runner.apply_role_and_perks(false, [PerkCatalog.GNOME_DRY_BOOTS, PerkCatalog.GNOME_BLACK_MARKET_VIP])
-	var session := RecordedSession.new()
-	session.local_id = 1
-	get_tree().set_multiplayer(session, _world.player_container.get_path())
+	_record_host()
 	runner._request_action(GameState.match_id, 0, &"dash", 0.0, 100)
 	var tracks: Array[int] = []
 	runner.footprint_stepped.connect(func(_peer: int, _pos: Vector3, _yaw: float, _life: float, _bright: bool) -> void: tracks.append(runner._last_motion_frame))
@@ -239,6 +261,24 @@ func test_dry_boots_follow_the_approved_movement_frames() -> void:
 		runner._update_footprints_and_afk(0.05, before, true, true)
 		runner._tick_timers(2.55)
 	assert_eq(tracks, [109, 262])
+
+func test_brew_tracks_match_only_the_approved_six_seconds() -> void:
+	var runner := _player(22)
+	_record_host()
+	runner.set_held_gadget(&"brew")
+	runner._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 100, runner.gadget_revision)
+	var tracks: Array[int] = []
+	runner.footprint_stepped.connect(func(_peer: int, _pos: Vector3, _yaw: float, _life: float, _bright: bool) -> void: tracks.append(runner._last_motion_frame))
+	for frame in [109, 112, 468, 471, 472]:
+		var before := runner.position
+		runner._step_distance_accum = 1.20
+		var start := -1 if frame < 112 else 112
+		if frame == 472:
+			start = 472
+		runner._receive_kinematics(GameState.match_id, 0, frame, before + Vector3.RIGHT * 0.4, 0.0, 8.0, false, &"run", -1, start)
+		runner._update_footprints_and_afk(0.05, before, true, true)
+		runner._tick_timers(6.03)
+	assert_eq(tracks, [109, 472])
 
 func test_buffered_power_requires_the_same_round_pose_and_actor_state() -> void:
 	var guest := _player(22)
@@ -352,6 +392,39 @@ func test_guest_crossing_snare_before_pen_stays_available_for_rescue() -> void:
 	_world._step_bag_and_pen_rescues(1.0, actors)
 	assert_eq(captive.actor_state, &"free")
 	assert_eq(_world._total_captures, 0)
+
+func test_pen_delivery_checks_the_path_to_the_tap_or_automatic_boundary() -> void:
+	var hunter := _player(22, true)
+	var captive := _player(33)
+	_world.interactables_controller = add_child_autofree(InteractablesController.new())
+	_world.interactables_controller.snare_triggered.connect(_world._on_snare_triggered)
+	var pen := BazaarLayout.PEN_POS
+	for manual in [true, false]:
+		hunter.stun_remaining = 0.0
+		hunter.teleport_to(pen + Vector3.LEFT * (3.25 if manual else 2.39))
+		hunter.set_carrying_victim(33)
+		captive.set_actor_state(&"carried")
+		var trap := Vector3(-2.05, 0, 0) if manual else Vector3(-2.12, 0, 1.135)
+		_world.interactables_controller.plant_vine_snare(44, pen + trap, Vector3.FORWARD)
+		var revision: int = hunter.teleport_revision
+		hunter._receive_kinematics(GameState.match_id, revision, 100, hunter.position, 0.0, 5.59, false, &"run")
+		if manual:
+			hunter._request_action(GameState.match_id, revision, &"interact", 0.0, 102, 0, pen + Vector3.LEFT * 3.064)
+		else:
+			hunter._receive_kinematics(GameState.match_id, revision, 103, pen + Vector3.LEFT * 2.111, 0.0, 5.59, false, &"run")
+			hunter._receive_kinematics(GameState.match_id, revision, 106, pen + Vector3.LEFT * 1.831, 0.0, 5.59, false, &"run")
+		_world._step_carried_gnomes([hunter, captive])
+		assert_gt(hunter.stun_remaining, 0.0)
+		assert_eq(captive.actor_state, &"carried")
+		assert_eq(_world._total_captures, 0)
+		assert_true(_world.interactables_controller.get_active_snares().is_empty())
+	hunter.stun_remaining = 0.0
+	hunter.teleport_to(pen + Vector3.LEFT * 2.03)
+	_world.interactables_controller.plant_vine_snare(44, pen + Vector3.LEFT * 0.65, Vector3.FORWARD)
+	hunter._receive_kinematics(GameState.match_id, hunter.teleport_revision, 109, pen + Vector3.LEFT * 1.75, 0.0, 5.59, false, &"run")
+	_world._step_carried_gnomes([hunter, captive])
+	assert_eq(captive.actor_state, &"caged")
+	assert_eq(_world._total_captures, 1)
 
 func test_replay_drops_old_aura_and_late_noise() -> void:
 	var guest := _player(22)
@@ -685,9 +758,7 @@ func test_net_rescue_depends_on_press_position_in_both_arrival_orders() -> void:
 	var hunter := _player(1, true)
 	var rescuer := _player(22)
 	var captive := _player(33)
-	var session := RecordedSession.new()
-	session.local_id = 1
-	get_tree().set_multiplayer(session, _world.player_container.get_path())
+	_record_host()
 	hunter.teleport_to(Vector3(24, 0, 19))
 	hunter.body_yaw = PI * 0.5
 	GameState.burrow_open = true
@@ -716,6 +787,106 @@ func test_net_rescue_depends_on_press_position_in_both_arrival_orders() -> void:
 			assert_eq(captive.actor_state, &"escaped" if in_range else &"carried")
 			assert_eq(rescuer.held_gadget, &"")
 			assert_eq(rescuer.position, latest)
+
+func test_net_age_is_stable_when_newer_motion_arrives_in_the_same_poll() -> void:
+	var hunter := _player(1, true)
+	var rescuer := _player(22)
+	var captive := _player(33)
+	_record_host()
+	hunter.teleport_to(Vector3(24, 0, 19))
+	hunter.body_yaw = PI * 0.5
+	var press := Vector3(24, 0, 23.4)
+	var latest := press + Vector3.FORWARD * 1.22
+	for newer_first in [false, true]:
+		hunter.stun_remaining = 0.0
+		hunter.set_carrying_victim(33)
+		captive.set_actor_state(&"carried")
+		rescuer.teleport_to(press)
+		rescuer.set_held_gadget(&"net")
+		rescuer._gadget_cooldown = 0.0
+		var revision: int = rescuer.teleport_revision
+		rescuer._receive_kinematics(GameState.match_id, revision, 109, press + Vector3.FORWARD * 0.915, 0.0, 6.1, false, &"run")
+		rescuer._physics_process(1.0 / 60.0)
+		if newer_first:
+			rescuer._receive_kinematics(GameState.match_id, revision, 112, latest, 0.0, 6.1, false, &"run")
+		rescuer._request_action(GameState.match_id, revision, &"use_gadget", 0.0, 100, rescuer.gadget_revision, press)
+		if not newer_first:
+			rescuer._receive_kinematics(GameState.match_id, revision, 112, latest, 0.0, 6.1, false, &"run")
+		assert_eq(captive.actor_state, &"free")
+		assert_lt(captive.position.distance_to(BazaarLayout.BURROW_POS), GameState.BURROW_ESCAPE_RADIUS)
+		assert_eq(rescuer.held_gadget, &"")
+		assert_eq(rescuer.position, latest)
+	rescuer._physics_process(1.0 / 60.0)
+	rescuer.set_held_gadget(&"net")
+	rescuer._gadget_cooldown = 0.0
+	rescuer._request_action(GameState.match_id, rescuer.teleport_revision, &"use_gadget", 0.0, 100, rescuer.gadget_revision, press)
+	assert_eq(rescuer.held_gadget, &"net")
+
+func test_knight_capture_uses_press_range_even_when_the_runner_crosses_last() -> void:
+	var hunter := _player(22, true)
+	var runner := _player(33)
+	_record_host()
+	var press := Vector3(21, 0, 19)
+	var latest := press + Vector3.LEFT * 0.325
+	for newer_first in [false, true]:
+		GameState.match_phase = GameState.MatchPhase.ENDGAME
+		GameState.burrow_open = true
+		GameState.phase_timer = 0.0
+		GameState.escaped_peer_ids = []
+		hunter.set_carrying_victim(-1)
+		hunter.attack_cooldown = 0.0
+		hunter.teleport_to(press)
+		runner.set_actor_state(&"free")
+		runner.teleport_to(Vector3(23.35, 0, 19))
+		var revision: int = hunter.teleport_revision
+		if newer_first:
+			hunter._receive_kinematics(GameState.match_id, revision, 103, latest, 0.0, 6.5, false, &"run")
+		hunter._request_action(GameState.match_id, revision, &"attack", 0.0, 100, 0, press)
+		if not newer_first:
+			hunter._receive_kinematics(GameState.match_id, revision, 103, latest, 0.0, 6.5, false, &"run")
+		runner._receive_kinematics(GameState.match_id, runner.teleport_revision, 105, Vector3(23.45, 0, 19), 0.0, 6.1, false, &"run")
+		_world._step_proximity_mechanics(1.0 / 60.0, [runner])
+		_world._check_phase_and_win_conditions([hunter, runner])
+		assert_eq(runner.actor_state, &"carried")
+		assert_eq(GameState.match_winner, "knights")
+		assert_eq(hunter.position, latest)
+
+func test_roar_uses_the_press_and_keeps_the_latest_knight_position() -> void:
+	var hunter := _player(22, true)
+	var runner := _player(33)
+	_record_host()
+	hunter.knight_archetype = GameState.KnightArchetype.CRAG_HOWLER
+	runner.teleport_to(Vector3.RIGHT * 14.9)
+	hunter.teleport_to(Vector3.ZERO)
+	var latest := Vector3.LEFT * 0.325
+	hunter._receive_kinematics(GameState.match_id, 1, 103, latest, 0.0, 6.5, false, &"run")
+	hunter._request_action(GameState.match_id, 1, &"knight_power", 0.0, 100, 0, Vector3.ZERO)
+	assert_gt(runner.slow_remaining, 0.0)
+	assert_eq(hunter.position, latest)
+	assert_eq(_world._active_noise_pings[0].pos, Vector3.ZERO)
+
+func test_overtaken_attack_checks_the_sight_line_at_the_press() -> void:
+	var wall := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(0.1, 2.0, 0.08)
+	collision.shape = slab
+	wall.add_child(collision)
+	wall.position = Vector3(1.0, 1.0, -0.075)
+	add_child_autofree(wall)
+	await get_tree().physics_frame
+	var hunter := _player(22, true)
+	var runner := _player(33)
+	_record_host()
+	runner.teleport_to(Vector3.RIGHT * 2.0)
+	for blocked in [true, false]:
+		var press := Vector3.FORWARD * (0.15 if blocked else -0.15)
+		hunter.teleport_to(press)
+		hunter.attack_cooldown = 0.0
+		var revision: int = hunter.teleport_revision
+		hunter._receive_kinematics(GameState.match_id, revision, 103, -press, 0.0, 6.5, false, &"run")
+		hunter._request_action(GameState.match_id, revision, &"attack", 0.0, 100, 0, press)
+		assert_eq(runner.actor_state, &"free" if blocked else &"carried")
 
 func test_last_tick_escape_is_independent_of_render_cadence_and_e() -> void:
 	var guest := _player(22)

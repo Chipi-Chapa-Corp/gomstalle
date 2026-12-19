@@ -598,24 +598,35 @@ func _step_carried_gnomes(players: Array) -> void:
 		if not authoritative:
 			continue
 		if actor.stun_remaining <= 0.0 and actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
-			if not _tripped_before_pen(actor):
+			if not _tripped_before_pen(actor, actor.global_position):
 				_stash_carried_gnome_in_pen(actor)
 
-func _tripped_before_pen(carrier: CharacterBody3D) -> bool:
+func _tripped_before_pen(carrier: CharacterBody3D, endpoint: Vector3) -> bool:
 	if interactables_controller == null:
 		return false
 	var previous: Vector3 = carrier.global_position - carrier.get_position_delta() if carrier.is_multiplayer_authority() else carrier._remote_previous_position
 	if previous.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
 		return false
-	var crossing := Geometry3D.segment_intersects_sphere(previous, carrier.global_position, BazaarLayout.PEN_POS, PEN_AUTO_STASH_RADIUS)
-	if crossing.is_empty():
-		return false
-	var outside: Vector3 = crossing[0].move_toward(previous, 0.001)
+	var crossing := Geometry3D.segment_intersects_sphere(previous, endpoint, BazaarLayout.PEN_POS, PEN_AUTO_STASH_RADIUS)
+	if not crossing.is_empty():
+		endpoint = crossing[0].move_toward(previous, 0.001)
+	var start := Vector2(previous.x, previous.z)
+	var finish := Vector2(endpoint.x, endpoint.z)
+	var contacts: Array[float] = []
+	for snare in interactables_controller.get_active_snares():
+		var center := Vector2(snare.pos.x, snare.pos.z)
+		var radius := InteractablesController.SNARE_TRIGGER_RADIUS
+		var fraction := 0.0 if start.distance_to(center) <= radius else Geometry2D.segment_intersects_circle(start, finish, center, radius - 0.0001)
+		if fraction >= 0.0:
+			contacts.append(fraction)
+	contacts.sort()
 	var multiplier := float(carrier.knight_mods.get("snare_duration_mult", 1.0))
-	if not interactables_controller.check_knight_snare_trip(carrier.peer_id, outside, multiplier).tripped:
-		return false
-	carrier.teleport_to(outside, carrier.teleport_revision)
-	return true
+	for fraction in contacts:
+		var contact := previous.lerp(endpoint, fraction)
+		if interactables_controller.check_knight_snare_trip(carrier.peer_id, contact, multiplier).tripped:
+			carrier.teleport_to(contact, carrier.teleport_revision)
+			return true
+	return false
 
 func _ritual_open() -> bool:
 	return GameState.match_phase == GameState.MatchPhase.RITUAL and GameState.lit_sunstone_count() < GameState.SUNSTONES_REQUIRED
@@ -656,7 +667,7 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 		for actor in players:
 			if actor.is_hunter or actor.actor_state != &"free" or not actor.is_interacting:
 				continue
-			if _can_reach_stone(actor, stone_pos):
+			if _can_reach_stone(actor, stone_pos, SUNSTONE_INTERACT_RADIUS, actor.interaction_position):
 				chargers.append(actor)
 
 		if not chargers.is_empty():
@@ -754,7 +765,7 @@ func _resolve_skill_check_attempt(actor_peer_id: int, pressed_frame: int = -1) -
 
 	if charger == null or charger.actor_state != &"free" or not charger.is_interacting:
 		return
-	if GameState.sunstone_progress[stone_index] >= 1.0 or not _can_reach_stone(charger, BazaarLayout.SUNSTONES[stone_index]["pos"]):
+	if GameState.sunstone_progress[stone_index] >= 1.0 or not _can_reach_stone(charger, BazaarLayout.SUNSTONES[stone_index]["pos"], SUNSTONE_INTERACT_RADIUS, charger.interaction_position):
 		return
 	if cursor >= great_start and cursor <= great_end:
 		var bonus := float(charger.gnome_mods.get("skill_check_great_bonus", 0.03))
@@ -1028,8 +1039,9 @@ func _execute_authoritative_action(actor_peer_id: int, action_name: StringName, 
 		&"wriggle":
 			_handle_gnome_wriggle(actor, payload)
 
-func _can_reach_gnome(knight: Node3D, gnome: Node3D) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(knight.collider.global_position, gnome.collider.global_position, 1)
+func _can_reach_gnome(knight: Node3D, gnome: Node3D, from_position: Vector3 = Vector3.INF) -> bool:
+	var feet := knight.global_position if from_position == Vector3.INF else from_position
+	var query := PhysicsRayQueryParameters3D.create(feet + knight.collider.position, gnome.collider.global_position, 1)
 	return knight.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func _can_reach_stone(actor: Node3D, stone_pos: Vector3, radius: float = SUNSTONE_INTERACT_RADIUS, from_position: Vector3 = Vector3.INF) -> bool:
@@ -1045,6 +1057,7 @@ func _can_reach_stone(actor: Node3D, stone_pos: Vector3, radius: float = SUNSTON
 func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 	if not knight.is_hunter:
 		return
+	var origin: Vector3 = payload.get("position", knight.global_position)
 	var players := _get_all_players()
 
 	if int(knight.carried_victim_id) == -1:
@@ -1053,8 +1066,8 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 		for candidate in players:
 			if candidate.is_hunter or candidate.actor_state != &"free":
 				continue
-			var candidate_dist := knight.global_position.distance_to(candidate.global_position)
-			if candidate_dist <= best_dist and _can_reach_gnome(knight, candidate):
+			var candidate_dist := origin.distance_to(candidate.global_position)
+			if candidate_dist <= best_dist and _can_reach_gnome(knight, candidate, origin):
 				best_dist = candidate_dist
 				best_prey = candidate
 		if best_prey != null:
@@ -1067,7 +1080,7 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 	for stone_index in range(BazaarLayout.SUNSTONES.size()):
 		var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
 		var current_progress := GameState.sunstone_progress[stone_index]
-		if current_progress > 0.0 and current_progress < 1.0 and _can_reach_stone(knight, stone_pos):
+		if current_progress > 0.0 and current_progress < 1.0 and _can_reach_stone(knight, stone_pos, SUNSTONE_INTERACT_RADIUS, origin):
 			var kick_regress := float(payload.get("kick_regress", knight.knight_mods.get("kick_regress", 0.05)))
 			var kick_spark_sec := float(payload.get("kick_spark_sec", knight.knight_mods.get("kick_spark_sec", 0.0)))
 			GameState.sunstone_progress[stone_index] = maxf(0.0, current_progress - kick_regress)
@@ -1080,7 +1093,7 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 			return
 
 	if interactables_controller != null:
-		var nearby: Dictionary = interactables_controller.find_nearest_interaction(knight.global_position, true, 2.9)
+		var nearby: Dictionary = interactables_controller.find_nearest_interaction(origin, true, 2.9)
 		var kind := String(nearby.get("kind", ""))
 		if kind == "awning_rope":
 			interactables_controller.slash_awning_rope(String(nearby["id"]), int(knight.peer_id))
@@ -1091,6 +1104,7 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 func _handle_knight_power(knight: Node3D, payload: Dictionary) -> void:
 	if not knight.is_hunter:
 		return
+	var origin: Vector3 = payload.get("position", knight.global_position)
 	var power_id: StringName = StringName(payload.get("power", &""))
 	var radius := float(payload.get("radius", 16.0))
 	var players := _get_all_players()
@@ -1099,21 +1113,21 @@ func _handle_knight_power(knight: Node3D, payload: Dictionary) -> void:
 		for candidate in players:
 			if candidate.is_hunter or candidate.actor_state != &"free":
 				continue
-			if knight.global_position.distance_to(candidate.global_position) <= radius:
+			if origin.distance_to(candidate.global_position) <= radius:
 				_add_or_refresh_reveal("knight", int(candidate.peer_id), 3.5, COLOR_GNOME, "ЧУТЬЁ")
 				spotted += 1
 		if spotted > 0:
 			_broadcast_toast("Старый Мох учуял гномов рядом!", COLOR_GOLD)
 	elif power_id == &"roar":
-		_emit_noise_ping(knight.global_position, COLOR_KNIGHT, "РЁВ СКАЛЫ!", 3.5)
+		_emit_noise_ping(origin, COLOR_KNIGHT, "РЁВ СКАЛЫ!", 3.5)
 		for candidate in players:
 			if candidate.is_hunter or candidate.actor_state != &"free":
 				continue
-			if knight.global_position.distance_to(candidate.global_position) <= radius:
+			if origin.distance_to(candidate.global_position) <= radius:
 				candidate.apply_slow(2.5, 0.65)
 				_add_or_refresh_reveal("knight", int(candidate.peer_id), 2.5, COLOR_KNIGHT, "ОГЛУШЁН")
 	elif power_id == &"shield_charge" and interactables_controller != null:
-		var nearby: Dictionary = interactables_controller.find_nearest_interaction(knight.global_position, true, 3.0)
+		var nearby: Dictionary = interactables_controller.find_nearest_interaction(origin, true, 3.0)
 		if String(nearby.get("kind", "")) == "breakable":
 			interactables_controller.damage_breakable(String(nearby["id"]), 2.5, 2.0, int(knight.peer_id))
 
@@ -1121,7 +1135,8 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 	var tap_position: Vector3 = payload.get("position", actor.global_position)
 	if actor.is_hunter:
 		if int(actor.carried_victim_id) != -1 and tap_position.distance_to(BazaarLayout.PEN_POS) <= PEN_STASH_RADIUS:
-			_stash_carried_gnome_in_pen(actor)
+			if not _tripped_before_pen(actor, tap_position):
+				_stash_carried_gnome_in_pen(actor)
 			return
 		if side_npcs_controller != null:
 			var npc_hit: Dictionary = side_npcs_controller.find_nearest_npc_interaction(tap_position, true)

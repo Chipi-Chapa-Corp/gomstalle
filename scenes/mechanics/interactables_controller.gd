@@ -8,13 +8,21 @@ signal prop_state_changed()
 const BazaarLayoutScript := preload("res://scripts/game/map_layout.gd")
 
 const AWNING_RESPAWN_DURATION := 35.0
+const AWNING_ROLL_TIME := 0.86
+const AWNING_FABRICS := {
+	"awning_west": preload("res://assets/quaternius/custom/awning_crimson.png"),
+	"awning_mid": preload("res://assets/quaternius/custom/awning_saffron.png"),
+	"awning_east": preload("res://assets/quaternius/custom/awning_teal.png"),
+}
 const DUMBWAITER_FLOOR_TRAVEL_TIME := 2.2
+const CAB_CLEARANCE := 2.28
 const DUMBWAITER_DECOY_DISTANCE := 6.0
 const CURTAIN_SWAY_DURATION := 1.5
 const CURTAIN_SWAY_ANGLE_RAD := 0.58
 const CASK_BREAK_TIME := 1.8
-const CASK_RAISED_OFFSET_Y := 1.9
-const CASK_DROP_ANIM_SPEED := 5.8
+const BARREL_SCENE := preload("res://assets/quaternius/props/Barrel.gltf")
+const CASK_RAISED_OFFSET_Y := 1.70
+const CASK_DROP_ANIM_SPEED := 1.9
 const MAX_ACTIVE_SNARES := 3
 const SNARE_LIFETIME := 25.0
 const SNARE_TRIGGER_RADIUS := 1.15
@@ -60,10 +68,13 @@ var _curtains: Dictionary = {}
 var _casks: Dictionary = {}
 var _snares: Array[Dictionary] = []
 var _next_snare_id := 1
+var _remote_snare_cooldowns: Dictionary[int, float] = {}
+var _waiting_for_clearance: Dictionary[CollisionShape3D, bool] = {}
 
 var _dumbwaiter_cab: AnimatableBody3D
+var _dumbwaiter_deck: CollisionShape3D
 var _dumbwaiter_rope: MeshInstance3D
-var _dumbwaiter_top_y := BazaarLayoutScript.GALLERY_Y + 2.5
+var _dumbwaiter_top_y := BazaarLayoutScript.GALLERY_Y + CAB_CLEARANCE + 0.65
 var _dumbwaiter_current_floor := 1
 var _dumbwaiter_target_floor := 1
 var _dumbwaiter_current_y := BazaarLayoutScript.GROUND_Y
@@ -195,17 +206,21 @@ func plant_vine_snare(owner_peer_id: int, world_pos: Vector3, facing: Vector3, s
 	_next_snare_id += 1
 	_apply_plant_snare(snare_id, owner_peer_id, world_pos, clean_facing, stealth_range, SNARE_LIFETIME)
 	if _is_online_multiplayer():
+		if owner_peer_id != multiplayer.get_unique_id():
+			_remote_snare_cooldowns[owner_peer_id] = preload("res://scenes/player/script.gd").GNOME_SNARE_COOLDOWN
 		_rpc_apply_plant_snare.rpc(snare_id, owner_peer_id, world_pos, clean_facing, stealth_range, SNARE_LIFETIME)
 
-func check_knight_snare_trip(knight_peer_id: int, knight_pos: Vector3, snare_duration_mult: float = 1.0) -> Dictionary:
+func check_knight_snare_trip(knight_peer_id: int, knight_pos: Vector3, snare_duration_mult: float = 1.0, requested_snare_id: String = "") -> Dictionary:
 	_ensure_initialized()
 	for snare_index in range(_snares.size()):
 		var snare_entry: Dictionary = _snares[snare_index]
+		if not requested_snare_id.is_empty() and requested_snare_id != snare_entry["id"]:
+			continue
 		var snare_pos: Vector3 = snare_entry["pos"]
 		if absf(knight_pos.y - snare_pos.y) > SNARE_VERTICAL_TOLERANCE:
 			continue
 		var horizontal_dist := Vector2(knight_pos.x - snare_pos.x, knight_pos.z - snare_pos.z).length()
-		if horizontal_dist > SNARE_TRIGGER_RADIUS:
+		if horizontal_dist > SNARE_TRIGGER_RADIUS or not _clear_reach(knight_pos + Vector3.UP * 0.25, snare_pos + Vector3.UP * 0.25):
 			continue
 		var snare_id: String = snare_entry["id"]
 		var owner_id: int = snare_entry["owner_peer_id"]
@@ -223,6 +238,7 @@ func find_nearest_interaction(world_pos: Vector3, is_knight: bool, radius: float
 	_ensure_initialized()
 	var best_result: Dictionary = {}
 	var best_dist := radius + 0.001
+	var hand := world_pos + Vector3.UP * (1.2 if is_knight else 0.5)
 
 	for awning_id in _awnings:
 		var awning_entry: Dictionary = _awnings[awning_id]
@@ -230,7 +246,7 @@ func find_nearest_interaction(world_pos: Vector3, is_knight: bool, radius: float
 			continue
 		var rope_pos: Vector3 = awning_entry["rope_pos"]
 		var rope_dist := world_pos.distance_to(rope_pos)
-		if rope_dist <= radius and rope_dist < best_dist:
+		if rope_dist <= radius and rope_dist < best_dist and _clear_reach(hand, rope_pos + Vector3.UP * 0.92, awning_entry["post"]):
 			best_dist = rope_dist
 			best_result = {
 				"kind": "awning_rope",
@@ -245,11 +261,13 @@ func find_nearest_interaction(world_pos: Vector3, is_knight: bool, radius: float
 			var breakable_entry: Dictionary = _breakables[breakable_id]
 			if breakable_entry["broken"]:
 				continue
-			var breakable_pos: Vector3 = breakable_entry["pos"]
-			var breakable_size: Vector3 = breakable_entry["size"]
-			var nearest_point := _closest_point_on_box(world_pos, breakable_pos, breakable_size)
-			var breakable_dist := world_pos.distance_to(nearest_point)
-			if breakable_dist <= radius and breakable_dist < best_dist:
+			var body: StaticBody3D = breakable_entry["body"]
+			var breakable_pos := _closest_point_on_box(hand, breakable_entry["collider"])
+			if breakable_entry["kind"] == "siege_ladder" and world_pos.y >= BazaarLayoutScript.BATTLEMENT_Y - 0.04:
+				var half_size: Vector3 = breakable_entry["size"] * 0.5
+				breakable_pos = body.to_global(Vector3(clampf(body.to_local(hand).x, -half_size.x, half_size.x), half_size.y, half_size.z))
+			var breakable_dist := hand.distance_to(breakable_pos)
+			if breakable_dist <= radius and breakable_dist < best_dist and _clear_reach(hand, breakable_pos, body):
 				best_dist = breakable_dist
 				best_result = {
 					"kind": "breakable",
@@ -262,29 +280,21 @@ func find_nearest_interaction(world_pos: Vector3, is_knight: bool, radius: float
 	for cask_id in _casks:
 		var cask_entry: Dictionary = _casks[cask_id]
 		var cask_state: String = cask_entry["state"]
-		var cask_pos: Vector3 = cask_entry["pos"]
-		var cask_size: Vector3 = cask_entry["size"]
-		var nearest_cask_point := _closest_point_on_box(world_pos, cask_pos, cask_size)
-		var cask_dist := world_pos.distance_to(nearest_cask_point)
-		if cask_dist > radius or cask_dist >= best_dist:
+		var release := not is_knight and cask_state == "raised"
+		if not release and not (is_knight and cask_state == "dropped"):
 			continue
-		if not is_knight and cask_state == "raised":
-			best_dist = cask_dist
+		var target: PhysicsBody3D = cask_entry["rack_frame"] if release else cask_entry["barrel_group"]
+		var handle: MeshInstance3D = cask_entry["handle"]
+		var contact := handle.global_position if release else _closest_point_on_box(hand, cask_entry["collider"])
+		var distance := hand.distance_to(contact)
+		if distance <= radius and distance < best_dist and _clear_reach(hand, contact, target):
+			best_dist = distance
 			best_result = {
-				"kind": "cask_drop",
+				"kind": "cask_drop" if release else "breakable",
 				"id": cask_id,
-				"prompt": "Сбросить бочки [E]",
-				"pos": cask_pos,
-				"distance": cask_dist,
-			}
-		elif is_knight and cask_state == "dropped":
-			best_dist = cask_dist
-			best_result = {
-				"kind": "breakable",
-				"id": cask_id,
-				"prompt": "Сломать бочки [E]",
-				"pos": cask_pos,
-				"distance": cask_dist,
+				"prompt": "Сбросить бочки [E]" if release else "Сломать бочки [E]",
+				"pos": contact,
+				"distance": distance,
 			}
 
 	var actor_floor := get_nearest_dumbwaiter_floor(world_pos)
@@ -293,7 +303,8 @@ func find_nearest_interaction(world_pos: Vector3, is_knight: bool, radius: float
 	var station_dist := world_pos.distance_to(floor_station_pos)
 	var cab_dist := world_pos.distance_to(cab_pos)
 	var dumbwaiter_dist := minf(station_dist, cab_dist)
-	if dumbwaiter_dist <= radius and dumbwaiter_dist < best_dist:
+	var station := cab_pos if cab_dist < station_dist else floor_station_pos
+	if dumbwaiter_dist <= radius and dumbwaiter_dist < best_dist and _clear_reach(hand, station + Vector3.UP * 0.70, _dumbwaiter_cab):
 		var suggested_floor := get_next_dumbwaiter_floor(world_pos, is_knight)
 		var lift_prompt := _dumbwaiter_prompt(actor_floor, suggested_floor, is_knight)
 		best_dist = dumbwaiter_dist
@@ -301,7 +312,7 @@ func find_nearest_interaction(world_pos: Vector3, is_knight: bool, radius: float
 			"kind": "dumbwaiter",
 			"id": "dumbwaiter",
 			"prompt": lift_prompt,
-			"pos": cab_pos if cab_dist < station_dist else floor_station_pos,
+			"pos": station,
 			"distance": dumbwaiter_dist,
 			"target_floor": suggested_floor,
 		}
@@ -320,7 +331,7 @@ func find_nearest_interaction(world_pos: Vector3, is_knight: bool, radius: float
 			var back_dist := world_pos.distance_to(back_point)
 			var is_back := back_dist < front_dist
 			var chosen_dist := back_dist if is_back else front_dist
-			if chosen_dist <= radius and chosen_dist < best_dist:
+			if chosen_dist <= radius and chosen_dist < best_dist and _clear_reach(hand, back_point if is_back else front_point):
 				best_dist = chosen_dist
 				best_result = {
 					"kind": "curtain",
@@ -367,6 +378,8 @@ func get_sync_snapshot() -> Dictionary:
 			"progress": cask_entry["progress"],
 			"drop_anim": cask_entry["drop_anim"],
 		}
+		if _waiting_for_clearance.get(cask_entry["collider"], false):
+			casks_data[cask_id]["blocked"] = true
 
 	var snares_data: Array[Dictionary] = []
 	for snare_entry in _snares:
@@ -379,7 +392,7 @@ func get_sync_snapshot() -> Dictionary:
 			"remaining": snare_entry["remaining"],
 		})
 
-	return {
+	var snapshot := {
 		"awnings": awnings_data,
 		"breakables": breakables_data,
 		"dumbwaiter": {
@@ -398,6 +411,9 @@ func get_sync_snapshot() -> Dictionary:
 		"snares": snares_data,
 		"next_snare_id": _next_snare_id,
 	}
+	if _waiting_for_clearance.get(_dumbwaiter_deck, false):
+		snapshot["dumbwaiter"]["blocked"] = true
+	return snapshot
 
 func apply_sync_snapshot(data: Dictionary) -> void:
 	_ensure_initialized()
@@ -425,6 +441,7 @@ func apply_sync_snapshot(data: Dictionary) -> void:
 		_dumbwaiter_travel_elapsed = float(lift_data["travel_elapsed"])
 		_dumbwaiter_travel_duration = maxf(float(lift_data["travel_duration"]), 0.1)
 		_dumbwaiter_moving = bool(lift_data["moving"])
+		_waiting_for_clearance[_dumbwaiter_deck] = bool(lift_data.get("blocked", false))
 		_dumbwaiter_decoy_toggle = int(lift_data["decoy_toggle"])
 		_update_dumbwaiter_transform()
 
@@ -445,6 +462,7 @@ func apply_sync_snapshot(data: Dictionary) -> void:
 				var state: Dictionary = casks_data[cask_id]
 				var cask_entry: Dictionary = _casks[cask_id]
 				cask_entry["drop_anim"] = float(state["drop_anim"])
+				_waiting_for_clearance[cask_entry["collider"]] = bool(state.get("blocked", false))
 				_apply_cask_state(cask_id, String(state["state"]), float(state["progress"]), false)
 
 	if data.has("snares"):
@@ -473,6 +491,8 @@ func sync_to_peer(target_peer_id: int) -> void:
 
 func reset_interactables() -> void:
 	_ensure_initialized()
+	_waiting_for_clearance.clear()
+	_remote_snare_cooldowns.clear()
 	for awning_id in _awnings:
 		_apply_awning_state(awning_id, false, 0.0, false)
 	for breakable_id in _breakables:
@@ -615,16 +635,15 @@ func _create_group_root(node_name: String) -> Node3D:
 	return container
 
 func _build_materials() -> void:
-	_materials["canvas_main"] = _make_material(Color(0.76, 0.30, 0.18), 0.88, 0.0)
-	_materials["canvas_stripe"] = _make_material(Color(0.92, 0.84, 0.68), 0.90, 0.0)
-	_materials["wood_dark"] = _make_material(Color(0.32, 0.21, 0.13), 0.86, 0.0)
-	_materials["wood_light"] = _make_material(Color(0.56, 0.39, 0.23), 0.82, 0.0)
+	for timber: String in ["wood_dark", "wood_light"]:
+		var wood := _make_material(Color.WHITE, 0.85, 0.0)
+		wood.albedo_texture = preload("res://assets/quaternius/village/T_WoodTrim_BaseColor.png")
+		wood.uv1_scale = Vector3(1.0, 0.25, 1.0)
+		wood.uv1_offset.y = 0.335 if timber == "wood_dark" else 0.03
+		_materials[timber] = wood
 	_materials["iron"] = _make_material(Color(0.24, 0.26, 0.30), 0.45, 0.72)
 	_materials["brass"] = _make_material(Color(0.78, 0.62, 0.24), 0.35, 0.80)
 	_materials["rope"] = _make_material(Color(0.72, 0.58, 0.38), 0.94, 0.0)
-	_materials["herb_green"] = _make_material(Color(0.24, 0.56, 0.28), 0.85, 0.0)
-	_materials["herb_jar"] = _make_material(Color(0.42, 0.74, 0.82), 0.22, 0.10)
-	_materials["cask_oak"] = _make_material(Color(0.45, 0.26, 0.14), 0.80, 0.0)
 	var coal_mat := _make_material(Color(0.14, 0.12, 0.13), 0.92, 0.0)
 	coal_mat.emission_enabled = true
 	coal_mat.emission = Color(0.85, 0.26, 0.08)
@@ -661,37 +680,52 @@ func _build_awnings() -> void:
 
 		var roof_body := StaticBody3D.new()
 		roof_body.name = "RoofBody"
-		roof_body.position = roof_pos
-		roof_body.collision_layer = 1
-		roof_body.collision_mask = 1
+		roof_body.position = roof_pos + Vector3.FORWARD * roof_size.z * 0.5
 		holder.add_child(roof_body)
 
 		var roof_shape := CollisionShape3D.new()
 		var roof_box := BoxShape3D.new()
-		roof_box.size = roof_size
+		roof_box.size = Vector3(roof_size.x, 0.08, roof_size.z)
 		roof_shape.shape = roof_box
+		roof_shape.position = Vector3(0.0, roof_size.y * 0.5 - 0.04, roof_size.z * 0.5)
 		roof_body.add_child(roof_shape)
 
-		var canvas_mesh := _make_box_mesh(roof_size, _materials["canvas_main"])
-		roof_body.add_child(canvas_mesh)
+		var cloth := _make_material(Color.WHITE, 0.88, 0.0)
+		cloth.albedo_texture = AWNING_FABRICS[awning_id]
+		cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var canvas := _make_box_mesh(roof_box.size, cloth)
+		canvas.name = "Canvas"
+		canvas.position = roof_shape.position
+		roof_body.add_child(canvas)
+		var beam := _make_box_mesh(Vector3(roof_size.x, 0.17, 0.2), _materials["wood_dark"])
+		beam.position = roof_body.position + Vector3(0.0, -0.04, 0.13)
+		holder.add_child(beam)
+		var edge := Node3D.new()
+		edge.name = "LeadingEdge"
+		edge.position.z = roof_size.z
+		roof_body.add_child(edge)
+		var roller := _make_cylinder_mesh(0.12, 0.12, roof_size.x, cloth)
+		roller.rotation.z = PI * 0.5
+		edge.add_child(roller)
+		var binding := _make_box_mesh(Vector3(roof_size.x - 0.10, 0.042, 0.042), _materials["iron"])
+		binding.position = Vector3(0.0, 0.084, 0.088)
+		edge.add_child(binding)
+		var fringe := _make_awning_fringe(roof_size.x, cloth)
+		fringe.position.z = 0.11
+		edge.add_child(fringe)
+		var sliders: Array[MeshInstance3D] = []
+		for side: float in [-1.0, 1.0]:
+			var finial := _make_cylinder_mesh(0.14, 0.14, 0.11, _materials["brass"])
+			finial.position.x = side * roof_size.x * 0.5
+			finial.rotation.z = PI * 0.5
+			edge.add_child(finial)
+			var slider := _make_box_mesh(Vector3(0.105, 1.0, 0.14), _materials["brass"])
+			slider.position = roof_pos + Vector3(side * (roof_size.x * 0.5 + 0.09), 0.03, roof_size.z * 0.5)
+			slider.scale.y = 0.18
+			holder.add_child(slider)
+			sliders.append(slider)
 
-		var stripe_count := 3
-		var stripe_width := roof_size.x / float(stripe_count * 2 + 1)
-		for stripe_index in range(stripe_count):
-			var offset_x := -roof_size.x * 0.5 + stripe_width * float(stripe_index * 2 + 1.5)
-			var stripe_mesh := _make_box_mesh(Vector3(stripe_width, 0.03, roof_size.z + 0.02), _materials["canvas_stripe"])
-			stripe_mesh.position = Vector3(offset_x, roof_size.y * 0.5 + 0.01, 0.0)
-			roof_body.add_child(stripe_mesh)
-
-		var beam_front := _make_box_mesh(Vector3(roof_size.x + 0.12, 0.12, 0.14), _materials["wood_dark"])
-		beam_front.position = Vector3(0.0, -roof_size.y * 0.5 - 0.04, roof_size.z * 0.5 - 0.08)
-		roof_body.add_child(beam_front)
-
-		var beam_back := _make_box_mesh(Vector3(roof_size.x + 0.12, 0.12, 0.14), _materials["wood_dark"])
-		beam_back.position = Vector3(0.0, -roof_size.y * 0.5 - 0.04, -roof_size.z * 0.5 + 0.08)
-		roof_body.add_child(beam_back)
-
-		var post_root := Node3D.new()
+		var post_root := StaticBody3D.new()
 		post_root.name = "RopePost"
 		post_root.position = rope_pos
 		holder.add_child(post_root)
@@ -699,6 +733,7 @@ func _build_awnings() -> void:
 		var post_mesh := _make_cylinder_mesh(0.085, 0.10, 1.15, _materials["wood_dark"])
 		post_mesh.position = Vector3(0.0, 0.575, 0.0)
 		post_root.add_child(post_mesh)
+		_add_box_collider(post_root, post_mesh.position, Vector3(0.18, 1.15, 0.18))
 
 		var knot_mesh := _make_cylinder_mesh(0.12, 0.12, 0.16, _materials["rope"])
 		knot_mesh.position = Vector3(0.0, 0.92, 0.0)
@@ -717,8 +752,13 @@ func _build_awnings() -> void:
 			"pos": roof_pos,
 			"size": roof_size,
 			"rope_pos": rope_pos,
+			"post": post_root,
 			"roof_body": roof_body,
 			"roof_shape": roof_shape,
+			"canvas": canvas,
+			"edge": edge,
+			"sliders": sliders,
+			"fringe": fringe,
 			"rope_mesh": rope_mesh,
 			"collapsed": false,
 			"respawn_timer": 0.0,
@@ -734,6 +774,14 @@ func _build_breakables() -> void:
 
 		var body := StaticBody3D.new()
 		body.name = breakable_id
+		if kind == "siege_ladder":
+			var landing := pos + Vector3(size.z * 0.5, size.y * 0.5, 0.0)
+			var foot := landing + Vector3(4.6, -size.y, 0.0)
+			var uphill := foot.direction_to(landing)
+			var normal := Vector3.FORWARD.cross(uphill)
+			size = Vector3(size.x, foot.distance_to(landing) + 0.04, 0.16)
+			pos = (foot + landing) * 0.5 - normal * size.z * 0.5
+			body.basis = Basis(Vector3.FORWARD, uphill, normal)
 		body.position = pos
 		body.collision_layer = 1
 		body.collision_mask = 1
@@ -767,50 +815,44 @@ func _populate_breakable_visual(visual: Node3D, kind: String, size: Vector3) -> 
 	var half_size := size * 0.5
 	match kind:
 		"herb_rack":
-			var left_post := _make_box_mesh(Vector3(0.12, size.y, 0.12), _materials["wood_dark"])
-			left_post.position = Vector3(0.0, 0.0, -half_size.z + 0.08)
-			visual.add_child(left_post)
-			var right_post := _make_box_mesh(Vector3(0.12, size.y, 0.12), _materials["wood_dark"])
-			right_post.position = Vector3(0.0, 0.0, half_size.z - 0.08)
-			visual.add_child(right_post)
-			for shelf_index in range(3):
-				var shelf_y := -half_size.y + 0.35 + float(shelf_index) * (size.y * 0.32)
-				var shelf := _make_box_mesh(Vector3(size.x * 0.88, 0.08, size.z), _materials["wood_light"])
-				shelf.position = Vector3(0.0, shelf_y, 0.0)
-				visual.add_child(shelf)
-				var jar := _make_cylinder_mesh(0.11, 0.12, 0.26, _materials["herb_jar"])
-				jar.position = Vector3(0.0, shelf_y + 0.17, -half_size.z * 0.45)
-				visual.add_child(jar)
-				var bundle := _make_box_mesh(Vector3(0.28, 0.22, 0.55), _materials["herb_green"])
-				bundle.position = Vector3(0.0, shelf_y + 0.15, half_size.z * 0.35)
-				visual.add_child(bundle)
+			for side: float in [-1.0, 1.0]:
+				var post := _make_box_mesh(Vector3(size.x, size.y, 0.13), _materials["wood_dark"])
+				post.position.z = side * (half_size.z - 0.065)
+				visual.add_child(post)
+				for course: int in [0, 2]:
+					var shelf := preload("res://assets/quaternius/props/Shelf_Small_Bottles.gltf").instantiate() as Node3D
+					shelf.position.y = -half_size.y + 0.04 + float(course) * 0.65
+					shelf.scale = Vector3(1.7, 1.0, 1.13)
+					shelf.rotation.y = side * PI * 0.5
+					visual.add_child(shelf)
+				var fastener := _make_cylinder_mesh(0.078, 0.078, size.x + 0.02, _materials["brass"])
+				fastener.rotation.z = PI * 0.5
+				fastener.position = Vector3(0.0, -side * 0.26, side * (half_size.z - 0.14))
+				visual.add_child(fastener)
+			var brace := _make_box_mesh(Vector3(size.x - 0.05, 0.12, size.z - 0.04), _materials["wood_light"])
+			brace.rotation.x = 0.26
+			visual.add_child(brace)
 		"chairs":
-			var base_chair := _make_box_mesh(Vector3(size.x * 0.52, 0.12, size.z * 0.56), _materials["wood_light"])
-			base_chair.position = Vector3(-0.22, -0.1, 0.0)
-			visual.add_child(base_chair)
-			var base_back := _make_box_mesh(Vector3(0.1, size.y * 0.72, size.z * 0.56), _materials["wood_dark"])
-			base_back.position = Vector3(-0.56, 0.12, 0.0)
-			visual.add_child(base_back)
-			var stacked_chair := _make_box_mesh(Vector3(size.x * 0.55, 0.12, size.z * 0.52), _materials["wood_light"])
-			stacked_chair.position = Vector3(0.24, 0.18, 0.08)
-			stacked_chair.rotation_degrees = Vector3(14.0, 22.0, -28.0)
-			visual.add_child(stacked_chair)
-			var cross_leg := _make_box_mesh(Vector3(0.12, size.y * 0.9, 0.12), _materials["wood_dark"])
-			cross_leg.position = Vector3(0.28, -0.05, -0.22)
-			cross_leg.rotation_degrees = Vector3(18.0, 0.0, 24.0)
-			visual.add_child(cross_leg)
+			for side: float in [-1.0, 1.0]:
+				var chair := preload("res://assets/quaternius/props/Chair_1.gltf").instantiate() as Node3D
+				chair.position = Vector3(side * 0.39, -half_size.y, -0.31)
+				chair.scale = Vector3.ONE * 1.13
+				chair.rotation.y = side * 0.18
+				visual.add_child(chair)
+			var fallen := preload("res://assets/quaternius/props/Chair_1.gltf").instantiate() as Node3D
+			fallen.position = Vector3(-0.60, -half_size.y + 0.32, 0.34)
+			fallen.scale = Vector3.ONE * 1.1
+			fallen.rotation.z = -PI * 0.5
+			visual.add_child(fallen)
 		"barrel_pallet":
 			var pallet := _make_box_mesh(Vector3(size.x, 0.16, size.z), _materials["wood_dark"])
 			pallet.position = Vector3(0.0, -half_size.y + 0.08, 0.0)
 			visual.add_child(pallet)
-			for barrel_index in range(2):
-				var offset_x := -0.38 if barrel_index == 0 else 0.38
-				var barrel := _make_cylinder_mesh(0.32, 0.34, size.y - 0.22, _materials["cask_oak"])
-				barrel.position = Vector3(offset_x, 0.06, 0.0)
+			for side: float in [-1.0, 1.0]:
+				var barrel := BARREL_SCENE.instantiate() as Node3D
+				barrel.position = Vector3(side * size.x * 0.25, -half_size.y + 0.16, 0.0)
+				barrel.scale = Vector3(1.12, (size.y - 0.16) / 0.90, 1.12)
 				visual.add_child(barrel)
-				var band := _make_cylinder_mesh(0.35, 0.35, 0.08, _materials["iron"])
-				band.position = Vector3(offset_x, 0.22, 0.0)
-				visual.add_child(band)
 		"sluice_door":
 			var frame_top := _make_box_mesh(Vector3(size.x * 0.75, 0.18, size.z), _materials["wood_dark"])
 			frame_top.position = Vector3(0.0, half_size.y - 0.10, 0.0)
@@ -844,10 +886,18 @@ func _populate_breakable_visual(visual: Node3D, kind: String, size: Vector3) -> 
 				var rail := _make_box_mesh(Vector3(0.11, size.y, 0.14), _materials["wood_dark"])
 				rail.position = Vector3(rail_side * (half_size.x - 0.14), 0.0, 0.0)
 				visual.add_child(rail)
-			var rung_count := 9
+				var hook := _make_box_mesh(Vector3(0.42, 0.05, 0.16), _materials["iron"])
+				hook.basis = visual.get_parent_node_3d().basis.inverse()
+				hook.position = Vector3(rail.position.x, half_size.y - 0.02, half_size.z) + hook.basis * Vector3(-0.12, 0.025, 0.0)
+				visual.add_child(hook)
+				var bolt := _make_cylinder_mesh(0.046, 0.046, 0.04, _materials["brass"])
+				bolt.position = Vector3(-0.12, 0.03, 0.0)
+				hook.add_child(bolt)
+			var rung_count := 15
 			for rung_index in range(rung_count):
 				var rung_y := -half_size.y + 0.32 + float(rung_index) * ((size.y - 0.64) / float(rung_count - 1))
-				var rung := _make_box_mesh(Vector3(size.x - 0.22, 0.09, 0.10), _materials["wood_light"])
+				var rung_material: Material = _materials["brass"] if rung_index == rung_count - 1 else _materials["wood_light"]
+				var rung := _make_box_mesh(Vector3(size.x - 0.14, 0.13, 0.15), rung_material)
 				rung.position = Vector3(0.0, rung_y, 0.0)
 				visual.add_child(rung)
 		_:
@@ -892,30 +942,36 @@ func _build_dumbwaiter() -> void:
 	_dumbwaiter_cab.position = Vector3(shaft_pos.x, _dumbwaiter_current_y, shaft_pos.z)
 	_dumbwaiter_root.add_child(_dumbwaiter_cab)
 
-	var floor_collider := CollisionShape3D.new()
-	var floor_box := BoxShape3D.new()
-	floor_box.size = Vector3(1.88, 0.22, 1.88)
-	floor_collider.shape = floor_box
-	floor_collider.position = Vector3(0.0, -0.11, 0.0)
-	_dumbwaiter_cab.add_child(floor_collider)
+	_dumbwaiter_deck = _add_box_collider(_dumbwaiter_cab, Vector3(0, -0.11, 0), Vector3(1.88, 0.22, 1.88))
+	for course in 5:
+		var plank := _make_box_mesh(Vector3(0.37, 0.22, 1.88), _materials["wood_light"])
+		plank.position = Vector3((course - 2) * 0.376, -0.11, 0.0)
+		_dumbwaiter_cab.add_child(plank)
+	var threshold := _make_box_mesh(Vector3(1.86, 0.085, 0.15), _materials["brass"])
+	threshold.position = Vector3(0.0, -0.04, 0.87)
+	_dumbwaiter_cab.add_child(threshold)
 
-	var deck := _make_box_mesh(Vector3(1.88, 0.16, 1.88), _materials["wood_light"])
-	deck.position = Vector3(0.0, -0.08, 0.0)
-	_dumbwaiter_cab.add_child(deck)
-
-	for post_x in [-0.88, 0.88]:
-		for post_z in [-0.88, 0.88]:
-			var cab_post := _make_box_mesh(Vector3(0.09, 1.75, 0.09), _materials["wood_dark"])
-			cab_post.position = Vector3(post_x, 0.875, post_z)
+	for post_x: float in [-0.88, 0.88]:
+		_add_box_collider(_dumbwaiter_cab, Vector3(post_x, CAB_CLEARANCE * 0.5, 0.0), Vector3(0.09, CAB_CLEARANCE, 1.85))
+		for post_z: float in [-0.88, 0.88]:
+			var cab_post := _make_box_mesh(Vector3(0.09, CAB_CLEARANCE, 0.09), _materials["wood_dark"])
+			cab_post.position = Vector3(post_x, CAB_CLEARANCE * 0.5, post_z)
 			_dumbwaiter_cab.add_child(cab_post)
-		for slat_index in range(4):
+			var shoe := _make_box_mesh(Vector3(0.21, 0.15, 0.21), _materials["iron"])
+			shoe.position = Vector3(post_x, -0.055, post_z)
+			_dumbwaiter_cab.add_child(shoe)
+		for slat_index in 5:
 			var slat := _make_box_mesh(Vector3(0.06, 0.12, 1.72), _materials["wood_light"])
-			slat.position = Vector3(post_x, 0.30 + float(slat_index) * 0.38, 0.0)
+			slat.position = Vector3(post_x, 0.30 + float(slat_index) * 0.42, 0.0)
 			_dumbwaiter_cab.add_child(slat)
 
 	var cab_roof := _make_box_mesh(Vector3(1.88, 0.12, 1.88), _materials["wood_dark"])
-	cab_roof.position = Vector3(0.0, 1.76, 0.0)
+	cab_roof.position.y = CAB_CLEARANCE + 0.06
 	_dumbwaiter_cab.add_child(cab_roof)
+	_add_box_collider(_dumbwaiter_cab, cab_roof.position, cab_roof.mesh.size)
+	var collar := _make_cylinder_mesh(0.095, 0.16, 0.085, _materials["brass"])
+	collar.position.y = CAB_CLEARANCE + 0.16
+	_dumbwaiter_cab.add_child(collar)
 
 	_dumbwaiter_rope = _make_cylinder_mesh(0.03, 0.03, 1.0, _materials["rope"])
 	_dumbwaiter_rope.name = "HoistRope"
@@ -1012,6 +1068,15 @@ func _build_curtains() -> void:
 			"back_timer": 0.0,
 		}
 
+func _add_box_collider(body: PhysicsBody3D, center: Vector3, size: Vector3) -> CollisionShape3D:
+	var box := BoxShape3D.new()
+	box.size = size
+	var collider := CollisionShape3D.new()
+	collider.shape = box
+	collider.position = center
+	body.add_child(collider)
+	return collider
+
 func _build_casks() -> void:
 	for cask_def in BazaarLayoutScript.CASK_BARRICADES:
 		var cask_id: String = cask_def["id"]
@@ -1023,54 +1088,82 @@ func _build_casks() -> void:
 		holder.position = cask_pos
 		_casks_root.add_child(holder)
 
-		var rack_frame := Node3D.new()
+		var rack_height := BazaarLayoutScript.GROUND_Y - BazaarMap.FLOOR_SLAB_THICKNESS - BazaarLayoutScript.CELLAR_Y
+		var support_z := -0.65 if cask_id == "cask_a" else 0.65
+		var hinges: Array[Node3D] = []
+		var rack_frame := StaticBody3D.new()
 		rack_frame.name = "RackFrame"
 		holder.add_child(rack_frame)
-		for side_sign in [-1.0, 1.0]:
-			var upright := _make_box_mesh(Vector3(0.14, cask_size.y + CASK_RAISED_OFFSET_Y, 0.14), _materials["wood_dark"])
-			upright.position = Vector3(side_sign * (cask_size.x * 0.5 + 0.14), CASK_RAISED_OFFSET_Y * 0.5, 0.0)
+		for side: float in [-1.0, 1.0]:
+			var post_size := Vector3(0.14, rack_height, 0.2)
+			var upright := _make_box_mesh(post_size, _materials["wood_dark"])
+			upright.position = Vector3(side * (cask_size.x * 0.5 + 0.10), BazaarLayoutScript.CELLAR_Y - cask_pos.y + rack_height * 0.5, support_z)
 			rack_frame.add_child(upright)
-		var lever := _make_box_mesh(Vector3(0.10, 0.65, 0.10), _materials["brass"])
-		lever.position = Vector3(cask_size.x * 0.5 + 0.28, -0.25, 0.0)
-		lever.rotation_degrees = Vector3(0.0, 0.0, -24.0)
+			_add_box_collider(rack_frame, upright.position, post_size)
+			for collar_y: float in [-0.71, 1.20, 2.09]:
+				var collar := _make_box_mesh(Vector3(0.18, 0.11, 0.24), _materials["iron"])
+				collar.position = Vector3(upright.position.x, collar_y, support_z)
+				rack_frame.add_child(collar)
+			var bearing := _make_cylinder_mesh(0.072, 0.072, 1.77, _materials["brass"])
+			bearing.position = Vector3(upright.position.x, 1.22, 0.0)
+			bearing.rotation.x = PI * 0.5
+			rack_frame.add_child(bearing)
+			var pivot := Node3D.new()
+			pivot.position = bearing.position
+			rack_frame.add_child(pivot)
+			hinges.append(pivot)
+			var seat := _make_box_mesh(Vector3(0.52, 0.11, 1.70), _materials["iron"])
+			seat.position.x = -side * 0.22
+			pivot.add_child(seat)
+		var lever := Node3D.new()
+		lever.position = Vector3(cask_size.x * 0.5 + 0.10, -0.46, support_z + 0.12)
+		lever.rotation_degrees.z = -24.0
 		rack_frame.add_child(lever)
+		var hinge := _make_cylinder_mesh(0.12, 0.12, 0.20, _materials["iron"])
+		hinge.rotation.x = PI * 0.5
+		lever.add_child(hinge)
+		var handle := _make_box_mesh(Vector3(0.08, 0.56, 0.08), _materials["brass"])
+		handle.position = Vector3(0.0, 0.28, 0.06)
+		lever.add_child(handle)
+		var pommel := _make_cylinder_mesh(0.105, 0.105, 0.17, _materials["brass"])
+		pommel.position = Vector3(0.0, 0.56, 0.06)
+		lever.add_child(pommel)
 
-		var obstacle_body := StaticBody3D.new()
-		obstacle_body.name = "CaskObstacle"
-		obstacle_body.collision_layer = 1
-		obstacle_body.collision_mask = 1
-		holder.add_child(obstacle_body)
-
-		var collider := CollisionShape3D.new()
-		var box_shape := BoxShape3D.new()
-		box_shape.size = cask_size
-		collider.shape = box_shape
-		collider.disabled = true
-		obstacle_body.add_child(collider)
-
-		var barrel_group := Node3D.new()
-		barrel_group.name = "Barrels"
-		barrel_group.position = Vector3(0.0, CASK_RAISED_OFFSET_Y, 0.0)
-		holder.add_child(barrel_group)
-
-		for barrel_index in range(2):
-			var offset_y := -0.34 if barrel_index == 0 else 0.34
-			var barrel := _make_cylinder_mesh(0.42, 0.42, cask_size.x * 0.92, _materials["cask_oak"])
-			barrel.position = Vector3(0.0, offset_y, 0.0)
-			barrel.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-			barrel_group.add_child(barrel)
-			for hoop_offset in [-0.46, 0.46]:
-				var hoop := _make_cylinder_mesh(0.44, 0.44, 0.09, _materials["iron"])
-				hoop.position = Vector3(hoop_offset, offset_y, 0.0)
-				hoop.rotation_degrees = Vector3(0.0, 0.0, 90.0)
-				barrel_group.add_child(hoop)
+		var barrels := AnimatableBody3D.new()
+		barrels.name = "CaskObstacle"
+		barrels.position.y = CASK_RAISED_OFFSET_Y
+		barrels.rotation.x = PI * 0.5
+		holder.add_child(barrels)
+		var diameter := cask_size.y * 0.5
+		var barrel_span := cask_size.x - 0.085
+		var collider := _add_box_collider(barrels, Vector3.ZERO, Vector3(cask_size.x, cask_size.y, diameter))
+		for side: float in [-1.0, 1.0]:
+			var barrel := BARREL_SCENE.instantiate() as Node3D
+			barrel.position = Vector3(barrel_span * 0.5, side * diameter * 0.5, 0.0)
+			barrel.rotation.z = PI * 0.5
+			barrel.scale = Vector3(diameter / 0.70, barrel_span / 0.90, diameter / 0.70)
+			barrels.add_child(barrel)
+			var strap := _make_box_mesh(Vector3(0.05, 1.08, 0.13), _materials["iron"])
+			strap.position.x = side * (cask_size.x * 0.5 - 0.03)
+			barrels.add_child(strap)
+			for pin_side: float in [-1.0, 1.0]:
+				var pin := _make_cylinder_mesh(0.052, 0.052, 0.08, _materials["brass"])
+				pin.position = Vector3(strap.position.x, pin_side * diameter * 0.5, 0.0)
+				pin.rotation.z = PI * 0.5
+				barrels.add_child(pin)
+			var stop := _make_box_mesh(Vector3(1.46, 0.11, 0.09), _materials["wood_light"])
+			stop.position = Vector3(0.0, -diameter + 0.055, side * 0.33)
+			barrels.add_child(stop)
 
 		_casks[cask_id] = {
 			"id": cask_id,
 			"pos": cask_pos,
 			"size": cask_size,
 			"collider": collider,
-			"barrel_group": barrel_group,
+			"barrel_group": barrels,
+			"hinges": hinges,
+			"rack_frame": rack_frame,
+			"handle": pommel,
 			"lever": lever,
 			"state": "raised",
 			"progress": 0.0,
@@ -1084,18 +1177,30 @@ func _step_awnings(delta: float) -> void:
 			continue
 		var remaining: float = float(entry["respawn_timer"]) - delta
 		entry["respawn_timer"] = maxf(remaining, 0.0)
-		if remaining <= 0.0:
+		if remaining + delta >= AWNING_RESPAWN_DURATION - AWNING_ROLL_TIME:
+			_set_awning_pose(entry)
+		if remaining <= 0.0 and _is_authoritative():
+			var extended := BoxShape3D.new()
+			extended.size = entry["size"]
+			if _player_in_volume(extended, Transform3D(Basis.IDENTITY, entry["pos"])):
+				continue
 			_apply_awning_state(awning_id, false, 0.0, false)
-			if _is_online_multiplayer() and _is_authoritative():
+			if _is_online_multiplayer():
 				_rpc_apply_awning_state.rpc(awning_id, false, 0.0, false)
 
 func _step_dumbwaiter(delta: float) -> void:
 	if not _dumbwaiter_moving:
 		return
-	_dumbwaiter_travel_elapsed += delta
-	var linear_progress := clampf(_dumbwaiter_travel_elapsed / _dumbwaiter_travel_duration, 0.0, 1.0)
+	var linear_progress := clampf((_dumbwaiter_travel_elapsed + delta) / _dumbwaiter_travel_duration, 0.0, 1.0)
 	var smooth_progress := smoothstep(0.0, 1.0, linear_progress)
-	_dumbwaiter_current_y = lerpf(_dumbwaiter_start_y, _dumbwaiter_target_y, smooth_progress)
+	var next_y := lerpf(_dumbwaiter_start_y, _dumbwaiter_target_y, smooth_progress)
+	if next_y < _dumbwaiter_current_y:
+		var underside := _dumbwaiter_deck.global_transform
+		underside.origin.y = next_y + _dumbwaiter_deck.position.y - 0.04
+		if _blocked_by_player(_dumbwaiter_deck, underside, "dumbwaiter"):
+			return
+	_dumbwaiter_travel_elapsed += delta
+	_dumbwaiter_current_y = next_y
 	_update_dumbwaiter_transform()
 	if linear_progress >= 1.0:
 		_dumbwaiter_current_y = _dumbwaiter_target_y
@@ -1127,11 +1232,38 @@ func _step_casks(delta: float) -> void:
 		var drop_anim: float = entry["drop_anim"]
 		if drop_anim < 1.0:
 			drop_anim = minf(drop_anim + delta * CASK_DROP_ANIM_SPEED, 1.0)
+			var barrels: AnimatableBody3D = entry["barrel_group"]
+			var pose := _cask_pose(drop_anim)
+			if _blocked_by_player(entry["collider"], barrels.get_parent_node_3d().global_transform * pose, "casks"):
+				continue
 			entry["drop_anim"] = drop_anim
-			var barrel_group: Node3D = entry["barrel_group"]
-			barrel_group.position.y = lerpf(CASK_RAISED_OFFSET_Y, 0.0, drop_anim * drop_anim)
+			barrels.transform = pose
+			_update_cask_release(entry)
+
+func _player_in_volume(shape: Shape3D, pose: Transform3D) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = pose
+	query.margin = 0.015
+	query.collision_mask = 2
+	return not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+func _blocked_by_player(collider: CollisionShape3D, pose: Transform3D, section: String) -> bool:
+	var held: bool = _waiting_for_clearance.get(collider, false)
+	if not _is_authoritative():
+		return held
+	var blocked := _player_in_volume(collider.shape, pose)
+	if held != blocked:
+		_waiting_for_clearance[collider] = blocked
+		if _is_online_multiplayer():
+			_rpc_apply_sync_snapshot.rpc({section: get_sync_snapshot()[section]})
+	return blocked
 
 func _step_snares(delta: float) -> void:
+	for owner_id: int in _remote_snare_cooldowns.keys():
+		_remote_snare_cooldowns[owner_id] -= delta
+		if _remote_snare_cooldowns[owner_id] <= 0.0:
+			_remote_snare_cooldowns.erase(owner_id)
 	if _snares.is_empty():
 		return
 	var expired_indices: Array[int] = []
@@ -1168,15 +1300,59 @@ func _apply_awning_state(awning_id: String, collapsed: bool, respawn_timer: floa
 	var entry: Dictionary = _awnings[awning_id]
 	entry["collapsed"] = collapsed
 	entry["respawn_timer"] = respawn_timer if collapsed else 0.0
-	var roof_body: StaticBody3D = entry["roof_body"]
-	var roof_shape: CollisionShape3D = entry["roof_shape"]
+	_set_awning_pose(entry)
 	var rope_mesh: MeshInstance3D = entry["rope_mesh"]
-	roof_body.visible = not collapsed
-	roof_shape.disabled = collapsed
 	rope_mesh.visible = not collapsed
 	if emit_noise and collapsed:
 		noise_event.emit(entry["pos"], NOISE_COLOR_AWNING, "ТЕНТ!", true)
 	prop_state_changed.emit()
+
+func _set_awning_pose(entry: Dictionary) -> void:
+	var elapsed := AWNING_RESPAWN_DURATION - float(entry["respawn_timer"]) if entry["collapsed"] else 0.0
+	var roll := smoothstep(0.13, AWNING_ROLL_TIME, elapsed)
+	var size: Vector3 = entry["size"]
+	var span := lerpf(size.z, 0.44, roll)
+	var roof: StaticBody3D = entry["roof_body"]
+	var collider: CollisionShape3D = entry["roof_shape"]
+	var box: BoxShape3D = collider.shape
+	var canvas: MeshInstance3D = entry["canvas"]
+	var edge: Node3D = entry["edge"]
+	var fringe: MeshInstance3D = entry["fringe"]
+	var angle := deg_to_rad(2.5) * smoothstep(0.085, 0.40, roll) * (1.0 - smoothstep(0.52, 0.92, roll))
+	roof.rotation.x = angle
+	var sag := span * sin(angle)
+	var center: Vector3 = entry["pos"]
+	for slider: MeshInstance3D in entry["sliders"]:
+		slider.position.y = center.y + 0.03 - sag * 0.5
+		slider.position.z = center.z - size.z * 0.5 + span * cos(angle)
+		slider.scale.y = 0.18 + sag
+	box.size.z = span
+	collider.position.z = span * 0.5
+	collider.disabled = roll >= 1.0
+	canvas.visible = not collider.disabled
+	canvas.scale.z = span / size.z
+	canvas.position.z = collider.position.z
+	edge.position.z = span
+	edge.scale.y = 1.0 + roll * 0.65
+	edge.scale.z = edge.scale.y
+	fringe.scale.y = 1.0 - smoothstep(0.0, 0.24, elapsed) * 0.95
+	fringe.visible = elapsed < 0.24
+
+func _make_awning_fringe(width: float, cloth: Material) -> MeshInstance3D:
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, cloth)
+	for sample_idx in 81:
+		var along := float(sample_idx) / 80.0
+		var depth := 0.22 + 0.13 * sin(fmod(along * 8.0, 1.0) * PI)
+		var offset := width * (along - 0.5)
+		for hem: float in [0.0, 1.0]:
+			mesh.surface_set_normal(Vector3.BACK)
+			mesh.surface_set_uv(Vector2(along, hem * 0.12))
+			mesh.surface_add_vertex(Vector3(offset, -depth * hem, 0.0))
+	mesh.surface_end()
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	return instance
 
 func _apply_breakable_state(breakable_id: String, progress: float, broken: bool, emit_noise: bool) -> void:
 	var entry: Dictionary = _breakables[breakable_id]
@@ -1195,6 +1371,7 @@ func _apply_breakable_state(breakable_id: String, progress: float, broken: bool,
 		prop_state_changed.emit()
 
 func _apply_dumbwaiter_crank(start_y: float, target_floor: int, travel_duration: float, fake_crank_perk: bool, decoy_offset: Vector3) -> void:
+	_waiting_for_clearance.erase(_dumbwaiter_deck)
 	_dumbwaiter_start_y = start_y
 	_dumbwaiter_current_y = start_y
 	_dumbwaiter_target_floor = target_floor
@@ -1225,38 +1402,35 @@ func _apply_cask_state(cask_id: String, state: String, progress: float, emit_noi
 	entry["state"] = state
 	entry["progress"] = clampf(progress, 0.0, 1.0)
 	var collider: CollisionShape3D = entry["collider"]
-	var barrel_group: Node3D = entry["barrel_group"]
-	var lever: MeshInstance3D = entry["lever"]
+	var barrels: AnimatableBody3D = entry["barrel_group"]
+	collider.disabled = state == "broken"
+	if state != "dropped":
+		_waiting_for_clearance.erase(collider)
+	barrels.visible = not collider.disabled
 	if state == "raised":
-		collider.disabled = true
-		barrel_group.visible = true
-		barrel_group.position.y = CASK_RAISED_OFFSET_Y
-		barrel_group.rotation.z = 0.0
-		lever.rotation_degrees.z = -24.0
 		entry["drop_anim"] = 0.0
-	elif state == "dropped":
-		collider.disabled = false
-		barrel_group.visible = true
-		lever.rotation_degrees.z = 32.0
-		if previous_state == "raised":
-			entry["drop_anim"] = 0.0
-			barrel_group.position.y = CASK_RAISED_OFFSET_Y
-			if emit_noise:
-				noise_event.emit(entry["pos"], NOISE_COLOR_CASK, "БОЧКИ!", true)
-			prop_state_changed.emit()
-		else:
-			var drop_anim: float = entry["drop_anim"]
-			barrel_group.position.y = lerpf(CASK_RAISED_OFFSET_Y, 0.0, drop_anim * drop_anim)
-		barrel_group.rotation.z = sin(float(entry["progress"]) * 30.0) * 0.08 * float(entry["progress"])
-	else:
-		collider.disabled = true
-		barrel_group.visible = false
-		barrel_group.rotation.z = 0.0
-		lever.rotation_degrees.z = 32.0
+	elif state == "broken":
 		entry["drop_anim"] = 1.0
 		if emit_noise:
 			noise_event.emit(entry["pos"], NOISE_COLOR_BREAKABLE, "СЛОМ!", true)
+	elif emit_noise:
+		noise_event.emit(entry["pos"], NOISE_COLOR_CASK, "БОЧКИ!", true)
+	barrels.transform = _cask_pose(entry["drop_anim"])
+	_update_cask_release(entry)
+	if state != previous_state:
 		prop_state_changed.emit()
+
+func _update_cask_release(entry: Dictionary) -> void:
+	var release := smoothstep(0.0, 0.22, float(entry["drop_anim"]))
+	var lever: Node3D = entry["lever"]
+	lever.rotation_degrees.z = lerpf(-24.0, 32.0, release)
+	for pivot: Node3D in entry["hinges"]:
+		pivot.rotation.z = signf(pivot.position.x) * release * PI * 0.5
+
+func _cask_pose(drop: float) -> Transform3D:
+	var angle := PI * 0.5 * (1.0 - smoothstep(0.18, 0.92, drop))
+	var rise := CASK_RAISED_OFFSET_Y * (1.0 - drop * drop)
+	return Transform3D(Basis(Vector3.RIGHT, angle), Vector3.UP * rise)
 
 func _apply_plant_snare(snare_id: String, owner_peer_id: int, world_pos: Vector3, facing: Vector3, stealth_range: float, remaining: float) -> void:
 	while _snares.size() >= MAX_ACTIVE_SNARES:
@@ -1345,7 +1519,7 @@ func _clear_all_snares() -> void:
 func _update_dumbwaiter_transform() -> void:
 	var shaft_pos := BazaarLayoutScript.DUMBWAITER_POS
 	_dumbwaiter_cab.position = Vector3(shaft_pos.x, _dumbwaiter_current_y, shaft_pos.z)
-	var cab_roof_y := _dumbwaiter_current_y + 1.82
+	var cab_roof_y := _dumbwaiter_current_y + CAB_CLEARANCE + 0.12
 	var rope_length := maxf(_dumbwaiter_top_y - cab_roof_y, 0.1)
 	_dumbwaiter_rope.position = Vector3(shaft_pos.x, cab_roof_y + rope_length * 0.5, shaft_pos.z)
 	_dumbwaiter_rope.scale = Vector3(1.0, rope_length, 1.0)
@@ -1394,13 +1568,14 @@ func _sanitize_facing(facing: Vector3) -> Vector3:
 		return Vector3.FORWARD
 	return flat.normalized()
 
-func _closest_point_on_box(point: Vector3, center: Vector3, size: Vector3) -> Vector3:
-	var half := size * 0.5
-	return Vector3(
-		clampf(point.x, center.x - half.x, center.x + half.x),
-		clampf(point.y, center.y - half.y, center.y + half.y),
-		clampf(point.z, center.z - half.z, center.z + half.z)
-	)
+func _clear_reach(origin: Vector3, target: Vector3, target_body: PhysicsBody3D = null) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(origin, target, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.is_empty() or hit.collider == target_body
+
+func _closest_point_on_box(point: Vector3, collider: CollisionShape3D) -> Vector3:
+	var half: Vector3 = collider.shape.size * 0.5
+	return collider.to_global(collider.to_local(point).clamp(-half, half))
 
 func _make_box_mesh(size: Vector3, material: Material) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
@@ -1451,12 +1626,32 @@ func _local_peer_id() -> int:
 		return 1
 	return multiplayer.get_unique_id()
 
+func _remote_actor(actor_peer_id: int) -> CharacterBody3D:
+	if not multiplayer.is_server() or actor_peer_id <= 0 or actor_peer_id != multiplayer.get_remote_sender_id():
+		return null
+	if GameState.game_state != GameState.State.STARTED or GameState.is_paused or GameState.match_phase not in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]:
+		return null
+	var actor := get_node_or_null("../Players/%d" % actor_peer_id) as CharacterBody3D
+	if actor == null or actor.peer_id != actor_peer_id or actor.is_bot or actor.actor_state != &"free" or actor.stun_remaining > 0.0:
+		return null
+	return actor
+
+func _request_interaction(actor_peer_id: int, kind: String, prop_id: String, side: bool = false, floor_index: int = -1) -> void:
+	var actor := _remote_actor(actor_peer_id)
+	if actor == null:
+		return
+	var hit := find_nearest_interaction(actor.global_position, actor.is_hunter)
+	if hit.get("kind") != kind or hit.get("id") != prop_id:
+		return
+	if kind == "curtain" and hit["is_back_side"] != side:
+		return
+	if kind == "dumbwaiter" and hit["target_floor"] != floor_index:
+		return
+	actor.action_requested.emit(actor_peer_id, &"interact", {})
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_slash_awning(awning_id: String, actor_peer_id: int) -> void:
-	if not _is_authoritative():
-		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	slash_awning_rope(awning_id, sender_id if sender_id != 0 else actor_peer_id)
+	_request_interaction(actor_peer_id, "awning_rope", awning_id)
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_awning_state(awning_id: String, collapsed: bool, respawn_timer: float, emit_noise: bool) -> void:
@@ -1465,11 +1660,8 @@ func _rpc_apply_awning_state(awning_id: String, collapsed: bool, respawn_timer: 
 		_apply_awning_state(awning_id, collapsed, respawn_timer, emit_noise)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_damage_breakable(breakable_id: String, delta: float, break_speed_mult: float, actor_peer_id: int) -> void:
-	if not _is_authoritative():
-		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	damage_breakable(breakable_id, delta, break_speed_mult, sender_id if sender_id != 0 else actor_peer_id)
+func _rpc_request_damage_breakable(breakable_id: String, _delta: float, _break_speed_mult: float, actor_peer_id: int) -> void:
+	_request_interaction(actor_peer_id, "breakable", breakable_id)
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_breakable_state(breakable_id: String, progress: float, broken: bool, emit_noise: bool) -> void:
@@ -1478,11 +1670,8 @@ func _rpc_apply_breakable_state(breakable_id: String, progress: float, broken: b
 		_apply_breakable_state(breakable_id, progress, broken, emit_noise)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_crank_dumbwaiter(target_floor: int, actor_peer_id: int, fake_crank_perk: bool) -> void:
-	if not _is_authoritative():
-		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	crank_dumbwaiter(target_floor, sender_id if sender_id != 0 else actor_peer_id, fake_crank_perk)
+func _rpc_request_crank_dumbwaiter(target_floor: int, actor_peer_id: int, _fake_crank_perk: bool) -> void:
+	_request_interaction(actor_peer_id, "dumbwaiter", "dumbwaiter", false, target_floor)
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_dumbwaiter_crank(start_y: float, target_floor: int, travel_duration: float, fake_crank_perk: bool, decoy_offset: Vector3) -> void:
@@ -1491,9 +1680,7 @@ func _rpc_apply_dumbwaiter_crank(start_y: float, target_floor: int, travel_durat
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_brush_curtain(stall_id: String, is_back_side: bool) -> void:
-	if not _is_authoritative():
-		return
-	brush_curtain(stall_id, is_back_side, false)
+	_request_interaction(multiplayer.get_remote_sender_id(), "curtain", stall_id, is_back_side)
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_curtain_brush(stall_id: String, is_back_side: bool) -> void:
@@ -1503,10 +1690,7 @@ func _rpc_apply_curtain_brush(stall_id: String, is_back_side: bool) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_drop_cask(cask_id: String, actor_peer_id: int) -> void:
-	if not _is_authoritative():
-		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	drop_cask_barricade(cask_id, sender_id if sender_id != 0 else actor_peer_id)
+	_request_interaction(actor_peer_id, "cask_drop", cask_id)
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_cask_state(cask_id: String, state: String, progress: float, emit_noise: bool) -> void:
@@ -1515,11 +1699,18 @@ func _rpc_apply_cask_state(cask_id: String, state: String, progress: float, emit
 		_apply_cask_state(cask_id, state, progress, emit_noise)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_plant_snare(owner_peer_id: int, world_pos: Vector3, facing: Vector3, stealth_range: float) -> void:
-	if not _is_authoritative():
+func _rpc_request_plant_snare(owner_peer_id: int, _world_pos: Vector3, _facing: Vector3, _stealth_range: float) -> void:
+	var actor := _remote_actor(owner_peer_id)
+	if actor == null or actor.is_hunter or actor.snare_cooldown > 0.0 or _remote_snare_cooldowns.has(owner_peer_id):
 		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	plant_vine_snare(sender_id if sender_id != 0 else owner_peer_id, world_pos, facing, stealth_range)
+	var forward := Vector3(-sin(actor.body_yaw), 0.0, -cos(actor.body_yaw))
+	var point := actor.global_position + forward * 0.75
+	if not _clear_reach(actor.global_position + Vector3.UP * 0.25, point + Vector3.UP * 0.25):
+		return
+	actor.action_requested.emit(owner_peer_id, &"plant_snare", {
+		"position": point,
+		"stealth_range": actor.gnome_mods.get("snare_stealth_range", 99.0),
+	})
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_plant_snare(snare_id: String, owner_peer_id: int, world_pos: Vector3, facing: Vector3, stealth_range: float, remaining: float) -> void:
@@ -1527,18 +1718,11 @@ func _rpc_apply_plant_snare(snare_id: String, owner_peer_id: int, world_pos: Vec
 	_apply_plant_snare(snare_id, owner_peer_id, world_pos, facing, stealth_range, remaining)
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_trigger_snare(snare_id: String, knight_peer_id: int, snare_duration_mult: float) -> void:
-	if not _is_authoritative():
+func _rpc_request_trigger_snare(snare_id: String, knight_peer_id: int, _snare_duration_mult: float) -> void:
+	var actor := _remote_actor(knight_peer_id)
+	if actor == null or not actor.is_hunter or snare_id.is_empty():
 		return
-	for snare_entry in _snares:
-		if snare_entry["id"] == snare_id:
-			var owner_id: int = snare_entry["owner_peer_id"]
-			var snare_pos: Vector3 = snare_entry["pos"]
-			var duration := SNARE_BASE_DURATION * maxf(snare_duration_mult, 0.1)
-			_apply_snare_triggered(snare_id, owner_id, knight_peer_id, snare_pos, duration)
-			if _is_online_multiplayer():
-				_rpc_apply_snare_triggered.rpc(snare_id, owner_id, knight_peer_id, snare_pos, duration)
-			return
+	check_knight_snare_trip(knight_peer_id, actor.global_position, float(actor.knight_mods.get("snare_duration_mult", 1.0)), snare_id)
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_apply_snare_triggered(snare_id: String, owner_id: int, knight_peer_id: int, snare_pos: Vector3, duration: float) -> void:

@@ -429,8 +429,9 @@ func _build_cellar_and_pen() -> void:
 	_add_static_box(group, "EastSluiceCurbN", Vector3(11.0, ground_y + 0.4, 7.4), Vector3(6.2, 0.8, 0.24), _materials["stone_dark"])
 	_add_static_box(group, "EastSluiceCurbS", Vector3(11.0, ground_y + 0.4, 10.6), Vector3(6.2, 0.8, 0.24), _materials["stone_dark"])
 
-	_add_walkable_stairs(group, "WestWineRackRamp", Vector3(-10.0, cellar_y, 14.0), Vector3(-15.0, ground_y, 14.0), 2.8, 11, _materials["oak_dark"])
-	_add_static_box(group, "WestWineCurbN", Vector3(-12.5, ground_y + 0.4, 12.4), Vector3(5.2, 0.8, 0.22), _materials["oak_dark"])
+	_add_walkable_stairs(group, "WestWineRackRamp", Vector3(-10.7, cellar_y, 14.0), Vector3(-15.0, ground_y, 14.0), 2.8, 11, _materials["oak_dark"])
+	_add_walkable_stairs(group, "SpiceStallLanding", Vector3(-14.5, ground_y, 12.48), Vector3(-14.5, ground_y - 0.80, 13.62), 1.2, 4, _materials["oak_dark"])
+	_add_static_box(group, "WestWineCurbN", Vector3(-11.9, ground_y + 0.4, 12.4), Vector3(4.0, 0.8, 0.22), _materials["oak_dark"])
 	_add_static_box(group, "WestWineCurbS", Vector3(-12.5, ground_y + 0.4, 15.6), Vector3(5.2, 0.8, 0.22), _materials["oak_dark"])
 
 	var drain_exit := BazaarLayout.BURROW_DRAIN_EXIT
@@ -834,7 +835,8 @@ func _build_east_battlements_and_burrow() -> void:
 	for pier_idx in pier_z_list.size():
 		var pier_z: float = pier_z_list[pier_idx]
 		_add_static_box(group, "BattlementPierW_%d" % pier_idx, Vector3(18.4, (deck_y - 0.4) * 0.5, pier_z), Vector3(0.8, deck_y - 0.4, 0.9), _materials["stone_dark"])
-		_add_static_box(group, "BattlementPierE_%d" % pier_idx, Vector3(23.6, (deck_y - 0.4) * 0.5, pier_z), Vector3(0.8, deck_y - 0.4, 0.9), _materials["stone_dark"])
+		var east_z := 16.55 if pier_idx == pier_z_list.size() - 1 else pier_z
+		_add_static_box(group, "BattlementPierE_%d" % pier_idx, Vector3(23.6, (deck_y - 0.4) * 0.5, east_z), Vector3(0.8, deck_y - 0.4, 0.9), _materials["stone_dark"])
 
 	_add_static_box(group, "BattlementParapetEA", Vector3(23.85, deck_y + 0.55, 1.2), Vector3(0.32, 1.1, 10.4), _materials["stone_wall"])
 	_add_static_box(group, "BattlementParapetEB", Vector3(23.85, deck_y + 0.55, 15.8), Vector3(0.32, 1.1, 8.4), _materials["stone_wall"])
@@ -852,7 +854,8 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	var root_group := Node3D.new()
 	root_group.name = "EscapeBurrow"
 	root_group.position = burrow_pos
-	root_group.rotation_degrees = Vector3(0.0, -110.0, 0.0)
+	var approach := BazaarLayout.BURROW_DRAIN_EXIT - burrow_pos
+	root_group.rotation.y = atan2(approach.x, approach.z)
 	parent.add_child(root_group)
 
 	_add_visual_cylinder(root_group, "BurrowMound", Vector3(0.0, 0.02, 0.0), 3.1, 3.5, 0.04, _materials["moss_green"])
@@ -885,7 +888,8 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	portal_mat.emission_enabled = true
 	portal_mat.emission = Color(0.15, 0.98, 0.5)
 	portal_mat.emission_energy_multiplier = 0.7
-	var portal_disc := _add_visual_cylinder(root_group, "BurrowPortalDisc", Vector3(0.0, 1.45, 0.0), 0.94, 0.94, 0.08, portal_mat)
+	var portal_disc := _add_visual_cylinder(root_group, "BurrowPortalDisc", Vector3(0.0, 1.15, 0.0), 0.98, 0.98, 0.08, portal_mat)
+	portal_disc.rotation_order = EULER_ORDER_XYZ
 	portal_disc.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	portal_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -897,7 +901,7 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	beam_mat.emission_enabled = true
 	beam_mat.emission = Color(0.18, 1.0, 0.52)
 	beam_mat.emission_energy_multiplier = 3.2
-	var beam := _add_visual_cylinder(root_group, "BurrowSkyBeam", Vector3(0.0, 26.0, 0.0), 1.05, 1.45, 52.0, beam_mat)
+	var beam := _add_visual_cylinder(root_group, "BurrowSkyBeam", Vector3(0.0, 27.8, 0.0), 1.05, 0.64, 48.4, beam_mat)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var outer_beam_mat := StandardMaterial3D.new()
@@ -905,10 +909,12 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	outer_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	outer_beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	outer_beam_mat.albedo_color = Color(0.14, 0.96, 0.48, 0.18)
-	var beam_outer := _add_visual_cylinder(root_group, "BurrowSkyBeamOuter", Vector3(0.0, 26.0, 0.0), 2.2, 2.7, 52.0, outer_beam_mat)
+	var beam_outer := _add_visual_cylinder(root_group, "BurrowSkyBeamOuter", Vector3(0.0, 27.8, 0.0), 2.2, 1.24, 48.4, outer_beam_mat)
 	beam_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ground_ring := _add_visual_cylinder(root_group, "BurrowGroundRing", Vector3(0.0, 0.07, 0.0), 2.6, 2.6, 0.04, beam_mat)
 	ground_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for step_index in 3:
+		_add_visual_box(root_group, "BurrowSill_%d" % step_index, Vector3((step_index - 1) * 0.76, 0.048, 2.5), Vector3(0.75, 0.096, 0.52), _materials["stone_trim"])
 
 	var burrow_light := _add_omni_light(root_group, "BurrowEmeraldLight", Vector3(0.0, 2.2, 0.6), Color(0.18, 0.98, 0.5), 2.8, 15.0, false)
 	_burrow_visual = {
@@ -924,18 +930,7 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 
 func _build_awnings() -> void:
 	var group := _make_group("AwningPosts")
-	var canopy_mats: Array[StandardMaterial3D] = [
-		_materials["awning_crimson"],
-		_materials["awning_saffron"],
-		_materials["awning_teal"],
-	]
-	var valance_mats: Array[StandardMaterial3D] = [
-		_materials["curtain_crimson"],
-		_materials["curtain_saffron"],
-		_materials["curtain_teal"],
-	]
-	for awning_idx in BazaarLayout.AWNINGS.size():
-		var awning_data: Dictionary = BazaarLayout.AWNINGS[awning_idx]
+	for awning_data in BazaarLayout.AWNINGS:
 		var awning_id: String = awning_data["id"]
 		var awning_pos: Vector3 = awning_data["pos"]
 		var awning_size: Vector3 = awning_data["size"]
@@ -956,16 +951,15 @@ func _build_awnings() -> void:
 		for post_idx in post_coords.size():
 			var post_off: Vector2 = post_coords[post_idx]
 			_add_static_box(holder, "Post_%d" % post_idx, Vector3(awning_pos.x + post_off.x, post_h * 0.5, awning_pos.z + post_off.y), Vector3(0.20, post_h, 0.20), _materials["oak_dark"])
-		var canopy_mat: StandardMaterial3D = canopy_mats[awning_idx % canopy_mats.size()]
-		var valance_mat: StandardMaterial3D = valance_mats[awning_idx % valance_mats.size()]
-		var canopy_top_y := awning_pos.y + awning_size.y * 0.5 + 0.08
-		_add_visual_box(holder, "CanopyFrame", Vector3(awning_pos.x, canopy_top_y - 0.06, awning_pos.z), Vector3(awning_size.x + 0.25, 0.14, awning_size.z + 0.25), _materials["oak_dark"])
-		var canopy_sheet := _add_visual_box(holder, "CanopyCloth", Vector3(awning_pos.x, canopy_top_y + 0.09, awning_pos.z), Vector3(awning_size.x + 0.34, 0.12, awning_size.z + 0.36), canopy_mat)
-		canopy_sheet.rotation_degrees = Vector3(4.0, 0.0, 0.0)
-		_add_visual_box(holder, "CanopyValanceN", Vector3(awning_pos.x, canopy_top_y - 0.12, awning_pos.z - awning_size.z * 0.5 - 0.17), Vector3(awning_size.x + 0.36, 0.34, 0.06), valance_mat)
-		_add_visual_box(holder, "CanopyValanceS", Vector3(awning_pos.x, canopy_top_y - 0.18, awning_pos.z + awning_size.z * 0.5 + 0.17), Vector3(awning_size.x + 0.36, 0.34, 0.06), valance_mat)
-		_spawn_prop_scene(holder, Q_PROPS + "Lantern_Wall.gltf", "AwningLantern", Vector3(awning_pos.x + front_left_x + 0.12, canopy_top_y - 1.1, awning_pos.z + half_z), Vector3(0.0, 0.0, 0.0), 0.72, 0.0)
-		var lantern_bulb := _add_visual_cylinder(holder, "CanopyLanternGlow", Vector3(awning_pos.x, canopy_top_y - 0.38, awning_pos.z), 0.11, 0.11, 0.22, _materials["lantern_glow"])
+			var track_x := signf(post_off.x) * (awning_size.x * 0.5 + 0.09)
+			var arm_width := absf(track_x - post_off.x) + 0.16
+			_add_visual_box(holder, "Bracket_%d" % post_idx, awning_pos + Vector3((post_off.x + track_x) * 0.5, -0.18, post_off.y), Vector3(arm_width, 0.11, 0.20), _materials["iron_dark"])
+			_add_visual_box(holder, "Socket_%d" % post_idx, awning_pos + Vector3(track_x, -0.065, post_off.y), Vector3(0.12, 0.13, 0.18), _materials["iron_dark"])
+			if post_off.y < 0.0:
+				_add_visual_box(holder, "RollerGuide_%d" % post_idx, awning_pos + Vector3(track_x, 0.045, 0.0), Vector3(0.095, 0.10, awning_size.z + 0.2), _materials["oak_dark"])
+		var lantern_pos := Vector3(awning_pos.x + front_left_x, post_h - 0.85, awning_pos.z + half_z)
+		_spawn_prop_scene(holder, Q_PROPS + "Lantern_Wall.gltf", "AwningLantern", lantern_pos, Vector3.ZERO, 0.72, 0.0)
+		var lantern_bulb := _add_visual_cylinder(holder, "CanopyLanternGlow", lantern_pos + Vector3(0.0, 0.235, 0.582), 0.068, 0.063, 0.2, _materials["lantern_glow"])
 		lantern_bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _build_hay_carts() -> void:
@@ -1001,7 +995,7 @@ func _build_breakable_anchors() -> void:
 		var brk_pos: Vector3 = brk_data["pos"]
 		var brk_size: Vector3 = brk_data["size"]
 		var floor_y := brk_pos.y - brk_size.y * 0.5
-		if brk_id.begins_with("brk_banquet"):
+		if brk_id.begins_with("brk_banquet") or brk_id == "brk_siege_ladder":
 			continue
 		_add_visual_box(group, "%s_AnchorPlate" % brk_id, Vector3(brk_pos.x, floor_y + 0.015, brk_pos.z), Vector3(brk_size.x + 0.12, 0.03, brk_size.z + 0.12), _materials["oak_dark"])
 
@@ -1011,8 +1005,7 @@ func _build_cask_anchors() -> void:
 		var cask_id: String = cask_data["id"]
 		var cask_pos: Vector3 = cask_data["pos"]
 		var cask_size: Vector3 = cask_data["size"]
-		var floor_y := cask_pos.y - cask_size.y * 0.5
-		_add_visual_box(group, "%s_Cradle" % cask_id, Vector3(cask_pos.x, floor_y + 0.04, cask_pos.z), Vector3(cask_size.x + 0.2, 0.08, cask_size.z + 0.2), _materials["oak_dark"])
+		_add_visual_box(group, "%s_Cradle" % cask_id, Vector3(cask_pos.x, BazaarLayout.CELLAR_Y + 0.025, cask_pos.z), Vector3(cask_size.x + 0.2, 0.05, cask_size.z + 0.2), _materials["oak_dark"])
 
 func _build_npc_alcoves() -> void:
 	var group := _make_group("SideNpcAlcoves")
@@ -1271,6 +1264,8 @@ func _build_stylized_architecture_and_dressing() -> void:
 
 	for stall_idx in BazaarLayout.AWNINGS.size():
 		var stall_pos: Vector3 = BazaarLayout.AWNINGS[stall_idx]["pos"]
+		_add_static_box(group, "AwningCrates_%d" % stall_idx, Vector3(stall_pos.x - 1.45, 0.12, stall_pos.z - 1.15), Vector3(1.62, 0.24, 0.52), _materials["oak_dark"], false)
+		_add_static_box(group, "AwningStock_%d" % stall_idx, Vector3(stall_pos.x + 1.50, 0.46, stall_pos.z - 1.15), Vector3(1.51, 0.92, 0.68), _materials["oak_dark"], false)
 		_spawn_prop_scene(group, Q_PROPS + "FarmCrate_Apple.gltf", "AwningApples_%d" % stall_idx, Vector3(stall_pos.x - 1.9, 0.0, stall_pos.z - 1.1), Vector3(0.0, float(stall_idx) * 35.0, 0.0), 1.12, 0.0)
 		_spawn_prop_scene(group, Q_PROPS + "FarmCrate_Carrot.gltf", "AwningCarrots_%d" % stall_idx, Vector3(stall_pos.x - 1.0, 0.0, stall_pos.z - 1.2), Vector3(0.0, float(stall_idx) * -22.0, 0.0), 1.08, 0.0)
 		_spawn_prop_scene(group, Q_PROPS + "Barrel_Apples.gltf", "AwningBarrels_%d" % stall_idx, Vector3(stall_pos.x + 1.9, 0.0, stall_pos.z - 1.1), Vector3(0.0, float(stall_idx) * -28.0, 0.0), 1.12, 0.0)

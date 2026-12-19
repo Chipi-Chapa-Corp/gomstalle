@@ -118,3 +118,15 @@ func test_start_game_succeeds_in_solo_practice_mode() -> void:
 	assert_eq(GameState.game_state, GameState.State.STARTED, "Solo start enters STARTED state")
 	assert_eq(GameState.match_phase, GameState.MatchPhase.RITUAL, "Solo start enters RITUAL phase")
 	assert_true(GameState.is_peer_hunter(1), "Knight preference assigns local player as hunter")
+
+func test_full_lobby_has_separate_spawns_for_each_hunter_quota() -> void:
+	var peers: Array[int] = []
+	for index in LocalBackend.MAX_MEMBERS:
+		peers.append(index + 1)
+	for quota in [1, 2]:
+		GameState.hunter_peer_ids = peers.slice(0, quota)
+		var starts := GameState._calculate_positions(peers)
+		var distinct := {}
+		for peer_id in peers:
+			distinct[starts[peer_id]] = peer_id
+		assert_eq(distinct.size(), peers.size())

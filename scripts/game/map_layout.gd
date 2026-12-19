@@ -55,6 +55,10 @@ const GNOME_SPAWNS: Array[Vector3] = [
 	Vector3(14.0, 0.0, 21.0),
 	Vector3(22.0, 0.0, 12.0),
 	Vector3(-25.0, 0.0, 10.0),
+	Vector3(-22.0, 0.0, 22.0),
+	Vector3(2.0, 0.0, 22.0),
+	Vector3(10.0, 0.0, 22.0),
+	Vector3(18.0, 0.0, 22.0),
 ]
 
 const SIDE_NPCS: Dictionary = {

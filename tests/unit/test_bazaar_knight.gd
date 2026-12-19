@@ -1,10 +1,13 @@
 extends GutTest
 
+class Carrier extends CharacterBody3D:
+	var carried_victim_id := -1
+
 var rig: KnightRig
-var player: CharacterBody3D
+var player: Carrier
 
 func before_each() -> void:
-	player = CharacterBody3D.new()
+	player = Carrier.new()
 	add_child_autofree(player)
 	var visual := Node3D.new()
 	player.add_child(visual)
@@ -49,6 +52,30 @@ func test_swing_clears_the_near_plane_and_walls() -> void:
 			farthest = maxf(farthest, point.length())
 	assert_gt(nearest, camera.near)
 	assert_lt(farthest, 0.42)
+
+func test_sword_lowers_at_a_wall_and_returns_when_turning_away() -> void:
+	var camera := Camera3D.new()
+	player.add_child(camera)
+	camera.position.y = 1.95
+	camera.make_current()
+	var wall := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(3.0, 3.0, 0.2)
+	collider.shape = shape
+	wall.add_child(collider)
+	wall.position = Vector3(0.0, 1.5, -0.54)
+	add_child_autofree(wall)
+	rig.set_first_person(true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for frame in 10:
+		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	var lowered := rig.fp_right_pivot.position.y
+	camera.rotation.y = PI
+	for frame in 10:
+		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	assert_gt(rig.fp_right_pivot.position.y, lowered + 0.07)
 
 func test_lantern_hangs_from_the_hand_through_an_attack() -> void:
 	for frame in 13:
@@ -111,6 +138,34 @@ func test_sack_follows_the_carried_gnome_when_the_knight_turns() -> void:
 	assert_almost_eq(rig.sack_mesh.global_position, anchor, Vector3.ONE * 0.01)
 	assert_true(rig.sling.global_transform.is_finite())
 
+func test_sack_tracks_the_seated_gnome_between_movement_updates() -> void:
+	var gnome := Node3D.new()
+	gnome.name = "45"
+	add_child_autofree(gnome)
+	player.carried_victim_id = 45
+	rig.set_carrying_gnome(true)
+	rig.animate(1.0 / 60.0, 0.0, &"attack", 0.0)
+	assert_eq(rig.sack_mesh.position, KnightRig.SACK_ANCHOR)
+	gnome.global_position = rig.to_global(KnightRig.SACK_ANCHOR)
+	player.position.z -= 0.11
+	rig.animate(1.0 / 60.0, 6.5, &"run", 0.0)
+	assert_almost_eq(rig.sack_mesh.global_position, gnome.global_position, Vector3.ONE * 0.001)
+	assert_eq(gnome.global_position, KnightRig.SACK_ANCHOR)
+
+func test_a_grab_takes_the_weight_instead_of_slashing_after_the_catch() -> void:
+	var slashed := false
+	var deepest := INF
+	for frame in 26:
+		rig.set_carrying_gnome(true, frame / 30.0)
+		rig.animate(1.0 / 60.0, 0.0, &"attack", frame / 25.0)
+		slashed = slashed or rig.current_anim_name == &"Sword_Attack"
+		deepest = minf(deepest, rig.skeleton.get_bone_global_pose(rig.head).origin.y)
+	assert_false(slashed)
+	assert_gt(rig.skeleton.get_bone_global_pose(rig.head).origin.y, deepest + 0.04)
+	rig.animate(0.20, 0.0, &"idle", 0.0)
+	rig.animate(1.0 / 60.0, 0.0, &"attack", 0.0)
+	assert_eq(rig.current_anim_name, &"Sword_Attack")
+
 func test_stooping_keeps_the_lamp_above_the_floor() -> void:
 	for frame in 30:
 		rig.animate(1.0 / 60.0, 0.0, &"stoop", frame * 0.04)
@@ -138,3 +193,50 @@ func test_powers_use_distinct_poses() -> void:
 			rig.animate(1.0 / 60.0, 10.5 if action == &"smash" else 0.0, action, frame / 51.0)
 		assert_false(poses.has(rig.current_anim_name))
 		poses.append(rig.current_anim_name)
+
+func test_boot_contact_tracks_the_cellar_ramp() -> void:
+	var ramp := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var surface := BoxShape3D.new()
+	surface.size = Vector3(8.0, 0.2, 8.0)
+	shape.shape = surface
+	shape.position.y = -0.1
+	ramp.add_child(shape)
+	ramp.rotation.x = -0.71883
+	add_child_autofree(ramp)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var minimum := INF
+	var contacts := 0
+	for frame in 64:
+		rig.animate(1.0 / 60.0, 5.2, &"run", frame / 60.0)
+		var lower := INF
+		for toe: int in [rig.left_toe, rig.right_toe]:
+			var ball := rig.skeleton.get_bone_global_pose(toe)
+			lower = minf(lower, rig.skeleton.to_global(ball.origin).dot(ramp.global_basis.y))
+		minimum = minf(minimum, lower)
+		if lower < 0.05:
+			contacts += 1
+	assert_gte(minimum, -0.01)
+	assert_gt(contacts, 12)
+
+func test_lantern_wire_runs_across_the_knuckles() -> void:
+	var alignment := 1.0
+	for frame in 42:
+		rig.animate(1.0 / 60.0, 6.5, &"run", frame / 60.0)
+		var hand := rig.skeleton.get_bone_global_pose(rig.lantern_hand)
+		var handle := rig.lantern_pivot.basis.x
+		alignment = minf(alignment, absf(handle.dot(hand.basis.z)))
+	assert_gt(alignment, 0.95)
+
+func test_carrying_does_not_accumulate_skeleton_offsets() -> void:
+	rig.set_carrying_gnome(true, 0.6)
+	var lowest := INF
+	var scale_error := 0.0
+	for frame in 900:
+		rig.animate(1.0 / 60.0, 4.47, &"run", frame / 60.0)
+		var head := rig.skeleton.get_bone_global_pose(rig.head)
+		lowest = minf(lowest, head.origin.y)
+		scale_error = maxf(scale_error, absf(head.basis.determinant() - 1.0))
+	assert_gt(lowest, 1.1)
+	assert_lt(scale_error, 0.001)

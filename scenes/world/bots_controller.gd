@@ -7,6 +7,7 @@ const THINK_INTERVAL := 0.1
 const KNIGHT_CHASE_RADIUS := 22.0
 const KNIGHT_ATTACK_RADIUS := 2.4
 const GNOME_FLEE_RADIUS := 7.0
+const BAG_DROP_DISTANCE := 1.1
 
 enum InputFlag {
 	SPRINT = 1,
@@ -123,7 +124,8 @@ func _drive_gnome(bot: Player, memory: Memory, knights: Array[Player], gnomes: A
 					ally = candidate
 			_steer(bot, memory, &"follow", ally.global_position, 0, 3.5)
 		else:
-			_steer(bot, memory, bot.actor_state, position, InputFlag.POWER if bot.actor_state == &"carried" else 0)
+			var wriggle := bot.actor_state == &"carried" and _can_wriggle(bot, knights)
+			_steer(bot, memory, bot.actor_state, position, InputFlag.POWER if wriggle else 0)
 		return
 
 	var threat: Player
@@ -205,6 +207,17 @@ func _drive_gnome(bot: Player, memory: Memory, knights: Array[Player], gnomes: A
 		return
 	var goal: Vector3 = BazaarLayout.SUNSTONES[memory.stone]["pos"]
 	_work(bot, memory, &"charge", goal, 2.65, danger_range < 12.0)
+
+func _can_wriggle(bot: Player, knights: Array[Player]) -> bool:
+	for knight in knights:
+		if knight.carried_victim_id != bot.peer_id or knight.wriggle_sway_strength < 0.8:
+			continue
+		var behind := Vector3(sin(knight.body_yaw), 0.0, cos(knight.body_yaw))
+		var drop := PhysicsPointQueryParameters3D.new()
+		drop.position = knight.global_position + behind * BAG_DROP_DISTANCE + Vector3.UP * Player.GNOME_RADIUS
+		drop.collision_mask = 1
+		return bot.get_world_3d().direct_space_state.intersect_point(drop, 1).is_empty()
+	return true
 
 func _work(bot: Player, memory: Memory, action: StringName, goal: Vector3, reach: float, sneak: bool = false) -> void:
 	var position := bot.global_position

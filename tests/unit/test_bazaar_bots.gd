@@ -152,6 +152,21 @@ func test_nearby_gnome_can_untie_a_moving_carrier() -> void:
 	assert_true(_ally._bot_power)
 	assert_eq(_controller._bot_memory[_knight.peer_id].goal, BazaarLayout.PEN_POS)
 
+func test_last_wriggle_waits_until_clear_of_the_north_stair_wall() -> void:
+	_knight.position = Vector3(0.692, -0.634, 2.884)
+	_knight.body_yaw = -3.358
+	_gnome.set_actor_state(&"carried")
+	_knight.set_carrying_victim(_gnome.peer_id, 0.45)
+	_controller.step_bots(0.2, [_knight, _gnome], {})
+	assert_true(_gnome._bot_power)
+	_gnome._clear_bot_latches()
+	_knight.set_carrying_victim(_gnome.peer_id, 0.9)
+	_controller.step_bots(0.2, [_knight, _gnome], {})
+	assert_false(_gnome._bot_power)
+	_knight.position = Vector3(0.4, -1.7, 4.1)
+	_controller.step_bots(0.2, [_knight, _gnome], {})
+	assert_true(_gnome._bot_power)
+
 func test_cage_rescue_keeps_one_worker_on_the_ritual() -> void:
 	var prisoner := _actor(9004, false)
 	prisoner.set_actor_state(&"caged")

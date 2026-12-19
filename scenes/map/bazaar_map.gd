@@ -16,7 +16,8 @@ const Q_PROPS := "res://assets/quaternius/props/"
 const Q_NATURE := "res://assets/quaternius/nature/"
 const Q_CUSTOM := "res://assets/quaternius/custom/"
 
-var _materials: Dictionary = {}
+static var _materials: Dictionary = {}
+var _surface_maps: Dictionary[String, Texture2D] = {}
 var _sunstone_entries: Array[Dictionary] = []
 var _burrow_visual: Dictionary = {}
 var _flicker_lights: Array[Dictionary] = []
@@ -129,21 +130,23 @@ func set_burrow_open(open_flag: bool) -> void:
 	burrow_light.omni_range = 24.0 if open_flag else 13.0
 
 func _init_materials() -> void:
-	_materials["cobble_plaza"] = _make_quaternius_mat("T_UnevenBrick", Color(0.62, 0.67, 0.78), 0.88, 0.04, 0.28)
-	_materials["stone_wall"] = _make_quaternius_mat("T_Brick", Color(0.66, 0.70, 0.80), 0.86, 0.05, 0.25)
-	_materials["stone_dark"] = _make_quaternius_mat("T_Brick", Color(0.42, 0.46, 0.56), 0.88, 0.08, 0.26)
-	_materials["stone_trim"] = _make_quaternius_mat("T_RockTrim", Color(0.76, 0.78, 0.85), 0.82, 0.06, 0.30)
-	_materials["plaster_wall"] = _make_quaternius_mat("T_Plaster", Color(0.84, 0.80, 0.72), 0.90, 0.02, 0.30)
-	_materials["cellar_stone"] = _make_quaternius_mat("T_UnevenBrick", Color(0.50, 0.50, 0.62), 0.92, 0.05, 0.30)
-	_materials["cellar_floor"] = _make_quaternius_mat("T_UnevenBrick", Color(0.44, 0.46, 0.56), 0.90, 0.06, 0.32)
-	_materials["oak_dark"] = _make_quaternius_mat("T_WoodTrim", Color(0.48, 0.36, 0.26), 0.82, 0.04, 0.32)
-	_materials["oak_warm"] = _make_quaternius_mat("T_WoodTrim", Color(0.72, 0.56, 0.40), 0.78, 0.04, 0.34)
-	_materials["oak_plank"] = _make_quaternius_mat("T_WoodTrim", Color(0.62, 0.48, 0.34), 0.82, 0.03, 0.34)
-	_materials["banquet_floor"] = _make_quaternius_mat("T_WoodTrim", Color(0.58, 0.44, 0.32), 0.74, 0.06, 0.28)
-	_materials["kitchen_tile"] = _make_quaternius_mat("T_UnevenBrick", Color(0.68, 0.64, 0.58), 0.84, 0.04, 0.38)
-	_materials["forge_floor"] = _make_quaternius_mat("T_UnevenBrick", Color(0.44, 0.40, 0.44), 0.88, 0.14, 0.34)
-	_materials["slate_roof"] = _make_quaternius_mat("T_RoundTiles", Color(0.36, 0.45, 0.66), 0.78, 0.10, 0.28)
-	_materials["iron_dark"] = _make_mat(Color(0.16, 0.18, 0.22), 0.40, 0.85)
+	if not _materials.is_empty():
+		return
+	_materials["cobble_plaza"] = _make_quaternius_mat("T_UnevenBrick", Color("a8b7c9"), 0.71, 0.38)
+	_materials["stone_wall"] = _make_quaternius_mat("T_Brick", Color("b6bfd5"), 0.87, 0.26)
+	_materials["stone_dark"] = _make_quaternius_mat("T_Brick", Color("808fa8"), 0.85, 0.26)
+	_materials["stone_trim"] = _make_quaternius_mat("T_Brick", Color("c0cadb"), 0.75, 0.34)
+	_materials["plaster_wall"] = _make_quaternius_mat("T_Plaster", Color("d8cfb9"), 0.93, 0.25)
+	_materials["cellar_stone"] = _make_quaternius_mat("T_Brick", Color("93a1bc"), 0.84, 0.30)
+	_materials["cellar_floor"] = _make_quaternius_mat("T_UnevenBrick", Color("9baabc"), 0.70, 0.40)
+	_materials["oak_dark"] = _make_quaternius_mat("T_WoodTrim", Color("856950"), 0.86, 0.30)
+	_materials["oak_warm"] = _make_quaternius_mat("T_WoodTrim", Color("dab28b"), 0.72, 0.34)
+	_materials["oak_plank"] = _make_quaternius_mat("T_WoodTrim", Color("b48f74"), 0.80, 0.32)
+	_materials["banquet_floor"] = _make_quaternius_mat("T_WoodTrim", Color("b79f8d"), 0.67, 0.31)
+	_materials["kitchen_tile"] = _make_quaternius_mat("T_Brick", Color("c0b9a6"), 0.77, 0.42)
+	_materials["forge_floor"] = _make_quaternius_mat("T_UnevenBrick", Color("8b8492"), 0.86, 0.34)
+	_materials["slate_roof"] = _make_quaternius_mat("T_RoundTiles", Color("6177ad"), 0.77, 0.28)
+	_materials["iron_dark"] = _make_mat(Color("536378"), 0.50, 0.60)
 	_materials["brass_gold"] = _make_mat(Color(0.82, 0.64, 0.26), 0.32, 0.88)
 	_materials["awning_crimson"] = _make_tex_mat(Q_CUSTOM + "awning_crimson.png", Color.WHITE, 0.86, 0.0, Vector3(1.0, 1.0, 1.0))
 	_materials["awning_saffron"] = _make_tex_mat(Q_CUSTOM + "awning_saffron.png", Color.WHITE, 0.86, 0.0, Vector3(1.0, 1.0, 1.0))
@@ -154,7 +157,7 @@ func _init_materials() -> void:
 	_materials["curtain_plum"] = _make_mat(Color(0.40, 0.16, 0.46), 0.90, 0.0)
 	_materials["rope_hemp"] = _make_mat(Color(0.62, 0.52, 0.34), 0.94, 0.0)
 	_materials["leather_brown"] = _make_mat(Color(0.36, 0.22, 0.14), 0.78, 0.05)
-	_materials["root_bark"] = _make_quaternius_mat("T_WoodTrim", Color(0.42, 0.32, 0.24), 0.94, 0.02, 0.42)
+	_materials["root_bark"] = _make_quaternius_mat("T_WoodTrim", Color("705444"), 0.94, 0.42)
 	_materials["moss_green"] = _make_mat(Color(0.16, 0.32, 0.22), 0.94, 0.0)
 	_materials["carpet_royal"] = _make_tex_mat(Q_CUSTOM + "royal_carpet.png", Color.WHITE, 0.88, 0.0, Vector3(3.0, 1.0, 1.0))
 	_materials["ember_glow"] = _make_emissive_mat(Color(1.0, 0.44, 0.12), Color(1.0, 0.46, 0.14), 3.0)
@@ -165,27 +168,37 @@ func _init_materials() -> void:
 	_materials["crimson_glow"] = _make_emissive_mat(Color(0.90, 0.16, 0.22), Color(0.94, 0.16, 0.20), 1.4)
 	_materials["pine_foliage"] = _make_mat(Color(0.08, 0.22, 0.18), 0.88, 0.0)
 	_materials["pine_trunk"] = _make_mat(Color(0.22, 0.16, 0.11), 0.92, 0.0)
+	var sky_material := ShaderMaterial.new()
+	sky_material.shader = preload("res://scenes/map/bazaar_sky.gdshader")
+	sky_material.set_shader_parameter("panorama", preload("res://assets/textures/moonlit_castle_sky.exr"))
+	sky_material.set_shader_parameter("mist", _surface_texture(Q_VILLAGE + "T_Plaster_BaseColor.png"))
+	_materials["sky"] = sky_material
 
-func _make_quaternius_mat(tex_prefix: String, tint: Color, roughness: float, metallic: float, triplanar_scale: float) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	mat.roughness = roughness
-	mat.metallic = metallic
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3(triplanar_scale, triplanar_scale, triplanar_scale)
+func _surface_texture(path: String) -> Texture2D:
+	if not _surface_maps.has(path):
+		var source := load(path) as Texture2D
+		var image := source.get_image()
+		if not image.has_mipmaps():
+			image.shrink_x2()
+			image.generate_mipmaps(path.ends_with("_Normal.png"))
+			source = ImageTexture.create_from_image(image)
+		_surface_maps[path] = source
+	return _surface_maps[path]
+
+func _make_quaternius_mat(tex_prefix: String, tint: Color, roughness: float, tiles_per_meter: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scenes/map/bazaar_surface.gdshader")
 	var base_path := Q_VILLAGE + tex_prefix
-	var albedo_path := base_path + "_BaseColor.png"
-	var normal_path := base_path + "_Normal.png"
-	var rough_path := base_path + "_Roughness.png"
-	if ResourceLoader.exists(albedo_path):
-		mat.albedo_texture = load(albedo_path)
-	if ResourceLoader.exists(normal_path):
-		mat.normal_enabled = true
-		mat.normal_texture = load(normal_path)
-		mat.normal_scale = 0.88
-	if ResourceLoader.exists(rough_path):
-		mat.roughness_texture = load(rough_path)
+	var plaster := tex_prefix == "T_Plaster"
+	mat.set_shader_parameter("pigment", _surface_texture(base_path + "_BaseColor.png"))
+	mat.set_shader_parameter("relief", _surface_texture(base_path + "_Normal.png"))
+	mat.set_shader_parameter("finish", _surface_texture(base_path + ("_ORM.png" if plaster else "_Roughness.png")))
+	mat.set_shader_parameter("weathering", _surface_texture(Q_VILLAGE + "T_Plaster_BaseColor.png"))
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("tiles_per_meter", tiles_per_meter)
+	mat.set_shader_parameter("roughness", roughness)
+	mat.set_shader_parameter("timber", tex_prefix == "T_WoodTrim")
+	mat.set_shader_parameter("plaster", plaster)
 	return mat
 
 func _make_tex_mat(albedo_path: String, tint: Color, roughness: float, metallic: float, uv_scale: Vector3) -> StandardMaterial3D:
@@ -219,25 +232,13 @@ func _build_environment() -> void:
 	world_env.name = "MoonlitEnvironment"
 	var env := Environment.new()
 	var sky := Sky.new()
-	var sky_hdr_path := "res://assets/textures/moonlit_castle_sky.exr"
-	if ResourceLoader.exists(sky_hdr_path):
-		var pano_mat := PanoramaSkyMaterial.new()
-		pano_mat.panorama = load(sky_hdr_path)
-		pano_mat.energy_multiplier = 0.15
-		sky.sky_material = pano_mat
-	else:
-		var sky_mat := ProceduralSkyMaterial.new()
-		sky_mat.sky_top_color = Color(0.015, 0.025, 0.08)
-		sky_mat.sky_horizon_color = Color(0.05, 0.08, 0.18)
-		sky_mat.ground_bottom_color = Color(0.01, 0.02, 0.04)
-		sky_mat.ground_horizon_color = Color(0.03, 0.05, 0.11)
-		sky.sky_material = sky_mat
+	sky.sky_material = _materials["sky"]
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("8ba7cd")
-	env.ambient_light_energy = 0.48
+	env.ambient_light_energy = 0.52
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ssao_enabled = true
 	env.ssao_radius = 0.75
@@ -1058,9 +1059,16 @@ func _build_landmarks_lighting() -> void:
 		{"name": "KitchenSpiceLantern", "pos": Vector3(-13.5, 3.8, -19.0), "color": amber, "energy": 6.0, "range": 8.0, "fixture": true},
 		{"name": "HearthEmberLight", "pos": Vector3(-5.8, 1.8, -14.5), "color": fire_orange, "energy": 6.4, "range": 7.0, "fixture": false},
 		{"name": "HearthKitchenGlow", "pos": Vector3(-8.4, 1.8, -14.5), "color": fire_orange, "energy": 4.8, "range": 6.0, "fixture": false},
-		{"name": "BanquetChandelierW", "pos": Vector3(-0.5, 4.85, -14.5), "color": warm_gold, "energy": 8.0, "range": 10.0, "fixture": false},
-		{"name": "BanquetChandelierMid", "pos": Vector3(5.5, 4.85, -14.5), "color": warm_gold, "energy": 10.0, "range": 11.0, "fixture": false},
-		{"name": "BanquetChandelierE", "pos": Vector3(11.5, 4.85, -14.5), "color": warm_gold, "energy": 8.0, "range": 10.0, "fixture": false},
+		{"name": "BanquetChandelierW", "pos": Vector3(-0.5, 3.95, -14.5), "color": warm_gold, "energy": 7.5, "range": 10.0, "fixture": false},
+		{"name": "BanquetChandelierMid", "pos": Vector3(5.5, 3.95, -14.5), "color": warm_gold, "energy": 9.0, "range": 11.0, "fixture": false},
+		{"name": "BanquetChandelierE", "pos": Vector3(11.5, 3.95, -14.5), "color": warm_gold, "energy": 7.5, "range": 10.0, "fixture": false},
+		{"name": "BanquetCandleNW", "pos": Vector3(0.4, 1.86, -17.5), "color": amber, "energy": 1.3, "range": 3.4, "fixture": false},
+		{"name": "BanquetCandleNE", "pos": Vector3(8.6, 1.86, -17.5), "color": amber, "energy": 1.3, "range": 3.4, "fixture": false},
+		{"name": "BanquetCandleSW", "pos": Vector3(0.4, 1.86, -11.5), "color": amber, "energy": 1.3, "range": 3.4, "fixture": false},
+		{"name": "BanquetCandleSE", "pos": Vector3(8.6, 1.86, -11.5), "color": amber, "energy": 1.3, "range": 3.4, "fixture": false},
+		{"name": "BanquetTorchW", "pos": Vector3(1.3, 3.68, -23.02), "color": fire_orange, "energy": 3.0, "range": 5.0, "fixture": false},
+		{"name": "BanquetTorchMid", "pos": Vector3(7.3, 3.68, -23.02), "color": fire_orange, "energy": 3.0, "range": 5.0, "fixture": false},
+		{"name": "BanquetTorchE", "pos": Vector3(13.3, 3.68, -23.02), "color": fire_orange, "energy": 3.0, "range": 5.0, "fixture": false},
 		{"name": "BanquetGalleryNorthW", "pos": Vector3(2.0, 6.2, -20.8), "color": amber, "energy": 4.2, "range": 7.0, "fixture": true},
 		{"name": "BanquetGalleryLantern", "pos": Vector3(12.5, 6.2, -20.5), "color": Color(0.50, 0.86, 1.0), "energy": 3.2, "range": 6.0, "fixture": true},
 		{"name": "ForgeHearthGlow", "pos": Vector3(26.4, 2.2, -13.0), "color": fire_orange, "energy": 9.0, "range": 8.5, "fixture": false},
@@ -1075,6 +1083,7 @@ func _build_landmarks_lighting() -> void:
 		{"name": "ClockBrazierLightSE", "pos": Vector3(3.65, 1.85, 12.65), "color": fire_orange, "energy": 5.6, "range": 6.5, "fixture": false},
 		{"name": "ClockFountainGlow", "pos": Vector3(0.0, 0.75, 9.0), "color": fountain_cyan, "energy": 3.4, "range": 6.0, "fixture": false},
 		{"name": "WestMarketLantern", "pos": Vector3(-21.0, 3.6, 6.5), "color": amber, "energy": 6.4, "range": 8.0, "fixture": true},
+		{"name": "SpiceStallLantern", "pos": Vector3(-25.45, 1.94, 16.35), "color": warm_gold, "energy": 4.5, "range": 6.8, "fixture": false},
 		{"name": "SouthGateLanternW", "pos": Vector3(-12.0, 2.9, 27.1), "color": amber, "energy": 5.4, "range": 8.5, "fixture": true},
 		{"name": "SouthGateLanternE", "pos": Vector3(12.0, 2.9, 27.1), "color": amber, "energy": 5.4, "range": 8.5, "fixture": true},
 		{"name": "BattlementNorthTorch", "pos": Vector3(23.0, 5.85, 0.0), "color": amber, "energy": 4.8, "range": 7.0, "fixture": true},
@@ -1082,7 +1091,7 @@ func _build_landmarks_lighting() -> void:
 		{"name": "CellarWineLantern", "pos": Vector3(-12.0, -1.35, 14.0), "color": amber, "energy": 4.8, "range": 8.0, "fixture": true},
 		{"name": "CellarMouseLantern", "pos": Vector3(-9.5, -1.35, 9.5), "color": warm_gold, "energy": 3.8, "range": 6.5, "fixture": true},
 		{"name": "CellarEastLantern", "pos": Vector3(7.0, -1.35, 12.0), "color": amber, "energy": 5.4, "range": 9.0, "fixture": true},
-		{"name": "CellarUnderpassLantern", "pos": Vector3(-12.5, -1.35, -7.0), "color": amber, "energy": 6.0, "range": 9.5, "fixture": true},
+		{"name": "CellarUnderpassLantern", "pos": Vector3(-13.1, -1.3, -5.3), "color": amber, "energy": 5.2, "range": 9.0, "fixture": true},
 		{"name": "PenCrimsonBeacon", "pos": BazaarLayout.PEN_POS + Vector3(0.0, 2.1, 0.0), "color": crimson, "energy": 3.0, "range": 6.0, "fixture": false},
 	]
 	for light_idx in lantern_points.size():
@@ -1349,7 +1358,7 @@ func _subtract_holes(base_rect: Rect2, holes: Array[Rect2]) -> Array[Rect2]:
 		pieces = next_pieces
 	return pieces
 
-func _add_walkable_stairs(parent: Node3D, stair_name: String, start_pos: Vector3, end_pos: Vector3, width: float, step_count: int, mat: StandardMaterial3D) -> void:
+func _add_walkable_stairs(parent: Node3D, stair_name: String, start_pos: Vector3, end_pos: Vector3, width: float, step_count: int, mat: Material) -> void:
 	_add_ramp_collider(parent, "%s_Ramp" % stair_name, start_pos, end_pos, width, 0.24, mat, false)
 	var delta := end_pos - start_pos
 	var flat_delta := Vector3(delta.x, 0.0, delta.z)
@@ -1363,7 +1372,7 @@ func _add_walkable_stairs(parent: Node3D, stair_name: String, start_pos: Vector3
 		var visual_box := _add_visual_box(parent, "%s_Step_%d" % [stair_name, step_idx], step_pos - Vector3(0.0, step_rise * 0.5 + 0.02, 0.0), Vector3(width, step_rise + 0.06, step_depth + 0.06), mat)
 		visual_box.rotation.y = yaw
 
-func _add_ramp_collider(parent: Node3D, ramp_name: String, start_pos: Vector3, end_pos: Vector3, width: float, thickness: float, mat: StandardMaterial3D, with_mesh: bool) -> StaticBody3D:
+func _add_ramp_collider(parent: Node3D, ramp_name: String, start_pos: Vector3, end_pos: Vector3, width: float, thickness: float, mat: Material, with_mesh: bool) -> StaticBody3D:
 	var delta := end_pos - start_pos
 	var ramp_len := delta.length()
 	var forward_dir := delta.normalized()
@@ -1390,7 +1399,7 @@ func _add_ramp_collider(parent: Node3D, ramp_name: String, start_pos: Vector3, e
 	parent.add_child(body)
 	return body
 
-func _add_static_box(parent: Node3D, node_name: String, center: Vector3, size: Vector3, mat: StandardMaterial3D, with_mesh: bool = true) -> StaticBody3D:
+func _add_static_box(parent: Node3D, node_name: String, center: Vector3, size: Vector3, mat: Material, with_mesh: bool = true) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = node_name
 	body.position = center
@@ -1409,7 +1418,7 @@ func _add_static_box(parent: Node3D, node_name: String, center: Vector3, size: V
 	parent.add_child(body)
 	return body
 
-func _add_visual_box(parent: Node3D, node_name: String, center: Vector3, size: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
+func _add_visual_box(parent: Node3D, node_name: String, center: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = node_name
 	mesh_inst.position = center
@@ -1420,7 +1429,7 @@ func _add_visual_box(parent: Node3D, node_name: String, center: Vector3, size: V
 	parent.add_child(mesh_inst)
 	return mesh_inst
 
-func _add_visual_cylinder(parent: Node3D, node_name: String, center: Vector3, top_radius: float, bottom_radius: float, height: float, mat: StandardMaterial3D) -> MeshInstance3D:
+func _add_visual_cylinder(parent: Node3D, node_name: String, center: Vector3, top_radius: float, bottom_radius: float, height: float, mat: Material) -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	mesh_inst.name = node_name
 	mesh_inst.position = center

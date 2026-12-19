@@ -493,6 +493,7 @@ func _reset_match_runtime_state() -> void:
 		for stone_index in range(BazaarLayout.SUNSTONES.size()):
 			bazaar_map.update_sunstone_visual(stone_index, 0.0, false)
 	if match_hud != null:
+		match_hud.clear_round_messages()
 		match_hud.set_skill_check(false, 0.0, 0.4, 0.6, 0.45, 0.5)
 
 func _step_authoritative_match(delta: float) -> void:

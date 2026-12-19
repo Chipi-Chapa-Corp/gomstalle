@@ -485,7 +485,16 @@ func _set_lobby_balance(players: int, total: int, hunters: int) -> void:
 	_lobby_status_label.text = layout + "\n" + roster + ("" if host else "\nОжидание хоста…")
 
 func hide_lobby_panel() -> void:
+	_lobby_perk_picker.cancel_replacement()
 	_lobby_overlay.visible = false
+
+func clear_round_messages() -> void:
+	for entry in _toast_entries:
+		var toast: Control = entry["node"]
+		toast.visible = false
+		toast.queue_free()
+	_toast_entries.clear()
+	set_prompt("")
 
 func show_pause_menu(resume_cb: Callable, lobby_cb: Callable, menu_cb: Callable) -> void:
 	_pause_resume_cb = resume_cb

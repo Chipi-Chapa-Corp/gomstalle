@@ -88,6 +88,9 @@ func _exit_tree() -> void:
 func set_host_controls_enabled(enabled: bool) -> void:
 	host_controls_enabled = enabled
 
+func cancel_replacement() -> void:
+	_replacement_slot = -1
+
 func refresh_state() -> void:
 	_refresh_choice_group(_role_buttons, GameState.local_role_preference)
 	_refresh_choice_group(_archetype_buttons, GameState.local_knight_archetype)

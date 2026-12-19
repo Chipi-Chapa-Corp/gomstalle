@@ -118,3 +118,21 @@ func test_menu_explains_the_current_role_and_live_match_at_small_size() -> void:
 					assert_true(bounds.encloses(item.get_global_rect()), str(item.get_global_rect()))
 			hud.hide_pause_menu()
 	GameState.solo_practice_mode = original_practice
+
+func test_roster_refresh_keeps_a_pending_slot_but_start_cancels_it() -> void:
+	var hud := MatchHud.new()
+	add_child_autofree(hud)
+	hud.show_lobby_panel(true, _roster(2), Callable(), Callable())
+	var picker := hud._lobby_perk_picker
+	var original := GameState.local_gnome_perks.duplicate()
+	picker._perk_cards[original[0]].pressed.emit()
+	hud.show_lobby_panel(true, _roster(3), Callable(), Callable())
+	assert_eq(picker._replacement_slot, 0)
+	hud.hide_lobby_panel()
+	hud.push_toast("Побег!")
+	hud.clear_round_messages()
+	hud.show_lobby_panel(true, _roster(3), Callable(), Callable())
+	assert_eq(picker._replacement_slot, -1)
+	assert_eq(original, GameState.local_gnome_perks)
+	assert_true(hud._toast_entries.is_empty())
+	await wait_process_frames(2)

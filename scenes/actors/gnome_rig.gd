@@ -39,16 +39,19 @@ var rig_clock: float = 0.0
 var _feet: Array[GnomeFoot] = []
 var _last_position: Vector3
 var _airborne := false
-var _falling := false
+var _body: CharacterBody3D
+var _level_time := 0.0
 var _landing := 0.0
 var _action: StringName
 var _action_time := 0.0
 var _upper_arm: int
 var _lower_arm: int
+var _hand: int
 var _arm_weight := 0.0
 var _wing_phase := 0.0
 
 func _ready() -> void:
+	_body = get_parent().get_parent() as CharacterBody3D
 	_last_position = global_position
 	if not is_built:
 		setup(current_hat_index)
@@ -95,7 +98,7 @@ func set_spirit_mode(is_spirit: bool) -> void:
 	if is_spirit:
 		crouched_state = false
 		_airborne = false
-		_falling = false
+		_level_time = 0.0
 	if not is_built:
 		return
 	physical_root.visible = not is_spirit
@@ -141,18 +144,7 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	if sitting:
 		crouched_state = false
 	var crouching := crouched_state or action == &"crouch"
-	var vertical_speed := travel.y / maxf(delta, 0.001)
-	if sitting or travel.length_squared() > 1.0:
-		_airborne = false
-		_falling = false
-	elif absf(vertical_speed) > 1.2:
-		_airborne = true
-		_falling = vertical_speed < 0.0
-	elif _falling and absf(vertical_speed) < 0.15:
-		_airborne = false
-		_falling = false
-		_landing = 1.0
-	_landing *= exp(-delta * 15.0)
+	_update_airborne(delta, travel, sitting)
 
 	var clip := &"Idle"
 	var rate := 1.0
@@ -216,9 +208,29 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	model_root.rotation.x = lerpf(model_root.rotation.x, target_rotation.x, blend_weight)
 	model_root.rotation.z = lerpf(model_root.rotation.z, target_rotation.z, blend_weight)
 	if stride > 0.0:
+		var normal := _body.get_floor_normal() if _body and _body.is_on_floor() else Vector3.UP
+		var ground := Plane(normal, global_position)
 		for foot in _feet:
-			foot.step(delta, global_position.y)
+			foot.step(delta, ground)
 	_animate_arms(action, blend_weight)
+
+func _update_airborne(delta: float, travel: Vector3, sitting: bool) -> void:
+	if sitting or travel.length_squared() > 1.0:
+		_airborne = false
+		_landing = 0.0
+		_level_time = 0.0
+		return
+	var was_airborne := _airborne
+	if _body and _body.is_multiplayer_authority():
+		_airborne = not _body.is_on_floor()
+	else:
+		var vertical := absf(travel.y)
+		_level_time = _level_time + delta if vertical < delta * 0.18 else 0.0
+		if vertical > 2.0 * delta and vertical > Vector2(travel.x, travel.z).length() * 0.8:
+			_airborne = true
+		elif _level_time > 0.05:
+			_airborne = false
+	_landing = 1.0 if was_airborne and not _airborne else _landing * exp(-delta * 15.0)
 
 func _animate_arms(action: StringName, blend_weight: float) -> void:
 	var holding := held_visuals.has(current_held_item)
@@ -242,12 +254,15 @@ func _animate_arms(action: StringName, blend_weight: float) -> void:
 		lower = Vector3(0.48, 0.96, 0.12)
 	_aim_arm(_upper_arm, upper, _arm_weight * 0.85)
 	_aim_arm(_lower_arm, lower, _arm_weight)
+	if holding:
+		var grip := Vector3(-0.26, 0.96, 0.8 if reach else 0.32)
+		_aim_arm(_hand, grip, _arm_weight, Vector3.BACK)
 
-func _aim_arm(bone: int, direction: Vector3, weight: float) -> void:
+func _aim_arm(bone: int, direction: Vector3, weight: float, axis: Vector3 = Vector3.UP) -> void:
 	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone))
 	var pose := skeleton.get_bone_pose_rotation(bone)
 	var target := (parent.basis.inverse() * direction).normalized()
-	var rotate := Quaternion((pose * Vector3.UP).normalized(), target)
+	var rotate := Quaternion((pose * axis).normalized(), target)
 	skeleton.set_bone_pose_rotation(bone, pose.slerp(rotate * pose, weight))
 
 func _animate_spirit(delta: float, blend_weight: float, speed_ratio: float) -> void:
@@ -284,6 +299,7 @@ func _build_physical_body() -> void:
 	_feet = [GnomeFoot.new(skeleton, "l"), GnomeFoot.new(skeleton, "r")]
 	_upper_arm = skeleton.find_bone("upperarm_r")
 	_lower_arm = skeleton.find_bone("lowerarm_r")
+	_hand = skeleton.find_bone("hand_r")
 
 	var hand_attach := BoneAttachment3D.new()
 	hand_attach.name = "RightHandAttachment"

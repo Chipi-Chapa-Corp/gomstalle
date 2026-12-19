@@ -76,8 +76,8 @@ func test_an_airborne_gnome_lands_and_teleports_without_a_second_jump() -> void:
 	rig.animate(1.0 / 60.0, 3.8, &"run", 0.0)
 	assert_eq(rig.current_anim_name, &"Jump")
 	rig.position.y -= 0.08
-	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
-	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	for tick in 6:
+		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
 	assert_eq(rig.current_anim_name, &"Idle")
 	rig.position.y = -3.5
 	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
@@ -96,3 +96,31 @@ func test_spirit_hides_the_entire_physical_rig_and_preserves_aura_timing() -> vo
 	assert_false(rig.aura_shell.is_visible_in_tree())
 	rig.set_spirit_mode(false)
 	assert_true(rig.physical_root.is_visible_in_tree())
+
+func test_walking_up_a_ramp_and_settling_does_not_leave_the_jump_pose_active() -> void:
+	for tick in 15:
+		rig.position += Vector3(0.06, 0.04, 0.0)
+		rig.animate(1.0 / 60.0, 3.8, &"run", 0.0)
+	assert_eq(rig.current_anim_name, &"Jog_Fwd")
+	rig.position.y += 0.08
+	rig.animate(1.0 / 60.0, 3.8, &"run", 0.0)
+	assert_eq(rig.current_anim_name, &"Jump")
+	for tick in 6:
+		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	assert_eq(rig.current_anim_name, &"Idle")
+
+func test_crouching_keeps_all_five_crowns_below_the_crawl_opening() -> void:
+	rig.set_crouched(true)
+	for tick in 36:
+		rig.animate(1.0 / 60.0, 2.5, &"crouch", 0.0)
+	var trim: MeshInstance3D = rig.skeleton.get_node("Gnome_HatTrim")
+	var head := rig.skeleton.find_bone("Head")
+	var pose := rig.skeleton.global_transform * rig.skeleton.get_bone_global_pose(head)
+	for option in PerkPicker.HAT_OPTIONS:
+		rig.set_hat_color(option["id"])
+		var surface := trim.mesh.surface_get_arrays(0)
+		var bind := pose * trim.skin.get_bind_pose(surface[Mesh.ARRAY_BONES][0])
+		var height := 0.0
+		for point: Vector3 in surface[Mesh.ARRAY_VERTEX]:
+			height = maxf(height, (bind * point).y)
+		assert_between(height, 0.35, BazaarLayout.GNOME_CROUCH_HEIGHT)

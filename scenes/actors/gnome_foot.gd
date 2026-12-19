@@ -27,21 +27,23 @@ func release() -> void:
 	_planted = false
 	_offset = Vector3.ZERO
 
-func step(delta: float, floor_height: float) -> void:
+func step(delta: float, ground: Plane) -> void:
 	var world := _skeleton.global_transform
 	var foot := _skeleton.get_bone_global_pose(_foot)
 	var heel := world * (foot * _heel_point)
 	var toe := world * (_skeleton.get_bone_global_pose(_ball) * _toe_point)
-	var height := minf(heel.y, toe.y) - floor_height
+	var heel_height := ground.distance_to(heel)
+	var toe_height := ground.distance_to(toe)
+	var height := minf(heel_height, toe_height) / ground.normal.y
 	if height < 0.016:
 		if not _planted:
-			_on_toe = toe.y < heel.y
+			_on_toe = toe_height < heel_height
 			_anchor = (toe if _on_toe else heel) + _offset
 			_planted = true
 		_offset = _anchor - (toe if _on_toe else heel)
 		_offset.y = 0.0
 		_offset = _offset.limit_length(0.065)
-		_offset.y = -height
+		_offset.y = minf(-height, 0.08)
 	else:
 		_planted = false
 		_offset *= exp(-delta * 28.0)

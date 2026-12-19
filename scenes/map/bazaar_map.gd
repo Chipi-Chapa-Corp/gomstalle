@@ -82,7 +82,7 @@ func update_sunstone_visual(index: int, progress: float, sparked: bool) -> void:
 	dial_mat.set_shader_parameter(&"charge", clamped_progress)
 	dial_mat.set_shader_parameter(&"disturbed", disturbed)
 	var rune_mat: StandardMaterial3D = entry["rune_mat"]
-	var beam_mat: StandardMaterial3D = entry["beam_mat"]
+	var beam_mat: ShaderMaterial = entry["beam_mat"]
 	var beam_mesh: MeshInstance3D = entry["beam"]
 	var halo_mesh: MeshInstance3D = entry["halo"]
 	var stone_light: OmniLight3D = entry["light"]
@@ -102,12 +102,12 @@ func update_sunstone_visual(index: int, progress: float, sparked: bool) -> void:
 	var show_beam := is_complete or clamped_progress > 0.12
 	beam_mesh.visible = show_beam
 	halo_mesh.visible = is_complete
+	beam_mat.set_shader_parameter(&"disturbed", disturbed)
 	if show_beam:
 		var beam_alpha := 0.55 if is_complete else lerpf(0.08, 0.34, clamped_progress)
 		var beam_radius_scale := 1.25 if is_complete else lerpf(0.45, 0.95, clamped_progress)
-		beam_mat.albedo_color = Color(target_color.r, target_color.g, target_color.b, beam_alpha)
-		beam_mat.emission = target_color
-		beam_mat.emission_energy_multiplier = 4.2 if is_complete else lerpf(1.0, 2.4, clamped_progress)
+		beam_mat.set_shader_parameter(&"tint", Color(target_color, beam_alpha))
+		beam_mat.set_shader_parameter(&"energy", 4.2 if is_complete else lerpf(1.0, 2.4, clamped_progress))
 		beam_mesh.scale = Vector3(beam_radius_scale, 1.0, beam_radius_scale)
 
 func set_burrow_open(open_flag: bool) -> void:
@@ -1016,18 +1016,15 @@ func _build_sunstones() -> void:
 		var crystal := _add_visual_cylinder(holder, "FloatingCrystal", Vector3(0.0, 3.75, 0.0), 0.02, 0.24, 0.62, rune_mat)
 		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-		var beam_mat := StandardMaterial3D.new()
-		beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		beam_mat.albedo_color = Color(1.0, 0.85, 0.35, 0.35)
-		beam_mat.emission_enabled = true
-		beam_mat.emission = Color(1.0, 0.82, 0.3)
-		beam_mat.emission_energy_multiplier = 2.5
-		var beam := _add_visual_cylinder(holder, "SunstoneSkyBeam", Vector3(0.0, 20.5, 0.0), 0.55, 0.82, 37.0, beam_mat)
+		var beam_mat := ShaderMaterial.new()
+		beam_mat.shader = preload("res://scenes/map/sunstone/sunstone_signal.gdshader")
+		var beam := _add_visual_cylinder(holder, "SunstoneSkyBeam", Vector3(0.0, 20.5, 0.0), 0.55, 0.82, 37.0, rune_mat)
+		beam.material_override = beam_mat
 		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		beam.visible = false
-		var halo := _add_visual_cylinder(holder, "SunstoneHalo", Vector3(0.0, 0.46, 0.0), 2.2, 2.2, 0.05, beam_mat)
+		var halo := _add_visual_cylinder(holder, "SunstoneHalo", Vector3(0.0, 0.244, 0.0), 1.46, 1.46, 0.012, rune_mat)
+		halo.material_override = beam_mat
+		halo.set_instance_shader_parameter(&"on_step", true)
 		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		halo.visible = false
 

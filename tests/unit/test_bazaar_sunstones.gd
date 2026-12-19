@@ -7,17 +7,33 @@ func before_each() -> void:
 	_map._init_materials()
 	_map._build_sunstones()
 
+func test_each_monolith_keeps_its_collider_and_drives_all_four_faces() -> void:
+	for index in BazaarLayout.SUNSTONES.size():
+		var holder: Node3D = _map.get_node("Sunstones/Sunstone_%d" % index)
+		var body: StaticBody3D = holder.get_node("MonolithCollider")
+		var box: BoxShape3D = body.get_child(0).shape
+		assert_eq(holder.position, BazaarLayout.SUNSTONES[index].pos)
+		assert_eq(body.position, Vector3(0.0, 1.4, 0.0))
+		assert_eq(box.size, Vector3(1.5, 2.8, 1.5))
+		var dials := holder.find_children("Dial*", "MeshInstance3D", true, false)
+		assert_eq(dials.size(), 4)
+		for dial: MeshInstance3D in dials:
+			assert_same(dial.material_override, _map._sunstone_entries[index].dial_mat)
+
 func test_knight_sparks_do_not_light_an_incomplete_stone() -> void:
 	var stone := _map._sunstone_entries[0]
+	var beacon: ShaderMaterial = stone.beam.material_override
 	_map.update_sunstone_visual(0, 0.46, false)
 	var normal_color: Color = stone.rune_mat.emission
 	var beam_scale: Vector3 = stone.beam.scale
 	_map.update_sunstone_visual(0, 0.46, true)
 	assert_false(stone.halo.visible)
+	assert_true(beacon.get_shader_parameter(&"disturbed"))
 	assert_eq(stone.beam.scale, beam_scale)
 	assert_ne(stone.rune_mat.emission, normal_color)
 	_map.update_sunstone_visual(0, 0.46, false)
 	assert_eq(stone.rune_mat.emission, normal_color)
+	assert_false(beacon.get_shader_parameter(&"disturbed"))
 	_map.update_sunstone_visual(0, 0.0, true)
 	assert_false(stone.halo.visible)
 	assert_false(stone.beam.visible)
@@ -29,6 +45,8 @@ func test_full_charge_takes_precedence_over_lingering_sparks() -> void:
 	_map.update_sunstone_visual(1, 1.0, true)
 	assert_true(stone.halo.visible)
 	assert_true(stone.beam.visible)
+	assert_false(stone.beam_mat.get_shader_parameter(&"disturbed"))
+	assert_false(stone.dial_mat.get_shader_parameter(&"disturbed"))
 	assert_eq(stone.rune_mat.emission, lit_color)
 	_map.update_sunstone_visual(1, 0.0, false)
 	assert_false(stone.halo.visible)

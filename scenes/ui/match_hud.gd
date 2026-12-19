@@ -196,7 +196,7 @@ func update_top_bar(phase: GameState.MatchPhase, time_left: float, sunstones_lit
 		_phase_label.text = "ФАЗА 2 · ПЕРЕКРОЙ ВЫХОД" if _is_knight else "ФАЗА 2 · БЕГИ В НОРУ!"
 		_phase_label.add_theme_color_override("font_color", COLOR_GOLD)
 	elif phase == GameState.MatchPhase.RITUAL:
-		_phase_label.text = "ФАЗА 1 · ЗАЩИТИ КАМНИ" if _is_knight else "ФАЗА 1 · ПРОБУДИ %d/%d КАМНЕЙ" % [GameState.SUNSTONES_REQUIRED, total_sunstones]
+		_phase_label.text = "ФАЗА 1 · ЗАЩИТИ КАМНИ" if _is_knight else "ФАЗА 1 · ПРОБУДИ %d ИЗ %d" % [GameState.SUNSTONES_REQUIRED, total_sunstones]
 		_phase_label.add_theme_color_override("font_color", COLOR_TEXT)
 	elif phase == GameState.MatchPhase.FINISHED:
 		_phase_label.text = "МАТЧ ЗАВЕРШЁН"
@@ -205,7 +205,7 @@ func update_top_bar(phase: GameState.MatchPhase, time_left: float, sunstones_lit
 		_phase_label.text = "ПОДГОТОВКА К ОХОТЕ"
 		_phase_label.add_theme_color_override("font_color", COLOR_TEXT_MUTED)
 
-	var clamped_time := maxf(0.0, time_left)
+	var clamped_time := ceilf(maxf(0.0, time_left))
 	var minutes := int(clamped_time) / 60
 	var seconds := int(clamped_time) % 60
 	_timer_label.text = "%02d:%02d" % [minutes, seconds]
@@ -332,17 +332,18 @@ func update_markers(camera: Camera3D, player_position: Vector3, markers: Array[D
 
 	var viewport_size := get_viewport().get_visible_rect().size
 	var center := viewport_size * 0.5
-	var safe := Rect2(14.0, 98.0, viewport_size.x - 28.0, viewport_size.y - 200.0)
+	var display_scale := _hud_group.scale.x
+	var safe := Rect2(14.0, 98.0 * display_scale, viewport_size.x - 28.0, viewport_size.y - 200.0 * display_scale)
 	var occupied: Array[Rect2] = [Rect2(center - Vector2(48, 34), Vector2(96, 34 + viewport_size.y * 0.17))]
 	for overlay: Control in [_prompt_panel, _skill_panel]:
 		if overlay.visible:
 			var holder := overlay.get_parent() as CenterContainer
-			var extent := overlay.get_combined_minimum_size().ceil()
+			var extent := (overlay.get_combined_minimum_size() * display_scale).ceil()
 			var origin := holder.get_global_rect().get_center() - extent * 0.5
 			occupied.append(Rect2(origin.floor(), extent).grow(6))
 	if not _toast_entries.is_empty():
 		var feed := _toast_column.get_global_rect()
-		feed.size.y = _toast_column.get_combined_minimum_size().y
+		feed.size.y = _toast_column.get_combined_minimum_size().y * display_scale
 		occupied.append(feed.grow(6))
 
 	while _marker_pool.size() < markers.size():
@@ -379,7 +380,11 @@ func update_markers(camera: Camera3D, player_position: Vector3, markers: Array[D
 		if pointer.modulate != color:
 			pointer.modulate = color
 			panel.add_theme_stylebox_override("panel", _make_box(Color("0e1422", 0.91), color, 1, 6, 7, 3))
-		label.text = "%s · %d м" % [marker_data["label"], distance]
+		var caption := String(marker_data["label"])
+		var rise := target_position.y - player_position.y
+		if marker_data.get("floor_hint", false) and distance <= 18 and absf(rise) >= 2.0:
+			caption += " · выше" if rise > 0.0 else " · ниже"
+		label.text = "%s · %d м" % [caption, distance]
 		panel.visible = true
 		panel.reset_size()
 		var slot := marker_slot(Rect2(screen_pos - panel.size * 0.5, panel.size), safe, occupied)
@@ -612,9 +617,20 @@ func _build_root() -> void:
 	_root.add_child(_marker_layer)
 
 	_hud_group = Control.new()
-	_hud_group.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_hud_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_hud_group)
+	_fit_to_view(_hud_group, Vector2(900.0, 500.0))
+
+func _fit_to_view(content: Control, minimum: Vector2) -> void:
+	var resize_content := func() -> void:
+		var extent := _root.size
+		if extent.x <= 0.0 or extent.y <= 0.0:
+			return
+		var factor := minf(1.0, minf(extent.x / minimum.x, extent.y / minimum.y))
+		content.scale = Vector2.ONE * factor
+		content.size = extent / factor
+	_root.resized.connect(resize_content)
+	resize_content.call()
 
 func _build_top_bar() -> void:
 	var top_margin := MarginContainer.new()
@@ -926,7 +942,7 @@ func _build_toast_feed() -> void:
 	_toast_column.offset_bottom = 420.0
 	_toast_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_column.add_theme_constant_override("separation", 8)
-	_root.add_child(_toast_column)
+	_hud_group.add_child(_toast_column)
 
 func _create_marker_widget() -> Dictionary:
 	var panel := PanelContainer.new()
@@ -1161,8 +1177,8 @@ func _build_pause_overlay() -> void:
 	_root.add_child(_pause_overlay)
 
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_overlay.add_child(center)
+	_fit_to_view(center, Vector2(720.0, 420.0))
 
 	var panel := PanelContainer.new()
 	var pause_box := _make_box(COLOR_BG_SOLID, COLOR_GOLD, 2, 14, 24, 22)
@@ -1227,8 +1243,8 @@ func _build_results_overlay() -> void:
 	_root.add_child(_results_overlay)
 
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_results_overlay.add_child(center)
+	_fit_to_view(center, Vector2(720.0, 420.0))
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(440.0, 0.0)

@@ -1549,6 +1549,7 @@ func _refresh_local_markers() -> void:
 			stone_label += " · %d%%" % pct
 		markers.append({
 			"pos": stone_def["pos"],
+			"floor_hint": true,
 			"height": 2.2,
 			"label": stone_label,
 			"color": COLOR_GOLD if is_lit else (COLOR_KNIGHT if _sunstone_spark_timers[stone_index] > 0.0 else COLOR_CYAN),
@@ -1563,6 +1564,7 @@ func _refresh_local_markers() -> void:
 	if local_player.is_hunter or any_caged:
 		markers.push_front({
 			"pos": BazaarLayout.PEN_POS,
+			"floor_hint": true,
 			"height": 2.0,
 			"label": "ЗАГОН (%d%%)" % roundi(_pen_unlock_progress * 100.0) if _pen_unlock_progress > 0.01 else "ЗАГОН",
 			"color": COLOR_KNIGHT if any_caged else COLOR_GOLD,
@@ -1606,6 +1608,7 @@ func _refresh_local_markers() -> void:
 	if GameState.burrow_open:
 		markers.push_front({
 			"pos": BazaarLayout.BURROW_POS,
+			"floor_hint": true,
 			"height": 2.4,
 			"label": "ЛЕСНАЯ НОРА",
 			"color": COLOR_GNOME,

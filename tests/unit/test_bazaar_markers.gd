@@ -34,7 +34,11 @@ func test_objectives_follow_the_assigned_role_after_a_switch() -> void:
 	hud.update_top_bar(GameState.MatchPhase.ENDGAME, 41, 3)
 	assert_string_contains(hud._phase_label.text, "БЕГИ")
 	hud.update_top_bar(GameState.MatchPhase.RITUAL, 230, 0)
-	assert_string_contains(hud._phase_label.text, "ПРОБУДИ")
+	assert_string_contains(hud._phase_label.text, "ПРОБУДИ 3 ИЗ 4")
+	hud.update_top_bar(GameState.MatchPhase.ENDGAME, 0.4, 3)
+	assert_eq(hud._timer_label.text, "00:01")
+	hud.update_top_bar(GameState.MatchPhase.ENDGAME, 0.0, 3)
+	assert_eq(hud._timer_label.text, "00:00")
 	await wait_process_frames(2)
 
 func test_repeated_toast_refreshes_without_occupying_another_row() -> void:
@@ -104,3 +108,10 @@ func test_marker_range_uses_the_player_and_target_even_when_the_view_moves() -> 
 		assert_eq(hud._marker_pool[0]["label"].text, "Камень 3 · 2 м")
 	hud.update_markers(camera, Vector3(0, 2, -2), markers)
 	assert_eq(hud._marker_pool[0]["label"].text, "Камень 3 · 5 м")
+	markers[0]["floor_hint"] = true
+	hud.update_markers(camera, Vector3(0, 2, -2), markers)
+	assert_string_contains(hud._marker_pool[0]["label"].text, "ниже")
+	hud.update_markers(camera, Vector3(0, -4, -2), markers)
+	assert_string_contains(hud._marker_pool[0]["label"].text, "выше")
+	hud.update_markers(camera, Vector3(0, -1, -2), markers)
+	assert_eq(hud._marker_pool[0]["label"].text, "Камень 3 · 4 м")

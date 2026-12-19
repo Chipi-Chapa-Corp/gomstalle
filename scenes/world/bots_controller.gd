@@ -55,6 +55,8 @@ func step_bots(delta: float, players: Array, world_state: Dictionary) -> void:
 	var bots: Array[Player] = []
 	var caged := false
 	for actor: Player in players:
+		if actor.is_queued_for_deletion():
+			continue
 		if actor.is_bot:
 			bots.append(actor)
 		if actor.is_hunter:

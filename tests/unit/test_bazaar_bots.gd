@@ -46,6 +46,15 @@ func before_each() -> void:
 		actor.is_bot = true
 		actor.teleport_to(Vector3.ZERO)
 
+func test_replay_does_not_restore_memory_for_retiring_players() -> void:
+	var retiring := _actor(9010, false)
+	retiring.set_actor_state(&"caged")
+	retiring.queue_free()
+	_controller.step_bots(0.2, [retiring, _gnome], {})
+	assert_false(_controller._bot_memory.has(retiring.peer_id))
+	assert_eq(_controller._rescuer, -1)
+	assert_eq(_controller._bot_memory[_gnome.peer_id].action, &"charge")
+
 func test_both_roles_can_reach_objectives_on_all_three_levels() -> void:
 	var routes := _controller._routes
 	for knight in [false, true]:

@@ -6,6 +6,7 @@ const RELIC_DEPOSIT_BONUS := 0.40
 const CATALYST_BONUS := 0.35
 const RELIC_PICKUP_RADIUS := 2.4
 const SKILL_CHECK_INTERVAL := 5.5
+const SKILL_CHECK_READY_TIMEOUT := 0.5
 const SKILL_CHECK_SPEED := 0.92
 const SKILL_CHECK_BASE_ZONE := 0.16
 const SKILL_CHECK_GREAT_WIDTH := 0.048
@@ -636,6 +637,11 @@ func _tick_skill_check_for_charger(charger: Node3D, stone_index: int, delta: flo
 	var actor_id := int(charger.peer_id)
 	if _active_skill_checks.has(actor_id):
 		var check: Dictionary = _active_skill_checks[actor_id]
+		if check.has("ready_timeout"):
+			check["ready_timeout"] -= delta
+			if check["ready_timeout"] > 0.0:
+				return
+			check.erase("ready_timeout")
 		check["cursor"] = float(check["cursor"]) + SKILL_CHECK_SPEED * delta
 		if float(check["cursor"]) > 1.0:
 			_apply_skill_check_miss(charger, stone_index)
@@ -659,6 +665,8 @@ func _tick_skill_check_for_charger(charger: Node3D, stone_index: int, delta: flo
 			"great_start": zone_start,
 			"great_end": minf(zone_end, zone_start + SKILL_CHECK_GREAT_WIDTH),
 		}
+		if _is_online_authority() and not charger.is_multiplayer_authority():
+			_active_skill_checks[actor_id]["ready_timeout"] = SKILL_CHECK_READY_TIMEOUT
 		_skill_check_cooldowns[actor_id] = SKILL_CHECK_INTERVAL
 	else:
 		_skill_check_cooldowns[actor_id] = next_cd
@@ -1068,7 +1076,7 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 				continue
 			if actor.global_position.distance_to(BazaarLayout.RELIC_SPAWNS[relic_index]) <= RELIC_PICKUP_RADIUS:
 				_relic_available[relic_index] = false
-				actor.set_held_relic(true)
+				actor.set_held_relic(true, relic_index)
 				_emit_noise_ping(actor.global_position, COLOR_GOLD, "РЕЛИКВИЯ ВЗЯТА!", 3.2)
 				_broadcast_toast("Гном несёт Реликвию! Она даёт Камню +40%.", COLOR_GOLD)
 				return
@@ -1192,10 +1200,9 @@ func _handle_gnome_wriggle(gnome: Node3D, payload: Dictionary) -> void:
 func _return_held_relic(actor: Node3D) -> void:
 	if not actor.held_relic:
 		return
+	if actor.held_relic_index >= 0:
+		_relic_available[actor.held_relic_index] = true
 	actor.set_held_relic(false)
-	var used_slot := _relic_available.find(false)
-	if used_slot != -1:
-		_relic_available[used_slot] = true
 
 func _stash_carried_gnome_in_pen(knight: Node3D) -> void:
 	var victim := _find_player(int(knight.carried_victim_id))
@@ -1633,10 +1640,12 @@ func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
 		GameState.set_match_phase(next_phase)
 	GameState.phase_timer = float(snapshot["timer"])
 	var local_id := _local_peer_id()
-	if not check.is_empty() and int(check["id"]) > _last_attempted_check:
-		_active_skill_checks[local_id] = check
-	else:
+	if check.is_empty() or int(check["id"]) <= _last_attempted_check:
 		_active_skill_checks.erase(local_id)
+	elif _active_skill_checks.get(local_id, {}).get("id", 0) != check["id"]:
+		_active_skill_checks[local_id] = check
+		if check.has("ready_timeout"):
+			_rpc_skill_check_ready.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, check["id"])
 	GameState.burrow_open = bool(snapshot.get("burrow_open", GameState.burrow_open))
 	if bazaar_map != null:
 		bazaar_map.set_burrow_open(GameState.burrow_open)
@@ -1707,12 +1716,20 @@ func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
 		actor.set_mushroom_count(int(entry.get("mushrooms", 0)))
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_skill_check_ready(round_id: int, check_id: int) -> void:
+	if not player_list_utils.is_world_authority() or round_id != GameState.match_id:
+		return
+	var check: Dictionary = _active_skill_checks.get(multiplayer.get_remote_sender_id(), {})
+	if check.get("id") == check_id:
+		check.erase("ready_timeout")
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_skill_check(round_id: int, check_id: int) -> void:
 	if not player_list_utils.is_world_authority() or round_id != GameState.match_id:
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
 	var check: Dictionary = _active_skill_checks.get(sender_id, {})
-	if not check.is_empty() and check["id"] == check_id:
+	if check.get("id") == check_id and not check.has("ready_timeout"):
 		_resolve_skill_check_attempt(sender_id)
 
 @rpc("authority", "call_remote", "reliable")

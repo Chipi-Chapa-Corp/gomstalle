@@ -253,6 +253,63 @@ func test_wriggle_cooldown_and_drop_use_the_carrier_position() -> void:
 	assert_almost_eq(guest.position.distance_to(knight.position), 1.1, 0.001)
 	assert_true(_world._wriggle_progress.is_empty())
 
+func test_wriggle_jitter_preserves_a_single_press_without_shortening_cooldown() -> void:
+	var knight := _player(33, true)
+	var guest := _player(22)
+	guest.set_actor_state(&"carried")
+	knight.set_carrying_victim(22)
+	for attempt in 7:
+		if attempt > 0:
+			guest._tick_timers(0.42 if attempt % 2 == 1 else 0.58)
+		guest._request_action(GameState.match_id, 0, &"wriggle", 0.0)
+		guest._request_action(GameState.match_id, 0, &"wriggle", 0.0)
+		if attempt % 2 == 1:
+			assert_almost_eq(_world._wriggle_progress[22], _world.WRIGGLE_STEP * attempt, 0.001)
+			guest._tick_timers(0.04)
+		if attempt < 6:
+			assert_almost_eq(_world._wriggle_progress[22], _world.WRIGGLE_STEP * (attempt + 1), 0.001)
+	assert_eq(guest.actor_state, &"free")
+	assert_eq(knight.carried_victim_id, -1)
+
+func test_missing_rune_acknowledgement_still_times_out_and_penalizes_once() -> void:
+	var guest := _player(22)
+	GameState.sunstone_progress[0] = 0.5
+	_world._tick_skill_check_for_charger(guest, 0, 5.0)
+	var check: Dictionary = _world._active_skill_checks[22]
+	check["ready_timeout"] = _world.SKILL_CHECK_READY_TIMEOUT
+	_world._tick_skill_check_for_charger(guest, 0, 0.2)
+	assert_eq(check.cursor, 0.0)
+	_world._tick_skill_check_for_charger(guest, 0, 0.32)
+	assert_false(check.has("ready_timeout"))
+	_world._tick_skill_check_for_charger(guest, 0, 1.1)
+	assert_false(_world._active_skill_checks.has(22))
+	_world._resolve_skill_check_attempt(22)
+	assert_almost_eq(GameState.sunstone_progress[0], 0.45, 0.0001)
+
+func test_late_rune_sample_cannot_rewind_or_repeat_a_press() -> void:
+	var actor := _player(1)
+	_world._tick_skill_check_for_charger(actor, 0, 5.0)
+	var packet: PackedByteArray = _world._build_match_snapshot()
+	var sample: Dictionary = _world._active_skill_checks[1].duplicate()
+	_world._active_skill_checks[1].cursor = 0.47
+	_world._rpc_apply_match_snapshot(packet, sample)
+	assert_eq(_world._active_skill_checks[1].cursor, 0.47)
+	_world._last_attempted_check = sample.id
+	_world._rpc_apply_match_snapshot(packet, sample)
+	assert_true(_world._active_skill_checks.is_empty())
+
+func test_returning_a_carried_relic_does_not_restore_a_deposited_one() -> void:
+	var guest := _player(22)
+	_world._relic_available.assign([false, true, true, true, true])
+	guest.teleport_to(BazaarLayout.RELIC_SPAWNS[1])
+	_world._handle_tap_interact(guest, {})
+	assert_true(guest.held_relic)
+	assert_false(_world._relic_available[1])
+	_world._return_held_relic(guest)
+	assert_false(guest.held_relic)
+	assert_false(_world._relic_available[0])
+	assert_true(_world._relic_available[1])
+
 func test_completing_a_stone_cancels_the_rune_and_spares_other_relics() -> void:
 	var first := _player(21)
 	var second := _player(22)

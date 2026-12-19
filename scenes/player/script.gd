@@ -69,6 +69,7 @@ const GNOME_DASH_SPEED := 11.6
 const GNOME_DASH_DURATION := 0.24
 const GNOME_SNARE_COOLDOWN := 14.0
 const GNOME_WRIGGLE_COOLDOWN := 0.45
+const WRIGGLE_INPUT_BUFFER := 0.15
 const BREW_DURATION := 6.0
 const BREW_SPEED_MULT := 1.32
 const GADGET_USE_COOLDOWN := 0.35
@@ -110,6 +111,7 @@ var actor_state: StringName = &"free"
 var capture_count: int = 0
 var carried_victim_id: int = -1
 var held_relic: bool = false
+var held_relic_index := -1
 var held_gadget: StringName = &""
 var mushroom_count: int = 0
 var stamina: float = MAX_STAMINA
@@ -160,6 +162,7 @@ var _dash_direction: Vector3 = Vector3.FORWARD
 var _charge_timer: float = 0.0
 var _charge_direction: Vector3 = Vector3.FORWARD
 var _wriggle_phase: float = 0.0
+var _wriggle_buffered := false
 var _built_rig_hunter: bool = false
 var _built_rig_hat: int = -1
 var _has_built_rig: bool = false
@@ -294,6 +297,7 @@ func apply_role_and_perks(
 		is_crouched = false
 		first_person_mode = true
 		held_relic = false
+		held_relic_index = -1
 		held_gadget = &""
 		mushroom_count = 0
 	else:
@@ -338,6 +342,7 @@ func set_bot_inputs(
 
 func set_actor_state(new_state: StringName) -> void:
 	actor_state = new_state
+	_wriggle_buffered = false
 	if actor_state != &"free":
 		is_interacting = false
 		is_crouched = false
@@ -367,8 +372,9 @@ func set_carrying_victim(victim_peer_id: int, wriggle_strength: float = 0.0) -> 
 	if knight_rig != null:
 		knight_rig.set_carrying_gnome(carried_victim_id != -1, wriggle_sway_strength)
 
-func set_held_relic(carrying_relic: bool) -> void:
+func set_held_relic(carrying_relic: bool, relic_index: int = -1) -> void:
 	held_relic = carrying_relic
+	held_relic_index = relic_index
 	_sync_gnome_held_visual()
 
 func set_held_gadget(gadget_kind: StringName) -> void:
@@ -645,6 +651,7 @@ func _handle_carried_actions() -> void:
 
 func _try_wriggle() -> void:
 	if ability_cooldown <= 0.0:
+		_wriggle_buffered = false
 		ability_cooldown = GNOME_WRIGGLE_COOLDOWN
 		_set_action_anim(&"wriggle", 0.35)
 		action_requested.emit(peer_id, &"wriggle", {
@@ -652,6 +659,8 @@ func _try_wriggle() -> void:
 			"wriggle_aura": bool(gnome_mods.get("wriggle_aura", false)),
 			"position": global_position,
 		})
+	elif not is_multiplayer_authority() and ability_cooldown <= WRIGGLE_INPUT_BUFFER:
+		_wriggle_buffered = true
 
 func _handle_free_actions(delta: float, wish_dir: Vector3) -> void:
 	if actor_state == &"spirit":
@@ -961,6 +970,8 @@ func _tick_timers(delta: float) -> void:
 		stoop_remaining = maxf(stoop_remaining - delta, 0.0)
 	if ability_cooldown > 0.0:
 		ability_cooldown = maxf(ability_cooldown - delta, 0.0)
+		if _wriggle_buffered and ability_cooldown == 0.0:
+			_try_wriggle()
 	if snare_cooldown > 0.0:
 		snare_cooldown = maxf(snare_cooldown - delta, 0.0)
 	if attack_cooldown > 0.0:
@@ -1227,6 +1238,7 @@ func _on_game_state_changed(state: GameState.State) -> void:
 	capture_count = 0
 	set_carrying_victim(-1)
 	held_relic = false
+	held_relic_index = -1
 	held_gadget = &""
 	mushroom_count = 0
 	stamina = MAX_STAMINA

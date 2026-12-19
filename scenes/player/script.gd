@@ -189,6 +189,7 @@ var teleport_destination := Vector3.ZERO
 var _last_motion_frame := -1
 
 var _remote_target_position: Vector3 = Vector3.ZERO
+var _remote_previous_position: Vector3 = Vector3.ZERO
 var _remote_target_yaw: float = 0.0
 var _remote_target_speed: float = 0.0
 var _remote_current_speed: float = 0.0
@@ -242,6 +243,7 @@ func _ready() -> void:
 
 	_last_synced_position = position
 	_remote_target_position = position
+	_remote_previous_position = position
 	_airborne_peak_y = global_position.y
 
 	if _is_local_human():
@@ -261,7 +263,6 @@ func _ready() -> void:
 	else:
 		camera.current = false
 		name_label.visible = true
-		set_physics_process(false)
 		set_process_unhandled_input(false)
 		set_process(true)
 
@@ -339,21 +340,25 @@ func set_actor_state(new_state: StringName) -> void:
 	actor_state = new_state
 	if actor_state != &"free":
 		is_interacting = false
+		is_crouched = false
+		afk_still_timer = 0.0
+		_remote_target_crouch = false
+		_remote_target_speed = 0.0
+		_remote_current_speed = 0.0
+		_remote_target_action = &"idle"
 	if actor_state == &"carried":
 		collider.disabled = true
 		velocity = Vector3.ZERO
-		is_crouched = false
 	elif actor_state == &"spirit":
 		collider.disabled = false
 		collision_layer = 0
-		is_crouched = false
 		stun_remaining = 0.0
 		stamina = MAX_STAMINA
-		afk_still_timer = 0.0
 	else:
 		collider.disabled = false
 		collision_layer = 2
 	if gnome_rig != null:
+		gnome_rig.set_crouched(is_crouched)
 		gnome_rig.set_spirit_mode(actor_state == &"spirit")
 
 func set_carrying_victim(victim_peer_id: int, wriggle_strength: float = 0.0) -> void:
@@ -386,6 +391,8 @@ func set_first_person_mode(enabled: bool) -> void:
 func apply_stun(duration: float) -> void:
 	if actor_state == &"spirit":
 		return
+	if multiplayer.is_server() and not is_multiplayer_authority() and stun_remaining <= 0.0:
+		teleport_to(global_position)
 	is_interacting = false
 	stun_remaining = maxf(stun_remaining, duration)
 	_lunge_timer = 0.0
@@ -429,10 +436,17 @@ func teleport_to(target_position: Vector3, revision: int = -1) -> void:
 	is_interacting = false
 	global_position = target_position
 	velocity = Vector3.ZERO
+	_last_motion_frame = -1
+	_step_distance_accum = 0.0
+	afk_still_timer = 0.0
 	_airborne_peak_y = global_position.y
 	_was_on_floor = true
 	_last_synced_position = position
 	_remote_target_position = position
+	_remote_previous_position = position
+	_remote_target_action = &"idle"
+	_remote_target_speed = 0.0
+	_remote_current_speed = 0.0
 	_has_pending_settle = true
 	if _is_local_human():
 		_snap_camera()
@@ -456,16 +470,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if is_multiplayer_authority():
 		return
-	if multiplayer.is_server():
-		_tick_timers(delta)
 	var blend_weight := 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta)
 	if actor_state == &"free" or actor_state == &"spirit":
-		var previous_position := position
 		if position.distance_squared_to(_remote_target_position) > REMOTE_SNAP_DISTANCE_SQ:
 			position = _remote_target_position
+			_remote_previous_position = position
 		else:
 			position = position.lerp(_remote_target_position, blend_weight)
-		velocity = (position - previous_position) / delta
 	body_yaw = lerp_angle(body_yaw, _remote_target_yaw, blend_weight)
 	visual_root.rotation.y = body_yaw
 	_remote_current_speed = lerpf(_remote_current_speed, _remote_target_speed, blend_weight)
@@ -475,14 +486,21 @@ func _process(delta: float) -> void:
 			gnome_rig.set_crouched(is_crouched)
 	_apply_collider_shape(false, delta)
 	_anim_phase += delta * (1.2 + _remote_current_speed * 0.45)
-	_animate_active_rig(delta, _remote_current_speed, _remote_target_action)
+	var action := _remote_target_action if actor_state == &"free" and stun_remaining <= 0.0 else _resolve_anim_action(_remote_current_speed)
+	_animate_active_rig(delta, _remote_current_speed, action)
 
 func _physics_process(delta: float) -> void:
+	_tick_timers(delta)
+	if not is_multiplayer_authority():
+		if multiplayer.is_server() and actor_state == &"free" and GameState.match_phase in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]:
+			var grounded := test_move(global_transform, Vector3.DOWN * 0.08)
+			_handle_fall_and_landing(grounded)
+			_update_footprints_and_afk(delta, _remote_previous_position, Vector2(velocity.x, velocity.z).length() > 4.5, grounded)
+			_remote_previous_position = position
+		return
 	if _is_local_human():
 		if not _should_capture_mouse() and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-
-	_tick_timers(delta)
 
 	var can_act := not GameState.is_paused and GameState.match_phase != GameState.MatchPhase.FINISHED
 	var was_interacting := is_interacting
@@ -595,7 +613,7 @@ func _process_free_movement_and_actions(delta: float, can_act: bool) -> void:
 
 	var previous_pos := global_position
 	move_and_slide()
-	_handle_fall_and_landing()
+	_handle_fall_and_landing(is_on_floor())
 
 	if is_hunter and first_person_mode and _is_local_human():
 		body_yaw = camera_yaw
@@ -615,7 +633,8 @@ func _process_free_movement_and_actions(delta: float, can_act: bool) -> void:
 	else:
 		is_interacting = false
 
-	_update_footprints_and_afk(delta, previous_pos, is_sprinting)
+	if multiplayer.is_server():
+		_update_footprints_and_afk(delta, previous_pos, is_sprinting, is_on_floor())
 
 func _handle_carried_actions() -> void:
 	if is_hunter:
@@ -842,8 +861,7 @@ func _trigger_gnome_gadget(aim_origin: Vector3, aim_direction: Vector3) -> void:
 	if gadget_kind == &"brew" and held_gadget == &"brew":
 		set_held_gadget(&"")
 
-func _handle_fall_and_landing() -> void:
-	var on_floor := is_on_floor()
+func _handle_fall_and_landing(on_floor: bool) -> void:
 	if not on_floor:
 		if _was_on_floor:
 			_airborne_peak_y = global_position.y
@@ -914,16 +932,16 @@ func _compute_move_speed(is_sprinting: bool) -> float:
 		speed *= slow_multiplier
 	return speed
 
-func _update_footprints_and_afk(delta: float, previous_pos: Vector3, is_sprinting: bool) -> void:
+func _update_footprints_and_afk(delta: float, previous_pos: Vector3, is_sprinting: bool, grounded: bool) -> void:
 	if is_hunter or actor_state != &"free":
 		afk_still_timer = 0.0
 		return
 	var step_delta := Vector2(global_position.x - previous_pos.x, global_position.z - previous_pos.z).length()
-	if is_on_floor() and not is_crouched and silent_sprint_timer <= 0.0 and step_delta > 0.001:
+	if grounded and not is_crouched and silent_sprint_timer <= 0.0 and step_delta > 0.001:
 		_step_distance_accum += step_delta
 		var threshold := FOOTPRINT_SPRINT_STEP if is_sprinting else FOOTPRINT_WALK_STEP
 		if _step_distance_accum >= threshold:
-			_step_distance_accum = 0.0
+			_step_distance_accum -= threshold
 			var lifetime := float(gnome_mods.get("track_lifetime", 7.0))
 			footprint_stepped.emit(peer_id, global_position, body_yaw, lifetime, is_sprinting)
 
@@ -1167,10 +1185,12 @@ func _sync_kinematics_if_needed(delta: float, horizontal_speed: float, resolved_
 func _accept_motion(round_id: int, revision: int, frame: int, target_position: Vector3, target_yaw: float, target_speed: float) -> bool:
 	if round_id != GameState.match_id or revision != teleport_revision or frame <= _last_motion_frame:
 		return false
-	if actor_state != &"free" and actor_state != &"spirit":
+	if (actor_state != &"free" and actor_state != &"spirit") or stun_remaining > 0.0:
 		return false
 	if not target_position.is_finite() or not is_finite(target_yaw) or not is_finite(target_speed):
 		return false
+	if _last_motion_frame >= 0:
+		velocity = (target_position - _remote_target_position) * float(Engine.physics_ticks_per_second) / float(frame - _last_motion_frame)
 	_last_motion_frame = frame
 	return true
 
@@ -1199,6 +1219,7 @@ func _on_match_phase_changed(phase: GameState.MatchPhase) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 func _on_game_state_changed(state: GameState.State) -> void:
+	trigger_aura(Color.WHITE, 0.0)
 	is_interacting = false
 	consumed_jump = false
 	is_crouched = false

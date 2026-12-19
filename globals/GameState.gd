@@ -177,6 +177,9 @@ func start_game() -> Error:
 		return FAILED
 	if not fill_with_bots and peer_ids.size() < 2:
 		return ERR_UNAVAILABLE
+	for previous_id in peer_hats.keys():
+		if not peer_ids.has(previous_id):
+			remove_peer(previous_id)
 	var total_actors := maxi(peer_ids.size(), WorldPlayerListUtils.MIN_BOT_MATCH_ACTORS) if fill_with_bots else peer_ids.size()
 	var hunter_quota := resolved_hunter_count(total_actors)
 	hunter_peer_ids = _pick_hunters(peer_ids, hunter_quota)

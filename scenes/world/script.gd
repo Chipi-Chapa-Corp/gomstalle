@@ -225,9 +225,17 @@ func sync_world_state_to_peer(target_peer_id: int) -> void:
 		match_hud._update_lobby_balance()
 	if interactables_controller != null:
 		interactables_controller.sync_to_peer(target_peer_id)
+	if GameState.game_state == GameState.State.LOBBY:
+		_sync_lobby_round.rpc_id(target_peer_id, GameState.match_id)
+		return
 	_rpc_apply_match_snapshot.rpc_id(target_peer_id, _build_match_snapshot(), _active_skill_checks.get(target_peer_id, {}))
 	if GameState.match_phase == GameState.MatchPhase.FINISHED and not GameState.last_match_summary.is_empty():
 		GameState._notify_match_finished.rpc_id(target_peer_id, bool(GameState.last_match_summary.get("gnomes_won", false)), GameState.last_match_summary)
+
+@rpc("authority", "call_remote", "reliable")
+func _sync_lobby_round(round_id: int) -> void:
+	if GameState.game_state == GameState.State.LOBBY:
+		GameState.match_id = round_id
 
 func _unhandled_input(event: InputEvent) -> void:
 	if GameState.game_state != GameState.State.STARTED or GameState.match_phase == GameState.MatchPhase.FINISHED:
@@ -558,11 +566,11 @@ func _step_carried_gnomes(players: Array) -> void:
 		var forward := Vector3(-sin(actor.body_yaw), 0.0, -cos(actor.body_yaw))
 		victim.global_position = actor.global_position + Vector3(0.0, 1.32, 0.0) - forward * 0.62
 		victim.velocity = Vector3.ZERO
+		if bool(victim.gnome_mods.get("wriggle_aura", false)) and (authoritative or not GameState.is_peer_hunter(_local_peer_id())):
+			_show_reveal("gnome", int(actor.peer_id), 0.35, COLOR_KNIGHT, "НЕСЁТ ГНОМА")
 		if not authoritative:
 			continue
-		if bool(victim.gnome_mods.get("wriggle_aura", false)):
-			_add_or_refresh_reveal("gnome", int(actor.peer_id), 0.35, COLOR_KNIGHT, "НЕСЁТ ГНОМА")
-		if actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
+		if actor.stun_remaining <= 0.0 and actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
 			_stash_carried_gnome_in_pen(actor)
 
 func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
@@ -579,7 +587,7 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 		for actor in players:
 			if actor.is_hunter or actor.actor_state != &"free" or not actor.is_interacting:
 				continue
-			if actor.global_position.distance_to(stone_pos) <= SUNSTONE_INTERACT_RADIUS:
+			if _can_reach_stone(actor, stone_pos):
 				chargers.append(actor)
 
 		if not chargers.is_empty():
@@ -676,7 +684,7 @@ func _resolve_skill_check_attempt(actor_peer_id: int) -> void:
 
 	if charger == null or charger.actor_state != &"free" or not charger.is_interacting:
 		return
-	if GameState.sunstone_progress[stone_index] >= 1.0 or charger.global_position.distance_to(BazaarLayout.SUNSTONES[stone_index]["pos"]) > SUNSTONE_INTERACT_RADIUS:
+	if GameState.sunstone_progress[stone_index] >= 1.0 or not _can_reach_stone(charger, BazaarLayout.SUNSTONES[stone_index]["pos"]):
 		return
 	if cursor >= great_start and cursor <= great_end:
 		var bonus := float(charger.gnome_mods.get("skill_check_great_bonus", 0.03))
@@ -949,6 +957,13 @@ func _can_reach_gnome(knight: Node3D, gnome: Node3D) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(knight.collider.global_position, gnome.collider.global_position, 1)
 	return knight.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
+func _can_reach_stone(actor: Node3D, stone_pos: Vector3, radius: float = SUNSTONE_INTERACT_RADIUS) -> bool:
+	if actor.global_position.distance_squared_to(stone_pos) > radius * radius:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(actor.collider.global_position, stone_pos + Vector3.UP * 0.52, 1)
+	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or hit.collider.name == &"MonolithCollider"
+
 func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 	if not knight.is_hunter:
 		return
@@ -974,7 +989,7 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 	for stone_index in range(BazaarLayout.SUNSTONES.size()):
 		var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
 		var current_progress := GameState.sunstone_progress[stone_index]
-		if current_progress > 0.0 and current_progress < 1.0 and knight.global_position.distance_to(stone_pos) <= SUNSTONE_INTERACT_RADIUS:
+		if current_progress > 0.0 and current_progress < 1.0 and _can_reach_stone(knight, stone_pos):
 			var kick_regress := float(payload.get("kick_regress", knight.knight_mods.get("kick_regress", 0.05)))
 			var kick_spark_sec := float(payload.get("kick_spark_sec", knight.knight_mods.get("kick_spark_sec", 0.0)))
 			GameState.sunstone_progress[stone_index] = maxf(0.0, current_progress - kick_regress)
@@ -1118,13 +1133,12 @@ func _handle_gnome_gadget(gnome: Node3D, payload: Dictionary) -> void:
 	var direction: Vector3 = payload.get("direction", Vector3.FORWARD)
 	if gadget_id == &"smoke":
 		gnome.set_held_gadget(&"")
-		if clue_effects != null:
-			clue_effects.spawn_smoke_cloud(pos, 4.6, 4.5, COLOR_PURPLE)
+		_show_smoke(pos, 4.6, 4.5, COLOR_PURPLE)
 		_broadcast_toast("Дымовуха Ведьмы накрыла площадь!", COLOR_PURPLE)
 	elif gadget_id == &"catalyst":
 		for stone_index in range(BazaarLayout.SUNSTONES.size()):
 			var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
-			if GameState.sunstone_progress[stone_index] < 1.0 and pos.distance_to(stone_pos) <= 3.8:
+			if GameState.sunstone_progress[stone_index] < 1.0 and _can_reach_stone(gnome, stone_pos, 3.8):
 				gnome.set_held_gadget(&"")
 				GameState.sunstone_progress[stone_index] = minf(1.0, GameState.sunstone_progress[stone_index] + CATALYST_BONUS)
 				if bazaar_map != null:
@@ -1242,25 +1256,19 @@ func _mark_gnome_escaped(gnome: Node3D) -> void:
 	_broadcast_toast("Гном сбежал в Лесную Нору! (%d)" % GameState.escaped_peer_ids.size(), COLOR_GNOME)
 
 func _on_player_footprint_stepped(_actor_peer_id: int, step_position: Vector3, step_yaw: float, lifetime: float, bright: bool) -> void:
-	var local_player := _find_player(_local_peer_id())
-	var bonus_sec := float(local_player.knight_mods.get("extra_track_sec", 0.0)) if (local_player != null and local_player.is_hunter) else 0.0
-	if clue_effects != null:
-		clue_effects.spawn_footprint(step_position, step_yaw, lifetime + bonus_sec, bright)
+	_rpc_spawn_footprint(GameState.match_id, step_position, step_yaw, lifetime, bright)
 	if _is_online_authority():
-		_rpc_spawn_footprint.rpc(step_position, step_yaw, lifetime, bright)
+		_rpc_spawn_footprint.rpc(GameState.match_id, step_position, step_yaw, lifetime, bright)
 
 func _on_player_afk_giggled(_actor_peer_id: int, actor_position: Vector3) -> void:
 	if not player_list_utils.is_world_authority():
 		return
-	_emit_noise_ping(actor_position, COLOR_GOLD, "ХИ-ХИ!", 4.5)
-	if clue_effects != null:
-		clue_effects.spawn_moth_burst(actor_position)
+	_emit_noise_ping(actor_position, COLOR_GOLD, "ХИ-ХИ!", 4.5, true)
 
 func _on_player_plunge_shockwave(actor_peer_id: int, impact_position: Vector3) -> void:
-	if clue_effects != null:
-		clue_effects.spawn_smoke_cloud(impact_position, PLUNGE_SHOCKWAVE_RADIUS, 1.6, COLOR_KNIGHT)
 	if not player_list_utils.is_world_authority():
 		return
+	_show_smoke(impact_position, PLUNGE_SHOCKWAVE_RADIUS, 1.6, COLOR_KNIGHT)
 	for candidate in _get_all_players():
 		if int(candidate.peer_id) == actor_peer_id or candidate.is_hunter or candidate.actor_state != &"free":
 			continue
@@ -1268,9 +1276,9 @@ func _on_player_plunge_shockwave(actor_peer_id: int, impact_position: Vector3) -
 			candidate.apply_slow(PLUNGE_SHOCKWAVE_DURATION, PLUNGE_SHOCKWAVE_SLOW)
 
 func _on_interactable_noise_event(world_pos: Vector3, color: Color, tag: String, is_loud: bool) -> void:
-	_emit_noise_ping(world_pos, color, tag, 4.2 if is_loud else 2.6)
 	if not player_list_utils.is_world_authority():
 		return
+	_emit_noise_ping(world_pos, color, tag, 4.2 if is_loud else 2.6)
 	if world_pos.y < 1.5:
 		for knight in _get_all_players():
 			if knight.is_hunter and bool(knight.knight_mods.get("belfry_watch", false)) and knight.global_position.y >= 2.8:
@@ -1287,14 +1295,16 @@ func _on_interactable_noise_event(world_pos: Vector3, color: Color, tag: String,
 					_add_or_refresh_reveal("knight", int(nearest_gnome.peer_id), 3.0, COLOR_GOLD, "ЯСТРЕБ")
 				break
 
-func _on_snare_triggered(snare_owner_id: int, victim_peer_id: int, world_pos: Vector3, duration: float) -> void:
+func _on_snare_triggered(snare_owner_id: int, victim_peer_id: int, _world_pos: Vector3, duration: float) -> void:
 	var victim := _find_player(victim_peer_id)
 	if victim != null:
 		victim.apply_stun(duration)
+	if not player_list_utils.is_world_authority():
+		return
+	if victim != null:
 		var reveal_sec := float(victim.knight_mods.get("snare_reveal_sec", 0.0))
 		if reveal_sec > 0.0:
 			_add_or_refresh_reveal("knight", snare_owner_id, reveal_sec, COLOR_KNIGHT, "ПОНОЖИ")
-	_emit_noise_ping(world_pos, COLOR_GNOME, "ЛИАНА!", 3.5)
 	_broadcast_toast("Рыцарь угодил в лиану на %.1fс!" % duration, COLOR_GNOME)
 
 func _on_npc_announcement(title: String, color: Color, world_pos: Vector3) -> void:
@@ -1322,8 +1332,16 @@ func _on_npc_global_buff_applied(side: String, duration: float) -> void:
 				_add_or_refresh_reveal("knight", int(gnome.peer_id), duration, COLOR_KNIGHT, "КОРОЛЬ МАГОВ")
 
 func _add_or_refresh_reveal(viewer_role: String, target_peer_id: int, duration: float, color: Color, reason: String) -> void:
+	_show_reveal(viewer_role, target_peer_id, duration, color, reason)
+	if _is_online_authority():
+		for peer_id in multiplayer.get_peers():
+			if GameState.is_peer_hunter(peer_id) == (viewer_role == "knight"):
+				_show_reveal.rpc_id(peer_id, viewer_role, target_peer_id, duration, color, reason)
+
+@rpc("authority", "call_remote", "reliable")
+func _show_reveal(viewer_role: String, target_peer_id: int, duration: float, color: Color, reason: String) -> void:
 	var target := _find_player(target_peer_id)
-	if target != null:
+	if target != null and GameState.is_peer_hunter(_local_peer_id()) == (viewer_role == "knight"):
 		target.trigger_aura(color, duration)
 	for entry in _active_reveals:
 		if String(entry["viewer_role"]) == viewer_role and int(entry["target_peer_id"]) == target_peer_id:
@@ -1339,17 +1357,17 @@ func _add_or_refresh_reveal(viewer_role: String, target_peer_id: int, duration: 
 		"reason": reason,
 	})
 
-func _emit_noise_ping(world_pos: Vector3, color: Color, label_text: String, duration: float) -> void:
+@rpc("authority", "call_remote", "reliable")
+func _show_smoke(world_pos: Vector3, radius: float, duration: float, color: Color) -> void:
 	if clue_effects != null:
-		clue_effects.spawn_noise_ping(world_pos, color, label_text, duration)
-	_active_noise_pings.append({
-		"pos": world_pos,
-		"color": color,
-		"label": label_text,
-		"remaining": duration,
-	})
+		clue_effects.spawn_smoke_cloud(world_pos, radius, duration, color)
 	if _is_online_authority():
-		_rpc_noise_ping.rpc(world_pos, color, label_text, duration)
+		_show_smoke.rpc(world_pos, radius, duration, color)
+
+func _emit_noise_ping(world_pos: Vector3, color: Color, label_text: String, duration: float, moths: bool = false) -> void:
+	_rpc_noise_ping(GameState.match_id, world_pos, color, label_text, duration, moths)
+	if _is_online_authority():
+		_rpc_noise_ping.rpc(GameState.match_id, world_pos, color, label_text, duration, moths)
 
 func _broadcast_toast(text: String, color: Color) -> void:
 	if match_hud != null:
@@ -1523,7 +1541,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 		for stone_index in range(BazaarLayout.SUNSTONES.size()):
 			var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
 			var progress := GameState.sunstone_progress[stone_index]
-			if progress > 0.0 and progress < 1.0 and local_player.global_position.distance_to(stone_pos) <= SUNSTONE_INTERACT_RADIUS:
+			if progress > 0.0 and progress < 1.0 and _can_reach_stone(local_player, stone_pos):
 				return "[ЛКМ] Ударить Солнечный Камень"
 	else:
 		for candidate in players:
@@ -1536,7 +1554,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 		for stone_index in range(BazaarLayout.SUNSTONES.size()):
 			var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
 			var progress := GameState.sunstone_progress[stone_index]
-			if progress < 1.0 and local_player.global_position.distance_to(stone_pos) <= SUNSTONE_INTERACT_RADIUS:
+			if progress < 1.0 and _can_reach_stone(local_player, stone_pos):
 				if local_player.held_relic:
 					return "[E] Внести Реликвию (+40%)"
 				return "Удерживайте [E] — Зарядить Камень (%d%%)" % roundi(progress * 100.0)
@@ -1590,6 +1608,7 @@ func _build_match_snapshot() -> PackedByteArray:
 		"sparks": Array(_sunstone_spark_timers),
 		"relics": _relic_available,
 		"pen_progress": _pen_unlock_progress,
+		"npcs": side_npcs_controller.get_public_state() if side_npcs_controller != null else {},
 		"escaped": GameState.escaped_peer_ids,
 		"players": player_states,
 	}
@@ -1636,6 +1655,13 @@ func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
 		_relic_available[relic_index] = bool(raw_relics[relic_index])
 
 	_pen_unlock_progress = float(snapshot.get("pen_progress", _pen_unlock_progress))
+	if side_npcs_controller != null:
+		var mist_active: bool = side_npcs_controller.witch_mist_timer > 0.0
+		side_npcs_controller.apply_public_state(snapshot["npcs"])
+		if not mist_active and side_npcs_controller.witch_mist_timer > 0.0 and clue_effects != null:
+			var witch: Dictionary = BazaarLayout.SIDE_NPCS["witch"]
+			clue_effects.spawn_mist_zone(witch.pos, witch.mist_radius, witch.mist_height, side_npcs_controller.witch_mist_timer)
+	var previous_wriggle := _wriggle_progress
 	_wriggle_progress = snapshot["wriggle"]
 	_bag_rescue_progress = snapshot["untie"]
 	GameState.hunter_peer_ids.assign(snapshot["hunters"])
@@ -1654,6 +1680,8 @@ func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
 		var target_state := StringName(entry.get("state", "free"))
 		if actor.actor_state != target_state:
 			actor.set_actor_state(target_state)
+		if target_state == &"carried" and not actor.is_multiplayer_authority() and _wriggle_progress.get(raw_peer_id, 0.0) > previous_wriggle.get(raw_peer_id, 0.0):
+			actor._set_action_anim(&"wriggle", 0.35)
 		var revision := int(entry.get("revision", 0))
 		if revision > actor.teleport_revision:
 			actor.teleport_to(entry["position"], revision)
@@ -1693,9 +1721,13 @@ func _rpc_toast(text: String, color: Color) -> void:
 		match_hud.push_toast(text, color)
 
 @rpc("authority", "call_remote", "unreliable")
-func _rpc_noise_ping(world_pos: Vector3, color: Color, label_text: String, duration: float) -> void:
+func _rpc_noise_ping(round_id: int, world_pos: Vector3, color: Color, label_text: String, duration: float, moths: bool) -> void:
+	if round_id != GameState.match_id:
+		return
 	if clue_effects != null:
 		clue_effects.spawn_noise_ping(world_pos, color, label_text, duration)
+		if moths:
+			clue_effects.spawn_moth_burst(world_pos)
 	_active_noise_pings.append({
 		"pos": world_pos,
 		"color": color,
@@ -1704,7 +1736,9 @@ func _rpc_noise_ping(world_pos: Vector3, color: Color, label_text: String, durat
 	})
 
 @rpc("authority", "call_remote", "unreliable")
-func _rpc_spawn_footprint(step_position: Vector3, step_yaw: float, lifetime: float, bright: bool) -> void:
+func _rpc_spawn_footprint(round_id: int, step_position: Vector3, step_yaw: float, lifetime: float, bright: bool) -> void:
+	if round_id != GameState.match_id:
+		return
 	var local_player := _find_player(_local_peer_id())
 	var bonus_sec := float(local_player.knight_mods.get("extra_track_sec", 0.0)) if (local_player != null and local_player.is_hunter) else 0.0
 	if clue_effects != null:

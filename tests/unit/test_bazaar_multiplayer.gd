@@ -52,11 +52,11 @@ func test_guest_hold_charges_and_release_stops_without_motion() -> void:
 	guest._request_action(GameState.match_id - 1, 0, &"interact", 0.0)
 	assert_false(guest.is_interacting)
 	guest.apply_stun(1.0)
-	guest._request_action(GameState.match_id, 0, &"interact", 0.0)
+	guest._request_action(GameState.match_id, guest.teleport_revision, &"interact", 0.0)
 	assert_false(guest.is_interacting)
 	guest._tick_timers(1.0)
 	guest.set_actor_state(&"caged")
-	guest._request_action(GameState.match_id, 0, &"interact", 0.0)
+	guest._request_action(GameState.match_id, guest.teleport_revision, &"interact", 0.0)
 	assert_false(guest.is_interacting)
 
 func test_guest_uses_only_equipped_gadget_in_an_active_round() -> void:
@@ -89,6 +89,36 @@ func test_stale_movement_cannot_undo_relocation_or_overtake_a_settle() -> void:
 	guest._process(0.1)
 	assert_eq(guest.global_position, BazaarLayout.PEN_POS)
 
+func test_stunned_guest_cannot_slide_the_sack_into_the_pen() -> void:
+	var hunter := _player(22, true)
+	var captive := _player(33)
+	captive.set_actor_state(&"carried")
+	hunter.set_carrying_victim(33)
+	var start := BazaarLayout.PEN_POS + Vector3.RIGHT * 2.3
+	hunter.teleport_to(start)
+	hunter.apply_stun(0.6)
+	hunter._receive_kinematics(GameState.match_id, 1, 4, BazaarLayout.PEN_POS, 0.0, 5.0, false, &"run")
+	hunter._receive_kinematics_settled(GameState.match_id, 2, 5, BazaarLayout.PEN_POS, 0.0, 0.0, false, &"idle")
+	hunter._process(0.5)
+	_world._step_carried_gnomes([hunter, captive])
+	assert_eq(hunter.position, start)
+	assert_eq(captive.actor_state, &"carried")
+	hunter._tick_timers(0.7)
+	hunter._receive_kinematics(GameState.match_id, 2, 6, BazaarLayout.PEN_POS, 0.0, 4.0, false, &"run")
+	hunter._process(0.5)
+	_world._step_carried_gnomes([hunter, captive])
+	assert_eq(captive.actor_state, &"caged")
+
+func test_replay_drops_old_aura_and_late_noise() -> void:
+	var guest := _player(22)
+	guest.trigger_aura(Color.RED, 4.0)
+	guest._on_game_state_changed(GameState.State.STARTED)
+	assert_eq(guest.gnome_rig.aura_remaining, 0.0)
+	_world._rpc_noise_ping(GameState.match_id - 1, Vector3.ZERO, Color.RED, "ДЗЫНЬ!", 1.0, false)
+	assert_true(_world._active_noise_pings.is_empty())
+	_world._rpc_noise_ping(GameState.match_id, Vector3.ZERO, Color.RED, "ДЗЫНЬ!", 1.0, false)
+	assert_eq(_world._active_noise_pings.size(), 1)
+
 func test_snapshot_applies_teleport_once_and_preserves_endgame_clock() -> void:
 	var actor := _player(1)
 	actor.teleport_to(BazaarLayout.PEN_POS)
@@ -112,6 +142,7 @@ func test_snapshot_applies_teleport_once_and_preserves_endgame_clock() -> void:
 	assert_eq(GameState.phase_timer, GameState.NIGHT_DURATION)
 
 func test_full_lobby_snapshot_fits_one_packet_and_keeps_runes_private() -> void:
+	_world.side_npcs_controller = add_child_autofree(SideNpcsController.new())
 	for index in LocalBackend.MAX_MEMBERS:
 		var actor := _player(346571 + index * 15973, index < 2)
 		actor.teleport_to(BazaarLayout.GNOME_SPAWNS[index % BazaarLayout.GNOME_SPAWNS.size()])
@@ -130,6 +161,77 @@ func test_full_lobby_snapshot_fits_one_packet_and_keeps_runes_private() -> void:
 	assert_false(public_state.has("reveals"))
 	var check: Dictionary = _world._active_skill_checks.values().front()
 	assert_lt(var_to_bytes([packet, check]).size(), 1300)
+
+func test_walking_samples_stay_below_owl_speed_and_capture_stops_running() -> void:
+	var guest := _player(22)
+	var origin := guest.position
+	for sample in 5:
+		var destination := origin + Vector3.RIGHT * sample * 0.19
+		guest._receive_kinematics(GameState.match_id, 0, sample * 3, destination, 0.0, 3.8, false, &"run")
+		for render_frame in 3:
+			guest._process(1.0 / 60.0)
+			assert_lt(guest.velocity.length(), 4.5)
+	guest._receive_kinematics(GameState.match_id, 0, 15, origin + Vector3.RIGHT * 1.06, 0.0, 6.0, false, &"run")
+	assert_gt(guest.velocity.length(), 4.5)
+	guest.set_actor_state(&"carried")
+	guest._process(0.1)
+	assert_eq(guest._remote_current_speed, 0.0)
+	assert_eq(guest._resolve_anim_action(0.0), &"carried")
+	guest.set_actor_state(&"caged")
+	assert_eq(guest._resolve_anim_action(0.0), &"caged")
+
+func test_solid_deck_blocks_stone_holds_kicks_and_gadgets() -> void:
+	var stone: Vector3 = BazaarLayout.SUNSTONES[2].pos
+	var deck := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(6, 0.25, 6)
+	collision.shape = slab
+	deck.add_child(collision)
+	deck.position = stone + Vector3.DOWN * 0.125
+	add_child_autofree(deck)
+	var guest := _player(22)
+	var knight := _player(33, true)
+	guest.teleport_to(stone + Vector3.DOWN * 2.0)
+	knight.teleport_to(stone + Vector3.DOWN * 2.7)
+	await get_tree().physics_frame
+	guest.is_interacting = true
+	guest.set_held_gadget(&"catalyst")
+	GameState.sunstone_progress[2] = 0.5
+	_world._step_sunstones_and_skill_checks(1.0, [guest])
+	_world._handle_gnome_gadget(guest, {})
+	assert_eq(GameState.sunstone_progress[2], 0.5)
+	assert_eq(guest.held_gadget, &"catalyst")
+	assert_false(_world._compute_local_prompt(guest, [guest]).contains("Камень"))
+	guest.teleport_to(stone + Vector3.RIGHT * 1.7)
+	_world._handle_knight_attack(knight, {})
+	assert_eq(GameState.sunstone_progress[2], 0.5)
+	assert_true(_world._can_reach_stone(guest, stone))
+
+func test_public_npc_state_replays_interactions_without_tracking_targets() -> void:
+	var npcs := SideNpcsController.new()
+	add_child_autofree(npcs)
+	npcs.interact_mouse_king(22, 4.0)
+	npcs.try_pickup_mushroom(BazaarLayout.MUSHROOM_SPAWNS[0])
+	npcs.interact_witch(22, 2)
+	npcs.distract_owl(Vector3(3.0, 0.0, 7.0))
+	npcs.interact_goblin(33, true, 0, 0, true, {22: Vector3(17, 0, 10)})
+	npcs.trigger_wizard_event()
+	npcs.claim_wizard_ghost(22, false)
+	var state := npcs.get_public_state()
+	for value in state.values():
+		assert_false(value is Vector3 or value is Dictionary)
+	npcs.reset_npcs()
+	npcs.apply_public_state(state)
+	assert_true(npcs.mouse_king_freed)
+	assert_eq(npcs.pen_unlock_speed_bonus, npcs.MOUSE_PEN_SPEED_BONUS)
+	assert_false(npcs._mushroom_nodes[0].visible)
+	assert_true(npcs._witch_mist_mesh.visible)
+	assert_gt(npcs.owl_distract_timer, 0.0)
+	assert_gt(npcs.goblin_snitch_cd, 0.0)
+	assert_true(npcs.wizard_ghost_claimed)
+	assert_eq(npcs.wizard_ghost_claimer_side, "gnomes")
+	assert_false(npcs._wizard_root.visible)
 
 func test_wriggle_cooldown_and_drop_use_the_carrier_position() -> void:
 	var knight := _player(33, true)

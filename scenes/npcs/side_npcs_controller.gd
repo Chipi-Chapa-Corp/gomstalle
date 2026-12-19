@@ -184,6 +184,47 @@ func start_match_clock() -> void:
 func stop_match_clock() -> void:
 	match_clock_running = false
 
+func get_public_state() -> Dictionary:
+	return {
+		"mouse": mouse_king_progress,
+		"mushrooms": _mushroom_respawn_timers.duplicate(),
+		"mist": witch_mist_timer,
+		"distraction": owl_distract_timer,
+		"hoot": _owl_hoot_pulse_timer,
+		"snitch": goblin_snitch_cd,
+		"point": _goblin_point_timer,
+		"yaw": _goblin_point_yaw if _goblin_point_timer > 0.0 else 0.0,
+		"wizard": wizard_ghost_timer,
+		"spawned": wizard_ghost_spawned_this_match,
+		"side": wizard_ghost_claimer_side,
+	}
+
+func apply_public_state(state: Dictionary) -> void:
+	if mouse_king_progress != state["mouse"]:
+		mouse_king_progress = state["mouse"]
+		mouse_king_freed = mouse_king_progress >= 1.0
+		pen_unlock_speed_bonus = MOUSE_PEN_SPEED_BONUS if mouse_king_freed else 1.0
+		_update_mouse_king_visuals()
+	_mushroom_respawn_timers = state["mushrooms"]
+	for mushroom_index in _mushroom_nodes.size():
+		_mushroom_nodes[mushroom_index].visible = _mushroom_respawn_timers[mushroom_index] <= 0.0
+	witch_mist_timer = state["mist"]
+	_witch_mist_mesh.visible = witch_mist_timer > 0.0
+	owl_distract_timer = state["distraction"]
+	if _owl_hoot_pulse_timer <= 0.0 and state["hoot"] > 0.0:
+		_trigger_owl_hoot()
+	_owl_hoot_pulse_timer = state["hoot"]
+	goblin_snitch_cd = state["snitch"]
+	_goblin_point_timer = state["point"]
+	_goblin_point_yaw = state["yaw"]
+	_goblin_label.text = "ОН ТАМ, ШЕФ!" if _goblin_point_timer > 0.0 else MAP_LAYOUT.SIDE_NPCS["goblin"]["name"]
+	wizard_ghost_timer = state["wizard"]
+	wizard_ghost_active = wizard_ghost_timer > 0.0
+	wizard_ghost_spawned_this_match = state["spawned"]
+	wizard_ghost_claimer_side = state["side"]
+	wizard_ghost_claimed = not wizard_ghost_claimer_side.is_empty()
+	_wizard_root.visible = wizard_ghost_active
+
 func interact_mouse_king(peer_id: int, delta: float, speed_mult: float = 1.0) -> bool:
 	if mouse_king_freed or peer_id < 0:
 		return false
@@ -639,6 +680,8 @@ func _step_world_timers(delta: float) -> void:
 		if _goblin_point_timer <= 0.0:
 			_goblin_label.text = MAP_LAYOUT.SIDE_NPCS["goblin"]["name"]
 
+	if is_inside_tree() and not is_multiplayer_authority():
+		return
 	if wizard_ghost_active:
 		wizard_ghost_timer = maxf(0.0, wizard_ghost_timer - delta)
 		if wizard_ghost_timer <= 0.0:

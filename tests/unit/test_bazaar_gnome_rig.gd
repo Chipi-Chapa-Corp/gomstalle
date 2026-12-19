@@ -98,29 +98,83 @@ func test_spirit_hides_the_entire_physical_rig_and_preserves_aura_timing() -> vo
 	assert_true(rig.physical_root.is_visible_in_tree())
 
 func test_walking_up_a_ramp_and_settling_does_not_leave_the_jump_pose_active() -> void:
-	for tick in 15:
+	var ramp := _slab(-0.06)
+	ramp.rotation.z = atan(2.0 / 3.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for tick in 10:
 		rig.position += Vector3(0.06, 0.04, 0.0)
+		await get_tree().physics_frame
 		rig.animate(1.0 / 60.0, 3.8, &"run", 0.0)
 	assert_eq(rig.current_anim_name, &"Jog_Fwd")
-	rig.position.y += 0.08
+	rig.position.y += 0.2
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	rig.animate(1.0 / 60.0, 3.8, &"run", 0.0)
 	assert_eq(rig.current_anim_name, &"Jump")
 	for tick in 6:
 		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
 	assert_eq(rig.current_anim_name, &"Idle")
 
-func test_crouching_keeps_all_five_crowns_below_the_crawl_opening() -> void:
+func test_crouching_keeps_all_five_crowns_inside_the_crouched_silhouette() -> void:
 	rig.set_crouched(true)
 	for tick in 36:
 		rig.animate(1.0 / 60.0, 2.5, &"crouch", 0.0)
+	for option in PerkPicker.HAT_OPTIONS:
+		rig.set_hat_color(option["id"])
+		assert_between(_cap_height(), 0.35, BazaarLayout.GNOME_CROUCH_HEIGHT)
+
+func test_a_standing_gnome_bends_its_knees_under_a_table_without_shrinking() -> void:
+	_slab(BazaarLayout.CRAWL_CLEARANCE + 0.06)
+	var foot := rig.skeleton.find_bone("foot_l")
+	var start := rig.skeleton.global_transform * rig.skeleton.get_bone_global_pose(foot).origin
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for tick in 24:
+		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	var planted := rig.skeleton.global_transform * rig.skeleton.get_bone_global_pose(foot).origin
+	assert_lt(_cap_height(), BazaarLayout.CRAWL_CLEARANCE)
+	assert_almost_eq(start.y, planted.y, 0.012)
+	assert_almost_eq(rig.model_root.scale.y, GnomeRig.MODEL_SCALE.y, 0.001)
+	assert_false(rig.crouched_state)
+
+func test_a_sneaking_boot_stays_planted_as_the_body_moves_past_it() -> void:
+	var toe := rig.skeleton.find_bone("ball_l")
+	var rest := rig.skeleton.get_bone_global_rest(toe)
+	var sole := rest.affine_inverse() * Vector3(rest.origin.x, 0.0, rest.origin.z + 0.04)
+	var previous := Vector3.ZERO
+	var contacts := 0
+	var steady := 0
+	for tick in 100:
+		rig.position.z -= 2.5 / 60.0
+		rig.animate(1.0 / 60.0, 2.5, &"crouch", 0.0)
+		var point := rig.skeleton.global_transform * (rig.skeleton.get_bone_global_pose(toe) * sole)
+		if tick >= 12 and maxf(absf(point.y), absf(previous.y)) < 0.012:
+			contacts += 1
+			if point.distance_to(previous) < 0.008:
+				steady += 1
+		previous = point
+	assert_gt(contacts, 20)
+	assert_gt(float(steady), contacts * 0.8)
+
+func _slab(height: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position.y = height
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(3.0, 0.12, 3.0)
+	collision.shape = shape
+	body.add_child(collision)
+	add_child_autofree(body)
+	return body
+
+func _cap_height() -> float:
 	var trim: MeshInstance3D = rig.skeleton.get_node("Gnome_HatTrim")
 	var head := rig.skeleton.find_bone("Head")
 	var pose := rig.skeleton.global_transform * rig.skeleton.get_bone_global_pose(head)
-	for option in PerkPicker.HAT_OPTIONS:
-		rig.set_hat_color(option["id"])
-		var surface := trim.mesh.surface_get_arrays(0)
-		var bind := pose * trim.skin.get_bind_pose(surface[Mesh.ARRAY_BONES][0])
-		var height := 0.0
-		for point: Vector3 in surface[Mesh.ARRAY_VERTEX]:
-			height = maxf(height, (bind * point).y)
-		assert_between(height, 0.35, BazaarLayout.GNOME_CROUCH_HEIGHT)
+	var surface := trim.mesh.surface_get_arrays(0)
+	var bind := pose * trim.skin.get_bind_pose(surface[Mesh.ARRAY_BONES][0])
+	var height := 0.0
+	for point: Vector3 in surface[Mesh.ARRAY_VERTEX]:
+		height = maxf(height, (bind * point).y)
+	return height

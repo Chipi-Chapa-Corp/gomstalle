@@ -7,6 +7,8 @@ const GNOME_SCENE := preload("res://assets/characters/gnome_stylized.glb")
 const HAT_STYLES := GnomeHeadwear.STYLES
 const MODEL_SCALE := Vector3(0.46, 0.41, 0.46)
 
+static var _fitted_sleeves: ArrayMesh
+
 var headwear: GnomeHeadwear
 var physical_root: Node3D
 var model_root: Node3D
@@ -40,6 +42,10 @@ var _feet: Array[GnomeFoot] = []
 var _last_position: Vector3
 var _airborne := false
 var _body: CharacterBody3D
+var _ground_probe: RayCast3D
+var _clearance_probe: RayCast3D
+var _duck_hold := 0.0
+var _duck := 0.0
 var _level_time := 0.0
 var _landing := 0.0
 var _action: StringName
@@ -51,10 +57,23 @@ var _arm_weight := 0.0
 var _wing_phase := 0.0
 
 func _ready() -> void:
-	_body = get_parent().get_parent() as CharacterBody3D
+	var actor := get_parent().get_parent() as CharacterBody3D
+	if actor and actor.is_multiplayer_authority():
+		_body = actor
+	else:
+		_ground_probe = _make_probe(Vector3.UP * 0.16, Vector3.DOWN * 0.24)
+	_clearance_probe = _make_probe(Vector3.UP * 0.35, Vector3(0.0, 0.63, -0.34))
 	_last_position = global_position
 	if not is_built:
 		setup(current_hat_index)
+
+func _make_probe(origin: Vector3, direction: Vector3) -> RayCast3D:
+	var probe := RayCast3D.new()
+	probe.position = origin
+	probe.target_position = direction
+	probe.collision_mask = 1
+	add_child(probe)
+	return probe
 
 func _process(delta: float) -> void:
 	if aura_remaining > 0.0:
@@ -141,10 +160,15 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	_action_time += delta
 	var carried := action == &"carried" or action == &"wriggle"
 	var sitting := carried or action == &"caged"
-	if sitting:
+	if sitting or action == &"cheer":
 		crouched_state = false
-	var crouching := crouched_state or action == &"crouch"
+	var crouching := crouched_state or action == &"crouch" or action == &"plant"
 	_update_airborne(delta, travel, sitting)
+	if _clearance_probe.is_colliding() and _clearance_probe.get_collision_normal().y < -0.8:
+		_duck_hold = 0.12
+	else:
+		_duck_hold = maxf(0.0, _duck_hold - delta)
+	var tucked := _airborne and _duck_hold > 0.0
 
 	var clip := &"Idle"
 	var rate := 1.0
@@ -164,12 +188,12 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	elif action == &"dash":
 		clip = &"Roll"
 		rate = 3.6
+	elif tucked:
+		clip = &"Crouch_Idle"
+		target_height = 0.004
 	elif _airborne:
 		clip = &"Jump"
 		target_height = 0.07
-	elif action == &"plant":
-		clip = &"Crouch_Idle"
-		target_height = 0.004
 	elif crouching:
 		clip = &"Crouch_Idle"
 		target_height = 0.004
@@ -191,7 +215,7 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 
 	if clip != current_anim_name or (clip == &"Interact" and not anim_player.is_playing()):
 		current_anim_name = clip
-		anim_player.play(clip, 0.05 if clip == &"Roll" else 0.1)
+		anim_player.play(clip, 0.04 if clip == &"Roll" or tucked else 0.1)
 		for foot in _feet:
 			foot.release()
 	if stride > 0.0:
@@ -201,32 +225,44 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	anim_player.speed_scale = rate
 	anim_player.advance(delta)
 	hat_badge_ring.visible = not carried
-	var height_scale := 0.75 if crouching or action == &"plant" else 1.0
+	var height_scale := 0.75 if crouching or tucked else 1.0
 	height_scale -= 0.12 * _landing
 	model_root.scale.y = lerpf(model_root.scale.y, MODEL_SCALE.y * height_scale, blend_weight)
-	model_root.position.y = lerpf(model_root.position.y, target_height, blend_weight)
+	var body_height := lerpf(model_root.position.y + _duck, target_height, blend_weight)
+	var ducking := _duck_hold > 0.0 and not (sitting or crouching or _airborne or action == &"dash")
+	_duck = move_toward(_duck, 0.065 if ducking else 0.0, delta * (1.6 if ducking else 0.65))
+	if clip == &"Roll":
+		var roll_phase := anim_player.current_animation_position / anim_player.current_animation_length
+		body_height = 0.008 + 0.096 * (1.0 - smoothstep(0.0, 0.16, absf(roll_phase - 0.30)))
+	model_root.position.y = body_height - _duck
 	model_root.rotation.x = lerpf(model_root.rotation.x, target_rotation.x, blend_weight)
 	model_root.rotation.z = lerpf(model_root.rotation.z, target_rotation.z, blend_weight)
-	if stride > 0.0:
-		var normal := _body.get_floor_normal() if _body and _body.is_on_floor() else Vector3.UP
-		var ground := Plane(normal, global_position)
+	if not (_airborne or sitting or clip == &"Roll" or clip == &"Dance"):
+		var normal := _body.get_floor_normal() if _body else _ground_probe.get_collision_normal()
+		var ground := Plane(normal if normal.y > 0.5 else Vector3.UP, global_position)
+		var cycle := anim_player.current_animation_position / anim_player.current_animation_length if clip == &"Crouch_Fwd" else -1.0
 		for foot in _feet:
-			foot.step(delta, ground)
+			foot.step(delta, ground, _duck, cycle)
 	_animate_arms(action, blend_weight)
 
 func _update_airborne(delta: float, travel: Vector3, sitting: bool) -> void:
 	if sitting or travel.length_squared() > 1.0:
+		for foot in _feet:
+			foot.release()
 		_airborne = false
 		_landing = 0.0
 		_level_time = 0.0
+		_duck_hold = 0.0
 		return
 	var was_airborne := _airborne
-	if _body and _body.is_multiplayer_authority():
+	if _body:
 		_airborne = not _body.is_on_floor()
+	elif _ground_probe.is_colliding():
+		_airborne = false
 	else:
 		var vertical := absf(travel.y)
 		_level_time = _level_time + delta if vertical < delta * 0.18 else 0.0
-		if vertical > 2.0 * delta and vertical > Vector2(travel.x, travel.z).length() * 0.8:
+		if vertical > 1.2 * delta:
 			_airborne = true
 		elif _level_time > 0.05:
 			_airborne = false
@@ -256,13 +292,15 @@ func _animate_arms(action: StringName, blend_weight: float) -> void:
 	_aim_arm(_lower_arm, lower, _arm_weight)
 	if holding:
 		var grip := Vector3(-0.26, 0.96, 0.8 if reach else 0.32)
-		_aim_arm(_hand, grip, _arm_weight, Vector3.BACK)
+		var palm := skeleton.get_bone_global_pose(_hand)
+		var local_grip := (palm.basis.inverse() * grip).normalized()
+		right_hand.quaternion = Quaternion(Vector3.BACK, local_grip) * Quaternion(Vector3.RIGHT, PI * 0.5)
 
-func _aim_arm(bone: int, direction: Vector3, weight: float, axis: Vector3 = Vector3.UP) -> void:
+func _aim_arm(bone: int, direction: Vector3, weight: float) -> void:
 	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone))
 	var pose := skeleton.get_bone_pose_rotation(bone)
 	var target := (parent.basis.inverse() * direction).normalized()
-	var rotate := Quaternion((pose * axis).normalized(), target)
+	var rotate := Quaternion((pose * Vector3.UP).normalized(), target)
 	skeleton.set_bone_pose_rotation(bone, pose.slerp(rotate * pose, weight))
 
 func _animate_spirit(delta: float, blend_weight: float, speed_ratio: float) -> void:
@@ -292,6 +330,7 @@ func _build_physical_body() -> void:
 
 	skeleton = model_root.get_node("Armature/Skeleton3D")
 	headwear = GnomeHeadwear.new(skeleton)
+	_fit_sleeves()
 	anim_player = model_root.get_node("AnimationPlayer")
 	anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	anim_player.play(current_anim_name)
@@ -328,6 +367,23 @@ func _build_physical_body() -> void:
 	hat_badge_ring.position = Vector3(0.0, 0.02, 0.0)
 	hat_badge_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	physical_root.add_child(hat_badge_ring)
+
+func _fit_sleeves() -> void:
+	var sleeves: MeshInstance3D = skeleton.get_node("Male_Peasant_Arms")
+	if not _fitted_sleeves:
+		var arrays := sleeves.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var left := skeleton.get_bone_global_rest(skeleton.find_bone("lowerarm_l"))
+		var right := skeleton.get_bone_global_rest(skeleton.find_bone("lowerarm_r"))
+		for index in vertices.size():
+			var joint := left if vertices[index].x > 0.0 else right
+			var distance := (vertices[index] - joint.origin).dot(joint.basis.y)
+			vertices[index] += joint.basis.y * 0.10 * smoothstep(-0.02, 0.03, distance)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		_fitted_sleeves = ArrayMesh.new()
+		_fitted_sleeves.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		_fitted_sleeves.surface_set_material(0, sleeves.mesh.surface_get_material(0))
+	sleeves.mesh = _fitted_sleeves
 
 func _build_held_items() -> void:
 	var wood_material := StandardMaterial3D.new()

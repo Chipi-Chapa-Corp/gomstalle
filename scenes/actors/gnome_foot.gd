@@ -1,6 +1,7 @@
 extends RefCounted
 
 var _skeleton: Skeleton3D
+var _swing_start: float
 var _thigh: int
 var _calf: int
 var _foot: int
@@ -14,6 +15,7 @@ var _on_toe := false
 
 func _init(skeleton: Skeleton3D, side: String) -> void:
 	_skeleton = skeleton
+	_swing_start = 0.61 if side == "l" else 0.11
 	_thigh = skeleton.find_bone("thigh_" + side)
 	_calf = skeleton.find_bone("calf_" + side)
 	_foot = skeleton.find_bone("foot_" + side)
@@ -27,16 +29,22 @@ func release() -> void:
 	_planted = false
 	_offset = Vector3.ZERO
 
-func step(delta: float, ground: Plane) -> void:
+func step(delta: float, ground: Plane, duck: float, cycle: float) -> void:
 	var world := _skeleton.global_transform
 	var foot := _skeleton.get_bone_global_pose(_foot)
 	var heel := world * (foot * _heel_point)
 	var toe := world * (_skeleton.get_bone_global_pose(_ball) * _toe_point)
 	var heel_height := ground.distance_to(heel)
 	var toe_height := ground.distance_to(toe)
-	var height := minf(heel_height, toe_height) / ground.normal.y
-	if height < 0.016:
-		if not _planted:
+	var height := minf(heel_height, toe_height) / ground.normal.y + duck
+	var lift := 0.0
+	if cycle >= 0.0:
+		var swing := fposmod(cycle - _swing_start, 1.0) / 0.49
+		if swing < 1.0:
+			lift = sin(swing * PI) * 0.048
+	if height + lift < 0.016:
+		var transfer := _on_toe != (toe_height < heel_height) and absf(toe_height - heel_height) > 0.005
+		if not _planted or transfer:
 			_on_toe = toe_height < heel_height
 			_anchor = (toe if _on_toe else heel) + _offset
 			_planted = true
@@ -47,13 +55,16 @@ func step(delta: float, ground: Plane) -> void:
 	else:
 		_planted = false
 		_offset *= exp(-delta * 28.0)
-	if _offset.length_squared() < 0.000001:
+		if lift > 0.0:
+			_offset.y = lift
+	var correction := _offset + Vector3.UP * duck
+	if correction.length_squared() < 0.000001:
 		return
 	var hip := _skeleton.get_bone_global_pose(_thigh)
 	var knee := _skeleton.get_bone_global_pose(_calf)
 	var upper := knee.origin - hip.origin
 	var lower := foot.origin - knee.origin
-	var reach := foot.origin + world.basis.inverse() * _offset - hip.origin
+	var reach := foot.origin + world.basis.inverse() * correction - hip.origin
 	var axis := reach.normalized()
 	var distance := minf(reach.length(), upper.length() + lower.length() - 0.0001)
 	var along := (upper.length_squared() - lower.length_squared() + distance * distance) / (2.0 * distance)

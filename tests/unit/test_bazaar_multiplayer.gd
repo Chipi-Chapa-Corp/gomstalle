@@ -630,3 +630,66 @@ func test_sparks_warn_about_noise_but_allow_a_relic_or_an_ordinary_charge() -> v
 	assert_gt(GameState.sunstone_progress[0], 0.69)
 	assert_eq(_world._sunstone_spark_timers[0], 0.0)
 	assert_false(_world._compute_local_prompt(guest, [guest]).contains("шумно"))
+
+func test_two_deposits_in_one_poll_stop_at_three_and_preserve_the_other_item() -> void:
+	var bearer := _player(22)
+	var alchemist := _player(33)
+	alchemist.teleport_to(BazaarLayout.SUNSTONES[1].pos + Vector3.RIGHT)
+	for catalyst_first in [false, true]:
+		GameState.sunstone_progress = PackedFloat32Array([0.70, 0.70, 1.0, 1.0])
+		bearer.set_held_relic(true, 1)
+		alchemist.set_held_gadget(&"catalyst")
+		if catalyst_first:
+			_world._handle_gnome_gadget(alchemist, {})
+			_world._handle_tap_interact(bearer, {})
+		else:
+			_world._handle_tap_interact(bearer, {})
+			_world._handle_gnome_gadget(alchemist, {})
+		assert_eq(GameState.match_phase, GameState.MatchPhase.RITUAL)
+		assert_eq(GameState.lit_sunstone_count(), GameState.SUNSTONES_REQUIRED)
+		assert_eq(bearer.held_relic, catalyst_first)
+		assert_eq(alchemist.held_gadget, &"" if catalyst_first else &"catalyst")
+		var unfinished := 0 if catalyst_first else 1
+		var waiting := bearer if catalyst_first else alchemist
+		assert_almost_eq(GameState.sunstone_progress[unfinished], 0.70, 0.001)
+		assert_false(_world._compute_local_prompt(waiting, [bearer, alchemist]).contains("Камень"))
+
+func test_third_stone_lights_on_the_host_without_another_ritual_step() -> void:
+	var level := BazaarMap.new()
+	add_child_autofree(level)
+	_world.bazaar_map = level
+	var runner := _player(22)
+	runner.teleport_to(BazaarLayout.SUNSTONES[0].pos + Vector3.RIGHT * 1.8)
+	for use_rune in [false, true]:
+		GameState.sunstone_progress = PackedFloat32Array([0.98 if use_rune else 0.7, 1.0, 1.0, 0.0])
+		level.update_sunstone_visual(0, GameState.sunstone_progress[0], true)
+		if use_rune:
+			runner.is_interacting = true
+			_world._tick_skill_check_for_charger(runner, 0, 6.0)
+			var check: Dictionary = _world._active_skill_checks[22]
+			check.cursor = check.great_start
+			_world._resolve_skill_check_attempt(22)
+		else:
+			runner.set_held_relic(true, 1)
+			_world._handle_tap_interact(runner, {})
+		assert_eq(GameState.lit_sunstone_count(), 3)
+		assert_eq(level._sunstone_entries[0].progress, 1.0)
+		assert_false(level._sunstone_entries[0].disturbed)
+
+func test_charging_wine_stone_never_drops_the_barricade_behind_the_prompt() -> void:
+	var props := InteractablesController.new()
+	add_child_autofree(props)
+	props.set_physics_process(false)
+	_world.interactables_controller = props
+	var runner := _player(22)
+	runner.teleport_to(Vector3(-6.45, -3.5, 17.90))
+	runner.is_interacting = true
+	assert_eq(props.find_nearest_interaction(runner.global_position, false).get("id"), "cask_b")
+	assert_string_contains(_world._compute_local_prompt(runner, [runner]), "Зарядить Камень")
+	_world._handle_tap_interact(runner, {})
+	_world._step_sunstones_and_skill_checks(0.5, [runner])
+	assert_gt(GameState.sunstone_progress[3], 0.0)
+	assert_eq(props._casks["cask_b"].state, "raised")
+	GameState.sunstone_progress[3] = 1.0
+	_world._handle_tap_interact(runner, {})
+	assert_eq(props._casks["cask_b"].state, "dropped")

@@ -601,10 +601,17 @@ func _step_carried_gnomes(players: Array) -> void:
 		if actor.stun_remaining <= 0.0 and actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
 			_stash_carried_gnome_in_pen(actor)
 
+func _ritual_open() -> bool:
+	return GameState.match_phase == GameState.MatchPhase.RITUAL and GameState.lit_sunstone_count() < GameState.SUNSTONES_REQUIRED
+
 func _advance_sunstone(stone_index: int, amount: float) -> void:
-	var previous := GameState.sunstone_progress[stone_index]
-	GameState.sunstone_progress[stone_index] = minf(1.0, previous + amount)
-	if previous < 1.0 and GameState.sunstone_progress[stone_index] >= 1.0:
+	if not _ritual_open() or GameState.sunstone_progress[stone_index] >= 1.0:
+		return
+	GameState.sunstone_progress[stone_index] = minf(1.0, GameState.sunstone_progress[stone_index] + amount)
+	if GameState.sunstone_progress[stone_index] >= 1.0:
+		_sunstone_spark_timers[stone_index] = 0.0
+		if bazaar_map != null:
+			bazaar_map.update_sunstone_visual(stone_index, 1.0, false)
 		var stone: Dictionary = BazaarLayout.SUNSTONES[stone_index]
 		_emit_noise_ping(stone.pos, COLOR_GOLD, "КАМЕНЬ ЗАЖЖЁН!", 5.0)
 		_broadcast_toast("%s пробуждён! (%d/%d)" % [stone.name, GameState.lit_sunstone_count(), GameState.SUNSTONES_REQUIRED], COLOR_GOLD)
@@ -1010,7 +1017,7 @@ func _can_reach_gnome(knight: Node3D, gnome: Node3D) -> bool:
 	return knight.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func _can_reach_stone(actor: Node3D, stone_pos: Vector3, radius: float = SUNSTONE_INTERACT_RADIUS, from_position: Vector3 = Vector3.INF) -> bool:
-	if GameState.match_phase != GameState.MatchPhase.RITUAL:
+	if not _ritual_open():
 		return false
 	var feet := actor.global_position if from_position == Vector3.INF else from_position
 	if feet.distance_squared_to(stone_pos) > radius * radius:
@@ -1118,13 +1125,15 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 	if actor.actor_state != &"free":
 		return
 
-	var ritual_active := GameState.match_phase == GameState.MatchPhase.RITUAL and GameState.lit_sunstone_count() < GameState.SUNSTONES_REQUIRED
-	if ritual_active and actor.held_relic:
+	var ritual_active := _ritual_open()
+	if ritual_active:
 		for stone_index in BazaarLayout.SUNSTONES.size():
-			if GameState.sunstone_progress[stone_index] < 1.0 and _can_reach_stone(actor, BazaarLayout.SUNSTONES[stone_index].pos, SUNSTONE_INTERACT_RADIUS, tap_position):
-				_deposit_relic(actor, stone_index)
+			var target: Vector3 = BazaarLayout.SUNSTONES[stone_index].pos
+			if GameState.sunstone_progress[stone_index] < 1.0 and _can_reach_stone(actor, target, SUNSTONE_INTERACT_RADIUS, tap_position):
+				if actor.held_relic:
+					_deposit_relic(actor, stone_index)
 				return
-	elif ritual_active:
+	if ritual_active and not actor.held_relic:
 		for relic_index in range(_relic_available.size()):
 			if not _relic_available[relic_index]:
 				continue
@@ -1645,7 +1654,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 				if local_player.held_relic:
 					return "[E] Внести Реликвию (+40%)" + warning
 				return "Удерживайте [E] — Зарядить Камень (%d%%)" % mini(99, roundi(progress * 100.0)) + warning
-		if GameState.match_phase == GameState.MatchPhase.RITUAL and not local_player.held_relic:
+		if _ritual_open() and not local_player.held_relic:
 			for relic_index in range(_relic_available.size()):
 				if _relic_available[relic_index] and local_player.global_position.distance_to(BazaarLayout.RELIC_SPAWNS[relic_index]) <= RELIC_PICKUP_RADIUS:
 					return "[E] Поднять Реликвию (+40% к Камню)"

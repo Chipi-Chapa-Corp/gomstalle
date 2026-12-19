@@ -1532,6 +1532,9 @@ func _update_curtain_angles(stall_entry: Dictionary) -> void:
 	for pivot: Node3D in [front_pivot, back_pivot]:
 		var direction := 1.0 if pivot == front_pivot else -1.0
 		var angle := _curtain_sway_angle(front_timer if pivot == front_pivot else back_timer, direction)
+		var against_wine_rail: bool = pivot == back_pivot and stall_entry["id"] == "curtain_3"
+		if against_wine_rail:
+			angle = angle * angle / CURTAIN_SWAY_ANGLE_RAD
 		pivot.rotation.x = angle * 0.6
 		for panel: MeshInstance3D in pivot.get_children():
 			panel.set_instance_shader_parameter("brush", angle * direction)

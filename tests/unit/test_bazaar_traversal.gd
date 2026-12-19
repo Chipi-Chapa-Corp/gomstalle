@@ -136,6 +136,19 @@ func test_wine_stair_meets_both_sides_of_the_spice_stall_shortcut() -> void:
 	assert_almost_eq(runner.position.y, 0.0, 0.03)
 	assert_true(runner.is_on_floor())
 
+func test_wine_curtain_swings_inside_the_stair_rail() -> void:
+	var rail: CollisionShape3D = level.get_node("CellarAndPen/WestWineCurbN").get_child(0)
+	var pivot: Node3D = props._curtains["curtain_3"]["back_pivot"]
+	var panel: MeshInstance3D = pivot.get_child(1)
+	var hem := Vector3.DOWN * panel.get_aabb().size.y * 0.5
+	var sweep := AABB(panel.to_global(hem), Vector3.ZERO)
+	props.brush_curtain("curtain_3", true, false)
+	for frame in 90:
+		props._step_curtains(1.0 / 60.0)
+		sweep = sweep.expand(panel.to_global(hem))
+	assert_gt(sweep.size.z, 0.4)
+	assert_lt(sweep.end.z, rail.global_position.z - rail.shape.size.z * 0.5)
+
 func test_curtain_sides_remain_independent_after_a_late_join() -> void:
 	props.brush_curtain("curtain_2", true, true)
 	assert_false(props.is_curtain_swaying("curtain_2", true))

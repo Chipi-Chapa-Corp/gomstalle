@@ -212,7 +212,7 @@ func _build_environment() -> void:
 	if ResourceLoader.exists(sky_hdr_path):
 		var pano_mat := PanoramaSkyMaterial.new()
 		pano_mat.panorama = load(sky_hdr_path)
-		pano_mat.energy_multiplier = 0.92
+		pano_mat.energy_multiplier = 0.15
 		sky.sky_material = pano_mat
 	else:
 		var sky_mat := ProceduralSkyMaterial.new()
@@ -221,52 +221,40 @@ func _build_environment() -> void:
 		sky_mat.ground_bottom_color = Color(0.01, 0.02, 0.04)
 		sky_mat.ground_horizon_color = Color(0.03, 0.05, 0.11)
 		sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_512
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.42
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("8ba7cd")
+	env.ambient_light_energy = 0.48
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ssao_enabled = true
-	env.ssao_radius = 1.1
-	env.ssao_intensity = 1.55
-	env.ssao_power = 1.55
-	env.ssil_enabled = true
-	env.ssil_radius = 4.0
-	env.ssil_intensity = 0.80
+	env.ssao_radius = 0.75
+	env.ssao_intensity = 2.1
+	env.ssao_power = 1.65
+	env.ssao_light_affect = 0.52
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.032, 0.056, 0.135)
-	env.fog_light_energy = 0.65
-	env.fog_density = 0.0024
-	env.fog_height = -0.6
-	env.fog_height_density = 0.08
+	env.fog_light_color = Color("547895")
+	env.fog_light_energy = 0.90
+	env.fog_density = 0.0075
 	env.fog_sky_affect = 0.0
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0040
-	env.volumetric_fog_albedo = Color(0.08, 0.14, 0.28)
-	env.volumetric_fog_emission = Color(0.008, 0.014, 0.036)
-	env.volumetric_fog_anisotropy = 0.56
-	env.volumetric_fog_length = 96.0
-	env.volumetric_fog_sky_affect = 0.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.44
-	env.glow_bloom = 0.09
-	env.glow_hdr_threshold = 1.08
+	env.glow_intensity = 0.62
+	env.glow_hdr_threshold = 1.15
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 1.05
 	world_env.environment = env
 	add_child(world_env)
 
 	var moon_light := DirectionalLight3D.new()
 	moon_light.name = "Moonlight"
-	moon_light.light_color = Color(0.54, 0.72, 1.0)
-	moon_light.light_energy = 1.24
+	moon_light.light_color = Color("99ccff")
+	moon_light.light_energy = 1.52
 	moon_light.shadow_enabled = true
-	moon_light.shadow_blur = 1.6
+	moon_light.shadow_blur = 1.25
 	moon_light.shadow_bias = 0.03
 	moon_light.directional_shadow_blend_splits = true
-	moon_light.directional_shadow_max_distance = 115.0
-	moon_light.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
+	moon_light.directional_shadow_max_distance = 70.0
 	add_child(moon_light)
 
 	var moon_sphere := MeshInstance3D.new()
@@ -279,6 +267,7 @@ func _build_environment() -> void:
 	moon_sphere.position = Vector3(-56.0, 62.0, -86.0)
 	moon_sphere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(moon_sphere)
+	moon_light.basis = Basis.looking_at(-moon_sphere.position)
 
 func _build_ground_floor_and_perimeter() -> void:
 	var group := _make_group("GroundAndPerimeter")
@@ -1033,44 +1022,44 @@ func _build_sunstones() -> void:
 
 func _build_landmarks_lighting() -> void:
 	var group := _make_group("LandmarkLights")
-	var amber := Color(1.0, 0.74, 0.36)
-	var warm_gold := Color(1.0, 0.80, 0.44)
-	var fire_orange := Color(1.0, 0.50, 0.18)
+	var amber := Color("ffaf61")
+	var warm_gold := Color("ffca83")
+	var fire_orange := Color("ff863d")
 	var crimson := Color(0.95, 0.22, 0.26)
 	var fountain_cyan := Color(0.28, 0.78, 0.98)
 
 	var lantern_points: Array[Dictionary] = [
-		{"name": "ApothCounterLantern", "pos": Vector3(-23.5, 2.8, -18.0), "color": amber, "energy": 3.5, "range": 16.0, "fixture": true},
-		{"name": "ApothMezzLantern", "pos": Vector3(-16.0, 5.4, -7.8), "color": amber, "energy": 2.9, "range": 14.0, "fixture": true},
-		{"name": "KitchenSpiceLantern", "pos": Vector3(-13.5, 3.8, -19.0), "color": amber, "energy": 3.2, "range": 15.0, "fixture": true},
-		{"name": "HearthEmberLight", "pos": Vector3(-5.8, 1.8, -14.5), "color": fire_orange, "energy": 4.4, "range": 16.0, "fixture": false},
-		{"name": "HearthKitchenGlow", "pos": Vector3(-8.4, 1.8, -14.5), "color": fire_orange, "energy": 3.4, "range": 13.0, "fixture": false},
-		{"name": "BanquetChandelierW", "pos": Vector3(-0.5, 3.25, -14.5), "color": warm_gold, "energy": 5.8, "range": 22.0, "fixture": false},
-		{"name": "BanquetChandelierMid", "pos": Vector3(5.5, 3.25, -14.5), "color": warm_gold, "energy": 6.0, "range": 24.0, "fixture": false},
-		{"name": "BanquetChandelierE", "pos": Vector3(11.5, 3.25, -14.5), "color": warm_gold, "energy": 5.6, "range": 22.0, "fixture": false},
-		{"name": "BanquetGalleryNorthW", "pos": Vector3(2.0, 6.2, -20.8), "color": amber, "energy": 2.8, "range": 15.0, "fixture": true},
-		{"name": "BanquetGalleryLantern", "pos": Vector3(12.5, 6.2, -20.5), "color": Color(0.50, 0.86, 1.0), "energy": 2.6, "range": 14.0, "fixture": true},
-		{"name": "ForgeHearthGlow", "pos": Vector3(26.4, 2.2, -13.0), "color": fire_orange, "energy": 4.8, "range": 17.0, "fixture": false},
-		{"name": "ForgeLoftLantern", "pos": Vector3(24.5, 5.2, -18.0), "color": amber, "energy": 3.0, "range": 14.0, "fixture": true},
-		{"name": "PlazaAwningLanternW", "pos": Vector3(-12.5, 2.35, -1.0), "color": amber, "energy": 3.1, "range": 15.0, "fixture": false},
-		{"name": "PlazaAwningLanternM", "pos": Vector3(-4.0, 2.35, -0.5), "color": amber, "energy": 3.1, "range": 15.0, "fixture": false},
-		{"name": "PlazaAwningLanternE", "pos": Vector3(4.2, 2.35, 0.5), "color": amber, "energy": 2.9, "range": 15.0, "fixture": false},
-		{"name": "PlazaButtressLantern", "pos": Vector3(9.0, 5.2, 0.0), "color": amber, "energy": 3.0, "range": 16.0, "fixture": true},
-		{"name": "ClockBrazierLightNW", "pos": Vector3(-3.65, 1.85, 5.35), "color": fire_orange, "energy": 3.4, "range": 14.5, "fixture": false},
-		{"name": "ClockBrazierLightNE", "pos": Vector3(3.65, 1.85, 5.35), "color": fire_orange, "energy": 3.4, "range": 14.5, "fixture": false},
-		{"name": "ClockBrazierLightSW", "pos": Vector3(-3.65, 1.85, 12.65), "color": fire_orange, "energy": 3.4, "range": 14.5, "fixture": false},
-		{"name": "ClockBrazierLightSE", "pos": Vector3(3.65, 1.85, 12.65), "color": fire_orange, "energy": 3.4, "range": 14.5, "fixture": false},
-		{"name": "ClockFountainGlow", "pos": Vector3(0.0, 0.75, 9.0), "color": fountain_cyan, "energy": 2.5, "range": 9.5, "fixture": false},
-		{"name": "WestMarketLantern", "pos": Vector3(-21.0, 3.6, 6.5), "color": amber, "energy": 3.3, "range": 16.0, "fixture": true},
-		{"name": "SouthGateLanternW", "pos": Vector3(-12.0, 3.6, 22.0), "color": amber, "energy": 2.9, "range": 15.0, "fixture": true},
-		{"name": "SouthGateLanternE", "pos": Vector3(12.0, 3.6, 22.0), "color": amber, "energy": 2.9, "range": 15.0, "fixture": true},
-		{"name": "BattlementNorthTorch", "pos": Vector3(21.0, 6.2, 0.0), "color": amber, "energy": 3.2, "range": 16.0, "fixture": true},
-		{"name": "BattlementSouthTorch", "pos": Vector3(21.0, 6.2, 15.0), "color": amber, "energy": 3.2, "range": 16.0, "fixture": true},
-		{"name": "CellarWineLantern", "pos": Vector3(-12.0, -1.35, 14.0), "color": amber, "energy": 3.4, "range": 16.5, "fixture": true},
-		{"name": "CellarMouseLantern", "pos": Vector3(-9.5, -1.35, 9.5), "color": warm_gold, "energy": 2.8, "range": 14.0, "fixture": true},
-		{"name": "CellarEastLantern", "pos": Vector3(7.0, -1.35, 12.0), "color": amber, "energy": 2.8, "range": 15.0, "fixture": true},
-		{"name": "CellarUnderpassLantern", "pos": Vector3(-12.5, -1.35, -7.0), "color": amber, "energy": 2.6, "range": 14.0, "fixture": true},
-		{"name": "PenCrimsonBeacon", "pos": BazaarLayout.PEN_POS + Vector3(0.0, 2.1, 0.0), "color": crimson, "energy": 2.4, "range": 13.5, "fixture": false},
+		{"name": "ApothCounterLantern", "pos": Vector3(-23.5, 2.8, -18.0), "color": amber, "energy": 6.6, "range": 8.5, "fixture": true},
+		{"name": "ApothMezzLantern", "pos": Vector3(-16.0, 5.4, -7.8), "color": amber, "energy": 4.0, "range": 7.0, "fixture": true},
+		{"name": "KitchenSpiceLantern", "pos": Vector3(-13.5, 3.8, -19.0), "color": amber, "energy": 6.0, "range": 8.0, "fixture": true},
+		{"name": "HearthEmberLight", "pos": Vector3(-5.8, 1.8, -14.5), "color": fire_orange, "energy": 6.4, "range": 7.0, "fixture": false},
+		{"name": "HearthKitchenGlow", "pos": Vector3(-8.4, 1.8, -14.5), "color": fire_orange, "energy": 4.8, "range": 6.0, "fixture": false},
+		{"name": "BanquetChandelierW", "pos": Vector3(-0.5, 4.85, -14.5), "color": warm_gold, "energy": 8.0, "range": 10.0, "fixture": false},
+		{"name": "BanquetChandelierMid", "pos": Vector3(5.5, 4.85, -14.5), "color": warm_gold, "energy": 10.0, "range": 11.0, "fixture": false},
+		{"name": "BanquetChandelierE", "pos": Vector3(11.5, 4.85, -14.5), "color": warm_gold, "energy": 8.0, "range": 10.0, "fixture": false},
+		{"name": "BanquetGalleryNorthW", "pos": Vector3(2.0, 6.2, -20.8), "color": amber, "energy": 4.2, "range": 7.0, "fixture": true},
+		{"name": "BanquetGalleryLantern", "pos": Vector3(12.5, 6.2, -20.5), "color": Color(0.50, 0.86, 1.0), "energy": 3.2, "range": 6.0, "fixture": true},
+		{"name": "ForgeHearthGlow", "pos": Vector3(26.4, 2.2, -13.0), "color": fire_orange, "energy": 9.0, "range": 8.5, "fixture": false},
+		{"name": "ForgeLoftLantern", "pos": Vector3(24.5, 5.2, -18.0), "color": amber, "energy": 4.2, "range": 7.5, "fixture": true},
+		{"name": "PlazaAwningLanternW", "pos": Vector3(-12.5, 2.35, -1.0), "color": amber, "energy": 5.5, "range": 7.0, "fixture": false},
+		{"name": "PlazaAwningLanternM", "pos": Vector3(-4.0, 2.35, -0.5), "color": amber, "energy": 4.5, "range": 6.5, "fixture": false},
+		{"name": "PlazaAwningLanternE", "pos": Vector3(4.2, 2.35, 0.5), "color": amber, "energy": 5.0, "range": 7.0, "fixture": false},
+		{"name": "PlazaButtressLantern", "pos": Vector3(9.0, 5.2, 0.0), "color": amber, "energy": 4.4, "range": 7.5, "fixture": true},
+		{"name": "ClockBrazierLightNW", "pos": Vector3(-3.65, 1.85, 5.35), "color": fire_orange, "energy": 5.6, "range": 6.5, "fixture": false},
+		{"name": "ClockBrazierLightNE", "pos": Vector3(3.65, 1.85, 5.35), "color": fire_orange, "energy": 5.6, "range": 6.5, "fixture": false},
+		{"name": "ClockBrazierLightSW", "pos": Vector3(-3.65, 1.85, 12.65), "color": fire_orange, "energy": 5.6, "range": 6.5, "fixture": false},
+		{"name": "ClockBrazierLightSE", "pos": Vector3(3.65, 1.85, 12.65), "color": fire_orange, "energy": 5.6, "range": 6.5, "fixture": false},
+		{"name": "ClockFountainGlow", "pos": Vector3(0.0, 0.75, 9.0), "color": fountain_cyan, "energy": 3.4, "range": 6.0, "fixture": false},
+		{"name": "WestMarketLantern", "pos": Vector3(-21.0, 3.6, 6.5), "color": amber, "energy": 6.4, "range": 8.0, "fixture": true},
+		{"name": "SouthGateLanternW", "pos": Vector3(-12.0, 2.9, 27.1), "color": amber, "energy": 5.4, "range": 8.5, "fixture": true},
+		{"name": "SouthGateLanternE", "pos": Vector3(12.0, 2.9, 27.1), "color": amber, "energy": 5.4, "range": 8.5, "fixture": true},
+		{"name": "BattlementNorthTorch", "pos": Vector3(23.0, 5.85, 0.0), "color": amber, "energy": 4.8, "range": 7.0, "fixture": true},
+		{"name": "BattlementSouthTorch", "pos": Vector3(23.0, 5.85, 15.0), "color": amber, "energy": 4.8, "range": 7.0, "fixture": true},
+		{"name": "CellarWineLantern", "pos": Vector3(-12.0, -1.35, 14.0), "color": amber, "energy": 4.8, "range": 8.0, "fixture": true},
+		{"name": "CellarMouseLantern", "pos": Vector3(-9.5, -1.35, 9.5), "color": warm_gold, "energy": 3.8, "range": 6.5, "fixture": true},
+		{"name": "CellarEastLantern", "pos": Vector3(7.0, -1.35, 12.0), "color": amber, "energy": 5.4, "range": 9.0, "fixture": true},
+		{"name": "CellarUnderpassLantern", "pos": Vector3(-12.5, -1.35, -7.0), "color": amber, "energy": 6.0, "range": 9.5, "fixture": true},
+		{"name": "PenCrimsonBeacon", "pos": BazaarLayout.PEN_POS + Vector3(0.0, 2.1, 0.0), "color": crimson, "energy": 3.0, "range": 6.0, "fixture": false},
 	]
 	for light_idx in lantern_points.size():
 		var item: Dictionary = lantern_points[light_idx]
@@ -1079,10 +1068,10 @@ func _build_landmarks_lighting() -> void:
 		var energy: float = item["energy"]
 		var light_range: float = item["range"]
 		var light_node := _add_omni_light(group, item["name"], pos, col, energy, light_range, false)
-		light_node.omni_attenuation = 1.18
+		light_node.omni_attenuation = 1.74
 		_flicker_lights.append({"light": light_node, "base_energy": energy, "phase": float(light_idx) * 1.13})
 		if item["fixture"]:
-			var cap_mesh := _add_visual_cylinder(group, "%s_Cap" % item["name"], pos + Vector3(0.0, 0.28, 0.0), 0.02, 0.22, 0.18, _materials["iron_dark"])
+			var cap_mesh := _add_visual_cylinder(group, "%s_Cap" % item["name"], pos + Vector3(0.0, 0.22, 0.0), 0.02, 0.22, 0.18, _materials["iron_dark"])
 			cap_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var bulb_mesh := _add_visual_cylinder(group, "%s_Bulb" % item["name"], pos, 0.13, 0.13, 0.26, _materials["lantern_glow"])
 			bulb_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

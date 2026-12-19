@@ -1598,7 +1598,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 			if progress < 1.0 and _can_reach_stone(local_player, stone_pos):
 				if local_player.held_relic:
 					return "[E] Внести Реликвию (+40%)"
-				return "Удерживайте [E] — Зарядить Камень (%d%%)" % roundi(progress * 100.0)
+				return "Удерживайте [E] — Зарядить Камень (%d%%)" % mini(99, roundi(progress * 100.0))
 		if GameState.match_phase == GameState.MatchPhase.RITUAL and not local_player.held_relic:
 			for relic_index in range(_relic_available.size()):
 				if _relic_available[relic_index] and local_player.global_position.distance_to(BazaarLayout.RELIC_SPAWNS[relic_index]) <= RELIC_PICKUP_RADIUS:

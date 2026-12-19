@@ -641,13 +641,14 @@ func _build_banquet_hall() -> void:
 	_add_static_box(group, "ChandelierCrossBeam", Vector3(5.1, gallery_y - 0.125, -12.5), Vector3(13.2, 0.25, 0.95), _materials["oak_dark"])
 
 	var chandelier_coords: Array[Vector3] = [
-		Vector3(-0.5, gallery_y + 1.45, -14.5),
-		Vector3(5.5, gallery_y + 1.45, -14.5),
-		Vector3(11.5, gallery_y + 1.45, -14.5),
+		Vector3(1.0, gallery_y + 1.45, -16.1),
+		Vector3(7.0, gallery_y + 1.45, -16.1),
+		Vector3(13.0, gallery_y + 1.45, -16.1),
 	]
 	for chan_idx in chandelier_coords.size():
 		var chan_pos: Vector3 = chandelier_coords[chan_idx]
-		var chain_mesh := _add_visual_cylinder(group, "ChandelierChain_%d" % chan_idx, Vector3(chan_pos.x, chan_pos.y + 1.9, chan_pos.z), 0.045, 0.045, 3.8, _materials["iron_dark"])
+		var chain_length := ceil_y - chan_pos.y
+		var chain_mesh := _add_visual_cylinder(group, "ChandelierChain_%d" % chan_idx, chan_pos + Vector3.UP * chain_length * 0.5, 0.045, 0.045, chain_length, _materials["iron_dark"])
 		chain_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var chan_node := _spawn_prop_scene(group, Q_PROPS + "Chandelier.gltf", "WroughtChandelier_%d" % chan_idx, chan_pos, Vector3(0.0, float(chan_idx) * 30.0, 0.0), 1.65, 0.0)
 		_set_shadows_recursive(chan_node, false)
@@ -1078,6 +1079,10 @@ func _build_sunstones() -> void:
 		})
 		update_sunstone_visual(stone_idx, 0.0, false)
 
+func _chandelier_light_position(index: int) -> Vector3:
+	var fixture := get_node("BanquetHall/WroughtChandelier_%d" % index) as Node3D
+	return fixture.transform * Vector3(0.0, -1.03, 0.0)
+
 func _build_landmarks_lighting() -> void:
 	var group := _make_group("LandmarkLights")
 	var amber := Color("ffaf61")
@@ -1092,9 +1097,9 @@ func _build_landmarks_lighting() -> void:
 		{"name": "KitchenSpiceLantern", "pos": Vector3(-13.5, 3.8, -19.0), "color": amber, "energy": 6.0, "range": 8.0, "fixture": true},
 		{"name": "HearthEmberLight", "pos": Vector3(-5.8, 1.8, -14.5), "color": fire_orange, "energy": 6.4, "range": 7.0, "fixture": false},
 		{"name": "HearthKitchenGlow", "pos": Vector3(-8.4, 1.8, -14.5), "color": fire_orange, "energy": 4.8, "range": 6.0, "fixture": false},
-		{"name": "BanquetChandelierW", "pos": Vector3(-0.5, 3.95, -14.5), "color": warm_gold, "energy": 7.5, "range": 10.0, "fixture": false},
-		{"name": "BanquetChandelierMid", "pos": Vector3(5.5, 3.95, -14.5), "color": warm_gold, "energy": 9.0, "range": 11.0, "fixture": false},
-		{"name": "BanquetChandelierE", "pos": Vector3(11.5, 3.95, -14.5), "color": warm_gold, "energy": 7.5, "range": 10.0, "fixture": false},
+		{"name": "BanquetChandelierW", "pos": _chandelier_light_position(0), "color": warm_gold, "energy": 7.5, "range": 10.0, "fixture": false},
+		{"name": "BanquetChandelierMid", "pos": _chandelier_light_position(1), "color": warm_gold, "energy": 9.0, "range": 11.0, "fixture": false},
+		{"name": "BanquetChandelierE", "pos": _chandelier_light_position(2), "color": warm_gold, "energy": 7.5, "range": 10.0, "fixture": false},
 		{"name": "BanquetCandleNW", "pos": Vector3(0.4, 1.86, -17.5), "color": amber, "energy": 1.3, "range": 3.4, "fixture": false},
 		{"name": "BanquetCandleNE", "pos": Vector3(8.6, 1.86, -17.5), "color": amber, "energy": 1.3, "range": 3.4, "fixture": false},
 		{"name": "BanquetCandleSW", "pos": Vector3(0.4, 1.86, -11.5), "color": amber, "energy": 1.3, "range": 3.4, "fixture": false},
@@ -1127,6 +1132,8 @@ func _build_landmarks_lighting() -> void:
 		{"name": "CellarUnderpassLantern", "pos": Vector3(-15.9, -1.3, -4.25), "color": amber, "energy": 5.4, "range": 8.0, "fixture": true},
 		{"name": "CellarCooperLantern", "pos": Vector3(-4.85, -1.24, 13.75), "color": warm_gold, "energy": 3.2, "range": 5.6, "fixture": true},
 		{"name": "PenCrimsonBeacon", "pos": BazaarLayout.PEN_POS + Vector3(0.0, 2.1, 0.0), "color": crimson, "energy": 3.0, "range": 6.0, "fixture": false},
+		{"name": "BanquetStandW", "pos": Vector3(-1.0, 1.67, -6.99), "color": amber, "energy": 1.2, "range": 2.8, "fixture": false},
+		{"name": "BanquetStandE", "pos": Vector3(11.0, 1.67, -6.99), "color": amber, "energy": 1.2, "range": 2.8, "fixture": false},
 	]
 	for light_idx in lantern_points.size():
 		var item: Dictionary = lantern_points[light_idx]
@@ -1238,8 +1245,8 @@ func _build_stylized_architecture_and_dressing() -> void:
 				_spawn_prop_scene(group, Q_PROPS + "Mug.gltf", "BanquetMug_%d_%d" % [table_idx, plate_idx], Vector3(plate_x + 0.38, FEAST_TABLE_TOP_Y, table_z - 0.35), Vector3(0.0, float(plate_idx) * 41.0, 0.0), 1.25, 0.0)
 
 	_spawn_prop_scene(group, Q_PROPS + "Cabinet.gltf", "BanquetCabinetE", Vector3(15.2, 0.0, -23.0), Vector3.ZERO, 1.15, 0.0)
-	_spawn_prop_scene(group, Q_PROPS + "CandleStick_Stand.gltf", "BanquetFloorStandW", Vector3(-3.8, 0.0, -14.5), Vector3.ZERO, 1.25, 0.0)
-	_spawn_prop_scene(group, Q_PROPS + "CandleStick_Stand.gltf", "BanquetFloorStandE", Vector3(13.2, 0.0, -14.5), Vector3.ZERO, 1.25, 0.0)
+	_spawn_prop_scene(group, Q_PROPS + "CandleStick_Stand.gltf", "BanquetFloorStandW", Vector3(-1.0, 0.04, -6.95), Vector3.ZERO, 1.25, 0.0)
+	_spawn_prop_scene(group, Q_PROPS + "CandleStick_Stand.gltf", "BanquetFloorStandE", Vector3(11.0, 0.04, -6.95), Vector3.ZERO, 1.25, 0.0)
 	_spawn_prop_scene(group, Q_PROPS + "Chair_1.gltf", "BanquetHeadChairW", Vector3(-3.3, 0.0, -17.5), Vector3(0.0, 90.0, 0.0), 1.15, 0.0)
 	_spawn_prop_scene(group, Q_PROPS + "Chair_1.gltf", "BanquetHeadChairE", Vector3(12.3, 0.0, -17.5), Vector3(0.0, -90.0, 0.0), 1.15, 0.0)
 

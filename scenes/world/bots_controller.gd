@@ -172,10 +172,10 @@ func _drive_gnome(bot: Player, memory: Memory, knights: Array[Player], gnomes: A
 		_steer(bot, memory, &"evade", memory.goal, InputFlag.SPRINT | defenses)
 		return
 	if rescuing:
-		_work(bot, memory, &"rescue", BazaarLayout.PEN_POS, 2.85)
+		_work(bot, memory, &"rescue", BazaarLayout.PEN_POS, 3.1)
 		return
 
-	if not bot.held_relic:
+	if not bot.held_relic and not (memory.action == &"charge" and bot.is_interacting):
 		var relics: Array = world.get("relic_positions", [])
 		if memory.action == &"retrieve" and relics.has(memory.goal):
 			_work(bot, memory, &"retrieve", memory.goal, 2.1)
@@ -187,10 +187,14 @@ func _drive_gnome(bot: Player, memory: Memory, knights: Array[Player], gnomes: A
 				return
 		var mouse: Vector3 = BazaarLayout.SIDE_NPCS["mouse_king"]["pos"]
 		if not world.get("mouse_king_freed", false) and position.distance_to(mouse) < 6.0 and absf(position.y - mouse.y) < 1.0:
-			_work(bot, memory, &"mouse", mouse, 2.6)
-			return
+			if memory.action == &"mouse" or not _assigned(&"mouse", mouse):
+				_work(bot, memory, &"mouse", mouse, 2.6)
+				return
 
 	if memory.stone == -1 or progress[memory.stone] >= 1.0 or (_time >= memory.reconsider_at and not bot.is_interacting):
+		var marked := _nearest_marker(bot, knights, world)
+		if marked and memory.danger == Vector3.INF:
+			memory.danger = marked.global_position
 		memory.stone = _pick_stone(position, memory, progress)
 		memory.reconsider_at = _time + 3.0
 		memory.danger = Vector3.INF
@@ -278,7 +282,7 @@ func _drive_knight(bot: Player, memory: Memory, gnomes: Array[Player], progress:
 	var position := bot.global_position
 	if bot.carried_victim_id != -1:
 		memory.search_until = 0.0
-		_work(bot, memory, &"haul", BazaarLayout.PEN_POS, 2.9)
+		_work(bot, memory, &"haul", BazaarLayout.PEN_POS, 3.05)
 		return
 
 	var quarry: Player
@@ -306,19 +310,13 @@ func _drive_knight(bot: Player, memory: Memory, gnomes: Array[Player], progress:
 		_steer(bot, memory, &"hunt", memory.last_seen, flags)
 		return
 
-	var reveals: Array = world.get("reveals", [])
-	for reveal: Dictionary in reveals:
-		if reveal["viewer_role"] != "knight":
-			continue
-		for gnome in gnomes:
-			if reveal["target_peer_id"] == gnome.peer_id:
-				memory.last_seen = gnome.global_position
-				memory.search_until = _time + 2.0
-				break
-
-	if not open:
+	var marked := _nearest_marker(bot, gnomes, world)
+	if marked:
+		memory.last_seen = marked.global_position
+		memory.search_until = _time + 2.0
+	elif not open:
 		var pings: Array = world.get("noise_pings", [])
-		if not pings.is_empty() and not is_same(memory.last_ping, pings[-1]):
+		if not pings.is_empty() and pings[-1]["remaining"] > 0.0 and not is_same(memory.last_ping, pings[-1]):
 			memory.last_ping = pings[-1]
 			var ping: Vector3 = memory.last_ping["pos"]
 			var distance := position.distance_to(ping)
@@ -335,7 +333,7 @@ func _drive_knight(bot: Player, memory: Memory, gnomes: Array[Player], progress:
 		return
 	memory.search_until = 0.0
 	if open:
-		var approaches := [BazaarLayout.BURROW_POS, BazaarLayout.BURROW_DRAIN_EXIT, Vector3(26.0, 0.0, 13.0)]
+		var approaches := [BazaarLayout.BURROW_POS, BazaarLayout.BURROW_DRAIN_EXIT, BazaarLayout.BURROW_POS + Vector3.FORWARD * 6.0]
 		if position.distance_to(approaches[memory.patrol_index % approaches.size()]) < 2.0:
 			memory.patrol_index += 1
 		_steer(bot, memory, &"guard", approaches[memory.patrol_index % approaches.size()], InputFlag.SPRINT)
@@ -351,6 +349,22 @@ func _drive_knight(bot: Player, memory: Memory, gnomes: Array[Player], progress:
 				return
 			kick = progress[index] > 0.0
 		memory.patrol_index += 1
+
+func _nearest_marker(bot: Player, opponents: Array[Player], world: Dictionary) -> Player:
+	var viewer := "knight" if bot.is_hunter else "gnome"
+	var target: Player
+	var nearest := INF
+	for marker: Dictionary in world.get("reveals", []):
+		if marker["viewer_role"] != viewer or marker["remaining"] <= 0.0:
+			continue
+		for rival in opponents:
+			if marker["target_peer_id"] == rival.peer_id:
+				var distance := bot.global_position.distance_squared_to(rival.global_position)
+				if distance < nearest:
+					nearest = distance
+					target = rival
+				break
+	return target
 
 func _clear_sight(observer: Player, target: Player) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(observer.get_aim_origin(), target.get_aim_origin(), 1)
@@ -377,7 +391,8 @@ func _steer(bot: Player, memory: Memory, action: StringName, goal: Vector3, flag
 				memory.patrol_index += 1
 	memory.action = action
 	memory.goal = goal
-	var yaw := atan2(-direction.x, -direction.z) if not direction.is_zero_approx() else bot.body_yaw
+	var facing := (goal - position).slide(Vector3.UP) if action == &"hunt" or direction.is_zero_approx() else direction
+	var yaw := atan2(-facing.x, -facing.z) if not facing.is_zero_approx() else bot.body_yaw
 	bot.set_bot_inputs(
 		direction, yaw,
 		bool(flags & InputFlag.SPRINT),

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Player := preload("res://scenes/player/script.gd")
+
 var _maps: Array[RID] = []
 var _regions: Array[RID] = []
 var _synced := false
@@ -13,13 +15,21 @@ func _init(world: Node) -> void:
 	mesh.cell_height = 0.0625
 	mesh.agent_max_slope = 46.0
 	mesh.agent_max_climb = 0.25
-	mesh.region_min_size = 1.0
 	mesh.filter_walkable_low_height_spans = true
 	NavigationServer3D.parse_source_geometry_data(mesh, geometry, world)
+	for cask in BazaarLayout.CASK_BARRICADES:
+		var size: Vector3 = cask["size"]
+		var foot: Vector3 = cask["pos"] - size * 0.5
+		var width := Vector3.RIGHT * size.x
+		var depth := Vector3.BACK * size.z
+		var footprint := PackedVector3Array([foot, foot + depth, foot + depth + width, foot + width])
+		geometry.add_projected_obstruction(footprint, foot.y - mesh.cell_height, size.y + mesh.cell_height, false)
 	for knight in [false, true]:
 		var surface: NavigationMesh = mesh.duplicate()
-		surface.agent_height = 2.125 if knight else 0.75
-		surface.agent_radius = surface.cell_size * (3 if knight else 2)
+		var height := Player.KNIGHT_HEIGHT if knight else Player.GNOME_STAND_HEIGHT
+		var radius := Player.KNIGHT_RADIUS if knight else Player.GNOME_RADIUS
+		surface.agent_height = ceilf(height / surface.cell_height) * surface.cell_height
+		surface.agent_radius = ceilf(radius / surface.cell_size) * surface.cell_size
 		NavigationServer3D.bake_from_source_geometry_data(surface, geometry)
 		var map := NavigationServer3D.map_create()
 		var region := NavigationServer3D.region_create()

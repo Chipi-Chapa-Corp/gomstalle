@@ -84,12 +84,45 @@ func test_noise_leads_to_its_location_then_expires() -> void:
 	_knight.position = Vector3(-21.0, 0.0, -5.0)
 	_gnome.position = Vector3(-21.0, 0.0, -7.0)
 	var ping := Vector3(-16.0, 0.0, -8.0)
-	var state := {"noise_pings": [{"pos": ping}]}
+	var state := {"noise_pings": [{"pos": ping, "remaining": 4.0}]}
 	_controller.step_bots(0.2, [_knight, _gnome], state)
 	assert_eq(_controller._bot_memory[_knight.peer_id].goal, ping)
 	assert_false(_knight._bot_primary)
 	_controller.step_bots(7.0, [_knight, _gnome], state)
 	assert_ne(_controller._bot_memory[_knight.peer_id].goal, ping)
+
+func test_only_active_friendly_reveals_guide_search_behind_walls() -> void:
+	_knight.position = Vector3(-21.0, 0.0, -5.0)
+	_gnome.position = Vector3(-21.0, 0.0, -7.0)
+	var marker := {"viewer_role": "gnome", "target_peer_id": _gnome.peer_id, "remaining": 2.0}
+	var state := {"reveals": [marker]}
+	_controller.step_bots(0.2, [_knight, _gnome], state)
+	var memory := _controller._bot_memory[_knight.peer_id]
+	assert_false(memory.last_seen.is_finite())
+	marker.viewer_role = "knight"
+	_controller.step_bots(0.2, [_knight, _gnome], state)
+	assert_eq(memory.action, &"search")
+	assert_eq(memory.goal, _gnome.position)
+	assert_false(_knight._bot_primary)
+	var observed := _gnome.position
+	marker.remaining = 0.0
+	_gnome.position.z -= 1.0
+	_controller.step_bots(0.2, [_knight, _gnome], state)
+	assert_eq(memory.last_seen, observed)
+
+func test_one_worker_visits_the_mouse_king_around_the_cask_barricade() -> void:
+	_gnome.position = Vector3(-10.0, -3.5, 13.6)
+	_ally.position = Vector3(-8.5, -3.5, 15.4)
+	_controller.step_bots(0.2, [_gnome, _ally], {})
+	assert_eq(_controller._bot_memory[_gnome.peer_id].action, &"mouse")
+	assert_eq(_controller._bot_memory[_ally.peer_id].action, &"charge")
+	var mouse: Vector3 = BazaarLayout.SIDE_NPCS["mouse_king"]["pos"]
+	var path := _controller._routes.path(_gnome.position, mouse, false)
+	assert_gt(path.size(), 2)
+	var cask := BazaarLayout.CASK_BARRICADES[0]
+	var bounds := AABB(cask["pos"] - cask["size"] * 0.5, cask["size"]).grow(0.20)
+	for index in range(1, path.size()):
+		assert_null(bounds.intersects_segment(path[index - 1], path[index]))
 
 func test_nearby_gnome_can_untie_a_moving_carrier() -> void:
 	_knight.position = Vector3(-19.0, 0.0, 20.0)
@@ -106,7 +139,7 @@ func test_cage_rescue_keeps_one_worker_on_the_ritual() -> void:
 	var prisoner := _actor(9004, false)
 	prisoner.set_actor_state(&"caged")
 	prisoner.position = BazaarLayout.PEN_POS
-	_gnome.position = BazaarLayout.PEN_POS + Vector3.RIGHT * 2.0
+	_gnome.position = BazaarLayout.PEN_POS + Vector3.FORWARD * 3.04
 	_ally.position = BazaarLayout.SUNSTONES[1].pos + Vector3.RIGHT * 2.0
 	_controller.step_bots(0.2, [_gnome, _ally, prisoner], {})
 	assert_eq(_controller._bot_memory[_gnome.peer_id].action, &"rescue")

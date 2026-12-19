@@ -34,3 +34,65 @@ func test_repeated_outfit_changes_keep_the_same_actor_and_hand_socket() -> void:
 	assert_eq(rig.skeleton, skeleton)
 	assert_eq(rig.right_hand, socket)
 	assert_true(rig.held_visuals[&"net"].is_visible_in_tree())
+
+func test_all_pickups_use_the_palm_and_only_the_selected_prop_is_visible() -> void:
+	var socket := rig.right_hand
+	assert_eq(socket.get_parent().bone_name, "hand_r")
+	assert_gt(socket.position.y, 0.06)
+	for kind: StringName in [&"mushroom", &"relic", &"smoke", &"brew", &"catalyst", &"net", &"whistle", &""]:
+		rig.set_held_visual(kind)
+		var shown: Array[StringName] = []
+		for key in rig.held_visuals:
+			if rig.held_visuals[key].is_visible_in_tree():
+				shown.append(key)
+		assert_eq(shown.size(), 0 if kind == &"" else 1)
+		if kind != &"":
+			assert_true(shown.has(kind))
+			assert_eq(rig.held_visuals[kind].get_parent(), socket)
+
+func test_shared_run_signal_chooses_gait_from_speed() -> void:
+	for sample in [[0.8, &"Walk"], [3.8, &"Jog_Fwd"], [6.1, &"Sprint"]]:
+		rig.animate(1.0 / 60.0, sample[0], &"run", 0.0)
+		assert_eq(rig.current_anim_name, sample[1])
+	rig.set_crouched(true)
+	rig.animate(1.0 / 60.0, 2.5, &"run", 0.0)
+	assert_eq(rig.current_anim_name, &"Crouch_Fwd")
+
+func test_carry_and_escape_override_stale_movement_and_crouch() -> void:
+	rig.set_crouched(true)
+	for action: StringName in [&"carried", &"wriggle"]:
+		rig.animate(1.0 / 60.0, 3.8, action, 0.0)
+		assert_false(rig.hat_badge_ring.is_visible_in_tree())
+		assert_eq(rig.current_anim_name, &"Sitting_Idle")
+	rig.animate(1.0 / 60.0, 0.0, &"caged", 0.0)
+	assert_true(rig.hat_badge_ring.is_visible_in_tree())
+	rig.animate(1.0 / 60.0, 0.0, &"channel", 0.0)
+	assert_eq(rig.current_anim_name, &"Interact")
+	rig.animate(1.0 / 60.0, 0.0, &"cheer", 0.0)
+	assert_eq(rig.current_anim_name, &"Dance")
+
+func test_an_airborne_gnome_lands_and_teleports_without_a_second_jump() -> void:
+	rig.position.y += 0.08
+	rig.animate(1.0 / 60.0, 3.8, &"run", 0.0)
+	assert_eq(rig.current_anim_name, &"Jump")
+	rig.position.y -= 0.08
+	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	assert_eq(rig.current_anim_name, &"Idle")
+	rig.position.y = -3.5
+	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	assert_eq(rig.current_anim_name, &"Idle")
+
+func test_spirit_hides_the_entire_physical_rig_and_preserves_aura_timing() -> void:
+	rig.set_held_visual(&"relic")
+	rig.set_spirit_mode(true)
+	rig.set_aura(Color.CYAN, 0.3)
+	rig.animate(1.0 / 60.0, 5.6, &"run", 0.0)
+	assert_true(rig.spirit_root.is_visible_in_tree())
+	assert_false(rig.hat_badge_ring.is_visible_in_tree())
+	assert_false(rig.held_visuals[&"relic"].is_visible_in_tree())
+	assert_true(rig.aura_ring.is_visible_in_tree())
+	rig._process(0.35)
+	assert_false(rig.aura_shell.is_visible_in_tree())
+	rig.set_spirit_mode(false)
+	assert_true(rig.physical_root.is_visible_in_tree())

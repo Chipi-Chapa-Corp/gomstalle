@@ -1,16 +1,17 @@
 extends Node3D
 class_name GnomeRig
 
+const GnomeFoot := preload("res://scenes/actors/gnome_foot.gd")
 const GnomeHeadwear := preload("res://scenes/actors/gnome_headwear.gd")
 const GNOME_SCENE := preload("res://assets/characters/gnome_stylized.glb")
 const HAT_STYLES := GnomeHeadwear.STYLES
+const MODEL_SCALE := Vector3(0.46, 0.41, 0.46)
 
 var headwear: GnomeHeadwear
 var physical_root: Node3D
 var model_root: Node3D
 var skeleton: Skeleton3D
 var anim_player: AnimationPlayer
-var spring_solver: SpringChainSolver
 var right_hand: Node3D
 var spirit_root: Node3D
 var spirit_wings: Array[Node3D] = []
@@ -29,13 +30,26 @@ var aura_total: float = 0.0
 
 var current_hat_index: int = 0
 var current_held_item: StringName = &"none"
-var current_anim_name: String = ""
+var current_anim_name: StringName = &"Idle"
 var crouched_state: bool = false
 var spirit_mode: bool = false
 var is_built: bool = false
 var rig_clock: float = 0.0
 
+var _feet: Array[GnomeFoot] = []
+var _last_position: Vector3
+var _airborne := false
+var _falling := false
+var _landing := 0.0
+var _action: StringName
+var _action_time := 0.0
+var _upper_arm: int
+var _lower_arm: int
+var _arm_weight := 0.0
+var _wing_phase := 0.0
+
 func _ready() -> void:
+	_last_position = global_position
 	if not is_built:
 		setup(current_hat_index)
 
@@ -78,6 +92,10 @@ func set_crouched(crouched: bool) -> void:
 
 func set_spirit_mode(is_spirit: bool) -> void:
 	spirit_mode = is_spirit
+	if is_spirit:
+		crouched_state = false
+		_airborne = false
+		_falling = false
 	if not is_built:
 		return
 	physical_root.visible = not is_spirit
@@ -106,68 +124,139 @@ func set_aura(color: Color, duration: float) -> void:
 	aura_ring.visible = true
 	aura_shell.visible = true
 
-func animate(delta: float, move_speed: float, action: StringName, phase: float) -> void:
+func animate(delta: float, move_speed: float, action: StringName, _phase: float) -> void:
 	rig_clock += delta
-	var blend_weight: float = clampf(delta * 16.0, 0.0, 1.0)
-	var speed_ratio: float = clampf(move_speed / 4.2, 0.0, 1.5)
-
+	var blend_weight := 1.0 - exp(-18.0 * delta)
+	var travel := global_position - _last_position
+	_last_position = global_position
 	if spirit_mode:
-		_animate_spirit(blend_weight, speed_ratio)
+		_animate_spirit(delta, blend_weight, clampf(move_speed / 4.2, 0.0, 1.5))
 		return
+	if _action != action:
+		_action = action
+		_action_time = 0.0
+	_action_time += delta
+	var carried := action == &"carried" or action == &"wriggle"
+	var sitting := carried or action == &"caged"
+	if sitting:
+		crouched_state = false
+	var crouching := crouched_state or action == &"crouch"
+	var vertical_speed := travel.y / maxf(delta, 0.001)
+	if sitting or travel.length_squared() > 1.0:
+		_airborne = false
+		_falling = false
+	elif absf(vertical_speed) > 1.2:
+		_airborne = true
+		_falling = vertical_speed < 0.0
+	elif _falling and absf(vertical_speed) < 0.15:
+		_airborne = false
+		_falling = false
+		_landing = 1.0
+	_landing *= exp(-delta * 15.0)
 
-	var use_crouch: bool = crouched_state or action == &"crouch"
-	var target_scale := Vector3(1.06, 0.72, 1.06) if use_crouch else Vector3.ONE
-	var target_pos := Vector3.ZERO
-	var target_rot := Vector3.ZERO
-	var desired_anim := "Idle"
-	var anim_speed := 1.0
+	var clip := &"Idle"
+	var rate := 1.0
+	var stride := 0.0
+	var target_height := 0.008
+	var target_rotation := Vector3.ZERO
+	if sitting:
+		clip = &"Sitting_Idle"
+		target_height = -0.18 if carried else 0.001
+		if action == &"wriggle":
+			target_rotation = Vector3(sin(_action_time * 24.0) * 0.18, 0.0, sin(_action_time * 20.0) * 0.35)
+	elif action == &"cheer":
+		clip = &"Dance"
+	elif action == &"stun":
+		clip = &"Hit_Chest"
+		rate = 0.65
+	elif action == &"dash":
+		clip = &"Roll"
+		rate = 3.6
+	elif _airborne:
+		clip = &"Jump"
+		target_height = 0.07
+	elif action == &"plant":
+		clip = &"Crouch_Idle"
+		target_height = 0.004
+	elif crouching:
+		clip = &"Crouch_Idle"
+		target_height = 0.004
+		if move_speed > 0.15:
+			clip = &"Crouch_Fwd"
+			stride = 0.82
+	elif action == &"channel":
+		clip = &"Interact"
+		rate = 1.5
+	elif move_speed > 4.6:
+		clip = &"Sprint"
+		stride = 2.64
+	elif move_speed > 1.6:
+		clip = &"Jog_Fwd"
+		stride = 2.36
+	elif move_speed > 0.15:
+		clip = &"Walk"
+		stride = 0.67
 
-	if action == &"dash":
-		desired_anim = "Roll"
-		anim_speed = 1.65
-		target_scale = Vector3(0.95, 0.92, 1.10)
-		target_rot = Vector3(0.24, 0.0, 0.0)
-	elif use_crouch:
-		desired_anim = "Crouch_Idle" if move_speed < 0.3 else "Crouch_Fwd"
-		anim_speed = clampf(move_speed / 2.2, 0.8, 1.3)
-	elif action == &"run" or move_speed > 3.2:
-		desired_anim = "Sprint"
-		anim_speed = clampf(move_speed / 3.6, 0.85, 1.55)
-		target_pos.y = absf(cos(phase)) * 0.035 * speed_ratio
-	elif move_speed > 0.3:
-		desired_anim = "Walk"
-		anim_speed = clampf(move_speed / 2.4, 0.75, 1.35)
+	if clip != current_anim_name or (clip == &"Interact" and not anim_player.is_playing()):
+		current_anim_name = clip
+		anim_player.play(clip, 0.05 if clip == &"Roll" else 0.1)
+		for foot in _feet:
+			foot.release()
+	if stride > 0.0:
+		var distance := Vector2(travel.x, travel.z).length()
+		var speed := distance / maxf(delta, 0.001) if distance > 0.0 and distance < 1.0 else move_speed
+		rate = clampf(speed, 0.25, 10.0) * anim_player.current_animation_length / stride
+	anim_player.speed_scale = rate
+	anim_player.advance(delta)
+	hat_badge_ring.visible = not carried
+	var height_scale := 0.75 if crouching or action == &"plant" else 1.0
+	height_scale -= 0.12 * _landing
+	model_root.scale.y = lerpf(model_root.scale.y, MODEL_SCALE.y * height_scale, blend_weight)
+	model_root.position.y = lerpf(model_root.position.y, target_height, blend_weight)
+	model_root.rotation.x = lerpf(model_root.rotation.x, target_rotation.x, blend_weight)
+	model_root.rotation.z = lerpf(model_root.rotation.z, target_rotation.z, blend_weight)
+	if stride > 0.0:
+		for foot in _feet:
+			foot.step(delta, global_position.y)
+	_animate_arms(action, blend_weight)
+
+func _animate_arms(action: StringName, blend_weight: float) -> void:
+	var holding := held_visuals.has(current_held_item)
+	var reach := action == &"channel" or action == &"use_gadget"
+	var planting := action == &"plant"
+	var active := holding or reach or planting or action == &"wriggle"
+	_arm_weight = lerpf(_arm_weight, 1.0 if active else 0.0, blend_weight)
+	if _arm_weight < 0.005:
+		return
+	var upper := Vector3(-0.45, -0.82, 0.35)
+	var lower := Vector3(-0.10, 0.25, 1.0)
+	if reach:
+		var push := sin(_action_time * 11.0)
+		upper = Vector3(-0.28, -0.48 + 0.38 * push, 0.85)
+		lower = Vector3(0.38, 0.28 - 0.44 * push, 1.0)
+	elif planting:
+		upper = Vector3(-0.42, -0.48, 0.78)
+		lower = Vector3(0.16, -0.88, 0.50)
 	elif action == &"wriggle":
-		desired_anim = "Hit_Chest"
-		anim_speed = 2.0
-		target_rot = Vector3(sin(rig_clock * 22.0) * 0.25, 0.0, cos(rig_clock * 19.0) * 0.25)
-	elif action == &"carried" or action == &"caged":
-		desired_anim = "Sitting_Idle"
-		anim_speed = 0.8
+		upper = Vector3(-0.72, sin(_action_time * 22.0), 0.42)
+		lower = Vector3(0.48, 0.96, 0.12)
+	_aim_arm(_upper_arm, upper, _arm_weight * 0.85)
+	_aim_arm(_lower_arm, lower, _arm_weight)
 
-	if anim_player != null:
-		var resolved_anim := _resolve_anim_name(desired_anim)
-		if resolved_anim != "" and resolved_anim != current_anim_name:
-			anim_player.play(resolved_anim, 0.14)
-			current_anim_name = resolved_anim
-		anim_player.speed_scale = anim_speed
+func _aim_arm(bone: int, direction: Vector3, weight: float) -> void:
+	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone))
+	var pose := skeleton.get_bone_pose_rotation(bone)
+	var target := (parent.basis.inverse() * direction).normalized()
+	var rotate := Quaternion((pose * Vector3.UP).normalized(), target)
+	skeleton.set_bone_pose_rotation(bone, pose.slerp(rotate * pose, weight))
 
-	physical_root.position = physical_root.position.lerp(target_pos, blend_weight)
-	physical_root.scale = physical_root.scale.lerp(target_scale, blend_weight)
-	physical_root.rotation = physical_root.rotation.lerp(target_rot, blend_weight)
-
-	if spring_solver != null:
-		var wind_dir := Vector3(sin(rig_clock * 2.5) * 0.45, 0.0, cos(rig_clock * 1.9) * 0.35)
-		if action == &"dash":
-			spring_solver.add_impulse(global_transform.basis * Vector3(0.0, 0.6, 2.5) * delta * 6.0)
-		spring_solver.step(delta, wind_dir)
-
-func _animate_spirit(blend_weight: float, speed_ratio: float) -> void:
+func _animate_spirit(delta: float, blend_weight: float, speed_ratio: float) -> void:
 	var hover_y: float = 0.58 + sin(rig_clock * 4.0) * 0.09
 	spirit_root.position.y = lerpf(spirit_root.position.y, hover_y, blend_weight)
 	spirit_root.rotation.y = sin(rig_clock * 1.7) * 0.25
 	var flap_speed: float = 16.0 + speed_ratio * 8.0
-	var flap_angle: float = sin(rig_clock * flap_speed) * 0.62
+	_wing_phase = fposmod(_wing_phase + delta * flap_speed, TAU)
+	var flap_angle := sin(_wing_phase) * 0.62
 	for wing_index in range(spirit_wings.size()):
 		var side_sign: float = -1.0 if wing_index % 2 == 0 else 1.0
 		spirit_wings[wing_index].rotation.z = side_sign * flap_angle
@@ -182,38 +271,29 @@ func _build_physical_body() -> void:
 
 	model_root = GNOME_SCENE.instantiate()
 	model_root.name = "GnomeModel"
-	model_root.scale = Vector3(0.46, 0.41, 0.46)
+	model_root.scale = MODEL_SCALE
 	model_root.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	physical_root.add_child(model_root)
 
 	skeleton = model_root.get_node("Armature/Skeleton3D")
 	headwear = GnomeHeadwear.new(skeleton)
 	anim_player = model_root.get_node("AnimationPlayer")
-	if anim_player != null:
-		for anim_name in anim_player.get_animation_list():
-			var anim_res: Animation = anim_player.get_animation(anim_name)
-			if anim_res != null:
-				anim_res.loop_mode = Animation.LOOP_LINEAR
-		var initial_idle := _resolve_anim_name("Idle")
-		if initial_idle != "":
-			anim_player.play(initial_idle)
-			anim_player.advance(0.1)
-			current_anim_name = initial_idle
+	anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	anim_player.play(current_anim_name)
+	anim_player.advance(0.1)
+	_feet = [GnomeFoot.new(skeleton, "l"), GnomeFoot.new(skeleton, "r")]
+	_upper_arm = skeleton.find_bone("upperarm_r")
+	_lower_arm = skeleton.find_bone("lowerarm_r")
 
-	var hand_host: Node3D = physical_root
-	if skeleton != null:
-		var hand_bone := _first_existing_bone(skeleton, ["hand_r", "handslot.r", "hand.r", "spine_03"])
-		if hand_bone != "":
-			var hand_attach := BoneAttachment3D.new()
-			hand_attach.name = "RightHandAttachment"
-			hand_attach.bone_name = hand_bone
-			skeleton.add_child(hand_attach)
-			hand_host = hand_attach
-
+	var hand_attach := BoneAttachment3D.new()
+	hand_attach.name = "RightHandAttachment"
+	hand_attach.bone_name = "hand_r"
+	skeleton.add_child(hand_attach)
 	right_hand = Node3D.new()
 	right_hand.name = "RightHandSocket"
-	right_hand.position = Vector3.ZERO if hand_host != physical_root else Vector3(0.22, 0.34, -0.14)
-	hand_host.add_child(right_hand)
+	right_hand.position = Vector3(-0.028, 0.085, 0.011)
+	right_hand.rotation.x = PI * 0.5
+	hand_attach.add_child(right_hand)
 
 	hat_badge_material = StandardMaterial3D.new()
 	hat_badge_material.albedo_color = Color("d93232")
@@ -221,6 +301,8 @@ func _build_physical_body() -> void:
 	hat_badge_material.emission = Color("d93232")
 	hat_badge_material.emission_energy_multiplier = 0.85
 	var badge_torus := TorusMesh.new()
+	badge_torus.rings = 32
+	badge_torus.ring_segments = 8
 	badge_torus.inner_radius = 0.19
 	badge_torus.outer_radius = 0.22
 	hat_badge_ring = MeshInstance3D.new()
@@ -250,17 +332,19 @@ func _build_held_items() -> void:
 	var net_node := Node3D.new()
 	net_node.name = "ItemNet"
 	right_hand.add_child(net_node)
-	net_node.add_child(_make_cylinder(0.011, 0.013, 0.42, wood_material, Vector3(0.0, 0.18, 0.0)))
+	net_node.add_child(_make_cylinder(0.015, 0.018, 0.39, wood_material, Vector3(0.0, 0.14, 0.0)))
 	var hoop_torus := TorusMesh.new()
-	hoop_torus.inner_radius = 0.092
-	hoop_torus.outer_radius = 0.110
+	hoop_torus.rings = 24
+	hoop_torus.ring_segments = 6
+	hoop_torus.inner_radius = 0.115
+	hoop_torus.outer_radius = 0.140
 	var hoop_instance := MeshInstance3D.new()
 	hoop_instance.mesh = hoop_torus
 	hoop_instance.material_override = net_hoop_material
-	hoop_instance.position = Vector3(0.0, 0.41, 0.0)
+	hoop_instance.position = Vector3(0.0, 0.46, 0.0)
 	hoop_instance.rotation.x = PI * 0.5
 	net_node.add_child(hoop_instance)
-	var net_bag := _make_cylinder(0.02, 0.10, 0.24, net_mesh_material, Vector3(0.0, 0.41, 0.12))
+	var net_bag := _make_cylinder(0.022, 0.123, 0.20, net_mesh_material, Vector3(0.0, 0.46, 0.10))
 	net_bag.rotation.x = PI * 0.5
 	net_node.add_child(net_bag)
 	held_visuals[&"net"] = net_node
@@ -275,7 +359,13 @@ func _build_held_items() -> void:
 	var relic_node := Node3D.new()
 	relic_node.name = "ItemRelic"
 	right_hand.add_child(relic_node)
-	relic_node.add_child(_make_cylinder(0.032, 0.055, 0.11, relic_material, Vector3(0.0, 0.02, -0.05)))
+	var prism := PrismMesh.new()
+	prism.size = Vector3(0.14, 0.22, 0.14)
+	var crystal := MeshInstance3D.new()
+	crystal.mesh = prism
+	crystal.material_override = relic_material
+	crystal.position.y = 0.095
+	relic_node.add_child(crystal)
 	held_visuals[&"relic"] = relic_node
 
 	var spore_material := StandardMaterial3D.new()
@@ -286,7 +376,8 @@ func _build_held_items() -> void:
 	var smoke_node := Node3D.new()
 	smoke_node.name = "ItemSmoke"
 	right_hand.add_child(smoke_node)
-	smoke_node.add_child(_make_sphere(0.065, spore_material, Vector3(0.0, 0.0, -0.055)))
+	smoke_node.add_child(_make_sphere(0.078, spore_material, Vector3(0.0, 0.064, 0.0)))
+	smoke_node.add_child(_make_cylinder(0.017, 0.026, 0.055, wood_material, Vector3(0.0, 0.15, 0.0)))
 	held_visuals[&"smoke"] = smoke_node
 
 	var brass_whistle_material := StandardMaterial3D.new()
@@ -296,7 +387,7 @@ func _build_held_items() -> void:
 	var whistle_node := Node3D.new()
 	whistle_node.name = "ItemWhistle"
 	right_hand.add_child(whistle_node)
-	var whistle_tube := _make_cylinder(0.018, 0.018, 0.085, brass_whistle_material, Vector3(0.0, 0.01, -0.06))
+	var whistle_tube := _make_cylinder(0.022, 0.039, 0.15, brass_whistle_material, Vector3(0.0, 0.03, -0.035))
 	whistle_tube.rotation.x = PI * 0.5
 	whistle_node.add_child(whistle_tube)
 	held_visuals[&"whistle"] = whistle_node
@@ -309,8 +400,23 @@ func _build_held_items() -> void:
 	var brew_node := Node3D.new()
 	brew_node.name = "ItemBrew"
 	right_hand.add_child(brew_node)
-	brew_node.add_child(_make_sphere(0.052, brew_glass_material, Vector3(0.0, 0.0, -0.05)))
+	brew_node.add_child(_make_sphere(0.069, brew_glass_material, Vector3(0.0, 0.05, 0.0)))
+	brew_node.add_child(_make_cylinder(0.032, 0.026, 0.07, brew_glass_material, Vector3(0.0, 0.126, 0.0)))
+	brew_node.add_child(_make_cylinder(0.028, 0.024, 0.028, wood_material, Vector3(0.0, 0.17, 0.0)))
 	held_visuals[&"brew"] = brew_node
+
+	var mushroom := preload("res://assets/quaternius/nature/Mushroom_Common.gltf").instantiate() as Node3D
+	mushroom.name = "ItemMushroom"
+	mushroom.scale = Vector3.ONE * 0.32
+	right_hand.add_child(mushroom)
+	held_visuals[&"mushroom"] = mushroom
+
+	var catalyst := Node3D.new()
+	catalyst.name = "ItemCatalyst"
+	right_hand.add_child(catalyst)
+	catalyst.add_child(_make_cylinder(0.056, 0.03, 0.11, brass_whistle_material, Vector3(0.0, 0.02, 0.0)))
+	catalyst.add_child(_make_cylinder(0.0, 0.076, 0.14, spore_material, Vector3(0.0, 0.145, 0.0)))
+	held_visuals[&"catalyst"] = catalyst
 
 	for visual_key in held_visuals.keys():
 		var item_node: Node3D = held_visuals[visual_key]
@@ -387,6 +493,8 @@ func _build_aura() -> void:
 	aura_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var ring_mesh := TorusMesh.new()
+	ring_mesh.rings = 32
+	ring_mesh.ring_segments = 8
 	ring_mesh.inner_radius = 0.26
 	ring_mesh.outer_radius = 0.35
 	aura_ring = MeshInstance3D.new()
@@ -411,24 +519,6 @@ func _build_aura() -> void:
 	aura_shell.visible = false
 	add_child(aura_shell)
 
-func _resolve_anim_name(target_name: String) -> String:
-	if anim_player == null:
-		return ""
-	if anim_player.has_animation(target_name):
-		return target_name
-	var lower_target := target_name.to_lower()
-	for candidate in anim_player.get_animation_list():
-		if candidate.to_lower().find(lower_target) >= 0:
-			return candidate
-	var all_anims: PackedStringArray = anim_player.get_animation_list()
-	return all_anims[0] if all_anims.size() > 0 else ""
-
-func _first_existing_bone(skel: Skeleton3D, names: Array[String]) -> String:
-	for candidate in names:
-		if skel.find_bone(candidate) >= 0:
-			return candidate
-	return ""
-
 func _make_box(box_size: Vector3, material: Material, local_pos: Vector3) -> MeshInstance3D:
 	var box_mesh := BoxMesh.new()
 	box_mesh.size = box_size
@@ -440,6 +530,7 @@ func _make_box(box_size: Vector3, material: Material, local_pos: Vector3) -> Mes
 
 func _make_cylinder(top_rad: float, bottom_rad: float, cyl_height: float, material: Material, local_pos: Vector3) -> MeshInstance3D:
 	var cyl_mesh := CylinderMesh.new()
+	cyl_mesh.radial_segments = 12
 	cyl_mesh.top_radius = top_rad
 	cyl_mesh.bottom_radius = bottom_rad
 	cyl_mesh.height = cyl_height
@@ -451,6 +542,8 @@ func _make_cylinder(top_rad: float, bottom_rad: float, cyl_height: float, materi
 
 func _make_sphere(sphere_rad: float, material: Material, local_pos: Vector3) -> MeshInstance3D:
 	var sphere_mesh := SphereMesh.new()
+	sphere_mesh.radial_segments = 16
+	sphere_mesh.rings = 8
 	sphere_mesh.radius = sphere_rad
 	sphere_mesh.height = sphere_rad * 2.0
 	var instance := MeshInstance3D.new()

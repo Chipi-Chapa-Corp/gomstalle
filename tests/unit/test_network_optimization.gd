@@ -12,7 +12,7 @@ func before_each() -> void:
 func after_each() -> void:
 	for node in _created_nodes:
 		if is_instance_valid(node):
-			node.queue_free()
+			node.free()
 	_created_nodes.clear()
 	NetworkManager.connected_players_metadata.clear()
 	for metadata in _original_metadata:
@@ -30,9 +30,23 @@ func test_local_backend_lobby_joinable_and_leave_cleanup() -> void:
 	var backend := LocalBackend.new()
 	add_child(backend)
 	_created_nodes.append(backend)
-	OS.set_environment("GOMSTALLE_LOCAL_PORT", "25123")
-
+	var port_key := "GOMSTALLE_LOCAL_PORT"
+	var loopback_key := "GOMSTALLE_LOCAL_LOOPBACK"
+	var original_environment := {}
+	for key: String in [port_key, loopback_key]:
+		if OS.has_environment(key):
+			original_environment[key] = OS.get_environment(key)
+	OS.set_environment(port_key, str(randi_range(20000, 29999)))
+	OS.set_environment(loopback_key, "1")
 	backend.create_lobby()
+	for key: String in [port_key, loopback_key]:
+		if original_environment.has(key):
+			OS.set_environment(key, original_environment[key])
+		else:
+			OS.unset_environment(key)
+	assert_not_null(backend._peer, "Local backend should open on loopback")
+	if backend._peer == null:
+		return
 	assert_eq(backend.current_lobby_id, LocalBackend.DEVELOPMENT_LOBBY_ID, "Host should set development lobby id")
 	assert_false(backend._peer.refuse_new_connections, "New lobby should accept connections")
 

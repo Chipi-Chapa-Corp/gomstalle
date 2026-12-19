@@ -150,6 +150,8 @@ func _init_materials() -> void:
 	var iron := ShaderMaterial.new()
 	iron.shader = preload("res://scenes/map/bazaar_iron.gdshader")
 	iron.set_shader_parameter("patina", _surface_texture(Q_VILLAGE + "T_Plaster_BaseColor.png"))
+	iron.set_shader_parameter("relief", _surface_texture(Q_VILLAGE + "T_Plaster_Normal.png"))
+	iron.set_shader_parameter("cellar_y", BazaarLayout.CELLAR_Y)
 	_materials["iron_dark"] = iron
 	_materials["brass_gold"] = _make_mat(Color(0.82, 0.64, 0.26), 0.32, 0.88)
 	_materials["awning_crimson"] = _make_tex_mat(Q_CUSTOM + "awning_crimson.png", Color.WHITE, 0.86, 0.0, Vector3(3.0, 2.0, 1.0))
@@ -1111,9 +1113,9 @@ func _build_landmarks_lighting() -> void:
 		{"name": "BanquetGalleryLantern", "pos": Vector3(12.5, 6.2, -20.5), "color": Color(0.50, 0.86, 1.0), "energy": 3.2, "range": 6.0, "fixture": true},
 		{"name": "ForgeHearthGlow", "pos": Vector3(26.4, 2.2, -13.0), "color": fire_orange, "energy": 9.0, "range": 8.5, "fixture": false},
 		{"name": "ForgeLoftLantern", "pos": Vector3(24.5, 5.2, -18.0), "color": amber, "energy": 4.2, "range": 7.5, "fixture": true},
-		{"name": "PlazaAwningLanternW", "pos": Vector3(-12.5, 2.35, -1.0), "color": amber, "energy": 5.5, "range": 7.0, "fixture": false},
-		{"name": "PlazaAwningLanternM", "pos": Vector3(-4.0, 2.35, -0.5), "color": amber, "energy": 4.5, "range": 6.5, "fixture": false},
-		{"name": "PlazaAwningLanternE", "pos": Vector3(4.2, 2.35, 0.5), "color": amber, "energy": 5.0, "range": 7.0, "fixture": false},
+		{"name": "PlazaAwningLanternW", "pos": $AwningPosts/awning_west/CanopyLanternGlow.position, "color": amber, "energy": 5.5, "range": 7.0, "fixture": false},
+		{"name": "PlazaAwningLanternM", "pos": $AwningPosts/awning_mid/CanopyLanternGlow.position, "color": amber, "energy": 4.5, "range": 6.5, "fixture": false},
+		{"name": "PlazaAwningLanternE", "pos": $AwningPosts/awning_east/CanopyLanternGlow.position, "color": amber, "energy": 5.0, "range": 7.0, "fixture": false},
 		{"name": "PlazaButtressLantern", "pos": Vector3(9.0, 5.2, 0.0), "color": amber, "energy": 4.4, "range": 7.5, "fixture": true},
 		{"name": "ClockBrazierLightNW", "pos": Vector3(-3.65, 1.85, 5.35), "color": fire_orange, "energy": 5.6, "range": 6.5, "fixture": false},
 		{"name": "ClockBrazierLightNE", "pos": Vector3(3.65, 1.85, 5.35), "color": fire_orange, "energy": 5.6, "range": 6.5, "fixture": false},
@@ -1129,7 +1131,7 @@ func _build_landmarks_lighting() -> void:
 		{"name": "CellarWineLantern", "pos": Vector3(-12.0, -1.35, 14.0), "color": amber, "energy": 4.8, "range": 8.0, "fixture": true},
 		{"name": "CellarMouseLantern", "pos": Vector3(-9.5, -1.35, 9.5), "color": warm_gold, "energy": 3.8, "range": 6.5, "fixture": true},
 		{"name": "CellarEastLantern", "pos": Vector3(7.0, -1.35, 12.0), "color": amber, "energy": 5.4, "range": 9.0, "fixture": true},
-		{"name": "CellarUnderpassLantern", "pos": Vector3(-15.9, -1.3, -4.25), "color": amber, "energy": 5.4, "range": 8.0, "fixture": true},
+		{"name": "CellarUnderpassLantern", "pos": Vector3(-15.9, -1.3, -4.25), "color": amber, "energy": 5.4, "range": 9.6, "fixture": true},
 		{"name": "CellarCooperLantern", "pos": Vector3(-4.85, -1.24, 13.75), "color": warm_gold, "energy": 3.2, "range": 5.6, "fixture": true},
 		{"name": "PenCrimsonBeacon", "pos": BazaarLayout.PEN_POS + Vector3(0.0, 2.1, 0.0), "color": crimson, "energy": 3.0, "range": 6.0, "fixture": false},
 		{"name": "BanquetStandW", "pos": Vector3(-1.0, 1.67, -6.99), "color": amber, "energy": 1.2, "range": 2.8, "fixture": false},

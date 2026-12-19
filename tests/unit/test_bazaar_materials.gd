@@ -34,6 +34,57 @@ func test_moonlight_shines_from_the_visible_moon() -> void:
 	assert_almost_eq(light.basis.z.dot(moon.position.normalized()), 1.0, 0.0001)
 	town.free()
 
+func _banquet_bounds(piece: Node3D) -> AABB:
+	var visual := piece.find_children("*", "MeshInstance3D", false, false)[0] as MeshInstance3D
+	var vertices: PackedVector3Array = piece.transform * visual.transform * visual.mesh.get_faces()
+	var bounds := AABB(vertices[0], Vector3.ZERO)
+	for vertex in vertices:
+		bounds = bounds.expand(vertex)
+	return bounds
+
+func test_banquet_stands_rest_on_the_floor_outside_the_aisle() -> void:
+	var town := BazaarMap.new()
+	town._init_materials()
+	town._build_ground_floor_and_perimeter()
+	town._build_stylized_architecture_and_dressing()
+	var carpet := town.get_node("GroundAndPerimeter/BanquetCarpet") as MeshInstance3D
+	var floorboards := town.get_node("GroundAndPerimeter/BanquetFloorOverlay") as MeshInstance3D
+	var aisle := (carpet.transform * carpet.get_aabb()).grow(0.1)
+	var floor_top := (floorboards.transform * floorboards.get_aabb()).end.y
+	for side in ["W", "E"]:
+		var stand := town.get_node("StylizedCastleDressing/BanquetFloorStand%s" % side) as Node3D
+		var bounds := _banquet_bounds(stand)
+		assert_false(bounds.intersects(aisle))
+		assert_almost_eq(bounds.position.y, floor_top, 0.002)
+	town.free()
+
+func test_banquet_and_market_lights_align_with_their_fixtures() -> void:
+	var town := BazaarMap.new()
+	town._init_materials()
+	town._build_banquet_hall()
+	town._build_awnings()
+	town._build_burrow_arch(town, BazaarLayout.BURROW_POS)
+	town._build_landmarks_lighting()
+	for side: String in ["west", "mid", "east"]:
+		var glass := town.get_node("AwningPosts/awning_%s/CanopyLanternGlow" % side) as MeshInstance3D
+		var source := town.get_node("LandmarkLights/PlazaAwningLantern%s" % side.left(1).to_upper()) as OmniLight3D
+		assert_eq(source.position, glass.position)
+	var beams := town.get_node("BanquetHall").find_children("Chandelier*", "StaticBody3D", false, false)
+	assert_false(beams.is_empty())
+	var sides := ["W", "Mid", "E"]
+	for index in sides.size():
+		var chain := town.get_node("BanquetHall/ChandelierChain_%d" % index) as MeshInstance3D
+		var lamp := town.get_node("BanquetHall/WroughtChandelier_%d" % index) as Node3D
+		var light := town.get_node("LandmarkLights/BanquetChandelier%s" % sides[index]) as OmniLight3D
+		var half_length := (chain.mesh as CylinderMesh).height * 0.5
+		assert_almost_eq(chain.position.y + half_length, BazaarMap.BANQUET_CEILING_Y, 0.001)
+		assert_true((chain.position - Vector3.UP * half_length).is_equal_approx(lamp.position))
+		var bounds := _banquet_bounds(lamp)
+		assert_true(bounds.has_point(light.position))
+		for beam in beams:
+			assert_false(bounds.intersects(_banquet_bounds(beam)))
+	town.free()
+
 func test_metal_cache_distinguishes_roughness_channels_without_retaining_textures() -> void:
 	var town := BazaarMap.new()
 	var original := BazaarMap._metal_variants

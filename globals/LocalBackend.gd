@@ -16,6 +16,7 @@ var current_lobby_id: int = 0
 
 var _ready_ok: bool = false
 var _peer: ENetMultiplayerPeer
+var _leaving_clients: Dictionary[ENetMultiplayerPeer, int] = {}
 var _known_lobbies: Dictionary = {}
 var _pending_join_lobby_id: int = 0
 
@@ -69,10 +70,28 @@ func leave_lobby() -> void:
 	_pending_join_lobby_id = 0
 	_lobby_state = "waiting"
 	if _peer != null:
-		_peer.close()
+		if _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and _peer.get_unique_id() != MultiplayerPeer.TARGET_PEER_SERVER:
+			NetworkManager.request_local_leave.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER)
+			_finish_client_leave(_peer)
+		else:
+			_peer.close()
 		_peer = null
 	get_tree().get_multiplayer().multiplayer_peer = OfflineMultiplayerPeer.new()
 	current_lobby_id = 0
+
+func _finish_client_leave(client: ENetMultiplayerPeer) -> void:
+	client.host.flush()
+	_leaving_clients[client] = Time.get_ticks_msec() + 1000
+	set_process(true)
+
+func _process(_delta: float) -> void:
+	for client in _leaving_clients.keys():
+		client.poll()
+		if client.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED or Time.get_ticks_msec() >= _leaving_clients[client]:
+			client.close()
+			_leaving_clients.erase(client)
+	if _leaving_clients.is_empty():
+		set_process(false)
 
 func set_lobby_joinable(joinable: bool) -> void:
 	if _peer != null:
@@ -93,6 +112,7 @@ func refresh_lobby_list() -> void:
 	lobby_match_list_updated.emit([_known_lobbies[DEVELOPMENT_LOBBY_ID]])
 
 func _ready() -> void:
+	set_process(false)
 	var multiplayer_api := get_tree().get_multiplayer()
 	multiplayer_api.connected_to_server.connect(_on_connected_to_server)
 	multiplayer_api.connection_failed.connect(_on_connection_failed)

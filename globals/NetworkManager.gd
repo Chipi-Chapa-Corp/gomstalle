@@ -91,6 +91,15 @@ func is_peer_world_ready(peer_id: int) -> bool:
 	return _ready_world_peers.has(peer_id)
 
 @rpc("any_peer", "call_remote", "reliable")
+func request_local_leave() -> void:
+	if not _is_dev_mode or not is_host():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if multiplayer.get_peers().has(sender):
+		multiplayer.disconnect_peer(sender)
+		_on_peer_disconnected(sender)
+
+@rpc("any_peer", "call_remote", "reliable")
 func _report_world_ready() -> void:
 	if not is_host():
 		return

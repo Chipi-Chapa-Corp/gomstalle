@@ -11,6 +11,9 @@ const LANTERN_HANDLE_HEIGHT := 0.294
 const LANTERN_GRIP := Vector3(0.033, 0.085, 0.0)
 const SWORD_GRIP := Vector3(-0.033, 0.087, 0.0)
 const SWORD_HILT := Vector3(-0.7353, 1.31, 0.0027)
+const PLUNGE_AURA_DURATION := 0.65
+const JOG_SPEED := 4.65
+const JOG_STRIDE_RATIO := JOG_SPEED / 6.85
 const SACK_ANCHOR := Vector3(0.0, 1.32, 0.62)
 const FLAME := Color("ff9327")
 
@@ -47,6 +50,14 @@ var body_meshes: Array[MeshInstance3D]
 var camera_fade := 0.0
 var left_toe: int
 var right_toe: int
+var pelvis: int
+var waist: int
+var jog: Animation
+var hip_track: int
+var leg_tracks: Dictionary[int, int]
+var moving_cut := false
+var foot_clock := 0.0
+var leg_weight := 0.0
 var chest: int
 var head: int
 var first_person_root: Node3D
@@ -56,6 +67,8 @@ var fp_glass: StandardMaterial3D
 var guard_pull := 0.0
 var sack_mesh: Node3D
 var sling: Node3D
+var belt: Node3D
+var yoke: Node3D
 var captive: Node3D
 var lantern_pivot: Node3D
 var lantern_hand: int
@@ -69,6 +82,7 @@ var archetype_ring_mat: StandardMaterial3D
 var aura_ring: MeshInstance3D
 var aura_shell: MeshInstance3D
 var aura_material: StandardMaterial3D
+var aura_field := ShaderMaterial.new()
 var aura_remaining: float = 0.0
 var aura_total: float = 0.0
 
@@ -107,6 +121,7 @@ func _process(delta: float) -> void:
 			var pulse: float = 0.75 + 0.25 * sin(aura_remaining * 7.0)
 			aura_material.albedo_color.a = 0.42 * fade_ratio * pulse
 			aura_material.emission_energy_multiplier = 1.6 * fade_ratio * pulse
+			aura_field.set_shader_parameter("remaining", aura_remaining / aura_total)
 
 func _fade_body(fade: float) -> void:
 	if is_equal_approx(fade, camera_fade):
@@ -162,6 +177,8 @@ func set_carrying_gnome(carrying: bool, wriggle_strength: float = 0.0) -> void:
 	wriggle_intensity = clampf(wriggle_strength, 0.0, 2.0)
 	if is_built:
 		sack_mesh.visible = carrying and not first_person_mode
+		if not carrying:
+			cape_material.set_shader_parameter("sack_origin", Vector3.ZERO)
 
 func set_aura(color: Color, duration: float) -> void:
 	aura_total = maxf(0.0, duration)
@@ -171,6 +188,8 @@ func set_aura(color: Color, duration: float) -> void:
 	fp_glass.emission = color if duration > 0.0 else FLAME
 	aura_material.albedo_color = Color(color.r, color.g, color.b, 0.42)
 	aura_material.emission = color
+	aura_field.set_shader_parameter("tint", color)
+	aura_field.set_shader_parameter("remaining", 1.0)
 	aura_material.emission_energy_multiplier = 1.6
 
 func animate(delta: float, move_speed: float, action: StringName, phase: float) -> void:
@@ -182,9 +201,12 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 	var sway := sin(stride_phase) * speed_ratio
 	var breath := sin(rig_clock * 2.4)
 	var sniffing := action == &"roar" and current_archetype == GameState.KnightArchetype.OLD_MOSS
-	var charging := action == &"smash" and current_archetype == GameState.KnightArchetype.ROYAL_KNIGHT
+	var plunging := action == &"smash" and (
+		current_archetype != GameState.KnightArchetype.ROYAL_KNIGHT or is_equal_approx(aura_total, PLUNGE_AURA_DURATION)
+	)
+	var charging := action == &"smash" and not plunging and action_time <= 0.85
 	var grabbing := carrying_gnome and pickup_time < 0.5
-	var striking := (action == &"attack" and not grabbing) or (action == &"smash" and not charging)
+	var striking := action_time <= 0.45 and (plunging or (action == &"attack" and not grabbing))
 	var burden := 0.25 if carrying_gnome else 0.0
 	if grabbing:
 		pickup_time += delta
@@ -195,51 +217,15 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 	elif charging:
 		pose_weight = smoothstep(0.0, 0.12, action_time) * (1.0 - smoothstep(0.66, 0.85, action_time))
 
-	var clip := &"Idle_Torch"
-	var playback := 1.0
-	var stride_ratio := 1.0
-	if striking:
-		clip = &"Sword_Attack"
-	elif action == &"stun":
-		clip = &"Hit_Chest"
-	elif action == &"roar":
-		clip = &"Idle_Torch" if sniffing else &"Spell_Simple_Shoot"
-		playback = 0.76
-	elif action == &"leap":
-		clip = &"Jump"
-		playback = 1.3
-	elif action == &"stoop":
-		clip = &"Crouch_Fwd" if move_speed > 0.15 else &"Crouch_Idle"
-		if move_speed > 0.15:
-			playback = move_speed / 0.95
-	elif move_speed > 6.05 or (current_anim_name == &"Sprint" and move_speed > 5.42) or charging:
-		clip = &"Sprint"
-		playback = 1.28 if charging else move_speed / 6.05
-		stride_ratio = move_speed / (10.3 * playback)
-	elif move_speed > 2.0:
-		clip = &"Jog_Fwd"
-		playback = move_speed / 4.65
-		stride_ratio = 4.65 / 6.85
-	elif move_speed > 0.15:
-		clip = &"Walk"
-		playback = move_speed / 1.15
-
-	if clip != current_anim_name:
-		anim_player.play(clip, 0.26 if striking else 0.13)
-		current_anim_name = clip
-	if striking:
-		var cursor := minf(0.35, action_time * 3.5) + clampf(action_time - 0.10, 0.0, 0.17)
-		cursor += clampf((action_time - 0.27) * 5.0, 0.0, 0.2) + maxf(action_time - 0.31, 0.0) * 2.25
-		playback = maxf(0.0, cursor - anim_player.current_animation_position) / delta
-	anim_player.speed_scale = playback
-	skeleton.reset_bone_poses()
-	anim_player.advance(delta)
+	var stride_ratio := _advance_motion(delta, move_speed, striking, sniffing, charging)
 	if first_person_mode:
 		var camera := get_viewport().get_camera_3d()
 		var probe := PhysicsRayQueryParameters3D.create(camera.global_position, camera.global_position - camera.global_basis.z, 1)
 		var hit := get_world_3d().direct_space_state.intersect_ray(probe)
 		var distance := 1.0 if hit.is_empty() else camera.global_position.distance_to(hit.position)
 		guard_pull = move_toward(guard_pull, 1.0 - smoothstep(0.48, 1.0, distance), delta * 8.0)
+		if action == &"leap":
+			pose_weight = sin(PI * minf(action_time / 0.65, 1.0))
 		_pose_grips(phase if striking else 0.0, sway, breath, pose_weight, sniffing, charging)
 		fp_left_pivot.position += Vector3(0.032, -0.084, -0.049) * burden
 		fp_left_pivot.rotation.z -= 0.17 * burden
@@ -248,14 +234,15 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 		return
 
 	if carrying_gnome:
-		var spine := skeleton.get_bone_parent(skeleton.get_bone_parent(chest))
-		var pelvis := skeleton.get_bone_parent(spine)
 		var hip_pose := skeleton.get_bone_global_pose(pelvis)
 		hip_pose.origin.y -= 0.047 * burden
 		skeleton.set_bone_global_pose(pelvis, hip_pose)
-		var back := skeleton.get_bone_global_pose(spine)
+		var back := skeleton.get_bone_global_pose(waist)
 		back.basis = Basis(Vector3.RIGHT, 0.25 * burden) * back.basis
-		skeleton.set_bone_global_pose(spine, back)
+		skeleton.set_bone_global_pose(waist, back)
+	if leg_weight > 0.0:
+		_stride_during_cut()
+		stride_ratio = lerpf(stride_ratio, JOG_STRIDE_RATIO, leg_weight)
 	if action != &"leap":
 		_plant_feet(stride_ratio)
 	if pose_weight > 0.0:
@@ -278,9 +265,67 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 		sack_mesh.position = seat if seat.distance_to(SACK_ANCHOR) < 0.4 else SACK_ANCHOR
 		var struggle := sin(rig_clock * (11.0 + wriggle_intensity * 4.0)) * wriggle_intensity
 		sack_mesh.rotation = Vector3(0.04 * sway + 0.05 * struggle + 0.09 * burden, 0.08 * struggle, 0.07 * struggle)
-		var shoulder := skeleton.to_global(skeleton.get_bone_global_pose(chest).origin)
-		sling.look_at(shoulder)
-		sling.scale.z = sling.global_position.distance_to(shoulder) / 0.46
+		cape_material.set_shader_parameter("sack_origin", skeleton.to_local(sack_mesh.global_position))
+		_fit_strap(sling, chest)
+		_fit_strap(belt, pelvis)
+		_fit_strap(yoke, chest)
+
+func _advance_motion(delta: float, move_speed: float, striking: bool, sniffing: bool, charging: bool) -> float:
+	var clip := &"Idle_Torch"
+	var playback := 1.0
+	var stride_ratio := 1.0
+	if striking:
+		clip = &"Sword_Attack"
+	elif current_action == &"stun":
+		clip = &"Hit_Chest"
+	elif current_action == &"roar" and action_time <= 0.65:
+		clip = &"Idle_Torch" if sniffing else &"Spell_Simple_Shoot"
+		playback = 0.76
+	elif current_action == &"leap":
+		clip = &"Jump"
+		playback = 1.3
+	elif current_action == &"stoop":
+		clip = &"Crouch_Fwd" if move_speed > 0.15 else &"Crouch_Idle"
+		if move_speed > 0.15:
+			playback = move_speed / 0.95
+	elif move_speed > 6.05 or (current_anim_name == &"Sprint" and move_speed > 5.42) or charging:
+		clip = &"Sprint"
+		playback = 1.28 if charging else move_speed / 6.05
+		stride_ratio = move_speed / (10.3 * playback)
+	elif move_speed > 2.0:
+		clip = &"Jog_Fwd"
+		playback = move_speed / JOG_SPEED
+		stride_ratio = JOG_STRIDE_RATIO
+	elif move_speed > 0.15:
+		clip = &"Walk"
+		playback = move_speed / 1.15
+
+	if clip != current_anim_name:
+		if striking:
+			moving_cut = move_speed > 2.0
+			foot_clock = anim_player.current_animation_position if current_anim_name == &"Jog_Fwd" else 0.19
+		anim_player.play(clip, 0.26 if striking else 0.13)
+		if current_anim_name == &"Sword_Attack" and moving_cut and clip == &"Jog_Fwd":
+			anim_player.seek(foot_clock)
+		current_anim_name = clip
+	if striking:
+		var cursor := minf(0.35, action_time * 3.5) + clampf(action_time - 0.10, 0.0, 0.17)
+		cursor += clampf((action_time - 0.27) * 5.0, 0.0, 0.2) + maxf(action_time - 0.31, 0.0) * 2.25
+		playback = maxf(0.0, cursor - anim_player.current_animation_position) / delta
+	anim_player.speed_scale = playback
+	if not first_person_mode:
+		skeleton.reset_bone_poses()
+	anim_player.advance(delta)
+	var drive := smoothstep(0.45, 4.0, move_speed) if striking and moving_cut else 0.0
+	leg_weight = move_toward(leg_weight, drive, delta * 8.0)
+	if leg_weight > 0.0:
+		foot_clock = fmod(foot_clock + move_speed * delta / JOG_SPEED, jog.length)
+	return stride_ratio
+
+func _fit_strap(strap: Node3D, bone: int) -> void:
+	var anchor := skeleton.to_global(skeleton.get_bone_global_pose(bone).origin)
+	var span := sack_mesh.to_local(anchor) - strap.position
+	strap.basis = Basis.looking_at(span).scaled_local(Vector3(1.0, 1.0, span.length() / 0.47))
 
 func _pose_grips(strike: float, sway: float, breath: float, power: float, sniffing: bool, charging: bool) -> void:
 	var windup := smoothstep(0.0, 0.26, strike) * (1.0 - smoothstep(0.26, 0.48, strike))
@@ -289,12 +334,36 @@ func _pose_grips(strike: float, sway: float, breath: float, power: float, sniffi
 	var lift := 0.013 * sway + 0.006 * breath
 	var raise_lamp := power if sniffing else 0.0
 	var brace := power if charging else 0.0
-	fp_left_pivot.position = Vector3(-0.522 - 0.022 * cut + 0.13 * raise_lamp, 0.034 + lift + 0.14 * raise_lamp - 0.076 * brace, -0.57 - 0.018 * sway)
-	fp_left_pivot.rotation = Vector3(0.045 * sway, 0.12, -0.04 * breath + 0.075 * sway)
-	fp_right_pivot.position = Vector3(0.427 + 0.11 * power + 0.055 * windup - 0.16 * cut, -0.22 - lift + 0.08 * windup + 0.07 * power, -0.51 - 0.13 * cut)
-	fp_right_pivot.rotation = Vector3(-0.56 + 0.32 * windup - 0.63 * cut - 0.51 * brace, -0.10 + 0.46 * cut, -0.21 - 0.3 * windup + 0.66 * cut)
+	var howl := power if current_action == &"roar" and not sniffing else 0.0
+	var jump := power if current_action == &"leap" else 0.0
+	fp_left_pivot.position = Vector3(
+		-0.522 - 0.022 * cut + 0.13 * raise_lamp,
+		0.034 + lift + 0.14 * raise_lamp - 0.076 * brace + 0.18 * howl - 0.11 * jump,
+		-0.57 - 0.018 * sway - 0.16 * howl + 0.055 * jump
+	)
+	fp_left_pivot.rotation = Vector3(0.045 * sway + 0.16 * howl, 0.12, -0.04 * breath + 0.075 * sway + 0.27 * jump)
+	fp_right_pivot.position = Vector3(
+		0.427 + 0.11 * power + 0.055 * windup - 0.16 * cut,
+		-0.22 - lift + 0.08 * windup + 0.07 * power - 0.18 * jump,
+		-0.51 - 0.13 * cut
+	)
+	fp_right_pivot.rotation = Vector3(
+		-0.56 + 0.32 * windup - 0.63 * cut - 0.51 * brace - 0.16 * howl,
+		-0.10 + 0.46 * cut,
+		-0.21 - 0.3 * windup + 0.66 * cut - 0.29 * jump + 0.22 * howl
+	)
 	fp_right_pivot.position += Vector3(0.034, -0.088, 0.014) * guard_pull
 	fp_right_pivot.rotation += Vector3(0.32, -0.14, -0.29) * guard_pull
+
+func _stride_during_cut() -> void:
+	var pose := skeleton.get_bone_global_pose(waist)
+	var offset := jog.position_track_interpolate(hip_track, foot_clock)
+	skeleton.set_bone_pose_position(pelvis, skeleton.get_bone_pose_position(pelvis).lerp(offset, leg_weight))
+	for bone in leg_tracks:
+		var turn := jog.rotation_track_interpolate(leg_tracks[bone], foot_clock)
+		skeleton.set_bone_pose_rotation(bone, skeleton.get_bone_pose_rotation(bone).slerp(turn, leg_weight))
+	pose.origin = skeleton.get_bone_global_pose(waist).origin
+	skeleton.set_bone_global_pose(waist, pose)
 
 func _plant_feet(stride_ratio: float) -> void:
 	var probe := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.24, global_position - Vector3.UP * 0.32, 1)
@@ -304,6 +373,11 @@ func _plant_feet(stride_ratio: float) -> void:
 	var normal := (skeleton.global_basis.transposed() * Vector3(hit.normal)).normalized()
 	var floor_plane := Plane(normal, skeleton.to_local(hit.position))
 	var incline := Basis(Quaternion(Vector3.UP, normal))
+	var steepness := smoothstep(0.04, 0.16, 1.0 - normal.y)
+	if steepness > 0.0:
+		var hips := skeleton.get_bone_global_pose(pelvis)
+		hips.origin.y -= 0.035 * steepness
+		skeleton.set_bone_global_pose(pelvis, hips)
 	for toe: int in [left_toe, right_toe]:
 		var ankle := skeleton.get_bone_parent(toe)
 		var foot := skeleton.get_bone_global_pose(ankle)
@@ -312,7 +386,7 @@ func _plant_feet(stride_ratio: float) -> void:
 		var ball := toe_pose * Vector3(0.0, 0.005, -0.024)
 		var tip := toe_pose * Vector3(0.0, 0.095, -0.020)
 		var sole := minf(heel.y, minf(ball.y, tip.y))
-		var lift := sole * smoothstep(0.004, 0.055, sole)
+		var lift := sole * smoothstep(0.004, 0.055 + 0.195 * steepness, sole) * (1.0 - 0.57 * steepness)
 		if current_anim_name == &"Crouch_Idle":
 			lift = 0.0
 		foot.origin.z *= stride_ratio
@@ -377,12 +451,19 @@ func _build_rig() -> void:
 	skeleton = model_root.get_node("Armature/Skeleton3D")
 	left_toe = skeleton.find_bone("ball_l")
 	right_toe = skeleton.find_bone("ball_r")
+	pelvis = skeleton.find_bone("pelvis")
 	chest = skeleton.find_bone("spine_03")
 	head = skeleton.find_bone("Head")
 	anim_player = model_root.get_node("AnimationPlayer")
 	anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for clip in [&"Idle_Torch", &"Crouch_Idle", &"Crouch_Fwd", &"Walk", &"Jog_Fwd", &"Sprint", &"Hit_Chest"]:
 		anim_player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	jog = anim_player.get_animation("Jog_Fwd")
+	waist = skeleton.find_bone("spine_01")
+	hip_track = jog.find_track(^"Armature/Skeleton3D:pelvis", Animation.TYPE_POSITION_3D)
+	for joint in ["pelvis", "thigh_l", "calf_l", "foot_l", "ball_l", "thigh_r", "calf_r", "foot_r", "ball_r"]:
+		var path := NodePath("Armature/Skeleton3D:" + joint)
+		leg_tracks[skeleton.find_bone(joint)] = jog.find_track(path, Animation.TYPE_ROTATION_3D)
 	anim_player.play(current_anim_name)
 	anim_player.advance(0.1)
 
@@ -441,7 +522,8 @@ func _build_rig() -> void:
 	sack_mesh.position = SACK_ANCHOR
 	add_child(sack_mesh)
 	sling = sack_mesh.get_node("Sling")
-	sling.position = Vector3(0.0, 0.035, -0.035)
+	belt = sack_mesh.get_node("HipStrap")
+	yoke = sack_mesh.get_node("Yoke")
 	body_meshes.assign(find_children("*", "MeshInstance3D", true, false))
 
 	archetype_ring_mat = StandardMaterial3D.new()
@@ -526,7 +608,8 @@ func _build_aura() -> void:
 	aura_shell = MeshInstance3D.new()
 	aura_shell.name = "AuraShell"
 	aura_shell.mesh = shell_mesh
-	aura_shell.material_override = aura_material
+	aura_field.shader = preload("res://scenes/actors/knight_aura.gdshader")
+	aura_shell.material_override = aura_field
 	aura_shell.position = Vector3(0.0, 1.08, 0.0)
 	aura_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	aura_shell.visible = false

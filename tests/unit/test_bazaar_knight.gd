@@ -152,19 +152,37 @@ func test_sack_tracks_the_seated_gnome_between_movement_updates() -> void:
 	assert_almost_eq(rig.sack_mesh.global_position, gnome.global_position, Vector3.ONE * 0.001)
 	assert_eq(gnome.global_position, KnightRig.SACK_ANCHOR)
 
-func test_a_grab_takes_the_weight_instead_of_slashing_after_the_catch() -> void:
+func test_grab_settles_before_the_next_attack() -> void:
 	var slashed := false
 	var deepest := INF
-	for frame in 26:
-		rig.set_carrying_gnome(true, frame / 30.0)
+	for frame in 65:
+		rig.set_carrying_gnome(true, minf(frame / 30.0, 1.0))
 		rig.animate(1.0 / 60.0, 0.0, &"attack", frame / 25.0)
 		slashed = slashed or rig.current_anim_name == &"Sword_Attack"
 		deepest = minf(deepest, rig.skeleton.get_bone_global_pose(rig.head).origin.y)
 	assert_false(slashed)
 	assert_gt(rig.skeleton.get_bone_global_pose(rig.head).origin.y, deepest + 0.04)
-	rig.animate(0.20, 0.0, &"idle", 0.0)
+	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
 	rig.animate(1.0 / 60.0, 0.0, &"attack", 0.0)
 	assert_eq(rig.current_anim_name, &"Sword_Attack")
+
+func test_the_load_stays_attached_at_the_shoulders_and_hips() -> void:
+	assert_lt(rig.belt.position.y, rig.sling.position.y - 0.2)
+	assert_eq(rig.belt.position, rig.yoke.position)
+	rig.set_carrying_gnome(true, 1.0)
+	var largest_gap := 0.0
+	for frame in 90:
+		var action := &"run" if frame < 60 else &"stoop"
+		rig.animate(1.0 / 60.0, 6.5 if frame < 60 else 3.22, action, frame / 60.0)
+		for strap: Node3D in [rig.sling, rig.belt, rig.yoke]:
+			var bone := rig.pelvis if strap == rig.belt else rig.chest
+			var anchor := rig.skeleton.to_global(rig.skeleton.get_bone_global_pose(bone).origin)
+			largest_gap = maxf(largest_gap, strap.to_global(Vector3.FORWARD * 0.47).distance_to(anchor))
+	assert_lt(largest_gap, 0.002)
+	var seat := rig.skeleton.to_local(rig.sack_mesh.global_position)
+	assert_almost_eq(rig.cape_material.get_shader_parameter("sack_origin"), seat, Vector3.ONE * 0.001)
+	rig.set_carrying_gnome(false)
+	assert_eq(rig.cape_material.get_shader_parameter("sack_origin"), Vector3.ZERO)
 
 func test_stooping_keeps_the_lamp_above_the_floor() -> void:
 	for frame in 30:
@@ -193,6 +211,16 @@ func test_powers_use_distinct_poses() -> void:
 			rig.animate(1.0 / 60.0, 10.5 if action == &"smash" else 0.0, action, frame / 51.0)
 		assert_false(poses.has(rig.current_anim_name))
 		poses.append(rig.current_anim_name)
+
+func test_royal_plunge_and_charge_have_distinct_poses() -> void:
+	rig.set_archetype(GameState.KnightArchetype.ROYAL_KNIGHT)
+	rig.set_aura(Color.RED, 0.65)
+	rig.animate(1.0 / 60.0, 0.0, &"smash", 0.0)
+	assert_eq(rig.current_anim_name, &"Sword_Attack")
+	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	rig.set_aura(Color.RED, 0.9)
+	rig.animate(1.0 / 60.0, 10.5, &"smash", 0.0)
+	assert_eq(rig.current_anim_name, &"Sprint")
 
 func test_boot_contact_tracks_the_cellar_ramp() -> void:
 	var ramp := StaticBody3D.new()

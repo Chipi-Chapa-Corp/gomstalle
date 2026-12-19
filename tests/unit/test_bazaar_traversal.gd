@@ -34,6 +34,16 @@ func _can_cross(start: Vector3, finish: Vector3, knight: bool) -> bool:
 	query.motion = finish - start
 	return is_equal_approx(space.cast_motion(query)[0], 1.0)
 
+func test_spawn_capsules_stand_clear_and_can_take_a_first_step() -> void:
+	for knight: bool in [true, false]:
+		var positions := BazaarLayout.KNIGHT_SPAWNS if knight else BazaarLayout.GNOME_SPAWNS
+		for point: Vector3 in positions:
+			var exits := 0
+			for direction: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+				if _can_cross(point, point + direction * 0.4, knight):
+					exits += 1
+			assert_gte(exits, 2, "Spawn %s must have two clear exits" % point)
+
 func test_rescue_and_north_stair_leave_both_lanes_clear() -> void:
 	var release := BazaarLayout.PEN_POS + Vector3.FORWARD * 2.6
 	for knight: bool in [false, true]:

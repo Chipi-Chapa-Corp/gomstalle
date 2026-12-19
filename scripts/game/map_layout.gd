@@ -45,7 +45,7 @@ const MUSHROOM_SPAWNS: Array[Vector3] = [
 
 const KNIGHT_SPAWNS: Array[Vector3] = [
 	Vector3(6.0, 0.0, -4.0),
-	Vector3(-6.0, 0.0, -6.0),
+	Vector3(-5.25, 0.0, -5.25),
 ]
 
 const GNOME_SPAWNS: Array[Vector3] = [

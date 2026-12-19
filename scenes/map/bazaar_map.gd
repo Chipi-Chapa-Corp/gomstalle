@@ -72,6 +72,14 @@ func update_sunstone_visual(index: int, progress: float, sparked: bool) -> void:
 	var entry: Dictionary = _sunstone_entries[index]
 	var clamped_progress := clampf(progress, 0.0, 1.0)
 	var is_complete := clamped_progress >= 1.0
+	var disturbed := sparked and not is_complete
+	if entry.get("progress") == clamped_progress and entry.get("disturbed") == disturbed:
+		return
+	entry["progress"] = clamped_progress
+	entry["disturbed"] = disturbed
+	var dial_mat: ShaderMaterial = entry["dial_mat"]
+	dial_mat.set_shader_parameter(&"charge", clamped_progress)
+	dial_mat.set_shader_parameter(&"disturbed", disturbed)
 	var rune_mat: StandardMaterial3D = entry["rune_mat"]
 	var beam_mat: StandardMaterial3D = entry["beam_mat"]
 	var beam_mesh: MeshInstance3D = entry["beam"]
@@ -82,7 +90,7 @@ func update_sunstone_visual(index: int, progress: float, sparked: bool) -> void:
 	var target_color := cold_color.lerp(warm_color, clamped_progress)
 	if is_complete:
 		target_color = Color(1.0, 0.92, 0.45)
-	elif sparked:
+	elif disturbed:
 		target_color = Color("f4665c")
 	rune_mat.albedo_color = target_color
 	rune_mat.emission = target_color
@@ -993,7 +1001,13 @@ func _build_sunstones() -> void:
 		group.add_child(holder)
 
 		_add_static_box(holder, "MonolithCollider", Vector3(0.0, 1.4, 0.0), Vector3(1.5, 2.8, 1.5), _materials["stone_dark"], false)
-		_spawn_prop_scene(holder, Q_CUSTOM + "sunstone_obelisk.glb", "SunstoneObelisk", Vector3.ZERO, Vector3(0.0, float(stone_idx) * 45.0, 0.0), 1.0, 0.0)
+		var obelisk := _spawn_prop_scene(holder, Q_CUSTOM + "sunstone_obelisk.glb", "SunstoneObelisk", Vector3.ZERO, Vector3(0.0, float(stone_idx) * 45.0, 0.0), 1.0, 0.0)
+		var dials := preload("res://scenes/map/sunstone/sunstone_dial.glb").instantiate()
+		var dial_mat := ShaderMaterial.new()
+		dial_mat.shader = preload("res://scenes/map/sunstone/sunstone_dial.gdshader")
+		for dial: MeshInstance3D in dials.get_children():
+			dial.material_override = dial_mat
+		obelisk.add_child(dials)
 
 		var rune_mat := _make_emissive_mat(Color(0.28, 0.36, 0.62), Color(0.28, 0.36, 0.62), 0.5)
 		var rune_band := _add_visual_cylinder(holder, "RuneBandLow", Vector3(0.0, 0.52, 0.0), 1.05, 1.05, 0.07, rune_mat)
@@ -1009,7 +1023,7 @@ func _build_sunstones() -> void:
 		beam_mat.emission_enabled = true
 		beam_mat.emission = Color(1.0, 0.82, 0.3)
 		beam_mat.emission_energy_multiplier = 2.5
-		var beam := _add_visual_cylinder(holder, "SunstoneSkyBeam", Vector3(0.0, 20.0, 0.0), 0.55, 0.82, 38.0, beam_mat)
+		var beam := _add_visual_cylinder(holder, "SunstoneSkyBeam", Vector3(0.0, 20.5, 0.0), 0.55, 0.82, 37.0, beam_mat)
 		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		beam.visible = false
 		var halo := _add_visual_cylinder(holder, "SunstoneHalo", Vector3(0.0, 0.46, 0.0), 2.2, 2.2, 0.05, beam_mat)
@@ -1019,6 +1033,7 @@ func _build_sunstones() -> void:
 		var stone_light := _add_omni_light(holder, "SunstoneLight", Vector3(0.0, 2.6, 0.0), Color(0.32, 0.44, 0.72), 1.4, 9.0, false)
 		_sunstone_entries.append({
 			"index": stone_idx,
+			"dial_mat": dial_mat,
 			"rune_mat": rune_mat,
 			"beam_mat": beam_mat,
 			"beam": beam,

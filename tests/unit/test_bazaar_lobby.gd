@@ -66,11 +66,19 @@ func test_lobby_actions_fit_small_windows_with_a_full_roster() -> void:
 	var hud := MatchHud.new()
 	viewport.add_child(hud)
 	hud.show_lobby_panel(true, _roster(10), Callable(), Callable())
-	await wait_process_frames(6)
-	var bounds := Rect2(Vector2.ZERO, Vector2(viewport.size))
 	var picker := hud._lobby_perk_picker
-	for control: Control in [hud._lobby_quit_button, hud._lobby_start_button, picker, picker._bots_toggle, picker._hunter_buttons[2], picker._knight_tab_button]:
-		assert_true(bounds.encloses(control.get_global_rect()), str(control.get_global_rect()))
+	for window_size in [Vector2i(960, 540), Vector2i(640, 360), Vector2i(720, 480), Vector2i(1280, 720)]:
+		viewport.size = window_size
+		await wait_process_frames(6)
+		var bounds := Rect2(Vector2.ZERO, Vector2(viewport.size))
+		var controls: Array[Control] = [
+			hud._lobby_quit_button, hud._lobby_start_button, picker, picker._bots_toggle,
+			picker._hunter_buttons[2], picker._knight_tab_button, picker._hat_buttons[4].button,
+			picker._role_buttons["knight"], picker._archetype_buttons[GameState.KnightArchetype.ROYAL_KNIGHT],
+		]
+		for control in controls:
+			assert_true(bounds.encloses(control.get_global_rect()), str(control.get_global_rect()))
+		assert_gte(picker._perk_grid.get_parent().get_global_rect().size.y, 72.0)
 	assert_string_contains(hud._lobby_status_label.text, "Охотники: 2  ·  Гномы: 8")
 	assert_eq(hud._lobby_peers_box.get_child_count(), 10)
 

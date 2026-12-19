@@ -967,7 +967,6 @@ func _build_lobby_overlay() -> void:
 	_root.add_child(_lobby_overlay)
 
 	_lobby_margin = MarginContainer.new()
-	_lobby_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_lobby_overlay.add_child(_lobby_margin)
 
 	var columns := HBoxContainer.new()
@@ -1030,7 +1029,13 @@ func _build_lobby_overlay() -> void:
 	GameState.match_settings_changed.connect(_update_lobby_balance)
 
 func _fit_lobby() -> void:
-	var extent := _lobby_overlay.size
+	var viewport_size := _lobby_overlay.size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
+		return
+	var menu_scale := minf(1.0, minf(viewport_size.x / 800.0, viewport_size.y / 450.0))
+	var extent := viewport_size / menu_scale
+	_lobby_margin.scale = Vector2.ONE * menu_scale
+	_lobby_margin.size = extent
 	var horizontal := clampi(roundi((extent.x - 736.0) / 12.0), 10, 42)
 	var vertical := clampi(roundi((extent.y - 400.0) / 9.0), 10, 32)
 	_lobby_margin.add_theme_constant_override("margin_left", horizontal)

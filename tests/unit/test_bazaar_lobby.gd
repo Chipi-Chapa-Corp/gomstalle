@@ -67,7 +67,7 @@ func test_lobby_actions_fit_small_windows_with_a_full_roster() -> void:
 	viewport.add_child(hud)
 	hud.show_lobby_panel(true, _roster(10), Callable(), Callable())
 	var picker := hud._lobby_perk_picker
-	for window_size in [Vector2i(960, 540), Vector2i(640, 360), Vector2i(720, 480), Vector2i(1280, 720)]:
+	for window_size in [Vector2i(1280, 720), Vector2i(640, 360), Vector2i(720, 480), Vector2i(1920, 1080), Vector2i(641, 361)]:
 		viewport.size = window_size
 		await wait_process_frames(6)
 		var bounds := Rect2(Vector2.ZERO, Vector2(viewport.size))

@@ -508,7 +508,7 @@ func _physics_process(delta: float) -> void:
 		if not _should_capture_mouse() and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
-	var can_act := not GameState.is_paused and GameState.match_phase != GameState.MatchPhase.FINISHED
+	var can_act := (is_bot or not GameState.is_paused) and GameState.match_phase != GameState.MatchPhase.FINISHED
 	var was_interacting := is_interacting
 	if actor_state == &"carried":
 		velocity = Vector3.ZERO

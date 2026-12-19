@@ -18,6 +18,14 @@ const MAX_TOASTS := 4
 const TOAST_DURATION := 4.2
 const TOAST_FADE_TIME := 0.8
 
+class MatchMenu extends ColorRect:
+	signal resume_requested
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if is_visible_in_tree() and get_tree().paused and event.is_action_pressed("menu"):
+			get_viewport().set_input_as_handled()
+			resume_requested.emit()
+
 class MarkerPointer extends Control:
 	var direction := Vector2.ZERO:
 		set(value):
@@ -127,7 +135,10 @@ var _results_replay_cb: Callable
 var _results_lobby_cb: Callable
 var _results_menu_cb: Callable
 
-var _pause_overlay: ColorRect
+var _pause_overlay: MatchMenu
+var _pause_title: Label
+var _gnome_guide: VBoxContainer
+var _knight_guide: VBoxContainer
 var _pause_resume_button: Button
 var _pause_lobby_button: Button
 var _pause_menu_button: Button
@@ -481,6 +492,9 @@ func show_pause_menu(resume_cb: Callable, lobby_cb: Callable, menu_cb: Callable)
 	_pause_lobby_cb = lobby_cb
 	_pause_menu_cb = menu_cb
 	_pause_lobby_button.visible = lobby_cb.is_valid()
+	_pause_title.text = "ПАУЗА" if GameState.solo_practice_mode else "МАТЧ ИДЁТ"
+	_knight_guide.visible = _is_knight
+	_gnome_guide.visible = not _is_knight
 	_pause_overlay.visible = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1055,8 +1069,63 @@ func _populate_lobby_peers(peers: Array) -> void:
 
 		_lobby_peers_box.add_child(card)
 
+func _make_role_guide(hunter: bool) -> VBoxContainer:
+	var guide := VBoxContainer.new()
+	guide.custom_minimum_size.x = 370.0
+	guide.add_theme_constant_override("separation", 9)
+	var title := Label.new()
+	title.text = "РЫЦАРЬ" if hunter else "ГНОМ"
+	title.add_theme_font_size_override("font_size", 19)
+	title.add_theme_color_override("font_color", COLOR_KNIGHT if hunter else COLOR_GNOME)
+	guide.add_child(title)
+	var goal := Label.new()
+	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal.text = "Сорви зарядку Камней. Если Нора открылась, перехвати гномов у выхода." if hunter else "Пробуди %d Камня из %d. Когда Нора откроется, добеги до неё за %d секунд." % [GameState.SUNSTONES_REQUIRED, BazaarLayout.SUNSTONES.size(), int(GameState.ENDGAME_DURATION)]
+	goal.add_theme_color_override("font_color", COLOR_TEXT)
+	goal.add_theme_font_size_override("font_size", 15)
+	guide.add_child(goal)
+	var controls := GridContainer.new()
+	controls.columns = 2
+	controls.add_theme_constant_override("h_separation", 16)
+	controls.add_theme_constant_override("v_separation", 6)
+	var bindings := {
+		"WASD · Shift": "Двигаться и бежать",
+		"Пробел": "Прыгнуть",
+		"ЛКМ": "Схватить гнома или ударить Камень",
+		"E": "Запереть пленника в Загоне",
+		"F": "Применить способность рыцаря",
+		"V": "Сменить вид камеры",
+	}
+	if not hunter:
+		bindings = {
+			"WASD · Shift": "Двигаться и бежать",
+			"Ctrl": "Красться без следов",
+			"E": "Удерживай у Камня или пленника",
+			"Пробел": "Прыжок или удар в цветной зоне",
+			"F": "Рывок, в мешке — брыкаться",
+			"Q · ПКМ": "Поставить лиану · Предмет",
+		}
+	for binding: String in bindings:
+		var key := Label.new()
+		key.text = binding
+		key.add_theme_font_size_override("font_size", 14)
+		key.add_theme_color_override("font_color", COLOR_GOLD)
+		controls.add_child(key)
+		var action := Label.new()
+		action.text = bindings[binding]
+		action.add_theme_font_size_override("font_size", 14)
+		action.add_theme_color_override("font_color", COLOR_TEXT)
+		controls.add_child(action)
+	guide.add_child(controls)
+	return guide
+
 func _build_pause_overlay() -> void:
-	_pause_overlay = ColorRect.new()
+	_pause_overlay = MatchMenu.new()
+	_pause_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_overlay.resume_requested.connect(func() -> void:
+		if _pause_resume_cb.is_valid():
+			_pause_resume_cb.call()
+	)
 	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_pause_overlay.color = Color(0.03, 0.05, 0.09, 0.68)
 	_pause_overlay.visible = false
@@ -1068,23 +1137,32 @@ func _build_pause_overlay() -> void:
 	_pause_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(310.0, 0.0)
 	var pause_box := _make_box(COLOR_BG_SOLID, COLOR_GOLD, 2, 14, 24, 22)
 	pause_box.shadow_color = Color(0.0, 0.0, 0.0, 0.5)
 	pause_box.shadow_size = 18
 	panel.add_theme_stylebox_override("panel", pause_box)
 	center.add_child(panel)
 
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
-	panel.add_child(column)
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 22)
+	panel.add_child(layout)
 
-	var title_label := Label.new()
-	title_label.text = "ПАУЗА"
-	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_label.add_theme_font_size_override("font_size", 24)
-	title_label.add_theme_color_override("font_color", COLOR_GOLD)
-	column.add_child(title_label)
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = 220.0
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 10)
+	layout.add_child(column)
+	layout.add_child(VSeparator.new())
+	_gnome_guide = _make_role_guide(false)
+	_knight_guide = _make_role_guide(true)
+	layout.add_child(_gnome_guide)
+	layout.add_child(_knight_guide)
+
+	_pause_title = Label.new()
+	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_title.add_theme_font_size_override("font_size", 22)
+	_pause_title.add_theme_color_override("font_color", COLOR_GOLD)
+	column.add_child(_pause_title)
 
 	var divider := ColorRect.new()
 	divider.custom_minimum_size = Vector2(0.0, 1.0)

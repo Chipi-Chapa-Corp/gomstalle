@@ -95,3 +95,26 @@ func test_perk_replacement_preserves_the_visible_loadout_until_committed() -> vo
 	assert_eq(GameState.local_gnome_perks, picker._gnome_draft)
 	assert_eq(picker._replacement_slot, -1)
 	await wait_process_frames(2)
+
+func test_menu_explains_the_current_role_and_live_match_at_small_size() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(800, 450)
+	add_child_autofree(viewport)
+	var hud := MatchHud.new()
+	viewport.add_child(hud)
+	var original_practice := GameState.solo_practice_mode
+	var bounds := Rect2(Vector2.ZERO, Vector2(viewport.size))
+	for solo: bool in [true, false]:
+		GameState.solo_practice_mode = solo
+		for knight: bool in [true, false]:
+			hud.set_player_loadout(knight, [])
+			hud.show_pause_menu(Callable(), Callable(), Callable())
+			await wait_process_frames(3)
+			assert_eq(hud._pause_title.text, "ПАУЗА" if solo else "МАТЧ ИДЁТ")
+			assert_eq(hud._knight_guide.is_visible_in_tree(), knight)
+			assert_eq(hud._gnome_guide.is_visible_in_tree(), not knight)
+			for item in hud._pause_overlay.find_children("*", "Control", true, false):
+				if item.is_visible_in_tree():
+					assert_true(bounds.encloses(item.get_global_rect()), str(item.get_global_rect()))
+			hud.hide_pause_menu()
+	GameState.solo_practice_mode = original_practice

@@ -75,6 +75,7 @@ var _total_captures: int = 0
 var _snapshot_accumulator: float = 0.0
 var _hud_accumulator: float = 0.0
 var _relic_anim_time: float = 0.0
+var _practice_paused := false
 var _cached_lobby_peers: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -119,6 +120,9 @@ func _ready() -> void:
 		NetworkManager.notify_world_loaded()
 
 func _exit_tree() -> void:
+	if _practice_paused:
+		get_tree().paused = false
+		GameState.set_local_paused(false)
 	if NetworkManager.client_world_ready.is_connected(player_list_utils.handle_client_world_ready):
 		NetworkManager.client_world_ready.disconnect(player_list_utils.handle_client_world_ready)
 	if NetworkManager.player_left.is_connected(player_list_utils.handle_player_left):
@@ -169,6 +173,9 @@ func _on_return_to_lobby_pressed() -> void:
 
 func _set_pause_menu_open(open: bool) -> void:
 	GameState.set_local_paused(open)
+	if _practice_paused or GameState.solo_practice_mode:
+		_practice_paused = open
+		get_tree().paused = open
 	if match_hud != null:
 		if open:
 			var lobby_cb := Callable(self, "_on_return_to_lobby_pressed") if player_list_utils.is_world_authority() else Callable()

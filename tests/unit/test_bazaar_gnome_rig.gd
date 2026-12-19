@@ -1,5 +1,7 @@
 extends GutTest
 
+const Player := preload("res://scenes/player/script.gd")
+
 var rig: GnomeRig
 
 func before_each() -> void:
@@ -49,6 +51,16 @@ func test_all_pickups_use_the_palm_and_only_the_selected_prop_is_visible() -> vo
 		if kind != &"":
 			assert_true(shown.has(kind))
 			assert_eq(rig.held_visuals[kind].get_parent(), socket)
+
+func test_the_net_stays_in_a_closed_hand_through_a_crouch() -> void:
+	var finger := rig.skeleton.find_bone("index_02_r")
+	var closed := rig.skeleton.get_bone_pose_rotation(finger)
+	rig.set_held_visual(&"net")
+	rig.set_crouched(true)
+	for tick in 32:
+		rig.animate(1.0 / 60.0, 0.0, &"crouch", 0.0)
+	assert_lt(closed.angle_to(rig.skeleton.get_bone_pose_rotation(finger)), 0.01)
+	assert_true(rig.held_visuals[&"net"].is_visible_in_tree())
 
 func test_shared_run_signal_chooses_gait_from_speed() -> void:
 	for sample in [[0.8, &"Walk"], [3.8, &"Jog_Fwd"], [6.1, &"Sprint"]]:
@@ -122,7 +134,7 @@ func test_crouching_keeps_all_five_crowns_inside_the_crouched_silhouette() -> vo
 		rig.animate(1.0 / 60.0, 2.5, &"crouch", 0.0)
 	for option in PerkPicker.HAT_OPTIONS:
 		rig.set_hat_color(option["id"])
-		assert_between(_cap_height(), 0.35, BazaarLayout.GNOME_CROUCH_HEIGHT)
+		assert_between(_cap_height(), 0.35, Player.GNOME_CROUCH_HEIGHT)
 
 func test_a_standing_gnome_bends_its_knees_under_a_table_without_shrinking() -> void:
 	_slab(BazaarLayout.CRAWL_CLEARANCE + 0.06)

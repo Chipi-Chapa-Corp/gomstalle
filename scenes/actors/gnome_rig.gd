@@ -55,6 +55,9 @@ var _lower_arm: int
 var _hand: int
 var _left_upper_arm: int
 var _left_lower_arm: int
+var _closed_hand: Dictionary[int, Quaternion] = {}
+var _head: int
+var _head_lift := 0.0
 var _chest: int
 var _twist := 0.0
 var _arm_targets: Dictionary[int, Vector3] = {}
@@ -235,7 +238,8 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	hat_badge_ring.visible = not carried
 	var height_scale := 0.75 if crouching or tucked else 1.0
 	height_scale -= 0.12 * _landing
-	model_root.scale.y = lerpf(model_root.scale.y, MODEL_SCALE.y * height_scale, blend_weight)
+	var height_blend := 1.0 - exp(-32.0 * delta) if tucked else blend_weight
+	model_root.scale.y = lerpf(model_root.scale.y, MODEL_SCALE.y * height_scale, height_blend)
 	var body_height := lerpf(model_root.position.y + _duck, target_height, blend_weight)
 	var ducking := _duck_hold > 0.0 and not (sitting or crouching or _airborne or action == &"dash")
 	var duck_step := 1.0 if relocated else delta * (1.6 if ducking else 0.65)
@@ -252,6 +256,11 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 		var cycle := anim_player.current_animation_position / anim_player.current_animation_length if clip == &"Crouch_Fwd" else -1.0
 		for foot in _feet:
 			foot.step(delta, ground, _duck, cycle)
+	_head_lift = lerpf(_head_lift, 0.21 if crouching or tucked else 0.0, blend_weight)
+	if _head_lift > 0.001 and anim_player.is_playing():
+		var neck := skeleton.get_bone_global_pose(skeleton.get_bone_parent(_head))
+		var axis := (neck.basis.inverse() * Vector3.RIGHT).normalized()
+		skeleton.set_bone_pose_rotation(_head, Quaternion(axis, -_head_lift) * skeleton.get_bone_pose_rotation(_head))
 	_animate_arms(action, blend_weight)
 
 func _update_airborne(delta: float, travel: Vector3, reset: bool) -> void:
@@ -289,8 +298,11 @@ func _animate_arms(action: StringName, blend_weight: float) -> void:
 		upper = Vector3(-0.57, -0.75, 0.42)
 		lower = Vector3(-0.08, 0.13, 1.0)
 		if current_anim_name == &"Crouch_Fwd" or current_anim_name == &"Crouch_Idle":
-			upper = Vector3(-0.50, -0.60, 0.65)
-			lower = Vector3(0.12, -0.36, 1.0)
+			upper = Vector3(-0.63, -0.62, 0.53)
+			lower = Vector3(-0.08, -0.32, 1.0)
+		elif action == &"dash":
+			upper = Vector3(-0.82, -0.26, 0.48)
+			lower = Vector3(-0.34, 0.40, 1.0)
 	if reach:
 		var push := sin(_action_time * 11.0)
 		upper = Vector3(-0.24, -0.58 + 0.24 * push, 0.78)
@@ -310,9 +322,9 @@ func _animate_arms(action: StringName, blend_weight: float) -> void:
 		twist = 0.32 * pull
 	elif action == &"caged" and not holding:
 		upper = Vector3(-0.08, -0.85, 0.56)
-		lower = Vector3(0.76, 0.22, 0.68)
+		lower = Vector3(0.62, 0.22, 0.80)
 		left_upper = Vector3(0.08, -0.85, 0.56)
-		left_lower = Vector3(-0.76, 0.22, 0.68)
+		left_lower = Vector3(-0.62, 0.22, 0.80)
 	elif action == &"stun":
 		left_upper = Vector3(0.06, -0.88, 0.46)
 		left_lower = Vector3(-0.89, 0.55, 0.36)
@@ -330,7 +342,11 @@ func _animate_arms(action: StringName, blend_weight: float) -> void:
 	_aim_arm(_left_upper_arm, left_upper, blend_weight)
 	_aim_arm(_left_lower_arm, left_lower, blend_weight)
 	if holding:
-		var grip := Vector3(-0.46, 0.96, 0.88 if reach or crouched_state else 0.30)
+		for finger in _closed_hand:
+			skeleton.set_bone_pose_rotation(finger, _closed_hand[finger])
+		var grip := Vector3(-0.46, 0.96, 0.88 if reach else 0.30)
+		if crouched_state and not reach:
+			grip = Vector3(-0.78, 0.82, 0.39)
 		var palm := skeleton.get_bone_global_pose(_hand)
 		right_hand.basis = palm.basis.inverse() * Basis(Quaternion(Vector3.UP, grip.normalized()))
 
@@ -387,6 +403,8 @@ func _build_physical_body() -> void:
 	_left_upper_arm = skeleton.find_bone("upperarm_l")
 	_left_lower_arm = skeleton.find_bone("lowerarm_l")
 	_chest = skeleton.find_bone("spine_03")
+	_head = skeleton.find_bone("Head")
+	_cache_grip(_hand)
 
 	var hand_attach := BoneAttachment3D.new()
 	hand_attach.name = "RightHandAttachment"
@@ -415,6 +433,11 @@ func _build_physical_body() -> void:
 	hat_badge_ring.position = Vector3(0.0, 0.02, 0.0)
 	hat_badge_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	physical_root.add_child(hat_badge_ring)
+
+func _cache_grip(parent: int) -> void:
+	for finger in skeleton.get_bone_children(parent):
+		_closed_hand[finger] = skeleton.get_bone_pose_rotation(finger)
+		_cache_grip(finger)
 
 func _fit_sleeves() -> void:
 	var sleeves: MeshInstance3D = skeleton.get_node("Male_Peasant_Arms")

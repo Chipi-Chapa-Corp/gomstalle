@@ -11,6 +11,7 @@ const int HAND = 3;
 const int TIP = 4;
 const int SUN = 5;
 const int ENAMEL = 6;
+const int FLARE = 7;
 
 void vertex() {
 	dial_position = VERTEX.xy;
@@ -32,9 +33,6 @@ void fragment() {
 	float radius = length(dial_position);
 	vec3 cold = vec3(0.004, 0.32, 0.64);
 	vec3 glow = vec3(1.0, 0.36, 0.009);
-	if (disturbed) {
-		glow = vec3(1.0, 0.014, 0.004) * (0.85 + 0.15 * sin(TIME * 8.0));
-	}
 	if (part == ENAMEL) {
 		float rim = smoothstep(0.17, 0.30, radius);
 		ALBEDO *= mix(0.43, 0.12, rim);
@@ -45,14 +43,13 @@ void fragment() {
 		float arc = 1.0 - smoothstep(0.025, 0.048, abs(radius - 0.252));
 		EMISSION = mix(cold * 0.42, glow * 1.92, fill) * mix(0.5, 1.0, arc);
 		ALBEDO = EMISSION * 0.06;
-		if (disturbed) {
-			float notch = abs(fract(UV.x * 5.0 + 0.5) - 0.5);
-			EMISSION *= smoothstep(0.055, 0.125, notch);
-		}
 	} else if (part == SUN && charge >= 1.0) {
 		EMISSION = vec3(1.7, 0.61, 0.03);
-	} else if (part == GEM) {
-		EMISSION = mix(cold, glow, float(charge >= 1.0 || disturbed)) * 1.9;
+	} else if (part == GEM || (part == FLARE && disturbed)) {
+		EMISSION = mix(cold, glow, float(charge >= 1.0)) * 1.9;
+		if (disturbed) {
+			EMISSION = vec3(2.15, 0.029, 0.008) * (0.85 + 0.15 * sin(TIME * 8.0));
+		}
 		ALBEDO = EMISSION * 0.09;
 	} else if (part == TIP) {
 		EMISSION = vec3(2.25, 2.0, 1.53);
@@ -66,5 +63,5 @@ void light() {
 	float facing = max(dot(NORMAL, LIGHT), 0.0);
 	float glint = pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), mix(76.0, 14.0, ROUGHNESS));
 	DIFFUSE_LIGHT += radiance * facing;
-	SPECULAR_LIGHT += radiance * glint * mix(vec3(0.012), ALBEDO * 0.63, METALLIC);
+	SPECULAR_LIGHT += radiance * glint * mix(vec3(0.012), ALBEDO * 1.35, smoothstep(0.45, 0.65, METALLIC));
 }

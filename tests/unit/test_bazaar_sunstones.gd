@@ -23,18 +23,24 @@ func test_each_monolith_keeps_its_collider_and_drives_all_four_faces() -> void:
 func test_knight_sparks_do_not_light_an_incomplete_stone() -> void:
 	var stone := _map._sunstone_entries[0]
 	var beacon: ShaderMaterial = stone.beam.material_override
+	var dial: ShaderMaterial = stone.dial_mat
 	_map.update_sunstone_visual(0, 0.46, false)
 	var normal_color: Color = stone.rune_mat.emission
 	var beam_scale: Vector3 = stone.beam.scale
 	_map.update_sunstone_visual(0, 0.46, true)
 	assert_false(stone.halo.visible)
 	assert_true(beacon.get_shader_parameter(&"disturbed"))
+	assert_true(dial.get_shader_parameter(&"disturbed"))
+	assert_almost_eq(dial.get_shader_parameter(&"charge"), 0.46, 0.00001)
 	assert_eq(stone.beam.scale, beam_scale)
 	assert_ne(stone.rune_mat.emission, normal_color)
 	_map.update_sunstone_visual(0, 0.46, false)
 	assert_eq(stone.rune_mat.emission, normal_color)
 	assert_false(beacon.get_shader_parameter(&"disturbed"))
+	assert_false(dial.get_shader_parameter(&"disturbed"))
+	assert_almost_eq(dial.get_shader_parameter(&"charge"), 0.46, 0.00001)
 	_map.update_sunstone_visual(0, 0.0, true)
+	assert_true(dial.get_shader_parameter(&"disturbed"))
 	assert_false(stone.halo.visible)
 	assert_false(stone.beam.visible)
 

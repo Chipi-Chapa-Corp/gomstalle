@@ -6,6 +6,7 @@ extends Node
 const SUNSTONES_REQUIRED := 3
 const NIGHT_DURATION := 240.0
 const ENDGAME_DURATION := 45.0
+const BURROW_ESCAPE_RADIUS := 2.6
 const MAX_CAPTURES_BEFORE_SPIRIT := 3
 
 signal state_changed(state: State)

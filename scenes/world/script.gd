@@ -22,7 +22,6 @@ const PEN_AUTO_STASH_RADIUS := 1.85
 const PEN_UNLOCK_DURATION := 3.2
 const PEN_UNLOCK_RADIUS := 3.25
 const PEN_REMOTE_PING_DISTANCE := 14.0
-const BURROW_ESCAPE_RADIUS := 2.6
 
 const WRIGGLE_STEP := 0.15
 const WRIGGLE_BREAK_STUN := 1.6
@@ -599,7 +598,24 @@ func _step_carried_gnomes(players: Array) -> void:
 		if not authoritative:
 			continue
 		if actor.stun_remaining <= 0.0 and actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
-			_stash_carried_gnome_in_pen(actor)
+			if not _tripped_before_pen(actor):
+				_stash_carried_gnome_in_pen(actor)
+
+func _tripped_before_pen(carrier: CharacterBody3D) -> bool:
+	if interactables_controller == null:
+		return false
+	var previous: Vector3 = carrier.global_position - carrier.get_position_delta() if carrier.is_multiplayer_authority() else carrier._remote_previous_position
+	if previous.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
+		return false
+	var crossing := Geometry3D.segment_intersects_sphere(previous, carrier.global_position, BazaarLayout.PEN_POS, PEN_AUTO_STASH_RADIUS)
+	if crossing.is_empty():
+		return false
+	var outside: Vector3 = crossing[0].move_toward(previous, 0.001)
+	var multiplier := float(carrier.knight_mods.get("snare_duration_mult", 1.0))
+	if not interactables_controller.check_knight_snare_trip(carrier.peer_id, outside, multiplier).tripped:
+		return false
+	carrier.teleport_to(outside, carrier.teleport_revision)
+	return true
 
 func _ritual_open() -> bool:
 	return GameState.match_phase == GameState.MatchPhase.RITUAL and GameState.lit_sunstone_count() < GameState.SUNSTONES_REQUIRED
@@ -847,7 +863,7 @@ func _step_proximity_mechanics(delta: float, players: Array) -> void:
 		else:
 			if actor.actor_state != &"free":
 				continue
-			if GameState.burrow_open and actor.global_position.distance_to(BazaarLayout.BURROW_POS) <= BURROW_ESCAPE_RADIUS:
+			if GameState.burrow_open and actor.global_position.distance_to(BazaarLayout.BURROW_POS) <= GameState.BURROW_ESCAPE_RADIUS:
 				_mark_gnome_escaped(actor)
 				continue
 			if side_npcs_controller != null:
@@ -1208,7 +1224,7 @@ func _handle_gnome_gadget(gnome: Node3D, payload: Dictionary) -> void:
 	elif gadget_id == &"catalyst":
 		for stone_index in range(BazaarLayout.SUNSTONES.size()):
 			var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
-			if GameState.sunstone_progress[stone_index] < 1.0 and _can_reach_stone(gnome, stone_pos, 3.8):
+			if GameState.sunstone_progress[stone_index] < 1.0 and _can_reach_stone(gnome, stone_pos, 3.8, pos):
 				gnome.set_held_gadget(&"")
 				_advance_sunstone(stone_index, CATALYST_BONUS)
 				if bazaar_map != null:

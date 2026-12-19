@@ -71,7 +71,7 @@ func update_sunstone_visual(index: int, progress: float, sparked: bool) -> void:
 		return
 	var entry: Dictionary = _sunstone_entries[index]
 	var clamped_progress := clampf(progress, 0.0, 1.0)
-	var is_complete := sparked or clamped_progress >= 1.0
+	var is_complete := clamped_progress >= 1.0
 	var rune_mat: StandardMaterial3D = entry["rune_mat"]
 	var beam_mat: StandardMaterial3D = entry["beam_mat"]
 	var beam_mesh: MeshInstance3D = entry["beam"]
@@ -79,8 +79,11 @@ func update_sunstone_visual(index: int, progress: float, sparked: bool) -> void:
 	var stone_light: OmniLight3D = entry["light"]
 	var cold_color := Color(0.28, 0.36, 0.62)
 	var warm_color := Color(1.0, 0.72, 0.22)
-	var sparked_color := Color(1.0, 0.92, 0.45)
-	var target_color := sparked_color if is_complete else cold_color.lerp(warm_color, clamped_progress)
+	var target_color := cold_color.lerp(warm_color, clamped_progress)
+	if is_complete:
+		target_color = Color(1.0, 0.92, 0.45)
+	elif sparked:
+		target_color = Color("f4665c")
 	rune_mat.albedo_color = target_color
 	rune_mat.emission = target_color
 	rune_mat.emission_energy_multiplier = 4.6 if is_complete else lerpf(0.45, 2.8, clamped_progress)

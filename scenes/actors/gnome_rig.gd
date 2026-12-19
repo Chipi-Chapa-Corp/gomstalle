@@ -1,44 +1,11 @@
 extends Node3D
 class_name GnomeRig
 
-const GNOME_SCENE_PATH := "res://assets/characters/gnome_stylized.glb"
-const HIDDEN_GNOME_PARTS: Array[String] = [
-	"Icosphere",
-]
+const GnomeHeadwear := preload("res://scenes/actors/gnome_headwear.gd")
+const GNOME_SCENE := preload("res://assets/characters/gnome_stylized.glb")
+const HAT_STYLES := GnomeHeadwear.STYLES
 
-const HAT_STYLES: Array[Dictionary] = [
-	{
-		"name": "Red Cap",
-		"hat": Color("d93232"),
-		"band": Color("f0d7a8"),
-		"pompom": Color("fff4dc"),
-	},
-	{
-		"name": "Royal Blue Pompom",
-		"hat": Color("2b63d9"),
-		"band": Color("ffd452"),
-		"pompom": Color("ffe175"),
-	},
-	{
-		"name": "Forest Green Scout",
-		"hat": Color("2b8744"),
-		"band": Color("d6a447"),
-		"pompom": Color("c7e89e"),
-	},
-	{
-		"name": "Ochre Trapper",
-		"hat": Color("d98f26"),
-		"band": Color("6e4427"),
-		"pompom": Color("f5d293"),
-	},
-	{
-		"name": "Violet Witch",
-		"hat": Color("7d3ed1"),
-		"band": Color("e0b3ff"),
-		"pompom": Color("d8a6ff"),
-	},
-]
-
+var headwear: GnomeHeadwear
 var physical_root: Node3D
 var model_root: Node3D
 var skeleton: Skeleton3D
@@ -101,17 +68,10 @@ func set_hat_color(hat_index: int) -> void:
 	if not is_built:
 		setup(current_hat_index)
 		return
-	var style: Dictionary = HAT_STYLES[current_hat_index]
-	if hat_badge_material != null:
-		hat_badge_material.albedo_color = style["hat"]
-		hat_badge_material.emission = style["hat"]
-	if model_root != null:
-		var hat_node := _find_mesh_by_name(model_root, "Gnome_Hat")
-		if hat_node != null:
-			var hat_mat := StandardMaterial3D.new()
-			hat_mat.albedo_color = style["hat"]
-			hat_mat.roughness = 0.80
-			hat_node.material_override = hat_mat
+	var color: Color = HAT_STYLES[current_hat_index]["hat"]
+	hat_badge_material.albedo_color = color
+	hat_badge_material.emission = color
+	headwear.fit(current_hat_index)
 
 func set_crouched(crouched: bool) -> void:
 	crouched_state = crouched
@@ -220,20 +180,15 @@ func _build_physical_body() -> void:
 	physical_root.name = "PhysicalGnome"
 	add_child(physical_root)
 
-	if ResourceLoader.exists(GNOME_SCENE_PATH):
-		var packed_scene: PackedScene = load(GNOME_SCENE_PATH)
-		if packed_scene != null:
-			model_root = packed_scene.instantiate() as Node3D
-	if model_root == null:
-		model_root = Node3D.new()
+	model_root = GNOME_SCENE.instantiate()
 	model_root.name = "GnomeModel"
 	model_root.scale = Vector3(0.46, 0.41, 0.46)
 	model_root.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	physical_root.add_child(model_root)
-	_hide_meshes_by_name(model_root, HIDDEN_GNOME_PARTS)
 
-	skeleton = _find_node_of_type(model_root, Skeleton3D) as Skeleton3D
-	anim_player = _find_node_of_type(model_root, AnimationPlayer) as AnimationPlayer
+	skeleton = model_root.get_node("Armature/Skeleton3D")
+	headwear = GnomeHeadwear.new(skeleton)
+	anim_player = model_root.get_node("AnimationPlayer")
 	if anim_player != null:
 		for anim_name in anim_player.get_animation_list():
 			var anim_res: Animation = anim_player.get_animation(anim_name)
@@ -473,30 +428,6 @@ func _first_existing_bone(skel: Skeleton3D, names: Array[String]) -> String:
 		if skel.find_bone(candidate) >= 0:
 			return candidate
 	return ""
-
-func _find_node_of_type(root_node: Node, target_type: Variant) -> Node:
-	if is_instance_of(root_node, target_type):
-		return root_node
-	for child_node in root_node.get_children():
-		var found := _find_node_of_type(child_node, target_type)
-		if found != null:
-			return found
-	return null
-
-func _find_mesh_by_name(root_node: Node, mesh_name: String) -> MeshInstance3D:
-	if root_node is MeshInstance3D and root_node.name == mesh_name:
-		return root_node as MeshInstance3D
-	for child_node in root_node.get_children():
-		var found := _find_mesh_by_name(child_node, mesh_name)
-		if found != null:
-			return found
-	return null
-
-func _hide_meshes_by_name(root_node: Node, hidden_names: Array[String]) -> void:
-	if root_node is MeshInstance3D and hidden_names.has(root_node.name):
-		(root_node as MeshInstance3D).visible = false
-	for child_node in root_node.get_children():
-		_hide_meshes_by_name(child_node, hidden_names)
 
 func _make_box(box_size: Vector3, material: Material, local_pos: Vector3) -> MeshInstance3D:
 	var box_mesh := BoxMesh.new()

@@ -344,3 +344,21 @@ func test_first_escape_still_wins_if_the_escaped_player_leaves() -> void:
 	_world._check_phase_and_win_conditions([captive])
 	assert_eq(GameState.match_winner, "gnomes")
 	assert_eq(GameState.last_match_summary.escaped, 1)
+
+func test_escape_cancels_the_fourth_rune_and_keeps_the_carried_relic() -> void:
+	var guest := _player(22)
+	guest.set_held_relic(true, 1)
+	guest.is_interacting = true
+	GameState.sunstone_progress = PackedFloat32Array([1.0, 1.0, 1.0, 0.33])
+	var last_stone: Vector3 = BazaarLayout.SUNSTONES[3].pos
+	guest.teleport_to(last_stone + Vector3.RIGHT)
+	guest.is_interacting = true
+	_world._active_skill_checks[22] = {"id": 13, "stone_index": 3}
+	GameState.match_phase = GameState.MatchPhase.ENDGAME
+	GameState.burrow_open = true
+	_world._on_match_phase_changed(GameState.match_phase)
+	_world._step_sunstones_and_skill_checks(1.0, [guest])
+	assert_true(_world._active_skill_checks.is_empty())
+	assert_false(_world._can_reach_stone(guest, last_stone))
+	assert_almost_eq(GameState.sunstone_progress[3], 0.33, 0.001)
+	assert_true(guest.held_relic)

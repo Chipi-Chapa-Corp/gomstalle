@@ -355,7 +355,7 @@ func _animate_relics(delta: float) -> void:
 	_relic_anim_time += delta
 	for relic_index in range(_relic_nodes.size()):
 		var holder := _relic_nodes[relic_index]
-		holder.visible = relic_index < _relic_available.size() and _relic_available[relic_index]
+		holder.visible = not GameState.burrow_open and relic_index < _relic_available.size() and _relic_available[relic_index]
 		if holder.visible:
 			var base_pos: Vector3 = BazaarLayout.RELIC_SPAWNS[relic_index]
 			holder.position.y = base_pos.y + 0.68 + sin(_relic_anim_time * 2.4 + float(relic_index) * 1.1) * 0.14
@@ -426,6 +426,11 @@ func _on_game_state_changed(state: GameState.State) -> void:
 
 func _on_match_phase_changed(phase: GameState.MatchPhase) -> void:
 	if phase == GameState.MatchPhase.ENDGAME:
+		_active_skill_checks.clear()
+		_skill_check_cooldowns.clear()
+		if match_hud != null:
+			match_hud.set_skill_check(false, 0.0, 0.4, 0.6, 0.45, 0.5)
+			match_hud.set_prompt("")
 		if bazaar_map != null:
 			bazaar_map.set_burrow_open(true)
 	elif phase == GameState.MatchPhase.RITUAL:
@@ -582,8 +587,12 @@ func _step_carried_gnomes(players: Array) -> void:
 			_stash_carried_gnome_in_pen(actor)
 
 func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
+	if GameState.match_phase != GameState.MatchPhase.RITUAL:
+		return
 	var active_chargers: Dictionary = {}
 	for stone_index in range(BazaarLayout.SUNSTONES.size()):
+		if GameState.lit_sunstone_count() >= GameState.SUNSTONES_REQUIRED:
+			break
 		var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
 		var current_progress := GameState.sunstone_progress[stone_index]
 		if current_progress >= 1.0:
@@ -973,6 +982,8 @@ func _can_reach_gnome(knight: Node3D, gnome: Node3D) -> bool:
 	return knight.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func _can_reach_stone(actor: Node3D, stone_pos: Vector3, radius: float = SUNSTONE_INTERACT_RADIUS) -> bool:
+	if GameState.match_phase != GameState.MatchPhase.RITUAL:
+		return false
 	if actor.global_position.distance_squared_to(stone_pos) > radius * radius:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(actor.collider.global_position, stone_pos + Vector3.UP * 0.52, 1)
@@ -1077,7 +1088,7 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 	if actor.actor_state != &"free":
 		return
 
-	if not actor.held_relic:
+	if GameState.match_phase == GameState.MatchPhase.RITUAL and not actor.held_relic:
 		for relic_index in range(_relic_available.size()):
 			if not _relic_available[relic_index]:
 				continue
@@ -1572,7 +1583,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 				if local_player.held_relic:
 					return "[E] Внести Реликвию (+40%)"
 				return "Удерживайте [E] — Зарядить Камень (%d%%)" % roundi(progress * 100.0)
-		if not local_player.held_relic:
+		if GameState.match_phase == GameState.MatchPhase.RITUAL and not local_player.held_relic:
 			for relic_index in range(_relic_available.size()):
 				if _relic_available[relic_index] and local_player.global_position.distance_to(BazaarLayout.RELIC_SPAWNS[relic_index]) <= RELIC_PICKUP_RADIUS:
 					return "[E] Поднять Реликвию (+40% к Камню)"
@@ -1647,7 +1658,7 @@ func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
 		GameState.set_match_phase(next_phase)
 	GameState.phase_timer = float(snapshot["timer"])
 	var local_id := _local_peer_id()
-	if check.is_empty() or int(check["id"]) <= _last_attempted_check:
+	if next_phase != GameState.MatchPhase.RITUAL or check.is_empty() or int(check["id"]) <= _last_attempted_check:
 		_active_skill_checks.erase(local_id)
 	elif _active_skill_checks.get(local_id, {}).get("id", 0) != check["id"]:
 		_active_skill_checks[local_id] = check

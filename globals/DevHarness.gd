@@ -21,6 +21,7 @@ var _scenario_started := false
 var _scenario_done := false
 var _stop_path := ""
 var _charge_started := false
+var _observed_hold := false
 var _charge_released := false
 var _last_progress := 0.0
 var _steady_seconds := 0.0
@@ -142,12 +143,15 @@ func _exercise_market_stone(delta: float) -> void:
 	if GameState.game_state != GameState.State.STARTED or GameState.match_phase != GameState.MatchPhase.RITUAL:
 		return
 	var local_actor: Node3D
+	var guest: Node3D
 	for actor in players.get_children():
-		if actor.is_bot:
+		if actor.is_bot or actor.is_hunter != (actor.peer_id == MultiplayerPeer.TARGET_PEER_SERVER):
 			return
+		if not actor.is_hunter:
+			guest = actor
 		if actor.peer_id == multiplayer.get_unique_id():
 			local_actor = actor
-	if local_actor == null or local_actor.is_hunter != hosting:
+	if local_actor == null or guest == null or local_actor.is_hunter != hosting:
 		return
 	if not _charge_started:
 		_charge_started = true
@@ -162,13 +166,15 @@ func _exercise_market_stone(delta: float) -> void:
 		return
 
 	var progress := GameState.sunstone_progress[MARKET_STONE]
-	if progress < CHARGE_TARGET:
+	if guest.is_interacting and progress > 0.0:
+		_observed_hold = true
+	if not _observed_hold or progress < CHARGE_TARGET:
 		return
 	if not hosting and not _charge_released:
 		print("Guest released Sunstone at ", progress)
 		_charge_released = true
 		_hold_interaction(false)
-	if not is_equal_approx(progress, _last_progress):
+	if guest.is_interacting or not is_equal_approx(progress, _last_progress):
 		_last_progress = progress
 		_steady_seconds = 0.0
 		return
@@ -181,6 +187,9 @@ func _exercise_market_stone(delta: float) -> void:
 	var summary := {
 		"label": _label,
 		"player_count": players.get_child_count(),
+		"observed_hold": _observed_hold,
+		"observed_release": not guest.is_interacting,
+		"round": GameState.match_id,
 		"game_started": true,
 		"role": "knight" if local_actor.is_hunter else "gnome",
 		"stone": MARKET_STONE,

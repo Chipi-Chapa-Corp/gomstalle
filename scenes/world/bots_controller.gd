@@ -1,336 +1,391 @@
 extends Node
 class_name BotsController
 
-const GNOME_FLEE_RADIUS := 9.0
-const GNOME_SNARE_RADIUS := 6.2
-const GNOME_RELIC_SEEK_RADIUS := 12.0
-const GNOME_MOUSE_SEEK_RADIUS := 11.0
+const Player := preload("res://scenes/player/script.gd")
+const Routes := preload("res://scripts/game/bazaar_bot_routes.gd")
+const THINK_INTERVAL := 0.1
 const KNIGHT_CHASE_RADIUS := 22.0
 const KNIGHT_ATTACK_RADIUS := 2.4
-const STUCK_CHECK_INTERVAL := 0.7
-const STUCK_MIN_DISPLACEMENT := 0.25
+const GNOME_FLEE_RADIUS := 7.0
 
-var _bot_memory: Dictionary = {}
+enum InputFlag {
+	SPRINT = 1,
+	CROUCH = 2,
+	ATTACK = 4,
+	GADGET = 8,
+	INTERACT = 16,
+	POWER = 32,
+	SNARE = 64,
+}
+
+class Memory:
+	var action: StringName
+	var goal: Vector3
+	var anchor: Vector3
+	var blocked_since := 0.0
+	var stone := -1
+	var preferred_stone := randi_range(0, BazaarLayout.SUNSTONES.size() - 1)
+	var reconsider_at := 0.0
+	var flee_until := 0.0
+	var danger := Vector3.INF
+	var last_seen := Vector3.INF
+	var search_until := 0.0
+	var last_ping: Dictionary
+	var patrol_index := 0
+
+var _bot_memory: Dictionary[int, Memory] = {}
+var _routes: Routes
+var _time := 0.0
+var _next_think := 0.0
+var _rescuer := -1
+var _patrol_start := 0
 
 func reset_memory() -> void:
 	_bot_memory.clear()
+	_time = 0.0
+	_next_think = 0.0
+	_rescuer = -1
 
 func step_bots(delta: float, players: Array, world_state: Dictionary) -> void:
-	var sunstone_progress: PackedFloat32Array = world_state.get("sunstone_progress", GameState.sunstone_progress)
-	var burrow_open: bool = bool(world_state.get("burrow_open", GameState.burrow_open))
-	var mouse_king_freed: bool = bool(world_state.get("mouse_king_freed", false))
-	var relic_positions: Array = world_state.get("relic_positions", [])
-	var noise_pings: Array = world_state.get("noise_pings", [])
-
-	var knights: Array = []
-	var gnomes: Array = []
-	var caged_gnomes: Array = []
-	var carrying_knights: Array = []
-
-	for actor in players:
-		if not is_instance_valid(actor):
-			continue
+	_time += delta
+	if _time < _next_think:
+		return
+	var knights: Array[Player] = []
+	var gnomes: Array[Player] = []
+	var bots: Array[Player] = []
+	var caged := false
+	for actor: Player in players:
+		if actor.is_bot:
+			bots.append(actor)
 		if actor.is_hunter:
 			knights.append(actor)
-			if int(actor.carried_victim_id) != -1:
-				carrying_knights.append(actor)
-		else:
+		elif actor.actor_state == &"free":
 			gnomes.append(actor)
-			if actor.actor_state == &"caged":
-				caged_gnomes.append(actor)
+		elif actor.actor_state == &"caged":
+			caged = true
+	if bots.is_empty():
+		return
+	if not _routes:
+		_routes = Routes.new(get_parent())
+	if not _routes.ready():
+		return
 
-	for actor in players:
-		if not is_instance_valid(actor) or not actor.is_bot:
-			continue
-		var memory := _ensure_memory(actor)
-		_tick_memory(memory, delta, actor.global_position)
-		if actor.is_hunter:
-			_drive_knight_bot(actor, memory, gnomes, caged_gnomes, sunstone_progress, burrow_open, noise_pings)
+	_next_think = _time + THINK_INTERVAL
+	var progress: PackedFloat32Array = world_state.get("sunstone_progress", GameState.sunstone_progress)
+	var open: bool = world_state.get("burrow_open", GameState.burrow_open)
+	var can_spare_ally := gnomes.size() > 1 or not GameState.escaped_peer_ids.is_empty()
+	var rescue_time := 12.0 if _rescuer != -1 else 21.0
+	var can_rescue := not open or (can_spare_ally and GameState.phase_timer > rescue_time)
+	_rescuer = _pick_rescuer(gnomes) if caged and can_rescue else -1
+	if _bot_memory.is_empty():
+		_patrol_start = randi_range(0, BazaarLayout.SUNSTONES.size() - 1)
+	for bot in bots:
+		if not _bot_memory.has(bot.peer_id):
+			var initial := Memory.new()
+			initial.anchor = bot.global_position
+			if bot.is_hunter:
+				initial.patrol_index = _patrol_start + knights.find(bot) * 2
+			_bot_memory[bot.peer_id] = initial
+		var memory := _bot_memory[bot.peer_id]
+		if bot.is_hunter:
+			_drive_knight(bot, memory, gnomes, progress, open, world_state)
 		else:
-			_drive_gnome_bot(actor, memory, knights, gnomes, caged_gnomes, carrying_knights, sunstone_progress, burrow_open, mouse_king_freed, relic_positions)
+			_drive_gnome(bot, memory, knights, gnomes, progress, open, world_state)
 
-func _ensure_memory(actor: Node3D) -> Dictionary:
-	var actor_id: int = int(actor.peer_id)
-	if not _bot_memory.has(actor_id):
-		_bot_memory[actor_id] = {
-			"patrol_index": actor_id % BazaarLayout.SUNSTONES.size(),
-			"stuck_timer": 0.0,
-			"last_pos": actor.global_position,
-			"strafe_sign": 1.0 if actor_id % 2 == 0 else -1.0,
-			"strafe_timer": 0.0,
-		}
-	return _bot_memory[actor_id]
-
-func _tick_memory(memory: Dictionary, delta: float, current_pos: Vector3) -> void:
-	memory["strafe_timer"] = maxf(0.0, float(memory["strafe_timer"]) - delta)
-	memory["stuck_timer"] = float(memory["stuck_timer"]) + delta
-
-	if float(memory["stuck_timer"]) >= STUCK_CHECK_INTERVAL:
-		var previous_pos: Vector3 = memory["last_pos"]
-		var flat_moved := Vector2(current_pos.x - previous_pos.x, current_pos.z - previous_pos.z).length()
-		if flat_moved < STUCK_MIN_DISPLACEMENT:
-			memory["strafe_sign"] = -float(memory["strafe_sign"])
-			memory["strafe_timer"] = 0.7
-		memory["stuck_timer"] = 0.0
-		memory["last_pos"] = current_pos
-
-func _drive_gnome_bot(
-	bot: Node3D,
-	memory: Dictionary,
-	knights: Array,
-	gnomes: Array,
-	caged_gnomes: Array,
-	carrying_knights: Array,
-	sunstone_progress: PackedFloat32Array,
-	burrow_open: bool,
-	mouse_king_freed: bool,
-	relic_positions: Array
-) -> void:
-	var state: StringName = bot.actor_state
-	if state == &"escaped" or state == &"caged":
-		_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, false, false, false)
-		return
-	if state == &"carried":
-		_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, false, true, false)
-		return
-	if state == &"spirit":
-		var ally := _find_nearest_free_gnome(bot.global_position, gnomes, bot.peer_id)
-		if ally != null:
-			var offset_dir := _flat_direction(bot.global_position, ally.global_position)
-			var dist := _flat_distance(bot.global_position, ally.global_position)
-			_send_inputs(bot, offset_dir if dist > 3.5 else Vector3.ZERO, false, false, false, false, false, false, false, false)
-		else:
-			_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, false, false, false)
-		return
-
-	var nearest_knight := _find_nearest_actor(bot.global_position, knights)
-	var knight_dist := _flat_distance(bot.global_position, nearest_knight.global_position) if nearest_knight != null else 999.0
-
-	if nearest_knight != null and knight_dist < GNOME_FLEE_RADIUS:
-		var flee_dir := _flat_direction(nearest_knight.global_position, bot.global_position)
-		if absf(bot.global_position.x) > BazaarLayout.HALF_WIDTH - 6.0 or absf(bot.global_position.z) > BazaarLayout.HALF_DEPTH - 6.0:
-			var center_pull := _flat_direction(bot.global_position, Vector3.ZERO)
-			flee_dir = (flee_dir + center_pull * 0.85).normalized()
-		flee_dir = _apply_stuck_avoidance(flee_dir, memory)
-		var want_jump := float(memory["strafe_timer"]) > 0.45
-		var want_snare := knight_dist < GNOME_SNARE_RADIUS
-		var want_gadget: bool = bot.held_gadget != &"" and knight_dist < 5.5
-		var want_dash := knight_dist < 4.5
-		_send_inputs(bot, flee_dir, true, false, want_jump, false, want_gadget, false, want_dash, want_snare)
-		return
-
-	if burrow_open:
-		var burrow_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, BazaarLayout.BURROW_POS), memory)
-		var sneak_past := knight_dist < 13.5
-		_send_inputs(bot, burrow_dir, not sneak_past, sneak_past, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-		return
-
-	if not carrying_knights.is_empty():
-		var carrier := _find_nearest_actor(bot.global_position, carrying_knights)
-		if carrier != null and _flat_distance(bot.global_position, carrier.global_position) < 5.2:
-			var chase_carrier := _flat_direction(bot.global_position, carrier.global_position)
-			var close_to_bag := bot.global_position.distance_to(carrier.global_position) <= 2.35
-			_send_inputs(bot, Vector3.ZERO if close_to_bag else chase_carrier, not close_to_bag, false, false, false, false, close_to_bag, false, false)
-			return
-
-	if not caged_gnomes.is_empty() and knight_dist > 10.0:
-		var pen_dist := bot.global_position.distance_to(BazaarLayout.PEN_POS)
-		if pen_dist <= 2.9:
-			_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, true, false, false)
-			return
-		var pen_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, BazaarLayout.PEN_POS), memory)
-		_send_inputs(bot, pen_dir, knight_dist > 15.0, false, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-		return
-
-	if bot.held_relic:
-		var deposit_pos := _nearest_unlit_sunstone_pos(bot.global_position, sunstone_progress)
-		var deposit_dist := bot.global_position.distance_to(deposit_pos)
-		if deposit_dist <= 2.8:
-			_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, true, false, false)
-			return
-		var deposit_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, deposit_pos), memory)
-		_send_inputs(bot, deposit_dir, true, false, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-		return
-
-	if not relic_positions.is_empty() and knight_dist > 12.0:
-		var nearest_relic := _find_nearest_point(bot.global_position, relic_positions)
-		var relic_dist := bot.global_position.distance_to(nearest_relic)
-		if relic_dist <= GNOME_RELIC_SEEK_RADIUS:
-			if relic_dist <= 2.2:
-				_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, true, false, false)
-				return
-			var relic_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, nearest_relic), memory)
-			_send_inputs(bot, relic_dir, true, false, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-			return
-
-	if not mouse_king_freed and knight_dist > 13.0:
-		var mouse_pos: Vector3 = BazaarLayout.SIDE_NPCS["mouse_king"]["pos"]
-		var mouse_dist := bot.global_position.distance_to(mouse_pos)
-		if mouse_dist <= GNOME_MOUSE_SEEK_RADIUS:
-			if mouse_dist <= 2.6:
-				_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, true, false, false)
-				return
-			var mouse_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, mouse_pos), memory)
-			_send_inputs(bot, mouse_dir, false, false, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-			return
-
-	var target_stone_pos := _nearest_unlit_sunstone_pos(bot.global_position, sunstone_progress)
-	var stone_dist := bot.global_position.distance_to(target_stone_pos)
-	if stone_dist <= 2.75:
-		_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, true, false, false)
-		return
-	var stone_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, target_stone_pos), memory)
-	var stealth_walk := knight_dist < 13.5
-	_send_inputs(bot, stone_dir, not stealth_walk and knight_dist > 16.0, stealth_walk, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-
-func _drive_knight_bot(
-	bot: Node3D,
-	memory: Dictionary,
-	gnomes: Array,
-	caged_gnomes: Array,
-	sunstone_progress: PackedFloat32Array,
-	burrow_open: bool,
-	noise_pings: Array
-) -> void:
-	if int(bot.carried_victim_id) != -1:
-		var pen_dist := bot.global_position.distance_to(BazaarLayout.PEN_POS)
-		if pen_dist <= 2.9:
-			_send_inputs(bot, Vector3.ZERO, false, false, false, false, false, true, false, false)
-			return
-		var haul_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, BazaarLayout.PEN_POS), memory)
-		_send_inputs(bot, haul_dir, true, false, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-		return
-
-	var prey := _find_nearest_free_gnome(bot.global_position, gnomes, 0)
-	var chase_range := 90.0 if burrow_open else KNIGHT_CHASE_RADIUS
-	if prey != null:
-		var prey_dist := bot.global_position.distance_to(prey.global_position)
-		if prey_dist <= chase_range:
-			var chase_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, prey.global_position), memory)
-			var want_attack := prey_dist <= KNIGHT_ATTACK_RADIUS
-			var want_power := prey_dist >= 4.0 and prey_dist <= 11.5
-			_send_inputs(bot, chase_dir, true, false, float(memory["strafe_timer"]) > 0.5, want_attack, false, false, want_power, false)
-			return
-
-	if not noise_pings.is_empty():
-		var latest_ping: Dictionary = noise_pings[noise_pings.size() - 1]
-		var ping_pos: Vector3 = latest_ping.get("pos", Vector3.ZERO)
-		if bot.global_position.distance_to(ping_pos) > 2.5:
-			var ping_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, ping_pos), memory)
-			_send_inputs(bot, ping_dir, true, false, float(memory["strafe_timer"]) > 0.5, false, false, false, false, false)
-			return
-
-	var patrol_points: Array[Vector3] = []
-	for stone_index in range(BazaarLayout.SUNSTONES.size()):
-		if stone_index < sunstone_progress.size() and sunstone_progress[stone_index] < 1.0:
-			patrol_points.append(BazaarLayout.SUNSTONES[stone_index]["pos"])
-	if not caged_gnomes.is_empty():
-		patrol_points.append(BazaarLayout.PEN_POS)
-	if burrow_open:
-		patrol_points.append(BazaarLayout.BURROW_POS)
-	if patrol_points.is_empty():
-		patrol_points.append(BazaarLayout.PEN_WELL_TOP)
-
-	var patrol_index: int = int(memory["patrol_index"]) % patrol_points.size()
-	var waypoint: Vector3 = patrol_points[patrol_index]
-	var want_kick := false
-	if bot.global_position.distance_to(waypoint) <= 3.0:
-		for stone_index in range(BazaarLayout.SUNSTONES.size()):
-			var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
-			if bot.global_position.distance_to(stone_pos) <= 3.1 and sunstone_progress[stone_index] > 0.08 and sunstone_progress[stone_index] < 1.0:
-				want_kick = true
-		memory["patrol_index"] = (patrol_index + 1) % patrol_points.size()
-		waypoint = patrol_points[int(memory["patrol_index"])]
-
-	var patrol_dir := _apply_stuck_avoidance(_flat_direction(bot.global_position, waypoint), memory)
-	_send_inputs(bot, patrol_dir, false, false, float(memory["strafe_timer"]) > 0.5, want_kick, false, false, false, false)
-
-func _apply_stuck_avoidance(direction: Vector3, memory: Dictionary) -> Vector3:
-	if direction.length_squared() < 0.0001:
-		return Vector3.ZERO
-	if float(memory["strafe_timer"]) <= 0.0:
-		return direction
-	var side := Vector3(-direction.z, 0.0, direction.x) * float(memory["strafe_sign"])
-	return (direction * 0.45 + side * 0.85).normalized()
-
-func _nearest_unlit_sunstone_pos(origin: Vector3, sunstone_progress: PackedFloat32Array) -> Vector3:
-	var best_pos: Vector3 = BazaarLayout.SUNSTONES[0]["pos"]
-	var best_dist := INF
-	for stone_index in range(BazaarLayout.SUNSTONES.size()):
-		if stone_index < sunstone_progress.size() and sunstone_progress[stone_index] >= 1.0:
-			continue
-		var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
-		var candidate_dist := origin.distance_to(stone_pos)
-		if candidate_dist < best_dist:
-			best_dist = candidate_dist
-			best_pos = stone_pos
-	return best_pos
-
-func _find_nearest_actor(origin: Vector3, candidates: Array) -> Node3D:
-	var best_actor: Node3D = null
-	var best_dist := INF
-	for actor in candidates:
-		var candidate_dist := origin.distance_to(actor.global_position)
-		if candidate_dist < best_dist:
-			best_dist = candidate_dist
-			best_actor = actor
-	return best_actor
-
-func _find_nearest_free_gnome(origin: Vector3, gnomes: Array, exclude_peer_id: int) -> Node3D:
-	var best_gnome: Node3D = null
-	var best_dist := INF
+func _pick_rescuer(gnomes: Array[Player]) -> int:
 	for gnome in gnomes:
-		if int(gnome.peer_id) == exclude_peer_id:
+		if gnome.peer_id == _rescuer:
+			return _rescuer
+	var chosen := -1
+	var best := INF
+	for gnome in gnomes:
+		if not gnome.is_bot:
 			continue
-		if gnome.actor_state != &"free":
+		var cost := _routes.distance(gnome.global_position, BazaarLayout.PEN_POS)
+		if gnome.held_relic or gnome.is_interacting:
+			cost += 12.0
+		if cost < best:
+			chosen = gnome.peer_id
+			best = cost
+	return chosen
+
+func _drive_gnome(bot: Player, memory: Memory, knights: Array[Player], gnomes: Array[Player], progress: PackedFloat32Array, open: bool, world: Dictionary) -> void:
+	var position := bot.global_position
+	if bot.actor_state != &"free":
+		memory.stone = -1
+		memory.flee_until = 0.0
+		if bot.actor_state == &"spirit" and not gnomes.is_empty():
+			var ally := gnomes[0]
+			for candidate in gnomes:
+				if position.distance_to(candidate.global_position) < position.distance_to(ally.global_position):
+					ally = candidate
+			_steer(bot, memory, &"follow", ally.global_position, 0, 3.5)
+		else:
+			_steer(bot, memory, bot.actor_state, position, InputFlag.POWER if bot.actor_state == &"carried" else 0)
+		return
+
+	var threat: Player
+	var carrier: Player
+	var danger_range := 14.0
+	var bag_range := 6.5
+	for knight in knights:
+		var gap := position.distance_to(knight.global_position)
+		if gap >= danger_range or not _clear_sight(bot, knight):
 			continue
-		var candidate_dist := origin.distance_to(gnome.global_position)
-		if candidate_dist < best_dist:
-			best_dist = candidate_dist
-			best_gnome = gnome
-	return best_gnome
+		if knight.carried_victim_id != -1:
+			if gap < bag_range:
+				carrier = knight
+				bag_range = gap
+		elif knight.stun_remaining < 0.5:
+			threat = knight
+			danger_range = gap
 
-func _find_nearest_point(origin: Vector3, points: Array) -> Vector3:
-	var best_point: Vector3 = points[0]
-	var best_dist := INF
-	for point in points:
-		var candidate_dist := origin.distance_to(point)
-		if candidate_dist < best_dist:
-			best_dist = candidate_dist
-			best_point = point
-	return best_point
+	var rescuing := bot.peer_id == _rescuer
+	var can_reach_bag := carrier and (bag_range < 2.45 or carrier.global_position.distance_to(BazaarLayout.PEN_POS) > 6.5)
+	if can_reach_bag and not rescuing and not open and danger_range > 5.0:
+		memory.flee_until = 0.0
+		var flags: int = InputFlag.SPRINT
+		if bag_range < 2.45:
+			flags |= InputFlag.INTERACT
+		if bot.held_gadget == &"net" and bag_range < 4.4:
+			flags |= InputFlag.GADGET
+		_steer(bot, memory, &"untie", carrier.global_position, flags, 1.15)
+		return
 
-func _flat_direction(from_pos: Vector3, to_pos: Vector3) -> Vector3:
-	var diff := Vector3(to_pos.x - from_pos.x, 0.0, to_pos.z - from_pos.z)
-	if diff.length_squared() < 0.0001:
-		return Vector3.ZERO
-	return diff.normalized()
+	var defenses := 0
+	if threat and danger_range < GNOME_FLEE_RADIUS:
+		memory.danger = threat.global_position
+		if danger_range < 5.8:
+			defenses |= InputFlag.SNARE
+		if danger_range < 4.5:
+			defenses |= InputFlag.POWER
+			if bot.held_gadget != &"" and bot.held_gadget != &"catalyst":
+				defenses |= InputFlag.GADGET
+		if (not open or rescuing) and (_time >= memory.flee_until or position.distance_to(memory.goal) < 1.2):
+			memory.flee_until = _time + 1.3
+			memory.reconsider_at = 0.0
+			memory.goal = _escape_point(position, memory.danger)
+	if open and not rescuing:
+		_steer(bot, memory, &"escape", BazaarLayout.BURROW_POS, InputFlag.SPRINT | defenses)
+		return
+	if _time < memory.flee_until:
+		_steer(bot, memory, &"evade", memory.goal, InputFlag.SPRINT | defenses)
+		return
+	if rescuing:
+		_work(bot, memory, &"rescue", BazaarLayout.PEN_POS, 2.85)
+		return
 
-func _flat_distance(first_pos: Vector3, second_pos: Vector3) -> float:
-	return Vector2(first_pos.x - second_pos.x, first_pos.z - second_pos.z).length()
+	if not bot.held_relic:
+		var relics: Array = world.get("relic_positions", [])
+		if memory.action == &"retrieve" and relics.has(memory.goal):
+			_work(bot, memory, &"retrieve", memory.goal, 2.1)
+			return
+		if memory.action != &"charge" and danger_range > 10.0:
+			var relic := _nearby_relic(position, relics)
+			if relic != Vector3.INF:
+				_work(bot, memory, &"retrieve", relic, 2.1)
+				return
+		var mouse: Vector3 = BazaarLayout.SIDE_NPCS["mouse_king"]["pos"]
+		if not world.get("mouse_king_freed", false) and position.distance_to(mouse) < 6.0 and absf(position.y - mouse.y) < 1.0:
+			_work(bot, memory, &"mouse", mouse, 2.6)
+			return
 
-func _send_inputs(
-	bot: Node3D,
-	move_dir: Vector3,
-	want_sprint: bool,
-	want_crouch: bool,
-	want_jump: bool,
-	want_primary: bool,
-	want_secondary: bool,
-	want_interact: bool,
-	want_power: bool,
-	want_snare: bool
-) -> void:
-	var look_yaw: float = atan2(-move_dir.x, -move_dir.z) if move_dir.length_squared() > 0.001 else float(bot.body_yaw)
+	if memory.stone == -1 or progress[memory.stone] >= 1.0 or (_time >= memory.reconsider_at and not bot.is_interacting):
+		memory.stone = _pick_stone(position, memory, progress)
+		memory.reconsider_at = _time + 3.0
+		memory.danger = Vector3.INF
+	if memory.stone == -1:
+		_steer(bot, memory, &"wait", position)
+		return
+	var goal: Vector3 = BazaarLayout.SUNSTONES[memory.stone]["pos"]
+	_work(bot, memory, &"charge", goal, 2.65, danger_range < 12.0)
+
+func _work(bot: Player, memory: Memory, action: StringName, goal: Vector3, reach: float, sneak: bool = false) -> void:
+	var position := bot.global_position
+	if position.distance_to(goal) <= reach and absf(position.y - goal.y) < 1.0:
+		_steer(bot, memory, action, goal, InputFlag.INTERACT, reach)
+	else:
+		_steer(bot, memory, action, goal, InputFlag.CROUCH if sneak else InputFlag.SPRINT)
+
+func _nearby_relic(origin: Vector3, relics: Array) -> Vector3:
+	var closest := Vector3.INF
+	var best := 12.0
+	for relic: Vector3 in relics:
+		if origin.distance_to(relic) >= best or _assigned(&"retrieve", relic):
+			continue
+		var cost := _routes.distance(origin, relic)
+		if cost < best:
+			best = cost
+			closest = relic
+	return closest
+
+func _assigned(action: StringName, goal: Vector3) -> bool:
+	for memory in _bot_memory.values():
+		if memory.action == action and memory.goal == goal:
+			return true
+	return false
+
+func _pick_stone(origin: Vector3, memory: Memory, progress: PackedFloat32Array) -> int:
+	var chosen := -1
+	var best := INF
+	for index in BazaarLayout.SUNSTONES.size():
+		if progress[index] >= 1.0:
+			continue
+		var goal: Vector3 = BazaarLayout.SUNSTONES[index]["pos"]
+		var cost := _routes.distance(origin, goal) - progress[index] * 14.0
+		if index == memory.preferred_stone:
+			cost -= 8.0
+		if goal.distance_to(memory.danger) < 10.0:
+			cost += 32.0
+		elif index == memory.stone:
+			cost -= 6.0
+		var teammates := 0
+		for other in _bot_memory.values():
+			if other != memory and other.stone == index:
+				teammates += 1
+		if teammates > 0:
+			cost += 8.0 + 18.0 * (teammates - 1)
+		if cost < best:
+			best = cost
+			chosen = index
+	return chosen
+
+func _escape_point(origin: Vector3, danger: Vector3) -> Vector3:
+	var away := (origin - danger).slide(Vector3.UP).normalized()
+	var best := -INF
+	var escape := origin
+	for turn in [0.0, -0.85, 0.85, -1.6, 1.6]:
+		var aim := origin + away.rotated(Vector3.UP, turn) * 9.0
+		var route := _routes.path(origin, aim, false)
+		if route.size() < 2:
+			continue
+		var remaining := 8.0
+		var endpoint := origin
+		for waypoint in route:
+			var next := endpoint.move_toward(waypoint, remaining)
+			remaining -= endpoint.distance_to(next)
+			endpoint = next
+			if remaining < 0.01:
+				break
+		var heading := (route[1] - origin).normalized()
+		var score := endpoint.distance_to(danger) + heading.dot(away) * 4.0
+		if score > best:
+			best = score
+			escape = endpoint
+	return escape
+
+func _drive_knight(bot: Player, memory: Memory, gnomes: Array[Player], progress: PackedFloat32Array, open: bool, world: Dictionary) -> void:
+	var position := bot.global_position
+	if bot.carried_victim_id != -1:
+		memory.search_until = 0.0
+		_work(bot, memory, &"haul", BazaarLayout.PEN_POS, 2.9)
+		return
+
+	var quarry: Player
+	var nearest := KNIGHT_CHASE_RADIUS
+	var forward := Vector3(-sin(bot.body_yaw), 0.0, -cos(bot.body_yaw))
+	for gnome in gnomes:
+		var offset := gnome.global_position - position
+		var gap := offset.length()
+		if gap > nearest or (gnome.is_crouched and gap > 12.0):
+			continue
+		if forward.dot(offset.slide(Vector3.UP).normalized()) < 0.3:
+			continue
+		if _clear_sight(bot, gnome):
+			quarry = gnome
+			nearest = gap
+
+	if quarry:
+		memory.last_seen = quarry.global_position
+		memory.search_until = _time + 3.5
+		var flags: int = InputFlag.SPRINT
+		if nearest <= KNIGHT_ATTACK_RADIUS:
+			flags |= InputFlag.ATTACK
+		elif nearest > 4.0 and nearest < 11.5:
+			flags |= InputFlag.POWER
+		_steer(bot, memory, &"hunt", memory.last_seen, flags)
+		return
+
+	var reveals: Array = world.get("reveals", [])
+	for reveal: Dictionary in reveals:
+		if reveal["viewer_role"] != "knight":
+			continue
+		for gnome in gnomes:
+			if reveal["target_peer_id"] == gnome.peer_id:
+				memory.last_seen = gnome.global_position
+				memory.search_until = _time + 2.0
+				break
+
+	if not open:
+		var pings: Array = world.get("noise_pings", [])
+		if not pings.is_empty() and not is_same(memory.last_ping, pings[-1]):
+			memory.last_ping = pings[-1]
+			var ping: Vector3 = memory.last_ping["pos"]
+			var distance := position.distance_to(ping)
+			var closer := _time >= memory.search_until or distance < position.distance_to(memory.last_seen)
+			if distance > 2.5 and closer and not _assigned(&"search", ping):
+				memory.last_seen = ping
+				memory.search_until = _time + clampf(distance / 5.0, 2.0, 6.0)
+
+	if _time < memory.search_until and position.distance_to(memory.last_seen) > 1.1:
+		var flags: int = InputFlag.SPRINT
+		if bot.knight_archetype == GameState.KnightArchetype.OLD_MOSS and position.distance_to(memory.last_seen) < 9.0:
+			flags |= InputFlag.POWER
+		_steer(bot, memory, &"search", memory.last_seen, flags)
+		return
+	memory.search_until = 0.0
+	if open:
+		var approaches := [BazaarLayout.BURROW_POS, BazaarLayout.BURROW_DRAIN_EXIT, Vector3(26.0, 0.0, 13.0)]
+		if position.distance_to(approaches[memory.patrol_index % approaches.size()]) < 2.0:
+			memory.patrol_index += 1
+		_steer(bot, memory, &"guard", approaches[memory.patrol_index % approaches.size()], InputFlag.SPRINT)
+		return
+
+	var kick := false
+	for _attempt in BazaarLayout.SUNSTONES.size():
+		var index := memory.patrol_index % BazaarLayout.SUNSTONES.size()
+		var target: Vector3 = BazaarLayout.SUNSTONES[index]["pos"]
+		if progress[index] < 1.0:
+			if position.distance_to(target) > 2.8 or absf(position.y - target.y) >= 1.0:
+				_steer(bot, memory, &"patrol", target, InputFlag.ATTACK if kick else 0)
+				return
+			kick = progress[index] > 0.0
+		memory.patrol_index += 1
+
+func _clear_sight(observer: Player, target: Player) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(observer.get_aim_origin(), target.get_aim_origin(), 1)
+	return observer.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func _steer(bot: Player, memory: Memory, action: StringName, goal: Vector3, flags: int = 0, stop_distance: float = 0.0) -> void:
+	var position := bot.global_position
+	var direction := Vector3.ZERO
+	var jump := false
+	if position.distance_to(goal) > stop_distance:
+		direction = _routes.direction(position, goal, bot.is_hunter)
+	if direction.is_zero_approx() or action != memory.action or bot.stun_remaining > 0.0 or (position - memory.anchor).slide(Vector3.UP).length_squared() > 0.25:
+		memory.anchor = position
+		memory.blocked_since = _time
+	elif _time - memory.blocked_since > 0.7:
+		jump = bot.is_on_floor()
+		if bot.is_hunter and bot.carried_victim_id == -1:
+			flags |= InputFlag.INTERACT
+		if _time - memory.blocked_since > 1.5:
+			direction = direction.rotated(Vector3.UP, PI * 0.45)
+			if _time - memory.blocked_since > 2.0:
+				memory.blocked_since = _time
+				memory.reconsider_at = 0.0
+				memory.patrol_index += 1
+	memory.action = action
+	memory.goal = goal
+	var yaw := atan2(-direction.x, -direction.z) if not direction.is_zero_approx() else bot.body_yaw
 	bot.set_bot_inputs(
-		move_dir,
-		look_yaw,
-		want_sprint,
-		want_crouch,
-		want_jump,
-		want_primary,
-		want_secondary,
-		want_interact,
-		want_power,
-		want_snare
+		direction, yaw,
+		bool(flags & InputFlag.SPRINT),
+		bool(flags & InputFlag.CROUCH),
+		jump,
+		bool(flags & InputFlag.ATTACK),
+		bool(flags & InputFlag.GADGET),
+		bool(flags & InputFlag.INTERACT),
+		bool(flags & InputFlag.POWER),
+		bool(flags & InputFlag.SNARE)
 	)

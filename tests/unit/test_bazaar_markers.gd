@@ -78,9 +78,29 @@ func test_first_rune_frame_reserves_the_centered_panel_before_layout() -> void:
 	var target := camera.project_position(Vector2(722, 401), 5.0)
 	var markers: Array[Dictionary] = [{"pos": target, "label": "Камень 3", "color": Color.CYAN, "clamp": true}]
 	hud.set_skill_check(true, 0.48, 0.52, 0.70, 0.52, 0.56)
-	hud.update_markers(camera, markers)
+	hud.update_markers(camera, Vector3.ZERO, markers)
 	await wait_process_frames(3)
 	var marker: PanelContainer = hud._marker_pool[0]["panel"]
 	assert_true(marker.visible)
 	assert_true(hud._skill_panel.is_visible_in_tree())
 	assert_false(marker.get_global_rect().intersects(hud._skill_panel.get_global_rect().grow(4.0)))
+
+func test_marker_range_uses_the_player_and_target_even_when_the_view_moves() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(960, 540)
+	add_child_autofree(viewport)
+	var hud := MatchHud.new()
+	viewport.add_child(hud)
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	hud.set_hud_visible(true)
+	await wait_process_frames(2)
+	var markers: Array[Dictionary] = [
+		{"pos": Vector3(0, -1, -6), "height": 2.2, "label": "Камень 3", "color": Color.CYAN, "clamp": true}
+	]
+	for camera_offset in [0.0, 3.2]:
+		camera.position.z = camera_offset
+		hud.update_markers(camera, Vector3(0, -1, -4), markers)
+		assert_eq(hud._marker_pool[0]["label"].text, "Камень 3 · 2 м")
+	hud.update_markers(camera, Vector3(0, 2, -2), markers)
+	assert_eq(hud._marker_pool[0]["label"].text, "Камень 3 · 5 м")

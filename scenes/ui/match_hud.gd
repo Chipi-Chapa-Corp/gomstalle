@@ -324,7 +324,7 @@ static func marker_slot(ideal: Rect2, safe: Rect2, occupied: Array[Rect2]) -> Re
 				break
 	return best
 
-func update_markers(camera: Camera3D, markers: Array[Dictionary]) -> void:
+func update_markers(camera: Camera3D, player_position: Vector3, markers: Array[Dictionary]) -> void:
 	if not is_instance_valid(camera) or not _marker_layer.visible:
 		for pooled in _marker_pool:
 			(pooled["panel"] as Control).visible = false
@@ -355,7 +355,8 @@ func update_markers(camera: Camera3D, markers: Array[Dictionary]) -> void:
 			panel.visible = false
 			continue
 		var marker_data := markers[pool_index]
-		var world_pos: Vector3 = marker_data["pos"]
+		var target_position: Vector3 = marker_data["pos"]
+		var world_pos := target_position + Vector3.UP * float(marker_data.get("height", 0.0))
 		var behind := camera.is_position_behind(world_pos)
 		var screen_pos: Vector2
 		var direction := Vector2.ZERO
@@ -371,7 +372,7 @@ func update_markers(camera: Camera3D, markers: Array[Dictionary]) -> void:
 			panel.visible = false
 			continue
 
-		var distance := roundi(camera.global_position.distance_to(world_pos))
+		var distance := roundi(player_position.distance_to(target_position))
 		var label: Label = widget["label"]
 		var pointer: MarkerPointer = widget["pointer"]
 		var color: Color = marker_data["color"]

@@ -70,6 +70,10 @@ func test_fake_steps_repeat_at_the_decoy_without_permanent_tracks() -> void:
 
 func test_distance_and_match_state_limit_playback() -> void:
 	var distant := Vector3.LEFT * 41.0
+	GameState.is_paused = true
+	_effects.spawn_footprint(Vector3.FORWARD, 0.0)
+	assert_true(_playing().is_empty())
+	GameState.is_paused = false
 	_effects.spawn_footprint(distant, 0.0, 7.0, true)
 	assert_true(_playing().is_empty())
 	_effects.spawn_noise_ping(distant, Color.GOLD, "КАМЕНЬ ЗАЖЖЁН!")
@@ -78,6 +82,46 @@ func test_distance_and_match_state_limit_playback() -> void:
 	assert_true(_playing().is_empty())
 	_effects.spawn_noise_ping(Vector3.FORWARD, Color.RED, "ДЗЫНЬ!")
 	assert_true(_playing().is_empty())
+
+
+func test_missed_rune_ripple_clears_the_plinth_and_recycles_at_street_level() -> void:
+	var stone: Vector3 = BazaarLayout.SUNSTONES[1]["pos"]
+	_effects.spawn_noise_ping(stone, Color.RED, "ДЗЫНЬ!")
+	var ring: MeshInstance3D = _effects.active_noise_pings[0]["rings"][0]
+	assert_gt(ring.scale.x, 1.05)
+	assert_gt(ring.position.y, 0.52)
+	assert_false(_effects.active_noise_pings[0]["label"].visible)
+	_effects.clear_all()
+	_effects.spawn_noise_ping(Vector3.FORWARD, Color.YELLOW, "БОЧКИ!")
+	assert_eq(_effects.active_noise_pings[0]["rings"][0], ring)
+	assert_lt(ring.scale.x, 0.5)
+	assert_lt(ring.position.y, 0.1)
+
+
+func test_simultaneous_steps_share_headroom_and_yield_a_voice_to_the_objective() -> void:
+	_effects.sounds.play_step(Vector3.LEFT * 3.0, true)
+	_effects.sounds.play_step(Vector3.RIGHT * 3.0, true)
+	var pair := _playing()
+	assert_eq(pair.size(), 2)
+	assert_lt(absf(pair[0].volume_db - pair[1].volume_db), 1.0)
+	_effects.clear_all()
+	var count: int = _effects.sounds.VOICE_LIMIT
+	for step_index in count:
+		_effects.sounds.play_step(Vector3.FORWARD * 2.0, true)
+	var full_volume := 0
+	for voice in _playing():
+		if is_equal_approx(voice.volume_db, -7.0):
+			full_volume += 1
+	assert_eq(_playing().size(), count)
+	assert_eq(full_volume, 1)
+	_effects.spawn_noise_ping(BazaarLayout.SUNSTONES[0]["pos"], Color.GOLD, "КАМЕНЬ ЗАЖЖЁН!")
+	var chimes := 0
+	for voice in _playing():
+		if voice.stream == _effects.sounds.SUNSTONE:
+			chimes += 1
+			assert_almost_eq(voice.volume_db, -5.0, 0.001)
+	assert_eq(_playing().size(), count)
+	assert_eq(chimes, 1)
 
 
 func test_sprint_countdown_triggers_once_per_remaining_second() -> void:
@@ -112,6 +156,32 @@ func test_clean_and_extended_prints_fade_on_their_own_clocks() -> void:
 	assert_true(long_step.visible)
 	_effects._process(7.0)
 	assert_false(long_step.visible)
+
+
+func test_print_stays_on_lift_until_its_support_is_removed() -> void:
+	var lift := AnimatableBody3D.new()
+	lift.sync_to_physics = false
+	var collider := CollisionShape3D.new()
+	var deck := BoxShape3D.new()
+	deck.size = Vector3(2.0, 0.2, 2.0)
+	collider.shape = deck
+	collider.position.y = -0.1
+	lift.add_child(collider)
+	add_child_autofree(lift)
+	await wait_physics_frames(2)
+	_effects.spawn_footprint(Vector3.ZERO, 0.0)
+	var print_node: MeshInstance3D = _effects.footprint_pool[0]["root"]
+	var contact := print_node.position
+	lift.position.y = 2.0
+	_effects._process(0.1)
+	assert_almost_eq(print_node.position.y, contact.y + 2.0, 0.001)
+	collider.disabled = true
+	_effects._process(0.1)
+	assert_false(print_node.visible)
+	_effects.spawn_footprint(Vector3.RIGHT * 3.0, 0.0)
+	_effects._process(0.1)
+	assert_true(print_node.visible)
+	assert_almost_eq(print_node.position.y, contact.y, 0.001)
 
 
 func test_repeated_flood_and_replay_reuse_every_pool() -> void:

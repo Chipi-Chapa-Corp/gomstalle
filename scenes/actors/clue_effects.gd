@@ -56,9 +56,19 @@ func spawn_footprint(world_pos: Vector3, yaw: float, lifetime: float = 7.0, brig
 	var orientation := Basis.looking_at(forward, normal)
 	orientation.x *= footprint_step_parity
 	footprint_step_parity = -footprint_step_parity
-	var offset := orientation.x * 0.09 + normal * (0.046 + 0.3 * (1.0 - normal.y))
+	var clearance := minf(0.145, 0.046 + 0.24 * normal.cross(Vector3.UP).length())
+	var offset := orientation.x * 0.09 + normal * clearance
 	root_node.global_transform = Transform3D(orientation.scaled(Vector3.ONE * (1.22 if bright else 1.0)), contact + offset)
 	root_node.visible = true
+	var surface := floor_hit.get("collider") as CollisionObject3D
+	var support: CollisionShape3D
+	if surface != null:
+		var owner_id := surface.shape_find_owner(floor_hit["shape"])
+		support = surface.shape_owner_get_owner(owner_id) as CollisionShape3D
+	slot["support"] = support
+	slot["platform"] = surface as AnimatableBody3D
+	if surface is AnimatableBody3D:
+		slot["local_contact"] = surface.to_local(root_node.global_position)
 
 	var tint := Color("fff18c") if bright else Color("ffcb54")
 	step_material.albedo_color = tint
@@ -106,10 +116,11 @@ func spawn_noise_ping(world_pos: Vector3, color: Color, label_text: String, dura
 	ping["root"].global_position = world_pos
 	ping["duration"] = maxf(duration, 0.4)
 	ping["color"] = color
+	ping["stone"] = BazaarLayout.SUNSTONES.any(func(stone: Dictionary) -> bool: return world_pos.is_equal_approx(stone["pos"]))
 	var label: Label3D = ping["label"]
 	label.text = label_text
 	var local_id := 1 if GameState.solo_practice_mode or multiplayer.multiplayer_peer == null else multiplayer.get_unique_id()
-	label.visible = not GameState.is_peer_hunter(local_id) and label_text.length() <= 22
+	label.visible = not ping["stone"] and not GameState.is_peer_hunter(local_id) and label_text.length() <= 22
 	_animate_ping(ping, 0.0)
 
 
@@ -122,7 +133,6 @@ func _create_ping() -> Dictionary:
 		var ring := MeshInstance3D.new()
 		ring.mesh = shared_ring_mesh
 		ring.material_override = _unshaded_material()
-		ring.position.y = 0.08 + 0.025 * ring_index
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ping_root.add_child(ring)
 		rings.append(ring)
@@ -332,7 +342,7 @@ func _ensure_initialized() -> void:
 		return
 	add_child(sounds)
 	shared_sole_mesh = PlaneMesh.new()
-	shared_sole_mesh.size = Vector2(0.29, 0.45)
+	shared_sole_mesh.size = Vector2(0.25, 0.39)
 
 	shared_moth_wing_mesh = PlaneMesh.new()
 	shared_moth_wing_mesh.size = Vector2(0.17, 0.19)
@@ -401,11 +411,13 @@ func _update_footprints(delta: float) -> void:
 			continue
 		var elapsed: float = slot["elapsed"] + delta
 		var lifetime: float = slot["lifetime"]
-		if elapsed >= lifetime:
+		var root_node: Node3D = slot["root"]
+		if elapsed >= lifetime or (slot["support"] and slot["support"].disabled):
 			slot["active"] = false
-			var root_node: Node3D = slot["root"]
 			root_node.visible = false
 			continue
+		if slot["platform"]:
+			root_node.global_position = slot["platform"].to_global(slot["local_contact"])
 		slot["elapsed"] = elapsed
 		var progress: float = elapsed / lifetime
 		var fresh: Color = slot["tint"]
@@ -462,11 +474,13 @@ func _animate_ping(ping: Dictionary, elapsed: float) -> void:
 	var progress: float = elapsed / ping["duration"]
 	var fade := 1.0 - smoothstep(0.64, 1.0, progress)
 	var color: Color = ping["color"]
+	var stone: bool = ping["stone"]
 	var rings: Array = ping["rings"]
 	for ring_index in rings.size():
 		var ring: MeshInstance3D = rings[ring_index]
 		var phase := fposmod(elapsed * 0.86 - ring_index * 0.22, 1.0)
-		var radius := 0.24 + 1.86 * phase
+		var radius := lerpf(1.14, 2.68, phase) if stone else lerpf(0.24, 2.1, phase)
+		ring.position.y = (lerpf(0.61, 0.18, phase) if stone else 0.08) + 0.025 * ring_index
 		ring.scale = Vector3(radius, 0.72, radius)
 		var material: StandardMaterial3D = ring.material_override
 		material.albedo_color = Color(color, 0.84 * (1.0 - phase) * fade)

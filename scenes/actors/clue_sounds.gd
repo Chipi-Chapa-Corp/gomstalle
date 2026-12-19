@@ -16,6 +16,7 @@ const MOUSE := preload("res://assets/sounds/bazaar/mouse.wav")
 const VOICE_LIMIT := 12
 const KNIGHT_STRIDE := 2.05
 const OBJECTIVE_RANGE := 105.0
+const ATTACK_WINDOW := 0.05
 
 var _voices: Array[AudioStreamPlayer3D] = []
 var _positions: Dictionary[int, Vector3] = {}
@@ -151,13 +152,20 @@ func _play(stream: AudioStream, origin: Vector3, radius: float, level: float, pi
 			if distance >= radius:
 				return
 
-	var selected: AudioStreamPlayer3D
+	var available: AudioStreamPlayer3D
+	var shortest: AudioStreamPlayer3D
 	for voice in _voices:
 		if not voice.playing:
-			selected = voice
-			break
-		if voice.max_distance < radius and (selected == null or voice.max_distance < selected.max_distance):
-			selected = voice
+			available = voice
+			continue
+		if voice.get_playback_position() < ATTACK_WINDOW:
+			if voice.stream == stream and voice.global_position.distance_squared_to(source) < 4.0:
+				level -= 5.0
+			elif radius < OBJECTIVE_RANGE:
+				level -= 0.75
+		if voice.max_distance < radius and (shortest == null or voice.max_distance < shortest.max_distance):
+			shortest = voice
+	var selected := available if available != null else shortest
 	if selected == null:
 		return
 	selected.stream = stream

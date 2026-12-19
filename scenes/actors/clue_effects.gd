@@ -4,7 +4,11 @@ class_name ClueEffects
 const MAX_FOOTPRINTS := 96
 const MOTH_COUNT := 8
 const MOTH_LIFETIME := 3.0
+const MAX_BURSTS := 6
+const MAX_PINGS := 12
+const DECOY_INTERVAL := 0.34
 
+var sounds := preload("res://scenes/actors/clue_sounds.gd").new()
 var footprint_pool: Array[Dictionary] = []
 var footprint_cursor: int = 0
 var footprint_step_parity: int = 1
@@ -14,12 +18,11 @@ var active_noise_pings: Array[Dictionary] = []
 var active_smoke_clouds: Array[Dictionary] = []
 var active_mist_zones: Array[Dictionary] = []
 
-var shared_sole_mesh: CylinderMesh
-var shared_heel_mesh: CylinderMesh
-var shared_moth_body_mesh: CapsuleMesh
-var shared_moth_wing_mesh: BoxMesh
+var _idle_bursts: Array[Dictionary] = []
+var _idle_pings: Array[Dictionary] = []
+var shared_sole_mesh: PlaneMesh
+var shared_moth_wing_mesh: PlaneMesh
 var shared_ring_mesh: TorusMesh
-var shared_beam_mesh: CylinderMesh
 var shared_puff_mesh: SphereMesh
 var shared_spore_mesh: SphereMesh
 var is_initialized: bool = false
@@ -41,175 +44,119 @@ func _process(delta: float) -> void:
 
 func spawn_footprint(world_pos: Vector3, yaw: float, lifetime: float = 7.0, bright: bool = false) -> void:
 	_ensure_initialized()
+	sounds.play_step(world_pos, bright)
 	var slot: Dictionary = _acquire_footprint_slot()
 	var root_node: Node3D = slot["root"]
 	var step_material: StandardMaterial3D = slot["material"]
-	var side_offset: float = 0.085 * float(footprint_step_parity)
+	var ray := PhysicsRayQueryParameters3D.create(world_pos + Vector3.UP * 0.25, world_pos + Vector3.DOWN * 0.32, 1)
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var normal: Vector3 = floor_hit.get("normal", Vector3.UP)
+	var contact: Vector3 = floor_hit.get("position", world_pos)
+	var forward := Vector3.FORWARD.rotated(Vector3.UP, yaw).slide(normal)
+	var orientation := Basis.looking_at(forward, normal)
+	orientation.x *= footprint_step_parity
 	footprint_step_parity = -footprint_step_parity
-
-	var lateral_vec := Vector3(cos(yaw), 0.0, -sin(yaw)) * side_offset
-	root_node.global_position = Vector3(world_pos.x + lateral_vec.x, world_pos.y + 0.025, world_pos.z + lateral_vec.z)
-	root_node.rotation = Vector3(0.0, yaw, 0.0)
-	root_node.scale = Vector3.ONE * (1.22 if bright else 1.0)
+	var offset := orientation.x * 0.09 + normal * (0.046 + 0.3 * (1.0 - normal.y))
+	root_node.global_transform = Transform3D(orientation.scaled(Vector3.ONE * (1.22 if bright else 1.0)), contact + offset)
 	root_node.visible = true
 
-	var base_color: Color = Color("fff18c") if bright else Color("ffcb54")
-	var base_energy: float = 2.9 if bright else 1.65
-	step_material.albedo_color = Color(base_color.r, base_color.g, base_color.b, 0.92 if bright else 0.78)
-	step_material.emission = base_color
-	step_material.emission_energy_multiplier = base_energy
-
+	var tint := Color("fff18c") if bright else Color("ffcb54")
+	step_material.albedo_color = tint
 	slot["elapsed"] = 0.0
 	slot["lifetime"] = maxf(lifetime, 0.2)
-	slot["base_alpha"] = 0.92 if bright else 0.78
-	slot["base_energy"] = base_energy
+	slot["tint"] = tint
 	slot["active"] = true
 
 
 func spawn_moth_burst(world_pos: Vector3) -> void:
 	_ensure_initialized()
-	var burst_root := Node3D.new()
-	burst_root.name = "MothBurst"
-	add_child(burst_root)
-	burst_root.global_position = world_pos + Vector3(0.0, 0.35, 0.0)
+	var origin := world_pos + Vector3.UP * 0.35
+	for burst in active_moth_bursts:
+		if burst["elapsed"] < 0.25 and burst["root"].global_position.is_equal_approx(origin):
+			return
+	var flock := _acquire_effect(active_moth_bursts, _idle_bursts, MAX_BURSTS, _create_flock)
+	flock["root"].global_position = origin
+	_animate_flock(flock, 0.0)
 
-	var moth_material := StandardMaterial3D.new()
-	moth_material.albedo_color = Color(1.0, 0.95, 0.76, 0.96)
-	moth_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	moth_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	moth_material.emission_enabled = true
-	moth_material.emission = Color("ffd978")
-	moth_material.emission_energy_multiplier = 2.6
-	moth_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var moth_entries: Array[Dictionary] = []
-	for moth_index in range(MOTH_COUNT):
-		var moth_node := Node3D.new()
-		burst_root.add_child(moth_node)
-
-		var body_instance := MeshInstance3D.new()
-		body_instance.mesh = shared_moth_body_mesh
-		body_instance.material_override = moth_material
-		body_instance.rotation.x = PI * 0.5
-		body_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		moth_node.add_child(body_instance)
-
-		var left_wing_pivot := Node3D.new()
-		left_wing_pivot.position = Vector3(-0.015, 0.0, 0.0)
-		moth_node.add_child(left_wing_pivot)
-		var left_wing := MeshInstance3D.new()
-		left_wing.mesh = shared_moth_wing_mesh
-		left_wing.material_override = moth_material
-		left_wing.position = Vector3(-0.065, 0.0, 0.0)
-		left_wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		left_wing_pivot.add_child(left_wing)
-
-		var right_wing_pivot := Node3D.new()
-		right_wing_pivot.position = Vector3(0.015, 0.0, 0.0)
-		moth_node.add_child(right_wing_pivot)
-		var right_wing := MeshInstance3D.new()
-		right_wing.mesh = shared_moth_wing_mesh
-		right_wing.material_override = moth_material
-		right_wing.position = Vector3(0.065, 0.0, 0.0)
-		right_wing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		right_wing_pivot.add_child(right_wing)
-
-		var angle_seed: float = TAU * float(moth_index) / float(MOTH_COUNT) + randf_range(-0.22, 0.22)
-		moth_entries.append({
-			"node": moth_node,
-			"left_wing": left_wing_pivot,
-			"right_wing": right_wing_pivot,
-			"angle": angle_seed,
-			"orbit_speed": randf_range(1.8, 3.2) * (1.0 if moth_index % 2 == 0 else -1.0),
-			"rise_speed": randf_range(0.95, 1.55),
-			"spread_radius": randf_range(0.45, 1.25),
-			"flap_speed": randf_range(16.0, 23.0),
-			"flap_offset": randf_range(0.0, TAU),
-		})
-
-	active_moth_bursts.append({
-		"root": burst_root,
-		"material": moth_material,
-		"moths": moth_entries,
-		"elapsed": 0.0,
-		"duration": MOTH_LIFETIME,
-	})
+func _create_flock() -> Dictionary:
+	var wings := MultiMesh.new()
+	wings.transform_format = MultiMesh.TRANSFORM_3D
+	wings.mesh = shared_moth_wing_mesh
+	wings.instance_count = MOTH_COUNT * 2
+	var flock := MultiMeshInstance3D.new()
+	flock.name = "MothBurst"
+	flock.multimesh = wings
+	flock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flock)
+	return {"root": flock}
 
 
 func spawn_noise_ping(world_pos: Vector3, color: Color, label_text: String, duration: float = 4.0) -> void:
 	_ensure_initialized()
+	for previous in active_noise_pings:
+		if previous["root"].global_position.is_equal_approx(world_pos):
+			if previous["elapsed"] < 0.25 and previous["label"].text == label_text:
+				return
+			previous["root"].visible = false
+	if label_text == "ХИ-ХИ!":
+		spawn_moth_burst(world_pos)
+	sounds.play_ping(world_pos, label_text)
+	var ping := _acquire_effect(active_noise_pings, _idle_pings, MAX_PINGS, _create_ping)
+	ping["root"].global_position = world_pos
+	ping["duration"] = maxf(duration, 0.4)
+	ping["color"] = color
+	var label: Label3D = ping["label"]
+	label.text = label_text
+	var local_id := 1 if GameState.solo_practice_mode or multiplayer.multiplayer_peer == null else multiplayer.get_unique_id()
+	label.visible = not GameState.is_peer_hunter(local_id) and label_text.length() <= 22
+	_animate_ping(ping, 0.0)
+
+
+func _create_ping() -> Dictionary:
 	var ping_root := Node3D.new()
 	ping_root.name = "NoisePing"
 	add_child(ping_root)
-	ping_root.global_position = world_pos
+	var rings: Array[MeshInstance3D] = []
+	for ring_index in 2:
+		var ring := MeshInstance3D.new()
+		ring.mesh = shared_ring_mesh
+		ring.material_override = _unshaded_material()
+		ring.position.y = 0.08 + 0.025 * ring_index
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ping_root.add_child(ring)
+		rings.append(ring)
 
-	var ring_material := StandardMaterial3D.new()
-	ring_material.albedo_color = Color(color.r, color.g, color.b, 0.92)
-	ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	ring_material.emission_enabled = true
-	ring_material.emission = color
-	ring_material.emission_energy_multiplier = 3.0
-	ring_material.no_depth_test = true
-	ring_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var label := Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 48
+	label.pixel_size = 0.005
+	label.outline_size = 11
+	label.visibility_range_begin = 1.15
+	label.visibility_range_end = 24.0
+	ping_root.add_child(label)
+	return {"root": ping_root, "rings": rings, "label": label}
 
-	var beam_material := StandardMaterial3D.new()
-	beam_material.albedo_color = Color(color.r, color.g, color.b, 0.34)
-	beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	beam_material.emission_enabled = true
-	beam_material.emission = color
-	beam_material.emission_energy_multiplier = 2.2
-	beam_material.no_depth_test = true
-	beam_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	var outer_ring := MeshInstance3D.new()
-	outer_ring.mesh = shared_ring_mesh
-	outer_ring.material_override = ring_material
-	outer_ring.position = Vector3(0.0, 0.08, 0.0)
-	outer_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ping_root.add_child(outer_ring)
+func _acquire_effect(active: Array[Dictionary], idle: Array[Dictionary], limit: int, create: Callable) -> Dictionary:
+	var slot: Dictionary
+	if not idle.is_empty():
+		slot = idle.pop_back()
+	elif active.size() >= limit:
+		slot = active.pop_front()
+	else:
+		slot = create.call()
+	slot["elapsed"] = 0.0
+	slot["root"].visible = true
+	active.append(slot)
+	return slot
 
-	var inner_ring := MeshInstance3D.new()
-	inner_ring.mesh = shared_ring_mesh
-	inner_ring.material_override = ring_material
-	inner_ring.position = Vector3(0.0, 0.10, 0.0)
-	inner_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ping_root.add_child(inner_ring)
 
-	var beam_instance := MeshInstance3D.new()
-	beam_instance.mesh = shared_beam_mesh
-	beam_instance.material_override = beam_material
-	beam_instance.position = Vector3(0.0, 4.75, 0.0)
-	beam_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ping_root.add_child(beam_instance)
-
-	var label_node := Label3D.new()
-	label_node.text = label_text
-	label_node.position = Vector3(0.0, 2.35, 0.0)
-	label_node.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label_node.no_depth_test = true
-	label_node.font_size = 56
-	label_node.pixel_size = 0.008
-	label_node.outline_size = 12
-	label_node.modulate = Color(color.r, color.g, color.b, 1.0)
-	label_node.outline_modulate = Color(0.06, 0.05, 0.08, 0.95)
-	label_node.render_priority = 4
-	ping_root.add_child(label_node)
-
-	active_noise_pings.append({
-		"root": ping_root,
-		"outer_ring": outer_ring,
-		"inner_ring": inner_ring,
-		"beam": beam_instance,
-		"label": label_node,
-		"ring_material": ring_material,
-		"beam_material": beam_material,
-		"color": color,
-		"elapsed": 0.0,
-		"duration": maxf(duration, 0.4),
-	})
+func _retire_effect(active: Array[Dictionary], idle: Array[Dictionary], index: int) -> void:
+	var slot := active[index]
+	slot["root"].visible = false
+	idle.append(slot)
+	active.remove_at(index)
 
 
 func spawn_smoke_cloud(world_pos: Vector3, radius: float = 4.5, duration: float = 4.0, color: Color = Color("9966dd")) -> void:
@@ -356,20 +303,18 @@ func spawn_mist_zone(world_pos: Vector3, radius: float, height: float, duration:
 
 
 func clear_all() -> void:
+	sounds.reset()
+	footprint_cursor = 0
+	footprint_step_parity = 1
 	for slot in footprint_pool:
 		slot["active"] = false
 		var root_node: Node3D = slot["root"]
 		root_node.visible = false
 
-	for burst in active_moth_bursts:
-		var burst_root: Node3D = burst["root"]
-		burst_root.queue_free()
-	active_moth_bursts.clear()
-
-	for ping in active_noise_pings:
-		var ping_root: Node3D = ping["root"]
-		ping_root.queue_free()
-	active_noise_pings.clear()
+	while not active_moth_bursts.is_empty():
+		_retire_effect(active_moth_bursts, _idle_bursts, 0)
+	while not active_noise_pings.is_empty():
+		_retire_effect(active_noise_pings, _idle_pings, 0)
 
 	for cloud in active_smoke_clouds:
 		var cloud_root: Node3D = cloud["root"]
@@ -385,38 +330,22 @@ func clear_all() -> void:
 func _ensure_initialized() -> void:
 	if is_initialized:
 		return
-	shared_sole_mesh = CylinderMesh.new()
-	shared_sole_mesh.top_radius = 0.078
-	shared_sole_mesh.bottom_radius = 0.078
-	shared_sole_mesh.height = 0.012
-	shared_sole_mesh.radial_segments = 10
+	add_child(sounds)
+	shared_sole_mesh = PlaneMesh.new()
+	shared_sole_mesh.size = Vector2(0.29, 0.45)
 
-	shared_heel_mesh = CylinderMesh.new()
-	shared_heel_mesh.top_radius = 0.056
-	shared_heel_mesh.bottom_radius = 0.056
-	shared_heel_mesh.height = 0.012
-	shared_heel_mesh.radial_segments = 10
-
-	shared_moth_body_mesh = CapsuleMesh.new()
-	shared_moth_body_mesh.radius = 0.016
-	shared_moth_body_mesh.height = 0.075
-	shared_moth_body_mesh.radial_segments = 6
-	shared_moth_body_mesh.rings = 4
-
-	shared_moth_wing_mesh = BoxMesh.new()
-	shared_moth_wing_mesh.size = Vector3(0.13, 0.008, 0.085)
+	shared_moth_wing_mesh = PlaneMesh.new()
+	shared_moth_wing_mesh.size = Vector2(0.17, 0.19)
+	shared_moth_wing_mesh.center_offset = Vector3(0.085, 0.0, 0.0)
+	var wing_material := _unshaded_material()
+	wing_material.albedo_texture = preload("res://assets/textures/bazaar_moth_wing.svg")
+	shared_moth_wing_mesh.material = wing_material
 
 	shared_ring_mesh = TorusMesh.new()
-	shared_ring_mesh.inner_radius = 0.84
+	shared_ring_mesh.inner_radius = 0.94
 	shared_ring_mesh.outer_radius = 1.0
-	shared_ring_mesh.rings = 28
-	shared_ring_mesh.ring_segments = 10
-
-	shared_beam_mesh = CylinderMesh.new()
-	shared_beam_mesh.top_radius = 0.24
-	shared_beam_mesh.bottom_radius = 0.42
-	shared_beam_mesh.height = 9.5
-	shared_beam_mesh.radial_segments = 18
+	shared_ring_mesh.rings = 36
+	shared_ring_mesh.ring_segments = 5
 
 	shared_puff_mesh = SphereMesh.new()
 	shared_puff_mesh.radius = 1.0
@@ -446,43 +375,24 @@ func _acquire_footprint_slot() -> Dictionary:
 	return reused_slot
 
 
+func _unshaded_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
+
+
 func _create_footprint_slot() -> Dictionary:
-	var root_node := Node3D.new()
-	root_node.name = "FootprintDecal"
-	root_node.visible = false
-	add_child(root_node)
-
-	var step_material := StandardMaterial3D.new()
-	step_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	step_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	step_material.emission_enabled = true
-	step_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-	var front_sole := MeshInstance3D.new()
-	front_sole.mesh = shared_sole_mesh
-	front_sole.material_override = step_material
-	front_sole.position = Vector3(0.0, 0.0, -0.055)
-	front_sole.scale = Vector3(0.82, 1.0, 1.28)
-	front_sole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root_node.add_child(front_sole)
-
-	var back_heel := MeshInstance3D.new()
-	back_heel.mesh = shared_heel_mesh
-	back_heel.material_override = step_material
-	back_heel.position = Vector3(0.0, 0.0, 0.072)
-	back_heel.scale = Vector3(0.90, 1.0, 1.05)
-	back_heel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root_node.add_child(back_heel)
-
-	return {
-		"root": root_node,
-		"material": step_material,
-		"elapsed": 0.0,
-		"lifetime": 7.0,
-		"base_alpha": 0.78,
-		"base_energy": 1.65,
-		"active": false,
-	}
+	var step_material := _unshaded_material()
+	step_material.albedo_texture = preload("res://assets/textures/bazaar_sole.svg")
+	var sole := MeshInstance3D.new()
+	sole.name = "FootprintDecal"
+	sole.mesh = shared_sole_mesh
+	sole.material_override = step_material
+	sole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sole)
+	return {"root": sole, "material": step_material, "active": false}
 
 
 func _update_footprints(delta: float) -> void:
@@ -498,87 +408,72 @@ func _update_footprints(delta: float) -> void:
 			continue
 		slot["elapsed"] = elapsed
 		var progress: float = elapsed / lifetime
-		var fade_factor: float = 1.0 if progress < 0.65 else clampf((1.0 - progress) / 0.35, 0.0, 1.0)
-		var pulse: float = 0.90 + 0.10 * sin(elapsed * 4.5)
+		var fresh: Color = slot["tint"]
+		var tint := fresh.lerp(Color("da883e"), progress)
+		tint.a = (1.0 - progress * 0.45) * (1.0 - smoothstep(0.68, 1.0, progress))
 		var step_material: StandardMaterial3D = slot["material"]
-		step_material.albedo_color.a = float(slot["base_alpha"]) * fade_factor * pulse
-		step_material.emission_energy_multiplier = float(slot["base_energy"]) * fade_factor * pulse
+		step_material.albedo_color = tint
 
 
 func _update_moth_bursts(delta: float) -> void:
 	for burst_index in range(active_moth_bursts.size() - 1, -1, -1):
-		var burst: Dictionary = active_moth_bursts[burst_index]
+		var burst := active_moth_bursts[burst_index]
 		var elapsed: float = burst["elapsed"] + delta
-		var duration: float = burst["duration"]
-		if elapsed >= duration:
-			var expired_root: Node3D = burst["root"]
-			expired_root.queue_free()
-			active_moth_bursts.remove_at(burst_index)
+		if elapsed >= MOTH_LIFETIME:
+			_retire_effect(active_moth_bursts, _idle_bursts, burst_index)
 			continue
 		burst["elapsed"] = elapsed
-		var progress: float = elapsed / duration
-		var fade_factor: float = clampf((1.0 - progress) / 0.30, 0.0, 1.0)
-		var moth_material: StandardMaterial3D = burst["material"]
-		moth_material.albedo_color.a = 0.96 * fade_factor
-		moth_material.emission_energy_multiplier = 2.6 * fade_factor
+		_animate_flock(burst, elapsed)
 
-		var moths: Array = burst["moths"]
-		for moth_data in moths:
-			var moth_node: Node3D = moth_data["node"]
-			var left_wing: Node3D = moth_data["left_wing"]
-			var right_wing: Node3D = moth_data["right_wing"]
-			var current_angle: float = float(moth_data["angle"]) + elapsed * float(moth_data["orbit_speed"])
-			var radius_now: float = float(moth_data["spread_radius"]) * (0.25 + 0.85 * minf(progress * 2.2, 1.0))
-			var height_now: float = elapsed * float(moth_data["rise_speed"]) + sin(elapsed * 5.0 + float(moth_data["flap_offset"])) * 0.14
-			moth_node.position = Vector3(cos(current_angle) * radius_now, height_now, sin(current_angle) * radius_now)
-			moth_node.rotation.y = -current_angle + (0.0 if float(moth_data["orbit_speed"]) > 0.0 else PI)
-			moth_node.scale = Vector3.ONE * (0.65 + 0.35 * fade_factor)
 
-			var flap_angle: float = sin(elapsed * float(moth_data["flap_speed"]) + float(moth_data["flap_offset"])) * 0.92
-			left_wing.rotation.z = flap_angle
-			right_wing.rotation.z = -flap_angle
+func _animate_flock(burst: Dictionary, elapsed: float) -> void:
+	var flock: MultiMeshInstance3D = burst["root"]
+	var progress := elapsed / MOTH_LIFETIME
+	flock.transparency = smoothstep(0.68, 1.0, progress)
+	for moth_index in MOTH_COUNT:
+		var phase := moth_index * 2.4
+		var spin := 1.0 if moth_index % 2 == 0 else -1.0
+		var angle := phase + spin * elapsed * (1.65 + 0.18 * moth_index)
+		var radius := (0.75 + 0.32 * cos(phase)) * (0.18 + smoothstep(0.0, 0.5, progress))
+		var height := elapsed * (0.62 + 0.055 * moth_index) + 0.13 * sin(phase + elapsed * 5.0)
+		var center := Vector3(cos(angle) * radius, height, sin(angle) * radius)
+		var heading := Basis.from_euler(Vector3(0.34, -angle + (PI if spin > 0.0 else 0.0), 0.28 * spin))
+		var flap := 0.26 + 0.97 * sin(phase + elapsed * (17.0 + moth_index))
+		var right := heading * Basis(Vector3.BACK, flap)
+		var left := heading * Basis(Vector3.BACK, -flap) * Basis.FLIP_X
+		flock.multimesh.set_instance_transform(moth_index * 2, Transform3D(left, center))
+		flock.multimesh.set_instance_transform(moth_index * 2 + 1, Transform3D(right, center))
 
 
 func _update_noise_pings(delta: float) -> void:
 	for ping_index in range(active_noise_pings.size() - 1, -1, -1):
-		var ping: Dictionary = active_noise_pings[ping_index]
+		var ping := active_noise_pings[ping_index]
 		var elapsed: float = ping["elapsed"] + delta
-		var duration: float = ping["duration"]
-		if elapsed >= duration:
-			var expired_root: Node3D = ping["root"]
-			expired_root.queue_free()
-			active_noise_pings.remove_at(ping_index)
+		if elapsed >= ping["duration"]:
+			_retire_effect(active_noise_pings, _idle_pings, ping_index)
 			continue
+		if ping["label"].text == "ШАГИ!" and elapsed < 3.0 and floori(elapsed / DECOY_INTERVAL) > floori(ping["elapsed"] / DECOY_INTERVAL):
+			sounds.play_step(ping["root"].global_position, true)
 		ping["elapsed"] = elapsed
-		var progress: float = elapsed / duration
-		var fade_factor: float = 1.0 if progress < 0.72 else clampf((1.0 - progress) / 0.28, 0.0, 1.0)
-		var ring_cycle: float = fmod(progress * 2.4, 1.0)
-		var inner_cycle: float = fmod(progress * 2.4 + 0.5, 1.0)
+		_animate_ping(ping, elapsed)
 
-		var outer_ring: MeshInstance3D = ping["outer_ring"]
-		var inner_ring: MeshInstance3D = ping["inner_ring"]
-		var beam_node: MeshInstance3D = ping["beam"]
-		var label_node: Label3D = ping["label"]
-		var ring_material: StandardMaterial3D = ping["ring_material"]
-		var beam_material: StandardMaterial3D = ping["beam_material"]
-		var ping_color: Color = ping["color"]
 
-		var outer_scale: float = 0.35 + ring_cycle * 3.8
-		var inner_scale: float = 0.25 + inner_cycle * 3.2
-		outer_ring.scale = Vector3(outer_scale, 1.0, outer_scale)
-		inner_ring.scale = Vector3(inner_scale, 1.0, inner_scale)
-
-		var beam_width: float = 0.85 + 0.30 * sin(elapsed * 8.0)
-		beam_node.scale = Vector3(beam_width, 1.0, beam_width)
-
-		ring_material.albedo_color.a = 0.92 * fade_factor
-		ring_material.emission_energy_multiplier = 3.0 * fade_factor
-		beam_material.albedo_color.a = 0.34 * fade_factor * (0.75 + 0.25 * sin(elapsed * 10.0))
-		beam_material.emission_energy_multiplier = 2.2 * fade_factor
-
-		label_node.position.y = 2.35 + progress * 0.75 + sin(elapsed * 4.0) * 0.08
-		label_node.modulate = Color(ping_color.r, ping_color.g, ping_color.b, fade_factor)
-		label_node.outline_modulate = Color(0.06, 0.05, 0.08, 0.95 * fade_factor)
+func _animate_ping(ping: Dictionary, elapsed: float) -> void:
+	var progress: float = elapsed / ping["duration"]
+	var fade := 1.0 - smoothstep(0.64, 1.0, progress)
+	var color: Color = ping["color"]
+	var rings: Array = ping["rings"]
+	for ring_index in rings.size():
+		var ring: MeshInstance3D = rings[ring_index]
+		var phase := fposmod(elapsed * 0.86 - ring_index * 0.22, 1.0)
+		var radius := 0.24 + 1.86 * phase
+		ring.scale = Vector3(radius, 0.72, radius)
+		var material: StandardMaterial3D = ring.material_override
+		material.albedo_color = Color(color, 0.84 * (1.0 - phase) * fade)
+	var label: Label3D = ping["label"]
+	label.position.y = 1.41 + 0.28 * smoothstep(0.0, 0.42, elapsed)
+	label.modulate = Color(color, fade)
+	label.outline_modulate = Color(0.06, 0.05, 0.08, 0.95 * fade)
 
 
 func _update_smoke_clouds(delta: float) -> void:

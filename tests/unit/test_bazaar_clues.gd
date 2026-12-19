@@ -4,6 +4,8 @@ var _phase: GameState.MatchPhase
 var _timer: float
 var _paused: bool
 var _burrow_open: bool
+var _escaped: Array[int]
+var _previous_results: Dictionary
 var _camera: Camera3D
 var _effects: ClueEffects
 
@@ -13,6 +15,10 @@ func before_each() -> void:
 	_timer = GameState.phase_timer
 	_paused = GameState.is_paused
 	_burrow_open = GameState.burrow_open
+	_escaped = GameState.escaped_peer_ids
+	_previous_results = GameState.last_match_summary
+	GameState.escaped_peer_ids = []
+	GameState.last_match_summary = {}
 	GameState.match_phase = GameState.MatchPhase.RITUAL
 	GameState.is_paused = false
 	_camera = Camera3D.new()
@@ -29,6 +35,8 @@ func after_each() -> void:
 	GameState.phase_timer = _timer
 	GameState.is_paused = _paused
 	GameState.burrow_open = _burrow_open
+	GameState.escaped_peer_ids = _escaped
+	GameState.last_match_summary = _previous_results
 
 
 func test_local_and_replicated_pings_share_one_effect() -> void:
@@ -49,6 +57,14 @@ func test_giggle_ping_carries_the_flock_and_host_burst_does_not_double_it() -> v
 	_effects.spawn_noise_ping(hiding_place, Color.GOLD, "ХИ-ХИ!")
 	assert_eq(_effects.active_moth_bursts.size(), 1)
 	_effects.spawn_moth_burst(hiding_place)
+	assert_eq(_effects.active_moth_bursts.size(), 1)
+	var rings: Array = _effects.active_noise_pings[0]["rings"]
+	assert_true(rings[0].visible)
+	assert_false(rings[1].visible)
+	_effects._process(0.35)
+	assert_true(rings[1].visible)
+	_effects._process(1.25)
+	assert_false(rings[0].visible or rings[1].visible)
 	assert_eq(_effects.active_moth_bursts.size(), 1)
 	_effects._process(ClueEffects.MOTH_LIFETIME)
 	assert_true(_effects.active_moth_bursts.is_empty())
@@ -110,7 +126,7 @@ func test_simultaneous_steps_share_headroom_and_yield_a_voice_to_the_objective()
 		_effects.sounds.play_step(Vector3.FORWARD * 2.0, true)
 	var full_volume := 0
 	for voice in _playing():
-		if is_equal_approx(voice.volume_db, -7.0):
+		if is_equal_approx(voice.volume_db, -9.0):
 			full_volume += 1
 	assert_eq(_playing().size(), count)
 	assert_eq(full_volume, 1)
@@ -137,6 +153,55 @@ func test_sprint_countdown_triggers_once_per_remaining_second() -> void:
 	assert_eq(_playing().size(), 3)
 	_effects.clear_all()
 	_effects.sounds._physics_process(0.6)
+	assert_true(_playing().is_empty())
+
+
+func test_escape_confirmation_softens_existing_and_incoming_footfalls() -> void:
+	GameState.set_match_phase(GameState.MatchPhase.ENDGAME)
+	_camera.position = BazaarLayout.BURROW_POS + Vector3.UP
+	_effects.sounds.play_knight_step(BazaarLayout.BURROW_POS)
+	var knight := _playing()[0]
+	var approach := knight.volume_db
+	_effects._process(0.02)
+	assert_eq(_playing().size(), 1)
+	assert_true(_effects.active_noise_pings.is_empty())
+	GameState.escaped_peer_ids.append(1)
+	_effects._process(0.02)
+	assert_eq(_playing().size(), 2)
+	assert_almost_eq(knight.volume_db, approach - 9.0, 0.01)
+	var arrival := _effects.active_noise_pings[0]
+	assert_eq(arrival["root"].global_position, BazaarLayout.BURROW_POS)
+	assert_false(arrival["label"].visible)
+	var ring: MeshInstance3D = arrival["rings"][0]
+	var outer := ring.scale.x
+	_effects.sounds.play_step(BazaarLayout.BURROW_POS, true)
+	_effects._process(0.43)
+	assert_lt(ring.scale.x, outer)
+	assert_eq(_effects.active_noise_pings.size(), 1)
+	assert_eq(_playing().size(), 3)
+	var sprint := _playing().filter(func(voice: AudioStreamPlayer3D) -> bool: return voice.stream == _effects.sounds.LEATHER)
+	assert_eq(sprint.size(), 1)
+	assert_lte(sprint[0].volume_db, -18.0)
+	_effects.clear_all()
+	_effects._process(0.5)
+	assert_true(_playing().is_empty())
+	assert_true(_effects.active_noise_pings.is_empty())
+
+
+func test_last_escape_can_arrive_in_results_before_the_next_snapshot() -> void:
+	GameState.set_match_phase(GameState.MatchPhase.ENDGAME)
+	_effects.sounds.play_knight_step(Vector3.ZERO)
+	GameState.last_match_summary = {"escaped": 1}
+	GameState.set_match_phase(GameState.MatchPhase.FINISHED)
+	_effects._process(0.02)
+	assert_eq(_playing().size(), 1)
+	assert_eq(_playing()[0].stream, _effects.sounds.ESCAPE)
+	_effects.clear_all()
+	_effects._process(0.1)
+	assert_true(_playing().is_empty())
+	GameState.escaped_peer_ids.append(1)
+	_effects._process(0.1)
+	assert_true(_effects.active_noise_pings.is_empty())
 	assert_true(_playing().is_empty())
 
 

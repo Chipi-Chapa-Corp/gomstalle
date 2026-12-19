@@ -9,6 +9,7 @@ const WHISTLE := preload("res://assets/sounds/bazaar/whistle.wav")
 const FRACTURE := preload("res://assets/sounds/bazaar/fracture.wav")
 const SUNSTONE := preload("res://assets/sounds/bazaar/sunstone.wav")
 const BURROW := preload("res://assets/sounds/bazaar/burrow.wav")
+const ESCAPE := preload("res://assets/sounds/bazaar/escape.wav")
 const DRUM := preload("res://assets/sounds/bazaar/drum.wav")
 const TRINKET := preload("res://assets/sounds/bazaar/trinket.wav")
 const BREW := preload("res://assets/sounds/bazaar/brew.wav")
@@ -17,6 +18,8 @@ const VOICE_LIMIT := 12
 const KNIGHT_STRIDE := 2.05
 const OBJECTIVE_RANGE := 105.0
 const ATTACK_WINDOW := 0.05
+const PERCUSSION := [LEATHER, SABATONS, DRUM]
+const ESCAPE_DUCK_DB := 9.0
 
 var _voices: Array[AudioStreamPlayer3D] = []
 var _positions: Dictionary[int, Vector3] = {}
@@ -36,9 +39,10 @@ func _ready() -> void:
 	GameState.match_phase_changed.connect(_on_phase_changed)
 
 
-func reset() -> void:
+func reset(keep_escape: bool = false) -> void:
 	for voice in _voices:
-		voice.stop()
+		if not keep_escape or voice.stream != ESCAPE:
+			voice.stop()
 	_positions.clear()
 	_strides.clear()
 	_burrow_delay = 0.0
@@ -47,11 +51,21 @@ func reset() -> void:
 
 func play_step(origin: Vector3, sprint: bool) -> void:
 	var pitch := _variation.randf_range(0.94, 1.05)
-	_play(LEATHER, origin, 16.0 if sprint else 11.0, -7.0 if sprint else -10.0, pitch * (1.1 if sprint else 1.0))
+	_play(LEATHER, origin, 16.0 if sprint else 11.0, -9.0 if sprint else -12.0, pitch * (1.1 if sprint else 1.0))
 
 
 func play_knight_step(origin: Vector3, local: bool = false) -> void:
-	_play(SABATONS, origin, 17.0, -14.0 if local else -7.0, _variation.randf_range(0.93, 1.04))
+	_play(SABATONS, origin, 17.0, -16.0 if local else -10.0, _variation.randf_range(0.93, 1.04))
+
+
+func play_escape() -> void:
+	for voice in _voices:
+		if voice.playing and voice.stream == ESCAPE:
+			return
+	for voice in _voices:
+		if voice.playing and voice.stream in PERCUSSION:
+			voice.volume_db -= ESCAPE_DUCK_DB
+	_play(ESCAPE, BazaarLayout.BURROW_POS, OBJECTIVE_RANGE, -6.0)
 
 
 func play_ping(origin: Vector3, label: String) -> void:
@@ -93,7 +107,7 @@ func _on_phase_changed(phase: GameState.MatchPhase) -> void:
 		_burrow_delay = 0.48
 		_last_second = ceili(GameState.ENDGAME_DURATION)
 	elif phase == GameState.MatchPhase.FINISHED:
-		reset()
+		reset(true)
 
 
 func _physics_process(delta: float) -> void:
@@ -136,7 +150,9 @@ func _grounded(origin: Vector3) -> bool:
 
 func _play(stream: AudioStream, origin: Vector3, radius: float, level: float, pitch: float = 1.0) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or GameState.is_paused or GameState.match_phase not in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]:
+	if camera == null or GameState.is_paused:
+		return
+	if stream != ESCAPE and GameState.match_phase not in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]:
 		return
 	var source := origin + Vector3.UP * 0.24
 	var distance := camera.global_position.distance_to(source)
@@ -158,6 +174,8 @@ func _play(stream: AudioStream, origin: Vector3, radius: float, level: float, pi
 		if not voice.playing:
 			available = voice
 			continue
+		if voice.stream == ESCAPE and stream in PERCUSSION:
+			level -= ESCAPE_DUCK_DB
 		if voice.get_playback_position() < ATTACK_WINDOW:
 			if voice.stream == stream and voice.global_position.distance_squared_to(source) < 4.0:
 				level -= 5.0

@@ -20,6 +20,7 @@ var active_mist_zones: Array[Dictionary] = []
 
 var _idle_bursts: Array[Dictionary] = []
 var _idle_pings: Array[Dictionary] = []
+var _escaped_count := 0
 var shared_sole_mesh: PlaneMesh
 var shared_moth_wing_mesh: PlaneMesh
 var shared_ring_mesh: TorusMesh
@@ -38,6 +39,11 @@ func _process(delta: float) -> void:
 	_update_footprints(delta)
 	_update_moth_bursts(delta)
 	_update_noise_pings(delta)
+	var escaped := _confirmed_escapes()
+	if escaped > _escaped_count:
+		_escaped_count = escaped
+		sounds.play_escape()
+		_start_ping(BazaarLayout.BURROW_POS, Color("89ffbe"), "", 1.0, true)
 	_update_smoke_clouds(delta)
 	_update_mist_zones(delta)
 
@@ -112,15 +118,28 @@ func spawn_noise_ping(world_pos: Vector3, color: Color, label_text: String, dura
 	if label_text == "ХИ-ХИ!":
 		spawn_moth_burst(world_pos)
 	sounds.play_ping(world_pos, label_text)
+	_start_ping(world_pos, color, label_text, duration)
+
+
+func _confirmed_escapes() -> int:
+	if GameState.match_phase == GameState.MatchPhase.ENDGAME:
+		return GameState.escaped_peer_ids.size()
+	if GameState.match_phase == GameState.MatchPhase.FINISHED:
+		return int(GameState.last_match_summary.get("escaped", 0))
+	return 0
+
+
+func _start_ping(world_pos: Vector3, color: Color, label_text: String, duration: float, arrival: bool = false) -> void:
 	var ping := _acquire_effect(active_noise_pings, _idle_pings, MAX_PINGS, _create_ping)
 	ping["root"].global_position = world_pos
 	ping["duration"] = maxf(duration, 0.4)
 	ping["color"] = color
+	ping["arrival"] = arrival
 	ping["stone"] = BazaarLayout.SUNSTONES.any(func(stone: Dictionary) -> bool: return world_pos.is_equal_approx(stone["pos"]))
 	var label: Label3D = ping["label"]
 	label.text = label_text
 	var local_id := 1 if GameState.solo_practice_mode or multiplayer.multiplayer_peer == null else multiplayer.get_unique_id()
-	label.visible = not ping["stone"] and not GameState.is_peer_hunter(local_id) and label_text.length() <= 22
+	label.visible = not arrival and not ping["stone"] and not GameState.is_peer_hunter(local_id) and label_text.length() <= 22
 	_animate_ping(ping, 0.0)
 
 
@@ -314,6 +333,7 @@ func spawn_mist_zone(world_pos: Vector3, radius: float, height: float, duration:
 
 func clear_all() -> void:
 	sounds.reset()
+	_escaped_count = _confirmed_escapes()
 	footprint_cursor = 0
 	footprint_step_parity = 1
 	for slot in footprint_pool:
@@ -475,16 +495,25 @@ func _animate_ping(ping: Dictionary, elapsed: float) -> void:
 	var fade := 1.0 - smoothstep(0.64, 1.0, progress)
 	var color: Color = ping["color"]
 	var stone: bool = ping["stone"]
+	var arrival: bool = ping["arrival"]
+	var label: Label3D = ping["label"]
 	var rings: Array = ping["rings"]
 	for ring_index in rings.size():
 		var ring: MeshInstance3D = rings[ring_index]
-		var phase := fposmod(elapsed * 0.86 - ring_index * 0.22, 1.0)
+		var phase := elapsed * (1.3 if arrival else 0.86) - ring_index * 0.22
+		if phase >= 1.0 and not arrival and label.text != "ХИ-ХИ!":
+			phase = fposmod(phase, 1.0)
+		ring.visible = phase >= 0.0 and phase < 1.0
+		if not ring.visible:
+			continue
 		var radius := lerpf(1.14, 2.68, phase) if stone else lerpf(0.24, 2.1, phase)
 		ring.position.y = (lerpf(0.61, 0.18, phase) if stone else 0.08) + 0.025 * ring_index
+		if arrival:
+			radius = lerpf(2.6, 0.4, smoothstep(0.1, 1.0, phase))
+			ring.position.y += phase * 0.6
 		ring.scale = Vector3(radius, 0.72, radius)
 		var material: StandardMaterial3D = ring.material_override
 		material.albedo_color = Color(color, 0.84 * (1.0 - phase) * fade)
-	var label: Label3D = ping["label"]
 	label.position.y = 1.41 + 0.28 * smoothstep(0.0, 0.42, elapsed)
 	label.modulate = Color(color, fade)
 	label.outline_modulate = Color(0.06, 0.05, 0.08, 0.95 * fade)

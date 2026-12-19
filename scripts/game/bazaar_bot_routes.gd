@@ -29,7 +29,7 @@ func _init(world: Node) -> void:
 		var height := Player.KNIGHT_HEIGHT if knight else Player.GNOME_STAND_HEIGHT
 		var radius := Player.KNIGHT_RADIUS if knight else Player.GNOME_RADIUS
 		surface.agent_height = ceilf(height / surface.cell_height) * surface.cell_height
-		surface.agent_radius = ceilf(radius / surface.cell_size) * surface.cell_size
+		surface.agent_radius = (ceilf(radius / surface.cell_size) + 1.0) * surface.cell_size
 		NavigationServer3D.bake_from_source_geometry_data(surface, geometry)
 		var map := NavigationServer3D.map_create()
 		var region := NavigationServer3D.region_create()
@@ -68,8 +68,17 @@ func distance(origin: Vector3, destination: Vector3, knight: bool = false) -> fl
 		total += route[index - 1].distance_to(route[index])
 	return total + route[-1].distance_to(destination)
 
-func direction(origin: Vector3, destination: Vector3, knight: bool) -> Vector3:
-	var route := path(origin, destination, knight)
+func ahead(route: PackedVector3Array, origin: Vector3, remaining: float) -> Vector3:
+	var point := origin
+	for waypoint in route:
+		var span := point.distance_to(waypoint)
+		if span >= remaining:
+			return point.move_toward(waypoint, remaining)
+		remaining -= span
+		point = waypoint
+	return point
+
+func direction(route: PackedVector3Array, origin: Vector3, destination: Vector3) -> Vector3:
 	for waypoint in route:
 		var offset := (waypoint - origin).slide(Vector3.UP)
 		if offset.length_squared() > 0.25:

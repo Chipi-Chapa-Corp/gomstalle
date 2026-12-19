@@ -59,6 +59,14 @@ func test_both_roles_can_reach_objectives_on_all_three_levels() -> void:
 		var walk := routes.distance(above, cellar, knight)
 		assert_true(is_finite(walk) and walk > 8.0)
 
+func test_runner_looks_into_the_forge_turn_while_climbing_the_last_steps() -> void:
+	_gnome.position = Vector3(20.0, 2.5, -13.3)
+	var progress := PackedFloat32Array([1.0, 0.0, 0.0, 1.0])
+	_controller.step_bots(0.2, [_gnome], {"sunstone_progress": progress})
+	assert_eq(_controller._bot_memory[_gnome.peer_id].goal, BazaarLayout.SUNSTONES[2].pos)
+	assert_lt(_gnome._bot_move_dir.z, -0.75)
+	assert_gt(-sin(_gnome._bot_look_yaw), _gnome._bot_move_dir.x + 0.05)
+
 func test_wall_blocks_a_grab_and_does_not_refresh_last_sighting() -> void:
 	_knight.position = Vector3(-21.0, 0.0, -3.0)
 	_gnome.position = Vector3(-21.0, 0.0, -5.0)

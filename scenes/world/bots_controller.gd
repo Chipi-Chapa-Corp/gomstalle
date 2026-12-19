@@ -263,14 +263,7 @@ func _escape_point(origin: Vector3, danger: Vector3) -> Vector3:
 		var route := _routes.path(origin, aim, false)
 		if route.size() < 2:
 			continue
-		var remaining := 8.0
-		var endpoint := origin
-		for waypoint in route:
-			var next := endpoint.move_toward(waypoint, remaining)
-			remaining -= endpoint.distance_to(next)
-			endpoint = next
-			if remaining < 0.01:
-				break
+		var endpoint := _routes.ahead(route, origin, 8.0)
 		var heading := (route[1] - origin).normalized()
 		var score := endpoint.distance_to(danger) + heading.dot(away) * 4.0
 		if score > best:
@@ -373,9 +366,13 @@ func _clear_sight(observer: Player, target: Player) -> bool:
 func _steer(bot: Player, memory: Memory, action: StringName, goal: Vector3, flags: int = 0, stop_distance: float = 0.0) -> void:
 	var position := bot.global_position
 	var direction := Vector3.ZERO
+	var focus := goal
 	var jump := false
 	if position.distance_to(goal) > stop_distance:
-		direction = _routes.direction(position, goal, bot.is_hunter)
+		var route := _routes.path(position, goal, bot.is_hunter)
+		direction = _routes.direction(route, position, goal)
+		if route.size() > 1 and action != &"hunt":
+			focus = _routes.ahead(route, position, 2.2)
 	if direction.is_zero_approx() or action != memory.action or bot.stun_remaining > 0.0 or (position - memory.anchor).slide(Vector3.UP).length_squared() > 0.25:
 		memory.anchor = position
 		memory.blocked_since = _time
@@ -391,7 +388,7 @@ func _steer(bot: Player, memory: Memory, action: StringName, goal: Vector3, flag
 				memory.patrol_index += 1
 	memory.action = action
 	memory.goal = goal
-	var facing := (goal - position).slide(Vector3.UP) if action == &"hunt" or direction.is_zero_approx() else direction
+	var facing := (focus - position).slide(Vector3.UP)
 	var yaw := atan2(-facing.x, -facing.z) if not facing.is_zero_approx() else bot.body_yaw
 	bot.set_bot_inputs(
 		direction, yaw,

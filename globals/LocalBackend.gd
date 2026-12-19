@@ -34,6 +34,8 @@ func create_lobby() -> void:
 	leave_lobby()
 
 	_peer = ENetMultiplayerPeer.new()
+	if OS.get_environment("GOMSTALLE_LOCAL_LOOPBACK") == "1":
+		_peer.set_bind_ip(DEFAULT_HOST)
 	var error := _peer.create_server(_server_port(), MAX_MEMBERS)
 	if error != OK:
 		_peer.close()

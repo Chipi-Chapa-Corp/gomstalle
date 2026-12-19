@@ -100,7 +100,7 @@ func spawn_bots_for_match(human_peer_ids: Array[int]) -> Array[int]:
 		var spawn_pos: Vector3
 		var bot_display_name: String
 		var archetype := GameState.KnightArchetype.ROYAL_KNIGHT
-		var hat_index := gnome_bot_cursor % 6
+		var hat_index := gnome_bot_cursor % GnomeRig.HAT_STYLES.size()
 
 		if bot_is_hunter:
 			if not GameState.hunter_peer_ids.has(bot_peer_id):
@@ -131,8 +131,7 @@ func spawn_bots_for_match(human_peer_ids: Array[int]) -> Array[int]:
 func clear_bots() -> void:
 	for bot_peer_id in _bot_peer_ids:
 		_spawned_peer_ids.erase(bot_peer_id)
-		GameState.hunter_peer_ids.erase(bot_peer_id)
-		GameState.start_positions.erase(bot_peer_id)
+		GameState.remove_peer(bot_peer_id)
 		var bot_node: Node = world.player_container.get_node_or_null(str(bot_peer_id))
 		if bot_node != null:
 			bot_node.queue_free()
@@ -141,14 +140,13 @@ func clear_bots() -> void:
 	_bot_names.clear()
 
 func reset_human_players_for_lobby() -> void:
-	if not is_world_authority():
-		return
-	var slot_index := 0
+	var humans: Array[Node3D] = []
 	for child in world.player_container.get_children():
-		if not child.has_method("teleport_to") or bool(child.is_bot):
-			continue
-		child.teleport_to(_lobby_position_for(slot_index))
-		slot_index += 1
+		if not child.is_bot and not child.is_queued_for_deletion():
+			humans.append(child)
+	humans.sort_custom(func(first: Node3D, second: Node3D) -> bool: return first.peer_id < second.peer_id)
+	for slot_index in humans.size():
+		humans[slot_index].teleport_to(_lobby_position_for(slot_index), 0)
 
 func is_bot_peer(peer_id: int) -> bool:
 	return _bot_peer_ids.has(peer_id)

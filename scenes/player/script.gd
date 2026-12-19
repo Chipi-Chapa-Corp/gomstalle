@@ -125,6 +125,7 @@ var afk_still_timer: float = 0.0
 var soft_landing_cooldown: float = 0.0
 var is_crouched: bool = false
 var is_interacting: bool = false
+var consumed_jump := false
 var first_person_mode: bool = true
 var speed_boost_multiplier: float = SOFT_LANDING_BOOST_MULT
 var slow_remaining: float = 0.0
@@ -162,7 +163,6 @@ var _wriggle_phase: float = 0.0
 var _built_rig_hunter: bool = false
 var _built_rig_hat: int = -1
 var _has_built_rig: bool = false
-var _prev_human_interact: bool = false
 
 var _bot_move_dir: Vector3 = Vector3.ZERO
 var _bot_look_yaw: float = 0.0
@@ -184,6 +184,8 @@ var _last_synced_speed: float = 0.0
 var _last_synced_crouch: bool = false
 var _last_synced_action: StringName = &"idle"
 var _has_pending_settle: bool = false
+var teleport_revision := 0
+var _last_motion_frame := -1
 
 var _remote_target_position: Vector3 = Vector3.ZERO
 var _remote_target_yaw: float = 0.0
@@ -210,7 +212,7 @@ func _on_before_spawn(data: Dictionary) -> void:
 	elif not is_bot and peer_id == _local_peer_id():
 		gnome_hat_index = GameState.local_gnome_hat
 	else:
-		gnome_hat_index = absi(peer_id) % 6
+		gnome_hat_index = absi(peer_id) % GnomeRigScript.HAT_STYLES.size()
 	set_multiplayer_authority(1 if is_bot else peer_id)
 	if data.has("position"):
 		position = data["position"]
@@ -334,6 +336,8 @@ func set_bot_inputs(
 
 func set_actor_state(new_state: StringName) -> void:
 	actor_state = new_state
+	if actor_state != &"free":
+		is_interacting = false
 	if actor_state == &"carried":
 		collider.disabled = true
 		velocity = Vector3.ZERO
@@ -381,6 +385,7 @@ func set_first_person_mode(enabled: bool) -> void:
 func apply_stun(duration: float) -> void:
 	if actor_state == &"spirit":
 		return
+	is_interacting = false
 	stun_remaining = maxf(stun_remaining, duration)
 	_lunge_timer = 0.0
 	_dash_timer = 0.0
@@ -414,7 +419,12 @@ func get_aim_direction() -> Vector3:
 	var aim_basis := Basis.from_euler(Vector3(camera_pitch, camera_yaw, 0.0), EULER_ORDER_YXZ)
 	return (-aim_basis.z).normalized()
 
-func teleport_to(target_position: Vector3) -> void:
+func teleport_to(target_position: Vector3, revision: int = -1) -> void:
+	if revision >= 0:
+		teleport_revision = revision
+	elif multiplayer.is_server():
+		teleport_revision += 1
+	is_interacting = false
 	global_position = target_position
 	velocity = Vector3.ZERO
 	_airborne_peak_y = global_position.y
@@ -444,11 +454,16 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if is_multiplayer_authority():
 		return
+	if multiplayer.is_server():
+		_tick_timers(delta)
 	var blend_weight := 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta)
-	if position.distance_squared_to(_remote_target_position) > REMOTE_SNAP_DISTANCE_SQ:
-		position = _remote_target_position
-	else:
-		position = position.lerp(_remote_target_position, blend_weight)
+	if actor_state == &"free" or actor_state == &"spirit":
+		var previous_position := position
+		if position.distance_squared_to(_remote_target_position) > REMOTE_SNAP_DISTANCE_SQ:
+			position = _remote_target_position
+		else:
+			position = position.lerp(_remote_target_position, blend_weight)
+		velocity = (position - previous_position) / delta
 	body_yaw = lerp_angle(body_yaw, _remote_target_yaw, blend_weight)
 	visual_root.rotation.y = body_yaw
 	_remote_current_speed = lerpf(_remote_current_speed, _remote_target_speed, blend_weight)
@@ -468,6 +483,7 @@ func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
 
 	var can_act := not GameState.is_paused and GameState.match_phase != GameState.MatchPhase.FINISHED
+	var was_interacting := is_interacting
 	if actor_state == &"carried":
 		velocity = Vector3.ZERO
 		is_interacting = false
@@ -483,6 +499,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		_process_free_movement_and_actions(delta, can_act)
 
+	consumed_jump = consumed_jump and Input.is_action_pressed("jump")
+	if was_interacting and not is_interacting and not multiplayer.is_server():
+		_request_action.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, teleport_revision, &"release", camera_yaw)
 	_apply_collider_shape(false, delta)
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
@@ -517,7 +536,7 @@ func _process_free_movement_and_actions(delta: float, can_act: bool) -> void:
 			wish_dir = wish_dir.normalized()
 		want_sprint = Input.is_action_pressed("run")
 		want_crouch = Input.is_action_pressed("crouch")
-		want_jump = Input.is_action_just_pressed("jump")
+		want_jump = not consumed_jump and Input.is_action_just_pressed("jump")
 
 	if stun_remaining > 0.0 or not can_act:
 		wish_dir = Vector3.ZERO
@@ -600,7 +619,11 @@ func _handle_carried_actions() -> void:
 	if is_hunter:
 		return
 	var want_wriggle := _bot_power if is_bot else Input.is_action_just_pressed("skill_1")
-	if want_wriggle and ability_cooldown <= 0.0:
+	if want_wriggle:
+		_try_wriggle()
+
+func _try_wriggle() -> void:
+	if ability_cooldown <= 0.0:
 		ability_cooldown = GNOME_WRIGGLE_COOLDOWN
 		_set_action_anim(&"wriggle", 0.35)
 		action_requested.emit(peer_id, &"wriggle", {
@@ -640,8 +663,7 @@ func _handle_free_actions(delta: float, wish_dir: Vector3) -> void:
 		want_power = Input.is_action_just_pressed("skill_1")
 		want_snare = Input.is_action_just_pressed("emote")
 		interact_held = Input.is_physical_key_pressed(KEY_E)
-		interact_trigger = interact_held and not _prev_human_interact
-		_prev_human_interact = interact_held
+		interact_trigger = interact_held and not is_interacting
 
 	if _bot_interact_pulse_timer > 0.0:
 		_bot_interact_pulse_timer = maxf(_bot_interact_pulse_timer - delta, 0.0)
@@ -651,6 +673,30 @@ func _handle_free_actions(delta: float, wish_dir: Vector3) -> void:
 	if stun_remaining > 0.0:
 		return
 
+	_apply_free_actions(wish_dir, want_primary, want_secondary, want_power, want_snare, interact_trigger)
+
+@rpc("authority", "call_remote", "reliable")
+func _request_action(round_id: int, revision: int, action_name: StringName, facing_yaw: float) -> void:
+	if not multiplayer.is_server() or round_id != GameState.match_id or revision != teleport_revision or not is_finite(facing_yaw):
+		return
+	if GameState.match_phase not in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]:
+		return
+	if action_name == &"release":
+		is_interacting = false
+		return
+	if actor_state == &"carried" and action_name == &"wriggle":
+		_try_wriggle()
+		return
+	if actor_state != &"free" or stun_remaining > 0.0:
+		return
+	camera_yaw = facing_yaw
+	var interact_trigger := action_name == &"interact" and not is_interacting
+	if interact_trigger:
+		is_interacting = true
+	var want_power := action_name == (&"knight_power" if is_hunter else &"dash")
+	_apply_free_actions(Vector3.ZERO, action_name == &"attack", action_name == &"use_gadget", want_power, action_name == &"plant_snare", interact_trigger)
+
+func _apply_free_actions(wish_dir: Vector3, want_primary: bool, want_secondary: bool, want_power: bool, want_snare: bool, interact_trigger: bool) -> void:
 	var aim_origin := get_aim_origin()
 	var aim_direction := get_aim_direction()
 	var flat_forward := Vector3(-sin(camera_yaw), 0.0, -cos(camera_yaw)).normalized()
@@ -1111,13 +1157,25 @@ func _sync_kinematics_if_needed(delta: float, horizontal_speed: float, resolved_
 		_last_synced_crouch = is_crouched
 		_last_synced_action = resolved_action
 		_has_pending_settle = true
-		_receive_kinematics.rpc(position, body_yaw, horizontal_speed, is_crouched, resolved_action)
+		_receive_kinematics.rpc(GameState.match_id, teleport_revision, Engine.get_physics_frames(), position, body_yaw, horizontal_speed, is_crouched, resolved_action)
 	elif _has_pending_settle:
 		_has_pending_settle = false
-		_receive_kinematics_settled.rpc(position, body_yaw, horizontal_speed, is_crouched, resolved_action)
+		_receive_kinematics_settled.rpc(GameState.match_id, teleport_revision, Engine.get_physics_frames(), position, body_yaw, horizontal_speed, is_crouched, resolved_action)
+
+func _accept_motion(round_id: int, revision: int, frame: int, target_position: Vector3, target_yaw: float, target_speed: float) -> bool:
+	if round_id != GameState.match_id or revision != teleport_revision or frame <= _last_motion_frame:
+		return false
+	if actor_state != &"free" and actor_state != &"spirit":
+		return false
+	if not target_position.is_finite() or not is_finite(target_yaw) or not is_finite(target_speed):
+		return false
+	_last_motion_frame = frame
+	return true
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_kinematics(target_position: Vector3, target_yaw: float, target_speed: float, target_crouch: bool, target_action: StringName) -> void:
+func _receive_kinematics(round_id: int, revision: int, frame: int, target_position: Vector3, target_yaw: float, target_speed: float, target_crouch: bool, target_action: StringName) -> void:
+	if not _accept_motion(round_id, revision, frame, target_position, target_yaw, target_speed):
+		return
 	_remote_target_position = target_position
 	_remote_target_yaw = target_yaw
 	_remote_target_speed = target_speed
@@ -1125,7 +1183,9 @@ func _receive_kinematics(target_position: Vector3, target_yaw: float, target_spe
 	_remote_target_action = target_action
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_kinematics_settled(target_position: Vector3, target_yaw: float, target_speed: float, target_crouch: bool, target_action: StringName) -> void:
+func _receive_kinematics_settled(round_id: int, revision: int, frame: int, target_position: Vector3, target_yaw: float, target_speed: float, target_crouch: bool, target_action: StringName) -> void:
+	if not _accept_motion(round_id, revision, frame, target_position, target_yaw, target_speed):
+		return
 	_remote_target_position = target_position
 	_remote_target_yaw = target_yaw
 	_remote_target_speed = target_speed
@@ -1137,27 +1197,12 @@ func _on_match_phase_changed(phase: GameState.MatchPhase) -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 func _on_game_state_changed(state: GameState.State) -> void:
-	if state != GameState.State.STARTED:
-		set_actor_state(&"free")
-		capture_count = 0
-		carried_victim_id = -1
-		held_relic = false
-		held_gadget = &""
-		mushroom_count = 0
-		stamina = MAX_STAMINA
-		stun_remaining = 0.0
-		stoop_remaining = 0.0
-		velocity = Vector3.ZERO
-		if _is_local_human() and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-		return
-	var hunter_flag := GameState.is_peer_hunter(peer_id)
-	var resolved_perks := GameState.get_peer_perks(peer_id, hunter_flag)
-	var resolved_archetype := int(GameState.peer_archetypes.get(peer_id, GameState.local_knight_archetype if _is_local_human() else knight_archetype))
-	var resolved_hat := int(GameState.peer_hats.get(peer_id, GameState.local_gnome_hat if _is_local_human() else gnome_hat_index))
+	is_interacting = false
+	consumed_jump = false
+	is_crouched = false
 	set_actor_state(&"free")
 	capture_count = 0
-	carried_victim_id = -1
+	set_carrying_victim(-1)
 	held_relic = false
 	held_gadget = &""
 	mushroom_count = 0
@@ -1169,11 +1214,35 @@ func _on_game_state_changed(state: GameState.State) -> void:
 	attack_cooldown = 0.0
 	silent_sprint_timer = 0.0
 	speed_boost_timer = 0.0
+	speed_boost_multiplier = SOFT_LANDING_BOOST_MULT
+	slow_remaining = 0.0
+	slow_multiplier = 1.0
 	afk_still_timer = 0.0
 	soft_landing_cooldown = 0.0
+	_gadget_cooldown = 0.0
+	_sprint_exhausted = false
+	_step_distance_accum = 0.0
+	_lunge_timer = 0.0
+	_dash_timer = 0.0
+	_charge_timer = 0.0
+	_action_anim_timer = 0.0
+	_remote_target_crouch = false
+	_remote_target_action = &"idle"
+	_remote_target_speed = 0.0
+	_remote_current_speed = 0.0
+	velocity = Vector3.ZERO
+	if state != GameState.State.STARTED:
+		_sync_gnome_held_visual()
+		if _is_local_human() and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		return
+	var hunter_flag := GameState.is_peer_hunter(peer_id)
+	var resolved_perks := GameState.get_peer_perks(peer_id, hunter_flag)
+	var resolved_archetype := int(GameState.peer_archetypes.get(peer_id, GameState.local_knight_archetype if _is_local_human() else knight_archetype))
+	var resolved_hat := int(GameState.peer_hats.get(peer_id, GameState.local_gnome_hat if _is_local_human() else gnome_hat_index))
 	apply_role_and_perks(hunter_flag, resolved_perks, resolved_archetype, resolved_hat)
 	var spawn_position: Vector3 = GameState.start_positions.get(peer_id, global_position)
-	teleport_to(spawn_position)
+	teleport_to(spawn_position, 0)
 	if _is_local_human() and _should_capture_mouse() and DisplayServer.get_name() != "headless":
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 

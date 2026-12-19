@@ -1,0 +1,166 @@
+extends GutTest
+
+const PlayerScene := preload("res://scenes/player/scene.tscn")
+const WorldScript := preload("res://scenes/world/script.gd")
+
+var _world: Node3D
+var _previous: Dictionary = {}
+
+func before_each() -> void:
+	for field in [
+		"solo_practice_mode", "game_state", "match_phase", "match_id", "phase_timer",
+		"sunstone_progress", "burrow_open", "escaped_peer_ids", "captured_counts",
+		"hunter_peer_id", "hunter_peer_ids", "local_role_preference", "peer_roles",
+		"fill_with_bots", "match_winner", "last_match_summary", "is_paused",
+	]:
+		_previous[field] = GameState.get(field)
+	GameState.solo_practice_mode = true
+	GameState.game_state = GameState.State.STARTED
+	GameState.match_phase = GameState.MatchPhase.RITUAL
+	GameState.phase_timer = GameState.NIGHT_DURATION
+	GameState.sunstone_progress = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	GameState.burrow_open = false
+	GameState.escaped_peer_ids = []
+	GameState.captured_counts = {}
+	GameState.hunter_peer_ids = []
+	GameState.hunter_peer_id = 0
+	GameState.peer_roles = {}
+	_world = autofree(WorldScript.new())
+	_world.player_container = add_child_autofree(Node3D.new())
+	_world.player_list_utils = autofree(WorldPlayerListUtils.new(_world))
+
+func after_each() -> void:
+	for field in _previous:
+		GameState.set(field, _previous[field])
+
+func _player(peer_id: int, knight: bool = false) -> CharacterBody3D:
+	var actor := PlayerScene.instantiate() as CharacterBody3D
+	actor.name = str(peer_id)
+	actor._on_before_spawn({"peer_id": peer_id, "is_hunter": knight, "position": BazaarLayout.SUNSTONES[0].pos})
+	_world.player_container.add_child(actor)
+	actor.action_requested.connect(_world._on_player_action_requested)
+	return actor
+
+func test_guest_hold_charges_and_release_stops_without_motion() -> void:
+	var guest := _player(22)
+	guest._request_action(GameState.match_id, 0, &"interact", 0.0)
+	_world._step_sunstones_and_skill_checks(1.0, [guest])
+	assert_almost_eq(GameState.sunstone_progress[0], 0.05, 0.0001)
+	guest._request_action(GameState.match_id, 0, &"release", 0.0)
+	_world._step_sunstones_and_skill_checks(1.0, [guest])
+	assert_almost_eq(GameState.sunstone_progress[0], 0.05, 0.0001)
+	guest._request_action(GameState.match_id - 1, 0, &"interact", 0.0)
+	assert_false(guest.is_interacting)
+	guest.apply_stun(1.0)
+	guest._request_action(GameState.match_id, 0, &"interact", 0.0)
+	assert_false(guest.is_interacting)
+	guest._tick_timers(1.0)
+	guest.set_actor_state(&"caged")
+	guest._request_action(GameState.match_id, 0, &"interact", 0.0)
+	assert_false(guest.is_interacting)
+
+func test_guest_uses_only_equipped_gadget_in_an_active_round() -> void:
+	var guest := _player(22)
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0)
+	assert_eq(GameState.sunstone_progress[0], 0.0)
+	guest.set_held_gadget(&"catalyst")
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0)
+	assert_almost_eq(GameState.sunstone_progress[0], 0.35, 0.0001)
+	assert_eq(guest.held_gadget, &"")
+	guest._tick_timers(1.0)
+	guest.set_held_gadget(&"catalyst")
+	GameState.match_phase = GameState.MatchPhase.FINISHED
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0)
+	assert_almost_eq(GameState.sunstone_progress[0], 0.35, 0.0001)
+	assert_eq(guest.held_gadget, &"catalyst")
+
+func test_stale_movement_cannot_undo_relocation_or_overtake_a_settle() -> void:
+	var guest := _player(22)
+	guest.teleport_to(BazaarLayout.PEN_POS)
+	guest._receive_kinematics(GameState.match_id, 0, 6, Vector3.ZERO, 0.0, 0.0, false, &"idle")
+	guest._receive_kinematics_settled(GameState.match_id - 1, 1, 7, Vector3.ZERO, 0.0, 0.0, false, &"idle")
+	assert_eq(guest._remote_target_position, BazaarLayout.PEN_POS)
+	var destination := BazaarLayout.PEN_POS + Vector3.RIGHT
+	guest._receive_kinematics_settled(GameState.match_id, 1, 10, destination, 0.0, 0.0, false, &"idle")
+	guest._receive_kinematics(GameState.match_id, 1, 9, Vector3.ZERO, 0.0, 0.0, false, &"run")
+	assert_eq(guest._remote_target_position, destination)
+	guest.set_actor_state(&"carried")
+	guest._receive_kinematics(GameState.match_id, 1, 11, Vector3.ZERO, 0.0, 0.0, false, &"run")
+	guest._process(0.1)
+	assert_eq(guest.global_position, BazaarLayout.PEN_POS)
+
+func test_snapshot_applies_teleport_once_and_preserves_endgame_clock() -> void:
+	var actor := _player(1)
+	actor.teleport_to(BazaarLayout.PEN_POS)
+	GameState.set_match_phase(GameState.MatchPhase.ENDGAME)
+	GameState.phase_timer = 34.0
+	var snapshot: Dictionary = _world._build_match_snapshot()
+	GameState.match_phase = GameState.MatchPhase.RITUAL
+	GameState.burrow_open = false
+	actor.teleport_to(Vector3.ZERO, 0)
+	_world._rpc_apply_match_snapshot(snapshot)
+	assert_eq(GameState.phase_timer, 34.0)
+	assert_true(GameState.burrow_open)
+	assert_eq(actor.position, BazaarLayout.PEN_POS)
+	actor.position += Vector3.RIGHT
+	_world._rpc_apply_match_snapshot(snapshot)
+	assert_eq(actor.position, BazaarLayout.PEN_POS + Vector3.RIGHT)
+	GameState.match_id += 1
+	GameState.phase_timer = GameState.NIGHT_DURATION
+	_world._rpc_apply_match_snapshot(snapshot)
+	assert_eq(GameState.phase_timer, GameState.NIGHT_DURATION)
+
+func test_wriggle_cooldown_and_drop_use_the_carrier_position() -> void:
+	var knight := _player(33, true)
+	var guest := _player(22)
+	guest.set_actor_state(&"carried")
+	knight.set_carrying_victim(22)
+	knight.teleport_to(Vector3(4, 0, 8))
+	_world._step_carried_gnomes([knight, guest])
+	assert_lt(guest.position.distance_to(knight.position), 1.5)
+	for attempt in 7:
+		guest._request_action(GameState.match_id, 0, &"wriggle", 0.0)
+		guest._request_action(GameState.match_id, 0, &"wriggle", 0.0)
+		if attempt < 6:
+			assert_eq(guest.actor_state, &"carried")
+		guest._tick_timers(guest.GNOME_WRIGGLE_COOLDOWN)
+	assert_eq(guest.actor_state, &"free")
+	assert_eq(knight.carried_victim_id, -1)
+	assert_gt(knight.stun_remaining, 0.0)
+	assert_almost_eq(guest.position.distance_to(knight.position), 1.1, 0.001)
+	assert_true(_world._wriggle_progress.is_empty())
+
+func test_completing_a_stone_cancels_the_rune_and_spares_other_relics() -> void:
+	var first := _player(21)
+	var second := _player(22)
+	for actor in [first, second]:
+		actor.is_interacting = true
+		actor.set_held_relic(true)
+	GameState.sunstone_progress[0] = 0.65
+	_world._tick_skill_check_for_charger(first, 0, 5.0)
+	assert_true(_world._active_skill_checks.has(first.peer_id))
+	_world._step_sunstones_and_skill_checks(1.2, [first, second])
+	assert_eq(GameState.sunstone_progress[0], 1.0)
+	assert_true(_world._active_skill_checks.is_empty())
+	assert_false(first.held_relic)
+	assert_true(second.held_relic)
+
+func test_bot_slots_respect_gnome_preferences_without_losing_hunter_quota() -> void:
+	GameState.local_role_preference = "gnome"
+	GameState.peer_roles = {22: "gnome", 33: "gnome"}
+	GameState.fill_with_bots = true
+	assert_true(GameState._pick_hunters([1, 22], 2).is_empty())
+	GameState.fill_with_bots = false
+	assert_eq(GameState._pick_hunters([1, 22, 33], 2).size(), 2)
+	GameState.peer_roles[22] = "knight"
+	assert_eq(GameState._pick_hunters([1, 22, 33], 1), [22])
+
+func test_first_escape_still_wins_if_the_escaped_player_leaves() -> void:
+	var captive := _player(22)
+	captive.set_actor_state(&"caged")
+	GameState.set_match_phase(GameState.MatchPhase.ENDGAME)
+	GameState.escaped_peer_ids = [33]
+	GameState.phase_timer = 0.0
+	_world._check_phase_and_win_conditions([captive])
+	assert_eq(GameState.match_winner, "gnomes")
+	assert_eq(GameState.last_match_summary.escaped, 1)

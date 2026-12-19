@@ -58,6 +58,8 @@ var _bag_rescue_progress: Dictionary = {}
 var _wriggle_progress: Dictionary = {}
 var _skill_check_cooldowns: Dictionary = {}
 var _active_skill_checks: Dictionary = {}
+var _skill_check_serial := 0
+var _last_attempted_check := 0
 var _active_reveals: Array[Dictionary] = []
 var _active_noise_pings: Array[Dictionary] = []
 var _delayed_pings: Array[Dictionary] = []
@@ -135,8 +137,14 @@ func _exit_tree() -> void:
 func _on_start_pressed() -> void:
 	if not player_list_utils.is_world_authority():
 		return
+	for peer_id in NetworkManager.get_connected_peer_ids():
+		if _find_player(peer_id) == null:
+			match_hud.push_toast("Дождитесь загрузки всех игроков.", COLOR_GOLD)
+			return
 	var result := GameState.start_game()
-	if result != OK:
+	if result == ERR_UNAVAILABLE:
+		match_hud.push_toast("Дождитесь второго игрока или включите ботов.", COLOR_GOLD)
+	elif result != OK:
 		push_error("Failed to start match: %s" % error_string(result))
 
 func _on_quit_pressed() -> void:
@@ -147,7 +155,6 @@ func _on_replay_pressed() -> void:
 	if not player_list_utils.is_world_authority():
 		return
 	_set_pause_menu_open(false)
-	match_hud.hide_results()
 	_on_start_pressed()
 
 func _on_return_to_lobby_pressed() -> void:
@@ -189,14 +196,26 @@ func handle_player_disconnected(disconnected_peer_id: int) -> void:
 	_skill_check_cooldowns.erase(disconnected_peer_id)
 	_active_skill_checks.erase(disconnected_peer_id)
 	_bloodhound_timers.erase(disconnected_peer_id)
+	var has_gnomes := false
+	var has_knights := false
 	for actor in _get_all_players():
+		if actor.peer_id == disconnected_peer_id:
+			continue
+		if actor.is_hunter:
+			has_knights = true
+		else:
+			has_gnomes = true
 		if int(actor.carried_victim_id) == disconnected_peer_id:
 			actor.set_carrying_victim(-1, 0.0)
 	var leaver := _find_player(disconnected_peer_id)
-	if leaver != null and int(leaver.carried_victim_id) != -1:
-		var victim := _find_player(int(leaver.carried_victim_id))
-		if victim != null:
-			victim.set_actor_state(&"free")
+	if leaver != null:
+		if int(leaver.carried_victim_id) != -1:
+			_release_carried_gnome(leaver, null)
+		_return_held_relic(leaver)
+	if GameState.match_phase in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]:
+		if (not has_gnomes or not has_knights) and GameState.escaped_peer_ids.is_empty():
+			GameState.return_to_lobby()
+			_broadcast_toast("Соперник вышел. Охота прервана.", COLOR_GOLD)
 
 func sync_world_state_to_peer(target_peer_id: int) -> void:
 	if not _is_online_authority():
@@ -217,6 +236,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("jump") and not GameState.is_paused:
 		var local_id := _local_peer_id()
 		if _active_skill_checks.has(local_id):
+			_find_player(local_id).consumed_jump = true
 			_resolve_skill_check_attempt(local_id)
 			get_viewport().set_input_as_handled()
 
@@ -329,6 +349,10 @@ func _step_local_visuals(delta: float) -> void:
 
 	if not player_list_utils.is_world_authority():
 		_tick_ephemeral_lists(delta)
+		_step_carried_gnomes(_get_all_players())
+		var check: Dictionary = _active_skill_checks.get(_local_peer_id(), {})
+		if not check.is_empty():
+			check["cursor"] = minf(1.0, float(check["cursor"]) + SKILL_CHECK_SPEED * delta)
 
 func _on_player_node_entered(node: Node) -> void:
 	if not node.has_signal("action_requested"):
@@ -349,7 +373,7 @@ func _on_game_state_changed(state: GameState.State) -> void:
 		if side_npcs_controller != null:
 			side_npcs_controller.stop_match_clock()
 		_reset_match_runtime_state()
-		if state == GameState.State.LOBBY and player_list_utils.is_world_authority():
+		if state == GameState.State.LOBBY:
 			player_list_utils.clear_bots()
 			player_list_utils.reset_human_players_for_lobby()
 		if match_hud != null:
@@ -391,6 +415,9 @@ func _on_match_phase_changed(phase: GameState.MatchPhase) -> void:
 
 func _on_match_finished(gnomes_won: bool, summary: Dictionary) -> void:
 	GameState.set_local_paused(false)
+	_active_skill_checks.clear()
+	if _is_online_authority():
+		_rpc_apply_final_snapshot.rpc(_build_match_snapshot())
 	if side_npcs_controller != null:
 		side_npcs_controller.stop_match_clock()
 	if match_hud == null:
@@ -408,6 +435,9 @@ func _on_loadouts_changed() -> void:
 	_sync_local_loadout_hud()
 
 func _reset_match_runtime_state() -> void:
+	_snapshot_accumulator = 0.0
+	_skill_check_serial = 0
+	_last_attempted_check = 0
 	_sunstone_spark_timers = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	_pen_unlock_progress = 0.0
 	_pen_remote_ping_cd = 0.0
@@ -510,16 +540,20 @@ func _step_delayed_pings(delta: float) -> void:
 		index -= 1
 
 func _step_carried_gnomes(players: Array) -> void:
+	var authoritative := player_list_utils.is_world_authority()
 	for actor in players:
 		if not actor.is_hunter or int(actor.carried_victim_id) == -1:
 			continue
 		var victim := _find_player(int(actor.carried_victim_id))
 		if victim == null or victim.actor_state != &"carried":
-			actor.set_carrying_victim(-1, 0.0)
+			if authoritative:
+				actor.set_carrying_victim(-1, 0.0)
 			continue
 		var forward := Vector3(-sin(actor.body_yaw), 0.0, -cos(actor.body_yaw))
 		victim.global_position = actor.global_position + Vector3(0.0, 1.32, 0.0) - forward * 0.62
 		victim.velocity = Vector3.ZERO
+		if not authoritative:
+			continue
 		if bool(victim.gnome_mods.get("wriggle_aura", false)):
 			_add_or_refresh_reveal("gnome", int(actor.peer_id), 0.35, COLOR_KNIGHT, "НЕСЁТ ГНОМА")
 		if actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
@@ -541,14 +575,16 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 				continue
 			if actor.global_position.distance_to(stone_pos) <= SUNSTONE_INTERACT_RADIUS:
 				chargers.append(actor)
-				active_chargers[int(actor.peer_id)] = stone_index
 
 		if not chargers.is_empty():
 			if _sunstone_spark_timers[stone_index] > 0.0:
 				_sunstone_spark_timers[stone_index] = 0.0
 				_emit_noise_ping(stone_pos, COLOR_KNIGHT, "ИСКРЫ КАМНЯ!", 4.2)
 
+			var previous_progress := current_progress
 			for charger in chargers:
+				if current_progress >= 1.0:
+					break
 				if charger.held_relic:
 					charger.set_held_relic(false)
 					current_progress = minf(1.0, current_progress + RELIC_DEPOSIT_BONUS)
@@ -562,7 +598,6 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 			var coop_mult := 1.0 + 0.65 * float(chargers.size() - 1)
 			var buff_mult := 1.4 if _gnome_buff_timer > 0.0 else 1.0
 			var step_amount := (delta / SUNSTONE_CHARGE_DURATION) * coop_mult * buff_mult
-			var previous_progress := current_progress
 			current_progress = minf(1.0, current_progress + step_amount)
 			GameState.sunstone_progress[stone_index] = current_progress
 
@@ -572,7 +607,8 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 				_broadcast_toast("%s пробуждён! (%d/%d)" % [stone_name, GameState.lit_sunstone_count(), GameState.SUNSTONES_REQUIRED], COLOR_GOLD)
 
 			for charger in chargers:
-				if not charger.is_bot:
+				if not charger.is_bot and current_progress < 1.0:
+					active_chargers[int(charger.peer_id)] = stone_index
 					_tick_skill_check_for_charger(charger, stone_index, delta)
 
 		if bazaar_map != null:
@@ -599,7 +635,9 @@ func _tick_skill_check_for_charger(charger: Node3D, stone_index: int, delta: flo
 		var zone_width := minf(0.32, SKILL_CHECK_BASE_ZONE * zone_mult)
 		var zone_start := randf_range(0.32, 0.72 - zone_width)
 		var zone_end := zone_start + zone_width
+		_skill_check_serial += 1
 		_active_skill_checks[actor_id] = {
+			"id": _skill_check_serial,
 			"stone_index": stone_index,
 			"cursor": 0.0,
 			"zone_start": zone_start,
@@ -612,13 +650,15 @@ func _tick_skill_check_for_charger(charger: Node3D, stone_index: int, delta: flo
 		_skill_check_cooldowns[actor_id] = next_cd
 
 func _resolve_skill_check_attempt(actor_peer_id: int) -> void:
-	if not player_list_utils.is_world_authority():
-		_rpc_request_skill_check.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER)
-		return
 	if not _active_skill_checks.has(actor_peer_id):
 		return
-	var charger := _find_player(actor_peer_id)
 	var check: Dictionary = _active_skill_checks[actor_peer_id]
+	if not player_list_utils.is_world_authority():
+		_last_attempted_check = int(check["id"])
+		_active_skill_checks.erase(actor_peer_id)
+		_rpc_request_skill_check.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, _last_attempted_check)
+		return
+	var charger := _find_player(actor_peer_id)
 	var stone_index := int(check["stone_index"])
 	var cursor := float(check["cursor"])
 	var zone_start := float(check["zone_start"])
@@ -628,7 +668,9 @@ func _resolve_skill_check_attempt(actor_peer_id: int) -> void:
 	_active_skill_checks.erase(actor_peer_id)
 	_skill_check_cooldowns[actor_peer_id] = SKILL_CHECK_INTERVAL
 
-	if charger == null:
+	if charger == null or charger.actor_state != &"free" or not charger.is_interacting:
+		return
+	if GameState.sunstone_progress[stone_index] >= 1.0 or charger.global_position.distance_to(BazaarLayout.SUNSTONES[stone_index]["pos"]) > SUNSTONE_INTERACT_RADIUS:
 		return
 	if cursor >= great_start and cursor <= great_end:
 		var bonus := float(charger.gnome_mods.get("skill_check_great_bonus", 0.03))
@@ -757,9 +799,6 @@ func _check_curtain_brush(actor: Node3D) -> void:
 	var flat_speed := Vector2(actor.velocity.x, actor.velocity.z).length()
 	if flat_speed < 0.8:
 		return
-	var touch_key := str(actor.peer_id)
-	if _curtain_touch_cooldowns.has(touch_key):
-		return
 	for stall_def in BazaarLayout.CURTAIN_STALLS:
 		var stall_pos: Vector3 = stall_def["pos"]
 		var stall_size: Vector3 = stall_def["size"]
@@ -767,6 +806,9 @@ func _check_curtain_brush(actor: Node3D) -> void:
 			continue
 		if absf(actor.global_position.x - stall_pos.x) <= stall_size.x * 0.5 and absf(actor.global_position.z - stall_pos.z) <= stall_size.z * 0.55:
 			var is_back := actor.global_position.z > stall_pos.z
+			var touch_key := "%d:%s:%d" % [actor.peer_id, stall_def["id"], int(is_back)]
+			if _curtain_touch_cooldowns.has(touch_key):
+				return
 			var silent_hem: bool = not actor.is_hunter and bool(actor.gnome_mods.get("ghost_hem", false)) and bool(actor.is_crouched)
 			interactables_controller.brush_curtain(String(stall_def["id"]), is_back, silent_hem)
 			_curtain_touch_cooldowns[touch_key] = 0.9
@@ -826,7 +868,7 @@ func _check_phase_and_win_conditions(players: Array) -> void:
 	var free_gnomes := 0
 	var carried_gnomes := 0
 	var caged_gnomes := 0
-	var escaped_gnomes := 0
+	var escaped_gnomes := GameState.escaped_peer_ids.size()
 
 	for actor in players:
 		if actor.is_hunter:
@@ -839,10 +881,8 @@ func _check_phase_and_win_conditions(players: Array) -> void:
 				carried_gnomes += 1
 			&"caged":
 				caged_gnomes += 1
-			&"escaped":
-				escaped_gnomes += 1
 
-	if total_gnomes == 0:
+	if total_gnomes == 0 and escaped_gnomes == 0:
 		return
 
 	var match_stats := {
@@ -871,7 +911,8 @@ func _on_player_action_requested(actor_peer_id: int, action_name: StringName, pa
 	if GameState.game_state != GameState.State.STARTED or GameState.match_phase == GameState.MatchPhase.FINISHED:
 		return
 	if not player_list_utils.is_world_authority():
-		_rpc_request_action.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, action_name, payload)
+		var actor := _find_player(actor_peer_id)
+		actor._request_action.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, actor.teleport_revision, action_name, actor.camera_yaw)
 		return
 	_execute_authoritative_action(actor_peer_id, action_name, payload)
 
@@ -898,6 +939,10 @@ func _execute_authoritative_action(actor_peer_id: int, action_name: StringName, 
 		&"wriggle":
 			_handle_gnome_wriggle(actor, payload)
 
+func _can_reach_gnome(knight: Node3D, gnome: Node3D) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(knight.collider.global_position, gnome.collider.global_position, 1)
+	return knight.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
 func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 	if not knight.is_hunter:
 		return
@@ -910,7 +955,7 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 			if candidate.is_hunter or candidate.actor_state != &"free":
 				continue
 			var candidate_dist := knight.global_position.distance_to(candidate.global_position)
-			if candidate_dist <= best_dist:
+			if candidate_dist <= best_dist and _can_reach_gnome(knight, candidate):
 				best_dist = candidate_dist
 				best_prey = candidate
 		if best_prey != null:
@@ -1124,6 +1169,14 @@ func _handle_gnome_wriggle(gnome: Node3D, payload: Dictionary) -> void:
 		_release_carried_gnome(carrier, null)
 		_broadcast_toast("Гном вырвался из мешка!", COLOR_GNOME)
 
+func _return_held_relic(actor: Node3D) -> void:
+	if not actor.held_relic:
+		return
+	actor.set_held_relic(false)
+	var used_slot := _relic_available.find(false)
+	if used_slot != -1:
+		_relic_available[used_slot] = true
+
 func _stash_carried_gnome_in_pen(knight: Node3D) -> void:
 	var victim := _find_player(int(knight.carried_victim_id))
 	knight.set_carrying_victim(-1, 0.0)
@@ -1134,12 +1187,7 @@ func _stash_carried_gnome_in_pen(knight: Node3D) -> void:
 	victim.capture_count += 1
 	_total_captures += 1
 	GameState.captured_counts[int(victim.peer_id)] = victim.capture_count
-	if victim.held_relic:
-		victim.set_held_relic(false)
-		for relic_index in range(_relic_available.size()):
-			if not _relic_available[relic_index]:
-				_relic_available[relic_index] = true
-				break
+	_return_held_relic(victim)
 
 	if victim.capture_count >= GameState.MAX_CAPTURES_BEFORE_SPIRIT:
 		victim.set_actor_state(&"spirit")
@@ -1156,6 +1204,8 @@ func _release_carried_gnome(carrier: Node3D, rescuer: Node3D) -> void:
 	carrier.set_carrying_victim(-1, 0.0)
 	if victim == null:
 		return
+	_bag_rescue_progress.erase(int(victim.peer_id))
+	_wriggle_progress.erase(int(victim.peer_id))
 	victim.set_actor_state(&"free")
 	var drop_offset := Vector3(-sin(carrier.body_yaw), 0.0, -cos(carrier.body_yaw)) * -1.1
 	victim.teleport_to(carrier.global_position + drop_offset)
@@ -1455,7 +1505,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 				return "[E] Посадить гнома в Загон"
 			return "Отнесите гнома в Загон под Часовой Башней"
 		for candidate in players:
-			if not candidate.is_hunter and candidate.actor_state == &"free" and local_player.global_position.distance_to(candidate.global_position) <= BAG_CAPTURE_RADIUS:
+			if not candidate.is_hunter and candidate.actor_state == &"free" and local_player.global_position.distance_to(candidate.global_position) <= BAG_CAPTURE_RADIUS and _can_reach_gnome(local_player, candidate):
 				return "[ЛКМ] Схватить гнома в мешок"
 		for stone_index in range(BazaarLayout.SUNSTONES.size()):
 			var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
@@ -1497,7 +1547,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 func _build_match_snapshot() -> Dictionary:
 	var player_states: Dictionary = {}
 	for actor in _get_all_players():
-		player_states[int(actor.peer_id)] = {
+		var entry := {
 			"state": String(actor.actor_state),
 			"captures": actor.capture_count,
 			"carried": int(actor.carried_victim_id),
@@ -1505,7 +1555,22 @@ func _build_match_snapshot() -> Dictionary:
 			"gadget": String(actor.held_gadget),
 			"mushrooms": actor.mushroom_count,
 		}
+		if actor.teleport_revision > 0:
+			entry["revision"] = actor.teleport_revision
+			entry["position"] = actor.global_position
+		if actor.stun_remaining > 0.0:
+			entry["stun"] = actor.stun_remaining
+		if actor.slow_remaining > 0.0:
+			entry["slow"] = Vector2(actor.slow_remaining, actor.slow_multiplier)
+		if actor.speed_boost_timer > 0.0:
+			entry["boost"] = Vector2(actor.speed_boost_timer, actor.speed_boost_multiplier)
+		player_states[int(actor.peer_id)] = entry
 	return {
+		"match_id": GameState.match_id,
+		"hunters": GameState.hunter_peer_ids.duplicate(),
+		"wriggle": _wriggle_progress.duplicate(),
+		"untie": _bag_rescue_progress.duplicate(),
+		"checks": _active_skill_checks.duplicate(true),
 		"phase": GameState.match_phase,
 		"timer": GameState.phase_timer,
 		"burrow_open": GameState.burrow_open,
@@ -1519,10 +1584,28 @@ func _build_match_snapshot() -> Dictionary:
 
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _rpc_apply_match_snapshot(snapshot: Dictionary) -> void:
-	GameState.phase_timer = float(snapshot.get("timer", GameState.phase_timer))
+	if snapshot["match_id"] != GameState.match_id or GameState.game_state != GameState.State.STARTED or GameState.match_phase == GameState.MatchPhase.FINISHED:
+		return
+	if int(snapshot["phase"]) < GameState.match_phase:
+		return
+	_apply_match_snapshot(snapshot)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_apply_final_snapshot(snapshot: Dictionary) -> void:
+	if snapshot["match_id"] == GameState.match_id and GameState.match_phase == GameState.MatchPhase.FINISHED:
+		_apply_match_snapshot(snapshot)
+
+func _apply_match_snapshot(snapshot: Dictionary) -> void:
 	var next_phase: GameState.MatchPhase = int(snapshot.get("phase", GameState.match_phase)) as GameState.MatchPhase
-	if next_phase != GameState.match_phase and next_phase != GameState.MatchPhase.FINISHED and next_phase != GameState.MatchPhase.WAITING:
+	if next_phase == GameState.MatchPhase.ENDGAME and GameState.match_phase == GameState.MatchPhase.RITUAL:
 		GameState.set_match_phase(next_phase)
+	GameState.phase_timer = float(snapshot["timer"])
+	var local_id := _local_peer_id()
+	var check: Dictionary = snapshot["checks"].get(local_id, {})
+	if not check.is_empty() and int(check["id"]) > _last_attempted_check:
+		_active_skill_checks[local_id] = check
+	else:
+		_active_skill_checks.erase(local_id)
 	GameState.burrow_open = bool(snapshot.get("burrow_open", GameState.burrow_open))
 	if bazaar_map != null:
 		bazaar_map.set_burrow_open(GameState.burrow_open)
@@ -1541,6 +1624,10 @@ func _rpc_apply_match_snapshot(snapshot: Dictionary) -> void:
 		_relic_available[relic_index] = bool(raw_relics[relic_index])
 
 	_pen_unlock_progress = float(snapshot.get("pen_progress", _pen_unlock_progress))
+	_wriggle_progress = snapshot["wriggle"]
+	_bag_rescue_progress = snapshot["untie"]
+	GameState.hunter_peer_ids.assign(snapshot["hunters"])
+	GameState.hunter_peer_id = GameState.hunter_peer_ids[0] if not GameState.hunter_peer_ids.is_empty() else 0
 	var raw_escaped: Array = snapshot.get("escaped", [])
 	GameState.escaped_peer_ids.clear()
 	for escaped_id in raw_escaped:
@@ -1555,29 +1642,37 @@ func _rpc_apply_match_snapshot(snapshot: Dictionary) -> void:
 		var target_state := StringName(entry.get("state", "free"))
 		if actor.actor_state != target_state:
 			actor.set_actor_state(target_state)
+		var revision := int(entry.get("revision", 0))
+		if revision > actor.teleport_revision:
+			actor.teleport_to(entry["position"], revision)
+		if actor.is_multiplayer_authority():
+			if entry.has("stun"):
+				actor.apply_stun(float(entry["stun"]))
+			if entry.has("slow"):
+				var slow: Vector2 = entry["slow"]
+				actor.apply_slow(slow.x, slow.y)
+			if entry.has("boost"):
+				var boost: Vector2 = entry["boost"]
+				actor.apply_speed_boost(boost.x, boost.y)
 		actor.capture_count = int(entry.get("captures", 0))
+		if actor.capture_count > 0:
+			GameState.captured_counts[int(raw_peer_id)] = actor.capture_count
 		var carried_id := int(entry.get("carried", -1))
-		if int(actor.carried_victim_id) != carried_id:
-			actor.set_carrying_victim(carried_id, 0.0)
+		var wriggle := float(_wriggle_progress.get(carried_id, 0.0))
+		var sway := maxf(0.2, wriggle) if wriggle > 0.0 else 0.0
+		if int(actor.carried_victim_id) != carried_id or actor.wriggle_sway_strength != sway:
+			actor.set_carrying_victim(carried_id, sway)
 		actor.set_held_relic(bool(entry.get("relic", false)))
 		actor.set_held_gadget(StringName(entry.get("gadget", "")))
 		actor.set_mushroom_count(int(entry.get("mushrooms", 0)))
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_action(action_name: StringName, payload: Dictionary) -> void:
-	if not player_list_utils.is_world_authority():
+func _rpc_request_skill_check(round_id: int, check_id: int) -> void:
+	if not player_list_utils.is_world_authority() or round_id != GameState.match_id:
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
-	if sender_id <= 0:
-		return
-	_execute_authoritative_action(sender_id, action_name, payload)
-
-@rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_skill_check() -> void:
-	if not player_list_utils.is_world_authority():
-		return
-	var sender_id := multiplayer.get_remote_sender_id()
-	if sender_id > 0:
+	var check: Dictionary = _active_skill_checks.get(sender_id, {})
+	if not check.is_empty() and check["id"] == check_id:
 		_resolve_skill_check_attempt(sender_id)
 
 @rpc("authority", "call_remote", "reliable")
@@ -1608,7 +1703,7 @@ func _get_all_players() -> Array:
 	if player_container == null:
 		return result
 	for child in player_container.get_children():
-		if is_instance_valid(child) and child is CharacterBody3D:
+		if is_instance_valid(child) and child is CharacterBody3D and not child.is_queued_for_deletion():
 			result.append(child)
 	return result
 

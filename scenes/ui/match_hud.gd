@@ -111,6 +111,7 @@ var _lobby_perk_picker: PerkPicker
 var _lobby_start_cb: Callable
 var _lobby_quit_cb: Callable
 var _lobby_peers_cache: Array = []
+var _balance_queued := false
 var _lobby_margin: MarginContainer
 var _roster_panel: PanelContainer
 
@@ -444,8 +445,22 @@ func _update_lobby_balance() -> void:
 	var hunters := GameState.resolved_hunter_count(total)
 	_lobby_start_button.disabled = total < 2
 	_set_lobby_balance(players, total, hunters)
-	if not GameState.solo_practice_mode and NetworkManager.is_host():
-		for peer_id in NetworkManager.get_ready_world_peers():
+	if not _balance_queued and not GameState.solo_practice_mode and NetworkManager.is_host():
+		_balance_queued = true
+		_send_lobby_balance.call_deferred()
+
+func _send_lobby_balance() -> void:
+	_balance_queued = false
+	if not is_inside_tree() or not _lobby_overlay.visible or not NetworkManager.is_host():
+		return
+	if GameState.game_state != GameState.State.LOBBY or GameState.solo_practice_mode:
+		return
+	var players := _lobby_peers_cache.size()
+	var total := maxi(players, WorldPlayerListUtils.MIN_BOT_MATCH_ACTORS) if GameState.fill_with_bots else players
+	var hunters := GameState.resolved_hunter_count(total)
+	var connected := multiplayer.get_peers()
+	for peer_id in NetworkManager.get_ready_world_peers():
+		if connected.has(peer_id):
 			_set_lobby_balance.rpc_id(peer_id, players, total, hunters)
 
 @rpc("authority", "call_remote", "reliable")

@@ -298,7 +298,11 @@ func _build_ground_floor_and_perimeter() -> void:
 		var size := Vector3(rect.size.x, FLOOR_SLAB_THICKNESS, rect.size.y)
 		_add_static_box(group, "GroundSlab_%d" % slab_idx, center, size, _materials["cobble_plaza"])
 
-	_add_visual_box(group, "KitchenFloorOverlay", Vector3(-19.0, ground_y + 0.015, -15.0), Vector3(21.6, 0.03, 17.6), _materials["kitchen_tile"])
+	var kitchen_tiles := _subtract_holes(Rect2(-29.8, -23.8, 21.6, 17.6), cutouts)
+	for tile_idx in kitchen_tiles.size():
+		var tile := kitchen_tiles[tile_idx]
+		var center := tile.get_center()
+		_add_visual_box(group, "KitchenFloorOverlay_%d" % tile_idx, Vector3(center.x, ground_y + 0.015, center.y), Vector3(tile.size.x, 0.03, tile.size.y), _materials["kitchen_tile"])
 	_add_visual_box(group, "BanquetFloorOverlay", Vector3(6.0, ground_y + 0.015, -15.0), Vector3(23.6, 0.03, 17.6), _materials["banquet_floor"])
 	var carpet_mesh := PlaneMesh.new()
 	carpet_mesh.size = Vector2(20.0, 2.5)
@@ -369,6 +373,7 @@ func _build_cellar_and_pen() -> void:
 	_add_static_box(group, "NorthStairRailE", Vector3(2.05, ground_y + 0.45, 4.0), Vector3(0.22, 0.9, 4.1), _materials["stone_dark"])
 
 	_add_walkable_stairs(group, "EastSluiceRamp", Vector3(8.0, cellar_y, 9.0), Vector3(14.0, ground_y, 9.0), 2.8, 12, _materials["stone_trim"])
+	_add_static_box(group, "EastSluiceFoundation", Vector3(12.2, cellar_y + 1.075, 9.0), Vector3(0.5, 2.15, 3.0), _materials["cellar_stone"])
 	_add_static_box(group, "EastSluiceWallN", Vector3(13.0, cellar_y + 1.75, 7.4), Vector3(2.4, 3.5, 0.35), _materials["cellar_stone"])
 	_add_static_box(group, "EastSluiceWallS", Vector3(13.0, cellar_y + 1.75, 10.6), Vector3(2.4, 3.5, 0.35), _materials["cellar_stone"])
 	_add_static_box(group, "EastSluiceCurbN", Vector3(11.0, ground_y + 0.4, 7.4), Vector3(6.2, 0.8, 0.24), _materials["stone_dark"])
@@ -578,7 +583,8 @@ func _build_banquet_hall() -> void:
 	var beam_x_list: Array[float] = [-1.0, 5.0, 9.0, 11.2]
 	for beam_idx in beam_x_list.size():
 		var beam_x: float = beam_x_list[beam_idx]
-		_add_static_box(group, "ChandelierBeam_%d" % beam_idx, Vector3(beam_x, gallery_y - 0.125, -12.2), Vector3(0.95, 0.25, 12.6), _materials["oak_dark"])
+		var beam_end := -7.8 if beam_x == 9.0 else -5.9
+		_add_static_box(group, "ChandelierBeam_%d" % beam_idx, Vector3(beam_x, gallery_y - 0.125, (beam_end - 18.5) * 0.5), Vector3(0.95, 0.25, beam_end + 18.5), _materials["oak_dark"])
 	_add_static_box(group, "ChandelierCrossBeam", Vector3(5.1, gallery_y - 0.125, -12.5), Vector3(13.2, 0.25, 0.95), _materials["oak_dark"])
 
 	var chandelier_coords: Array[Vector3] = [
@@ -654,7 +660,7 @@ func _build_plaza_and_clocktower() -> void:
 		var pier_z: float = buttress_piers_z[pier_idx]
 		_add_static_box(group, "ButtressPier_%d" % pier_idx, Vector3(9.0, (buttress_y - 0.3) * 0.5, pier_z), Vector3(1.1, buttress_y - 0.3, 0.85), _materials["stone_dark"])
 		_spawn_prop_scene(group, Q_VILLAGE + "Corner_ExteriorWide_Brick.gltf", "ButtressQuoin_%d" % pier_idx, Vector3(8.55, 0.0, pier_z), Vector3.ZERO, 1.04, 0.0)
-	_add_walkable_stairs(group, "ButtressRampEast", Vector3(16.2, ground_y, -4.5), Vector3(10.2, buttress_y, -4.5), 2.0, 12, _materials["stone_trim"])
+	_add_walkable_stairs(group, "ButtressRampEast", Vector3(14.3, ground_y, -4.5), Vector3(10.2, buttress_y, -4.5), 2.0, 12, _materials["stone_trim"])
 	_add_walkable_stairs(group, "ButtressRampSouthWest", Vector3(2.8, ground_y, 4.8), Vector3(7.8, buttress_y, 4.8), 1.9, 11, _materials["stone_trim"])
 	_add_walkable_stairs(group, "ButtressToBanquetLink", Vector3(9.0, buttress_y, -5.8), Vector3(9.0, BazaarLayout.GALLERY_Y, -7.8), 1.6, 4, _materials["oak_warm"])
 
@@ -793,8 +799,8 @@ func _build_east_battlements_and_burrow() -> void:
 func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	var root_group := Node3D.new()
 	root_group.name = "EscapeBurrow"
-	root_group.position = burrow_pos + Vector3(3.1, 0.0, 3.4)
-	root_group.rotation_degrees = Vector3(0.0, -135.0, 0.0)
+	root_group.position = burrow_pos
+	root_group.rotation_degrees = Vector3(0.0, -110.0, 0.0)
 	parent.add_child(root_group)
 
 	_add_visual_cylinder(root_group, "BurrowMound", Vector3(0.0, 0.02, 0.0), 3.1, 3.5, 0.04, _materials["moss_green"])
@@ -849,7 +855,7 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	outer_beam_mat.albedo_color = Color(0.14, 0.96, 0.48, 0.18)
 	var beam_outer := _add_visual_cylinder(root_group, "BurrowSkyBeamOuter", Vector3(0.0, 26.0, 0.0), 2.2, 2.7, 52.0, outer_beam_mat)
 	beam_outer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ground_ring := _add_visual_cylinder(root_group, "BurrowGroundRing", Vector3(0.0, 0.14, 0.0), 3.1, 3.1, 0.06, beam_mat)
+	var ground_ring := _add_visual_cylinder(root_group, "BurrowGroundRing", Vector3(0.0, 0.07, 0.0), 2.6, 2.6, 0.04, beam_mat)
 	ground_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var burrow_light := _add_omni_light(root_group, "BurrowEmeraldLight", Vector3(0.0, 2.2, 0.6), Color(0.18, 0.98, 0.5), 2.8, 15.0, false)
@@ -887,11 +893,12 @@ func _build_awnings() -> void:
 
 		var half_x := awning_size.x * 0.5 - 0.16
 		var half_z := awning_size.z * 0.5 - 0.16
+		var front_left_x := 2.05 - awning_pos.x if awning_id == "awning_east" else -half_x
 		var post_h := awning_pos.y - awning_size.y * 0.5
 		var post_coords: Array[Vector2] = [
 			Vector2(-half_x, -half_z),
 			Vector2(half_x, -half_z),
-			Vector2(-half_x, half_z),
+			Vector2(front_left_x, half_z),
 			Vector2(half_x, half_z),
 		]
 		for post_idx in post_coords.size():
@@ -905,7 +912,7 @@ func _build_awnings() -> void:
 		canopy_sheet.rotation_degrees = Vector3(4.0, 0.0, 0.0)
 		_add_visual_box(holder, "CanopyValanceN", Vector3(awning_pos.x, canopy_top_y - 0.12, awning_pos.z - awning_size.z * 0.5 - 0.17), Vector3(awning_size.x + 0.36, 0.34, 0.06), valance_mat)
 		_add_visual_box(holder, "CanopyValanceS", Vector3(awning_pos.x, canopy_top_y - 0.18, awning_pos.z + awning_size.z * 0.5 + 0.17), Vector3(awning_size.x + 0.36, 0.34, 0.06), valance_mat)
-		_spawn_prop_scene(holder, Q_PROPS + "Lantern_Wall.gltf", "AwningLantern", Vector3(awning_pos.x - half_x + 0.12, canopy_top_y - 1.1, awning_pos.z + half_z), Vector3(0.0, 0.0, 0.0), 0.72, 0.0)
+		_spawn_prop_scene(holder, Q_PROPS + "Lantern_Wall.gltf", "AwningLantern", Vector3(awning_pos.x + front_left_x + 0.12, canopy_top_y - 1.1, awning_pos.z + half_z), Vector3(0.0, 0.0, 0.0), 0.72, 0.0)
 		var lantern_bulb := _add_visual_cylinder(holder, "CanopyLanternGlow", Vector3(awning_pos.x, canopy_top_y - 0.38, awning_pos.z), 0.11, 0.11, 0.22, _materials["lantern_glow"])
 		lantern_bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -920,12 +927,11 @@ func _build_hay_carts() -> void:
 		group.add_child(holder)
 		var base_y := cart_pos.y - cart_size.y * 0.5
 		if cart_id == "hay_pen_well":
-			_add_static_box(holder, "HayPadCollider", Vector3(cart_pos.x, base_y + 0.14, cart_pos.z + 0.55), Vector3(2.1, 0.24, 1.15), _materials["oak_dark"], false)
-			_spawn_prop_scene(holder, Q_CUSTOM + "hay_landing_pad.glb", "SculptedHayPad", Vector3(cart_pos.x, base_y, cart_pos.z + 0.55), Vector3.ZERO, 1.0, 0.0)
+			var pad := _spawn_prop_scene(holder, Q_CUSTOM + "hay_landing_pad.glb", "SculptedHayPad", Vector3(cart_pos.x, base_y, cart_pos.z + 0.55), Vector3.ZERO, 1.0, 0.0)
+			pad.scale.y = 0.14
 		else:
-			_add_static_box(holder, "CartBedCollider", Vector3(cart_pos.x, base_y + 0.22, cart_pos.z), Vector3(cart_size.x, 0.32, cart_size.z), _materials["oak_dark"], false)
-			var wagon_rot := 90.0 if cart_id == "hay_plaza" else 0.0
-			_spawn_prop_scene(holder, Q_CUSTOM + "hay_wagon.glb", "SculptedHayWagon", Vector3(cart_pos.x, base_y, cart_pos.z), Vector3(0.0, wagon_rot, 0.0), 0.88, 0.0)
+			_add_static_box(holder, "CartBedCollider", cart_pos, Vector3(cart_size.x, cart_size.y, 1.6), _materials["oak_dark"], false)
+			_spawn_prop_scene(holder, Q_CUSTOM + "hay_wagon.glb", "SculptedHayWagon", Vector3(cart_pos.x, base_y, cart_pos.z), Vector3(0.0, 90.0, 0.0), 0.88, 0.0)
 
 func _build_dumbwaiter_shaft() -> void:
 	var group := _make_group("DumbwaiterLanding")

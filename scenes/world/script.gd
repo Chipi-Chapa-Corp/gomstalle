@@ -1,5 +1,6 @@
 extends Node3D
 
+const SunRelic := preload("res://scenes/actors/sun_relic.gd")
 const SUNSTONE_CHARGE_DURATION := 20.0
 const SUNSTONE_INTERACT_RADIUS := 2.95
 const RELIC_DEPOSIT_BONUS := 0.40
@@ -340,17 +341,6 @@ func _build_relic_nodes() -> void:
 	_relic_nodes.clear()
 	_relic_available.clear()
 
-	var relic_mat := StandardMaterial3D.new()
-	relic_mat.albedo_color = Color("ffd86b")
-	relic_mat.emission_enabled = true
-	relic_mat.emission = Color("ffb830")
-	relic_mat.emission_energy_multiplier = 2.6
-	relic_mat.roughness = 0.2
-	relic_mat.metallic = 0.65
-
-	var crystal_mesh := PrismMesh.new()
-	crystal_mesh.size = Vector3(0.42, 0.72, 0.42)
-
 	for relic_index in range(BazaarLayout.RELIC_SPAWNS.size()):
 		var holder := Node3D.new()
 		holder.name = "Relic_%d" % relic_index
@@ -358,8 +348,7 @@ func _build_relic_nodes() -> void:
 		_relic_root.add_child(holder)
 
 		var mesh_node := MeshInstance3D.new()
-		mesh_node.mesh = crystal_mesh
-		mesh_node.material_override = relic_mat
+		mesh_node.mesh = SunRelic.mesh()
 		holder.add_child(mesh_node)
 
 		var light := OmniLight3D.new()

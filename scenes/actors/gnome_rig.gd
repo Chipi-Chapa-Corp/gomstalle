@@ -1,6 +1,7 @@
 extends Node3D
 class_name GnomeRig
 
+const SunRelic := preload("res://scenes/actors/sun_relic.gd")
 const GnomeFoot := preload("res://scenes/actors/gnome_foot.gd")
 const GnomeHeadwear := preload("res://scenes/actors/gnome_headwear.gd")
 const GNOME_SCENE := preload("res://assets/characters/gnome_stylized.glb")
@@ -492,21 +493,12 @@ func _build_held_items() -> void:
 	net_node.add_child(net_bag)
 	held_visuals[&"net"] = net_node
 
-	var relic_material := StandardMaterial3D.new()
-	relic_material.albedo_color = Color("ffd559")
-	relic_material.metallic = 0.80
-	relic_material.roughness = 0.24
-	relic_material.emission_enabled = true
-	relic_material.emission = Color("ffbe3b")
-	relic_material.emission_energy_multiplier = 1.6
 	var relic_node := Node3D.new()
 	relic_node.name = "ItemRelic"
 	right_hand.add_child(relic_node)
-	var prism := PrismMesh.new()
-	prism.size = Vector3(0.14, 0.22, 0.14)
 	var crystal := MeshInstance3D.new()
-	crystal.mesh = prism
-	crystal.material_override = relic_material
+	crystal.mesh = SunRelic.mesh()
+	crystal.scale = Vector3.ONE * SunRelic.HELD_SCALE
 	crystal.position.y = 0.198
 	relic_node.add_child(_make_cylinder(0.042, 0.027, 0.142, wood_material, Vector3(0.0, 0.025, 0.0)))
 	relic_node.add_child(crystal)

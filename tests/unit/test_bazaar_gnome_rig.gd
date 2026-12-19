@@ -157,6 +157,41 @@ func test_a_sneaking_boot_stays_planted_as_the_body_moves_past_it() -> void:
 	assert_gt(contacts, 20)
 	assert_gt(float(steady), contacts * 0.8)
 
+func test_rescue_reaches_with_both_hands_and_escape_raises_a_fist() -> void:
+	var skeleton := rig.skeleton
+	var left := skeleton.find_bone("hand_l")
+	var right := skeleton.find_bone("hand_r")
+	var chest := skeleton.find_bone("spine_03")
+	for tick in 27:
+		rig.animate(1.0 / 60.0, 0.0, &"channel", 0.0)
+	var front := skeleton.get_bone_global_pose(chest).origin.z
+	assert_gt(skeleton.get_bone_global_pose(left).origin.z, front + 0.25)
+	assert_gt(skeleton.get_bone_global_pose(right).origin.z, front + 0.25)
+	for tick in 27:
+		rig.animate(1.0 / 60.0, 0.0, &"cheer", 0.0)
+	var shoulder := skeleton.find_bone("upperarm_l")
+	assert_gt(skeleton.get_bone_global_pose(left).origin.y, skeleton.get_bone_global_pose(shoulder).origin.y)
+
+func test_cuffs_overlap_the_start_of_both_bare_forearms() -> void:
+	for joint in [&"lowerarm_l", &"lowerarm_r"]:
+		var bind := rig.skeleton.get_bone_global_rest(rig.skeleton.find_bone(joint)).affine_inverse()
+		var sleeve_end := -INF
+		var arm_start := INF
+		for part in ["Male_Peasant_Arms", "Elf_Male_Body"]:
+			var skin: MeshInstance3D = rig.skeleton.get_node(part)
+			var arrays := skin.mesh.surface_get_arrays(0)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			for index in points.size():
+				if skin.skin.get_bind_name(bones[index * 4]) != joint:
+					continue
+				var distance := (bind * points[index]).y
+				if part == "Male_Peasant_Arms":
+					sleeve_end = maxf(sleeve_end, distance)
+				else:
+					arm_start = minf(arm_start, distance)
+		assert_gt(sleeve_end, arm_start)
+
 func _slab(height: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position.y = height

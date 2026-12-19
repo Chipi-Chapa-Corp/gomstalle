@@ -53,7 +53,11 @@ var _action_time := 0.0
 var _upper_arm: int
 var _lower_arm: int
 var _hand: int
-var _arm_weight := 0.0
+var _left_upper_arm: int
+var _left_lower_arm: int
+var _chest: int
+var _twist := 0.0
+var _arm_targets: Dictionary[int, Vector3] = {}
 var _wing_phase := 0.0
 
 func _ready() -> void:
@@ -61,7 +65,7 @@ func _ready() -> void:
 	if actor and actor.is_multiplayer_authority():
 		_body = actor
 	else:
-		_ground_probe = _make_probe(Vector3.UP * 0.16, Vector3.DOWN * 0.24)
+		_ground_probe = _make_probe(Vector3.UP * 0.16, Vector3.DOWN * 0.28)
 	_clearance_probe = _make_probe(Vector3.UP * 0.35, Vector3(0.0, 0.63, -0.34))
 	_last_position = global_position
 	if not is_built:
@@ -163,7 +167,10 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	if sitting or action == &"cheer":
 		crouched_state = false
 	var crouching := crouched_state or action == &"crouch" or action == &"plant"
-	_update_airborne(delta, travel, sitting)
+	var relocated := travel.length_squared() > 1.0
+	_update_airborne(delta, travel, sitting or relocated)
+	if relocated:
+		_clearance_probe.force_raycast_update()
 	if _clearance_probe.is_colliding() and _clearance_probe.get_collision_normal().y < -0.8:
 		_duck_hold = 0.12
 	else:
@@ -184,7 +191,7 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 		clip = &"Dance"
 	elif action == &"stun":
 		clip = &"Hit_Chest"
-		rate = 0.65
+		rate = 0.5
 	elif action == &"dash":
 		clip = &"Roll"
 		rate = 3.6
@@ -215,7 +222,8 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 
 	if clip != current_anim_name or (clip == &"Interact" and not anim_player.is_playing()):
 		current_anim_name = clip
-		anim_player.play(clip, 0.04 if clip == &"Roll" or tucked else 0.1)
+		var fade := 0.04 if clip == &"Roll" else 0.1
+		anim_player.play(clip, 0.025 if tucked else fade)
 		for foot in _feet:
 			foot.release()
 	if stride > 0.0:
@@ -230,7 +238,8 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	model_root.scale.y = lerpf(model_root.scale.y, MODEL_SCALE.y * height_scale, blend_weight)
 	var body_height := lerpf(model_root.position.y + _duck, target_height, blend_weight)
 	var ducking := _duck_hold > 0.0 and not (sitting or crouching or _airborne or action == &"dash")
-	_duck = move_toward(_duck, 0.065 if ducking else 0.0, delta * (1.6 if ducking else 0.65))
+	var duck_step := 1.0 if relocated else delta * (1.6 if ducking else 0.65)
+	_duck = move_toward(_duck, 0.07 if ducking else 0.0, duck_step)
 	if clip == &"Roll":
 		var roll_phase := anim_player.current_animation_position / anim_player.current_animation_length
 		body_height = 0.008 + 0.096 * (1.0 - smoothstep(0.0, 0.16, absf(roll_phase - 0.30)))
@@ -245,8 +254,8 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 			foot.step(delta, ground, _duck, cycle)
 	_animate_arms(action, blend_weight)
 
-func _update_airborne(delta: float, travel: Vector3, sitting: bool) -> void:
-	if sitting or travel.length_squared() > 1.0:
+func _update_airborne(delta: float, travel: Vector3, reset: bool) -> void:
+	if reset:
 		for foot in _feet:
 			foot.release()
 		_airborne = false
@@ -271,37 +280,72 @@ func _update_airborne(delta: float, travel: Vector3, sitting: bool) -> void:
 func _animate_arms(action: StringName, blend_weight: float) -> void:
 	var holding := held_visuals.has(current_held_item)
 	var reach := action == &"channel" or action == &"use_gadget"
-	var planting := action == &"plant"
-	var active := holding or reach or planting or action == &"wriggle"
-	_arm_weight = lerpf(_arm_weight, 1.0 if active else 0.0, blend_weight)
-	if _arm_weight < 0.005:
-		return
-	var upper := Vector3(-0.45, -0.82, 0.35)
-	var lower := Vector3(-0.10, 0.25, 1.0)
+	var upper := Vector3.ZERO
+	var lower := Vector3.ZERO
+	var left_upper := Vector3.ZERO
+	var left_lower := Vector3.ZERO
+	var twist := 0.0
+	if holding:
+		upper = Vector3(-0.57, -0.75, 0.42)
+		lower = Vector3(-0.08, 0.13, 1.0)
+		if current_anim_name == &"Crouch_Fwd" or current_anim_name == &"Crouch_Idle":
+			upper = Vector3(-0.50, -0.60, 0.65)
+			lower = Vector3(0.12, -0.36, 1.0)
 	if reach:
 		var push := sin(_action_time * 11.0)
-		upper = Vector3(-0.28, -0.48 + 0.38 * push, 0.85)
-		lower = Vector3(0.38, 0.28 - 0.44 * push, 1.0)
-	elif planting:
+		upper = Vector3(-0.24, -0.58 + 0.24 * push, 0.78)
+		lower = Vector3(0.5, 0.35 - 0.28 * push, 1.0)
+		if action == &"channel":
+			left_upper = Vector3(0.24, -0.5 - 0.24 * push, 0.80)
+			left_lower = Vector3(-0.5, 0.16 + 0.28 * push, 1.0)
+	elif action == &"plant":
 		upper = Vector3(-0.42, -0.48, 0.78)
 		lower = Vector3(0.16, -0.88, 0.50)
 	elif action == &"wriggle":
-		upper = Vector3(-0.72, sin(_action_time * 22.0), 0.42)
-		lower = Vector3(0.48, 0.96, 0.12)
-	_aim_arm(_upper_arm, upper, _arm_weight * 0.85)
-	_aim_arm(_lower_arm, lower, _arm_weight)
-	if holding:
-		var grip := Vector3(-0.26, 0.96, 0.8 if reach else 0.32)
-		var palm := skeleton.get_bone_global_pose(_hand)
-		var local_grip := (palm.basis.inverse() * grip).normalized()
-		right_hand.quaternion = Quaternion(Vector3.BACK, local_grip) * Quaternion(Vector3.RIGHT, PI * 0.5)
+		var pull := sin(_action_time * 22.0)
+		upper = Vector3(-0.92, 0.88 * pull, 0.42)
+		lower = Vector3(0.08, 0.95, 0.22)
+		left_upper = Vector3(0.87, -0.9 * pull, 0.28)
+		left_lower = Vector3(-0.14, 0.91, 0.32)
+		twist = 0.32 * pull
+	elif action == &"caged" and not holding:
+		upper = Vector3(-0.08, -0.85, 0.56)
+		lower = Vector3(0.76, 0.22, 0.68)
+		left_upper = Vector3(0.08, -0.85, 0.56)
+		left_lower = Vector3(-0.76, 0.22, 0.68)
+	elif action == &"stun":
+		left_upper = Vector3(0.06, -0.88, 0.46)
+		left_lower = Vector3(-0.89, 0.55, 0.36)
+		twist = 0.28 * exp(-_action_time * 1.4)
+	elif action == &"cheer":
+		var wave := sin(_action_time * 8.0)
+		left_upper = Vector3(0.82, 0.50 + wave * 0.38, 0.26)
+		left_lower = Vector3(-0.1 + wave * 0.35, 1.0, 0.16)
 
-func _aim_arm(bone: int, direction: Vector3, weight: float) -> void:
+	_twist = lerpf(_twist, twist, blend_weight)
+	if absf(_twist) > 0.001 and anim_player.is_playing():
+		skeleton.set_bone_pose_rotation(_chest, skeleton.get_bone_pose_rotation(_chest) * Quaternion(Vector3.UP, _twist))
+	_aim_arm(_upper_arm, upper, blend_weight)
+	_aim_arm(_lower_arm, lower, blend_weight)
+	_aim_arm(_left_upper_arm, left_upper, blend_weight)
+	_aim_arm(_left_lower_arm, left_lower, blend_weight)
+	if holding:
+		var grip := Vector3(-0.46, 0.96, 0.88 if reach or crouched_state else 0.30)
+		var palm := skeleton.get_bone_global_pose(_hand)
+		right_hand.basis = palm.basis.inverse() * Basis(Quaternion(Vector3.UP, grip.normalized()))
+
+func _aim_arm(bone: int, direction: Vector3, blend_weight: float) -> void:
+	var aim: Vector3 = _arm_targets.get(bone, Vector3.ZERO)
+	aim = aim.lerp(direction.normalized(), blend_weight)
+	_arm_targets[bone] = aim
+	var weight := aim.length()
+	if weight < 0.005:
+		return
 	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone))
 	var pose := skeleton.get_bone_pose_rotation(bone)
-	var target := (parent.basis.inverse() * direction).normalized()
+	var target := (parent.basis.inverse() * aim).normalized()
 	var rotate := Quaternion((pose * Vector3.UP).normalized(), target)
-	skeleton.set_bone_pose_rotation(bone, pose.slerp(rotate * pose, weight))
+	skeleton.set_bone_pose_rotation(bone, pose.slerp(rotate * pose, minf(weight, 1.0)))
 
 func _animate_spirit(delta: float, blend_weight: float, speed_ratio: float) -> void:
 	var hover_y: float = 0.58 + sin(rig_clock * 4.0) * 0.09
@@ -312,7 +356,8 @@ func _animate_spirit(delta: float, blend_weight: float, speed_ratio: float) -> v
 	var flap_angle := sin(_wing_phase) * 0.62
 	for wing_index in range(spirit_wings.size()):
 		var side_sign: float = -1.0 if wing_index % 2 == 0 else 1.0
-		spirit_wings[wing_index].rotation.z = side_sign * flap_angle
+		var sweep := 0.38 + flap_angle if wing_index < 2 else -0.46 + flap_angle * 0.55
+		spirit_wings[wing_index].rotation.z = side_sign * sweep
 	for mote_index in range(spirit_motes.size()):
 		var orbit_angle: float = rig_clock * 3.1 + float(mote_index) * TAU / 3.0
 		spirit_motes[mote_index].position = Vector3(cos(orbit_angle) * 0.16, sin(orbit_angle * 1.7) * 0.06, sin(orbit_angle) * 0.16)
@@ -339,6 +384,9 @@ func _build_physical_body() -> void:
 	_upper_arm = skeleton.find_bone("upperarm_r")
 	_lower_arm = skeleton.find_bone("lowerarm_r")
 	_hand = skeleton.find_bone("hand_r")
+	_left_upper_arm = skeleton.find_bone("upperarm_l")
+	_left_lower_arm = skeleton.find_bone("lowerarm_l")
+	_chest = skeleton.find_bone("spine_03")
 
 	var hand_attach := BoneAttachment3D.new()
 	hand_attach.name = "RightHandAttachment"
@@ -436,7 +484,8 @@ func _build_held_items() -> void:
 	var crystal := MeshInstance3D.new()
 	crystal.mesh = prism
 	crystal.material_override = relic_material
-	crystal.position.y = 0.095
+	crystal.position.y = 0.198
+	relic_node.add_child(_make_cylinder(0.042, 0.027, 0.142, wood_material, Vector3(0.0, 0.025, 0.0)))
 	relic_node.add_child(crystal)
 	held_visuals[&"relic"] = relic_node
 
@@ -448,8 +497,9 @@ func _build_held_items() -> void:
 	var smoke_node := Node3D.new()
 	smoke_node.name = "ItemSmoke"
 	right_hand.add_child(smoke_node)
-	smoke_node.add_child(_make_sphere(0.078, spore_material, Vector3(0.0, 0.064, 0.0)))
-	smoke_node.add_child(_make_cylinder(0.017, 0.026, 0.055, wood_material, Vector3(0.0, 0.15, 0.0)))
+	smoke_node.add_child(_make_cylinder(0.032, 0.023, 0.12, wood_material, Vector3(0.0, 0.01, 0.0)))
+	smoke_node.add_child(_make_sphere(0.078, spore_material, Vector3(0.0, 0.13, 0.0)))
+	smoke_node.add_child(_make_cylinder(0.017, 0.026, 0.055, wood_material, Vector3(0.0, 0.22, 0.0)))
 	held_visuals[&"smoke"] = smoke_node
 
 	var brass_whistle_material := StandardMaterial3D.new()
@@ -472,9 +522,10 @@ func _build_held_items() -> void:
 	var brew_node := Node3D.new()
 	brew_node.name = "ItemBrew"
 	right_hand.add_child(brew_node)
-	brew_node.add_child(_make_sphere(0.069, brew_glass_material, Vector3(0.0, 0.05, 0.0)))
-	brew_node.add_child(_make_cylinder(0.032, 0.026, 0.07, brew_glass_material, Vector3(0.0, 0.126, 0.0)))
-	brew_node.add_child(_make_cylinder(0.028, 0.024, 0.028, wood_material, Vector3(0.0, 0.17, 0.0)))
+	brew_node.add_child(_make_cylinder(0.032, 0.023, 0.12, wood_material, Vector3(0.0, 0.015, 0.0)))
+	brew_node.add_child(_make_sphere(0.069, brew_glass_material, Vector3(0.0, 0.13, 0.0)))
+	brew_node.add_child(_make_cylinder(0.032, 0.026, 0.07, brew_glass_material, Vector3(0.0, 0.206, 0.0)))
+	brew_node.add_child(_make_cylinder(0.028, 0.024, 0.028, wood_material, Vector3(0.0, 0.25, 0.0)))
 	held_visuals[&"brew"] = brew_node
 
 	var mushroom := preload("res://assets/quaternius/nature/Mushroom_Common.gltf").instantiate() as Node3D
@@ -486,8 +537,8 @@ func _build_held_items() -> void:
 	var catalyst := Node3D.new()
 	catalyst.name = "ItemCatalyst"
 	right_hand.add_child(catalyst)
-	catalyst.add_child(_make_cylinder(0.056, 0.03, 0.11, brass_whistle_material, Vector3(0.0, 0.02, 0.0)))
-	catalyst.add_child(_make_cylinder(0.0, 0.076, 0.14, spore_material, Vector3(0.0, 0.145, 0.0)))
+	catalyst.add_child(_make_cylinder(0.045, 0.025, 0.14, brass_whistle_material, Vector3(0.0, 0.025, 0.0)))
+	catalyst.add_child(_make_cylinder(0.0, 0.076, 0.14, spore_material, Vector3(0.0, 0.165, 0.0)))
 	held_visuals[&"catalyst"] = catalyst
 
 	for visual_key in held_visuals.keys():
@@ -537,13 +588,15 @@ func _build_spirit_wisp() -> void:
 		var wing_pivot := Node3D.new()
 		wing_pivot.position = wing_spec["pos"]
 		spirit_root.add_child(wing_pivot)
-		var wing_plate := _make_box(wing_spec["size"], wing_material, wing_spec["offset"])
+		var wing_plate := _make_sphere(0.5, wing_material, wing_spec["offset"])
+		wing_plate.scale = wing_spec["size"]
+		wing_plate.rotation.x = -0.55
 		wing_plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wing_pivot.add_child(wing_plate)
 		spirit_wings.append(wing_pivot)
 
 	for mote_index in range(3):
-		var mote_orb := _make_sphere(0.022, core_material, Vector3(0.16, 0.0, 0.0))
+		var mote_orb := _make_sphere(0.022, hat_badge_material, Vector3(0.16, 0.0, 0.0))
 		mote_orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		spirit_root.add_child(mote_orb)
 		spirit_motes.append(mote_orb)
@@ -590,15 +643,6 @@ func _build_aura() -> void:
 	aura_shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	aura_shell.visible = false
 	add_child(aura_shell)
-
-func _make_box(box_size: Vector3, material: Material, local_pos: Vector3) -> MeshInstance3D:
-	var box_mesh := BoxMesh.new()
-	box_mesh.size = box_size
-	var instance := MeshInstance3D.new()
-	instance.mesh = box_mesh
-	instance.material_override = material
-	instance.position = local_pos
-	return instance
 
 func _make_cylinder(top_rad: float, bottom_rad: float, cyl_height: float, material: Material, local_pos: Vector3) -> MeshInstance3D:
 	var cyl_mesh := CylinderMesh.new()

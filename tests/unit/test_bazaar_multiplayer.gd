@@ -59,20 +59,88 @@ func test_guest_hold_charges_and_release_stops_without_motion() -> void:
 	guest._request_action(GameState.match_id, guest.teleport_revision, &"interact", 0.0)
 	assert_false(guest.is_interacting)
 
+func test_a_one_frame_relic_tap_uses_the_input_pose_and_does_not_hold() -> void:
+	var guest := _player(22)
+	_world._relic_available.assign([false, true, false, false, false])
+	var pickup: Vector3 = BazaarLayout.RELIC_SPAWNS[1]
+	guest.teleport_to(pickup + Vector3.RIGHT * 2.6)
+	var pose := pickup + Vector3.RIGHT * 2.3
+	guest._receive_kinematics_settled(GameState.match_id, 1, 21, pose, 0.0, 3.8, false, &"run")
+	guest._request_action(GameState.match_id, 1, &"interact", 0.0, 21)
+	guest._request_action(GameState.match_id, 1, &"release", 0.0)
+	assert_true(guest.held_relic)
+	assert_eq(guest.held_relic_index, 1)
+	assert_false(_world._relic_available[1])
+	guest.teleport_to(BazaarLayout.SUNSTONES[1].pos + Vector3.RIGHT * 1.7)
+	guest._request_action(GameState.match_id, 2, &"interact", 0.0)
+	guest._request_action(GameState.match_id, 2, &"release", 0.0)
+	_world._step_sunstones_and_skill_checks(1.0, [guest])
+	assert_false(guest.is_interacting)
+	assert_false(guest.held_relic)
+	assert_almost_eq(GameState.sunstone_progress[1], 0.4, 0.0001)
+	assert_true(_world._active_skill_checks.is_empty())
+
 func test_guest_uses_only_equipped_gadget_in_an_active_round() -> void:
 	var guest := _player(22)
-	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0)
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
 	assert_eq(GameState.sunstone_progress[0], 0.0)
 	guest.set_held_gadget(&"catalyst")
-	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0)
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
 	assert_almost_eq(GameState.sunstone_progress[0], 0.35, 0.0001)
 	assert_eq(guest.held_gadget, &"")
 	guest._tick_timers(1.0)
 	guest.set_held_gadget(&"catalyst")
 	GameState.match_phase = GameState.MatchPhase.FINISHED
-	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0)
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
 	assert_almost_eq(GameState.sunstone_progress[0], 0.35, 0.0001)
 	assert_eq(guest.held_gadget, &"catalyst")
+
+func test_trade_invalidates_even_a_matching_item_and_old_inventory_snapshots() -> void:
+	var guest := _player(22)
+	guest.set_held_gadget(&"brew")
+	var original: int = guest.gadget_revision
+	guest.set_held_gadget(&"brew")
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, original)
+	assert_eq(guest.held_gadget, &"brew")
+	assert_eq(guest.speed_boost_timer, 0.0)
+	assert_eq(guest.silent_sprint_timer, 0.0)
+	assert_eq(guest._gadget_cooldown, 0.0)
+	guest.set_held_gadget(&"smoke", original)
+	assert_eq(guest.held_gadget, &"brew")
+	var current: int = guest.gadget_revision
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, current)
+	assert_eq(guest.held_gadget, &"")
+	assert_eq(guest.speed_boost_timer, guest.BREW_DURATION)
+	assert_eq(guest.silent_sprint_timer, guest.BREW_DURATION)
+	assert_eq(guest.gnome_rig.aura_remaining, 0.0)
+	guest.set_held_gadget(&"brew", current)
+	assert_eq(guest.held_gadget, &"")
+
+func test_buffered_power_requires_the_same_round_pose_and_actor_state() -> void:
+	var guest := _player(22)
+	guest.ability_cooldown = 0.08
+	guest._request_action(GameState.match_id, 0, &"dash", 0.0)
+	guest.set_actor_state(&"carried")
+	guest._tick_timers(0.08)
+	assert_eq(guest.ability_cooldown, 0.0)
+	assert_eq(guest._dash_timer, 0.0)
+	guest.set_actor_state(&"free")
+	guest.ability_cooldown = 0.08
+	guest._request_action(GameState.match_id, 0, &"dash", 0.0)
+	guest.teleport_to(Vector3.ZERO)
+	guest._tick_timers(0.08)
+	assert_eq(guest.ability_cooldown, 0.0)
+	guest.ability_cooldown = 0.08
+	guest._request_action(GameState.match_id, 1, &"dash", 0.0)
+	GameState.match_id += 1
+	guest._tick_timers(0.08)
+	assert_eq(guest.ability_cooldown, 0.0)
+	guest.ability_cooldown = 0.08
+	guest._request_action(GameState.match_id, 1, &"dash", 0.0)
+	guest._tick_timers(0.07)
+	assert_eq(guest._dash_timer, 0.0)
+	guest._tick_timers(0.01)
+	assert_eq(guest.ability_cooldown, guest.GNOME_DASH_COOLDOWN)
 
 func test_stale_movement_cannot_undo_relocation_or_overtake_a_settle() -> void:
 	var guest := _player(22)
@@ -208,6 +276,49 @@ func test_solid_deck_blocks_stone_holds_kicks_and_gadgets() -> void:
 	assert_eq(GameState.sunstone_progress[2], 0.5)
 	assert_true(_world._can_reach_stone(guest, stone))
 
+func test_sack_rescue_needs_a_clear_path_and_avoids_blocked_drop() -> void:
+	var knight := _player(22, true)
+	var victim := _player(33)
+	var rescuer := _player(44)
+	var wall := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(3.0, 2.0, 0.5)
+	collision.shape = slab
+	wall.add_child(collision)
+	wall.position = Vector3(0, 1, 1.1)
+	add_child_autofree(wall)
+	knight.teleport_to(Vector3.ZERO)
+	knight.body_yaw = 0.0
+	victim.set_actor_state(&"carried")
+	knight.set_carrying_victim(33)
+	rescuer.teleport_to(Vector3.BACK * 2.1)
+	rescuer.is_interacting = true
+	await get_tree().physics_frame
+	var players := [knight, victim, rescuer]
+	assert_false(_world._compute_local_prompt(rescuer, players).contains("Развязать"))
+	_world._step_bag_and_pen_rescues(1.0, players)
+	assert_eq(victim.actor_state, &"carried")
+	rescuer.teleport_to(Vector3.FORWARD * 1.5)
+	rescuer.is_interacting = true
+	assert_true(_world._compute_local_prompt(rescuer, players).contains("Развязать"))
+	_world._step_bag_and_pen_rescues(1.0, players)
+	assert_eq(victim.actor_state, &"free")
+	assert_lt(victim.position.z, 0.5)
+	assert_almost_eq(victim.position.distance_to(knight.position), 1.1, 0.001)
+
+func test_owl_announces_its_perch_and_only_reveals_the_runner_to_knights() -> void:
+	var npcs := SideNpcsController.new()
+	add_child_autofree(npcs)
+	var pings: Array[Vector3] = []
+	var viewers: Array[String] = []
+	npcs.npc_announcement.connect(func(_title: String, _color: Color, pos: Vector3) -> void: pings.append(pos))
+	npcs.reveal_requested.connect(func(team: String, target_id: int, _duration: float, _color: Color, _reason: String) -> void: viewers.append("%s:%d" % [team, target_id]))
+	var runners: Array[Dictionary] = [{"peer_id": 22, "pos": Vector3(-7, 0, 5), "sprinting": true}]
+	npcs.step_owl(0.1, runners)
+	assert_eq(pings, [BazaarLayout.SIDE_NPCS.owl.pos])
+	assert_eq(viewers, ["knight:22"])
+
 func test_public_npc_state_replays_interactions_without_tracking_targets() -> void:
 	var npcs := SideNpcsController.new()
 	add_child_autofree(npcs)
@@ -286,6 +397,25 @@ func test_missing_rune_acknowledgement_still_times_out_and_penalizes_once() -> v
 	_world._resolve_skill_check_attempt(22)
 	assert_almost_eq(GameState.sunstone_progress[0], 0.45, 0.0001)
 
+func test_rune_uses_bounded_elapsed_ticks_and_rejects_an_old_sample() -> void:
+	var guest := _player(22)
+	guest.is_interacting = true
+	GameState.sunstone_progress[0] = 0.5
+	var window := {
+		"stone_index": 0, "ready_frame": 100, "cursor": 0.61,
+		"zone_start": 0.40, "zone_end": 0.56, "great_start": 0.4, "great_end": 0.448,
+	}
+	var pressed_frame := 100 + roundi(0.53 * Engine.physics_ticks_per_second / _world.SKILL_CHECK_SPEED)
+	_world._active_skill_checks[22] = window
+	_world._resolve_skill_check_attempt(22, pressed_frame)
+	assert_eq(GameState.sunstone_progress[0], 0.5)
+	window.cursor = 0.82
+	_world._active_skill_checks[22] = window
+	_world._resolve_skill_check_attempt(22, pressed_frame)
+	assert_almost_eq(GameState.sunstone_progress[0], 0.45, 0.0001)
+	_world._resolve_skill_check_attempt(22, pressed_frame)
+	assert_almost_eq(GameState.sunstone_progress[0], 0.45, 0.0001)
+
 func test_late_rune_sample_cannot_rewind_or_repeat_a_press() -> void:
 	var actor := _player(1)
 	_world._tick_skill_check_for_charger(actor, 0, 5.0)
@@ -334,6 +464,22 @@ func test_bot_slots_respect_gnome_preferences_without_losing_hunter_quota() -> v
 	assert_eq(GameState._pick_hunters([1, 22, 33], 2).size(), 2)
 	GameState.peer_roles[22] = "knight"
 	assert_eq(GameState._pick_hunters([1, 22, 33], 1), [22])
+
+func test_results_disconnect_preserves_last_sack_and_relic_state() -> void:
+	var knight := _player(33, true)
+	var captive := _player(22)
+	knight.set_carrying_victim(22)
+	captive.set_actor_state(&"carried")
+	_world._relic_available.assign([false, false])
+	captive.set_held_relic(true, 1)
+	GameState.match_phase = GameState.MatchPhase.FINISHED
+	_world.handle_player_disconnected(33)
+	_world.handle_player_disconnected(22)
+	assert_eq(captive.actor_state, &"carried")
+	assert_eq(captive.teleport_revision, 0)
+	assert_true(captive.held_relic)
+	assert_false(_world._relic_available[1])
+	assert_eq(GameState.match_phase, GameState.MatchPhase.FINISHED)
 
 func test_first_escape_still_wins_if_the_escaped_player_leaves() -> void:
 	var captive := _player(22)

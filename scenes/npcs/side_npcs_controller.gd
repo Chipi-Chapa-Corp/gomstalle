@@ -395,7 +395,7 @@ func step_owl(delta: float, gnome_states: Array[Dictionary], owl_radius_mult: fl
 			_owl_target_cooldowns[gnome_id] = OWL_TARGET_COOLDOWN
 			_trigger_owl_hoot()
 			reveal_requested.emit("knight", gnome_id, OWL_REVEAL_DURATION, Color("ff7a70"), "СОВА!")
-			npc_announcement.emit("УХУ! Сова-Страж заметила бегущего гнома!", Color("ff7a70"), gnome_pos)
+			npc_announcement.emit("УХУ! Сова-Страж заметила бегущего гнома!", Color("ff7a70"), owl_data.pos)
 
 	_owl_has_look_target = found_runner
 	if found_runner:

@@ -361,6 +361,8 @@ func _apply_return_to_lobby() -> void:
 	match_phase = MatchPhase.WAITING
 	match_phase_changed.emit(match_phase)
 	_set_state(State.LOBBY)
+	if not solo_practice_mode:
+		set_local_perks(false, local_gnome_perks)
 
 func _pick_hunters(peer_ids: Array[int], hunter_quota: int) -> Array[int]:
 	var chosen: Array[int] = []

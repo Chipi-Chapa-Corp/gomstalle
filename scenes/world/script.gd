@@ -401,7 +401,7 @@ func _on_game_state_changed(state: GameState.State) -> void:
 		player_list_utils.spawn_bots_for_match(human_ids)
 		if side_npcs_controller != null:
 			side_npcs_controller.start_match_clock()
-		_broadcast_toast("Охота началась! Пробудите 3 из 4 Солнечных Камней!", COLOR_GOLD)
+		_broadcast_toast("Охота началась! Три из четырёх Камней откроют Нору.", COLOR_GOLD)
 
 	call_deferred("_sync_local_loadout_hud")
 
@@ -1049,7 +1049,7 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 				_relic_available[relic_index] = false
 				actor.set_held_relic(true)
 				_emit_noise_ping(actor.global_position, COLOR_GOLD, "РЕЛИКВИЯ ВЗЯТА!", 3.2)
-				_broadcast_toast("Гном поднял Реликвию! Донесите до Солнечного Камня!", COLOR_GOLD)
+				_broadcast_toast("Гном несёт Реликвию! Она даёт Камню +40%.", COLOR_GOLD)
 				return
 
 	if side_npcs_controller != null:
@@ -1423,13 +1423,20 @@ func _refresh_local_markers() -> void:
 
 	var markers: Array[Dictionary] = []
 	for stone_index in range(BazaarLayout.SUNSTONES.size()):
+		if GameState.burrow_open:
+			break
 		var stone_def: Dictionary = BazaarLayout.SUNSTONES[stone_index]
 		var progress := GameState.sunstone_progress[stone_index]
-		var pct := roundi(progress * 100.0)
+		var pct := mini(99, roundi(progress * 100.0))
 		var is_lit := progress >= 1.0
+		var stone_label := "Камень %d" % (stone_index + 1)
+		if is_lit:
+			stone_label = "✦ %s" % stone_def["name"]
+		elif pct > 0:
+			stone_label += " · %d%%" % pct
 		markers.append({
 			"pos": stone_def["pos"] + Vector3(0.0, 2.2, 0.0),
-			"label": "✦ %s" % stone_def["name"] if is_lit else "◇ Камень #%d (%d%%)" % [stone_index + 1, pct],
+			"label": stone_label,
 			"color": COLOR_GOLD if is_lit else (COLOR_KNIGHT if _sunstone_spark_timers[stone_index] > 0.0 else COLOR_CYAN),
 			"clamp": not is_lit,
 		})
@@ -1440,19 +1447,11 @@ func _refresh_local_markers() -> void:
 			any_caged = true
 			break
 	if local_player.is_hunter or any_caged:
-		markers.append({
+		markers.push_front({
 			"pos": BazaarLayout.PEN_POS + Vector3(0.0, 2.0, 0.0),
 			"label": "ЗАГОН (%d%%)" % roundi(_pen_unlock_progress * 100.0) if _pen_unlock_progress > 0.01 else "ЗАГОН",
 			"color": COLOR_KNIGHT if any_caged else COLOR_GOLD,
 			"clamp": any_caged or int(local_player.carried_victim_id) != -1,
-		})
-
-	if GameState.burrow_open:
-		markers.append({
-			"pos": BazaarLayout.BURROW_POS + Vector3(0.0, 2.4, 0.0),
-			"label": "ЛЕСНАЯ НОРА",
-			"color": COLOR_GNOME,
-			"clamp": true,
 		})
 
 	if local_player.is_hunter:
@@ -1479,10 +1478,18 @@ func _refresh_local_markers() -> void:
 		var target := _find_player(int(reveal["target_peer_id"]))
 		if target == null:
 			continue
-		markers.append({
+		markers.push_front({
 			"pos": target.global_position + Vector3(0.0, 1.8, 0.0),
 			"label": String(reveal["reason"]),
 			"color": reveal["color"],
+			"clamp": true,
+		})
+
+	if GameState.burrow_open:
+		markers.push_front({
+			"pos": BazaarLayout.BURROW_POS + Vector3(0.0, 2.4, 0.0),
+			"label": "ЛЕСНАЯ НОРА",
+			"color": COLOR_GNOME,
 			"clamp": true,
 		})
 

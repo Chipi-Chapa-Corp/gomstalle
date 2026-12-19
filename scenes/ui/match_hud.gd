@@ -14,10 +14,25 @@ const COLOR_KNIGHT := Color("f4665c")
 const COLOR_CYAN := Color("57dcf2")
 const COLOR_DIMMER := Color(0.03, 0.05, 0.09, 0.78)
 
-const MAX_TOASTS := 5
+const MAX_TOASTS := 4
 const TOAST_DURATION := 4.2
 const TOAST_FADE_TIME := 0.8
-const MARKER_EDGE_PADDING := 38.0
+
+class MarkerPointer extends Control:
+	var direction := Vector2.ZERO:
+		set(value):
+			if not direction.is_equal_approx(value):
+				direction = value
+				queue_redraw()
+
+	func _draw() -> void:
+		var center := size * 0.5
+		if direction == Vector2.ZERO:
+			draw_circle(center, 3.5, Color.WHITE, true, -1.0, true)
+		else:
+			var back := center - direction * 4.0
+			var wing := direction.orthogonal() * 5.0
+			draw_colored_polygon(PackedVector2Array([center + direction * 6.0, back + wing, back - wing]), Color.WHITE)
 
 class SkillCheckBar extends Control:
 	var cursor_value: float = 0.0
@@ -57,6 +72,7 @@ var _root: Control
 var _marker_layer: Control
 var _hud_group: Control
 
+var _is_knight := false
 var _phase_label: Label
 var _timer_label: Label
 var _sunstone_pips_label: Label
@@ -66,6 +82,7 @@ var _role_badge_label: Label
 var _perk_badges_row: HBoxContainer
 
 var _crosshair_dot: ColorRect
+var _prompt_center: CenterContainer
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
 
@@ -159,10 +176,10 @@ func set_hud_visible(should_show: bool) -> void:
 
 func update_top_bar(phase: GameState.MatchPhase, time_left: float, sunstones_lit: int, total_sunstones: int = 4, captive_count: int = 0, escaped_count: int = 0) -> void:
 	if phase == GameState.MatchPhase.ENDGAME:
-		_phase_label.text = "ФАЗА 2 · БЕГИ В НОРУ!"
+		_phase_label.text = "ФАЗА 2 · ПЕРЕКРОЙ ВЫХОД" if _is_knight else "ФАЗА 2 · БЕГИ В НОРУ!"
 		_phase_label.add_theme_color_override("font_color", COLOR_GOLD)
 	elif phase == GameState.MatchPhase.RITUAL:
-		_phase_label.text = "ФАЗА 1 · ПРОБУДИ %d/%d КАМНЕЙ" % [GameState.SUNSTONES_REQUIRED, total_sunstones]
+		_phase_label.text = "ФАЗА 1 · ЗАЩИТИ КАМНИ" if _is_knight else "ФАЗА 1 · ПРОБУДИ %d/%d КАМНЕЙ" % [GameState.SUNSTONES_REQUIRED, total_sunstones]
 		_phase_label.add_theme_color_override("font_color", COLOR_TEXT)
 	elif phase == GameState.MatchPhase.FINISHED:
 		_phase_label.text = "МАТЧ ЗАВЕРШЁН"
@@ -190,6 +207,7 @@ func update_top_bar(phase: GameState.MatchPhase, time_left: float, sunstones_lit
 	_counts_label.text = "Плен: %d  ·  Спаслись: %d" % [captive_count, escaped_count]
 
 func set_player_loadout(is_knight: bool, perks: Array, role_subtitle: String = "") -> void:
+	_is_knight = is_knight
 	var accent := COLOR_KNIGHT if is_knight else COLOR_GNOME
 	var role_name := "⚔️ РЫЦАРЬ" if is_knight else "🍄 ГНОМ"
 	_role_badge_label.text = "%s · %s" % [role_name, role_subtitle] if not role_subtitle.is_empty() else role_name
@@ -222,6 +240,9 @@ func set_prompt(text: String) -> void:
 	_prompt_label.text = clean_text
 
 func set_skill_check(active: bool, cursor: float, zone_start: float, zone_end: float, great_start: float, great_end: float) -> void:
+	var prompt_height := 0.53 if active else 0.68
+	_prompt_center.anchor_top = prompt_height
+	_prompt_center.anchor_bottom = prompt_height
 	_skill_panel.visible = active
 	if not active:
 		return
@@ -263,13 +284,49 @@ func update_abilities(state: Dictionary) -> void:
 	_mushrooms_label.text = "🍄 %d" % mushrooms
 	_relics_label.text = "✦ %d" % relics
 
+static func marker_slot(ideal: Rect2, safe: Rect2, occupied: Array[Rect2]) -> Rect2:
+	if ideal.size.x > safe.size.x or ideal.size.y > safe.size.y:
+		return Rect2()
+	ideal.position = ideal.position.clamp(safe.position, safe.end - ideal.size).round()
+	var best := Rect2()
+	for direction in [-1, 1]:
+		var candidate := ideal
+		for placement_attempt in occupied.size() + 1:
+			if not safe.encloses(candidate):
+				break
+			var clear := true
+			for obstacle in occupied:
+				if not candidate.intersects(obstacle):
+					continue
+				candidate.position.y = floorf(obstacle.position.y - candidate.size.y) if direction < 0 else ceilf(obstacle.end.y)
+				clear = false
+				break
+			if clear:
+				if candidate == ideal:
+					return ideal
+				if not best.has_area() or absf(candidate.position.y - ideal.position.y) < absf(best.position.y - ideal.position.y):
+					best = candidate
+				break
+	return best
+
 func update_markers(camera: Camera3D, markers: Array[Dictionary]) -> void:
-	if camera == null or not is_instance_valid(camera):
+	if not is_instance_valid(camera) or not _marker_layer.visible:
 		for pooled in _marker_pool:
 			(pooled["panel"] as Control).visible = false
 		return
 
 	var viewport_size := get_viewport().get_visible_rect().size
+	var center := viewport_size * 0.5
+	var safe := Rect2(14.0, 98.0, viewport_size.x - 28.0, viewport_size.y - 200.0)
+	var occupied: Array[Rect2] = [Rect2(center - Vector2(48, 34), Vector2(96, 34 + viewport_size.y * 0.17))]
+	for overlay: Control in [_prompt_panel, _skill_panel]:
+		if overlay.visible:
+			occupied.append(overlay.get_global_rect().grow(6))
+	if not _toast_entries.is_empty():
+		var feed := _toast_column.get_global_rect()
+		feed.size.y = _toast_column.get_combined_minimum_size().y
+		occupied.append(feed.grow(6))
+
 	while _marker_pool.size() < markers.size():
 		_marker_pool.append(_create_marker_widget())
 
@@ -279,48 +336,51 @@ func update_markers(camera: Camera3D, markers: Array[Dictionary]) -> void:
 		if pool_index >= markers.size():
 			panel.visible = false
 			continue
-
-		var marker_data: Dictionary = markers[pool_index]
-		var world_pos: Vector3 = marker_data.get("pos", Vector3.ZERO)
-		var label_text: String = String(marker_data.get("label", ""))
-		var marker_color: Color = marker_data.get("color", COLOR_GOLD)
-		var should_clamp: bool = bool(marker_data.get("clamp", false))
-		var is_behind := camera.is_position_behind(world_pos)
-		if is_behind and not should_clamp:
+		var marker_data := markers[pool_index]
+		var world_pos: Vector3 = marker_data["pos"]
+		var behind := camera.is_position_behind(world_pos)
+		var screen_pos: Vector2
+		var direction := Vector2.ZERO
+		if behind:
+			var relative := camera.to_local(world_pos)
+			direction = Vector2(relative.x, maxf(0.01, relative.z)).normalized()
+			screen_pos = Vector2(center.x * (1.0 + direction.x), viewport_size.y)
+		else:
+			screen_pos = camera.unproject_position(world_pos)
+			if not Rect2(Vector2.ZERO, viewport_size).has_point(screen_pos):
+				direction = center.direction_to(screen_pos)
+		if direction != Vector2.ZERO and not marker_data["clamp"]:
 			panel.visible = false
 			continue
 
-		var screen_pos := camera.unproject_position(world_pos)
-		if is_behind:
-			screen_pos = viewport_size - screen_pos
-			screen_pos.y = viewport_size.y - MARKER_EDGE_PADDING
-
-		var is_offscreen := screen_pos.x < 0.0 or screen_pos.x > viewport_size.x or screen_pos.y < 0.0 or screen_pos.y > viewport_size.y
-		if is_offscreen and not should_clamp:
-			panel.visible = false
-			continue
-
-		var distance_meters := roundi(camera.global_position.distance_to(world_pos))
-		var text_label: Label = widget["label"]
-		var dot_rect: ColorRect = widget["dot"]
-		text_label.text = "%s · %dм" % [label_text, distance_meters] if not label_text.is_empty() else "%dм" % distance_meters
-		text_label.add_theme_color_override("font_color", COLOR_TEXT)
-		dot_rect.color = marker_color
-		panel.add_theme_stylebox_override("panel", _make_box(Color("0e1422", 0.84), marker_color, 1, 6, 7, 3))
+		var distance := roundi(camera.global_position.distance_to(world_pos))
+		var label: Label = widget["label"]
+		var pointer: MarkerPointer = widget["pointer"]
+		var color: Color = marker_data["color"]
+		if pointer.modulate != color:
+			pointer.modulate = color
+			panel.add_theme_stylebox_override("panel", _make_box(Color("0e1422", 0.91), color, 1, 6, 7, 3))
+		label.text = "%s · %d м" % [marker_data["label"], distance]
 		panel.visible = true
 		panel.reset_size()
-		var half_size := panel.size * 0.5
-		if should_clamp:
-			var min_x := half_size.x + 14.0
-			var max_x := maxf(min_x, viewport_size.x - half_size.x - 14.0)
-			var min_y := maxf(76.0, half_size.y + 14.0)
-			var max_y := maxf(min_y, viewport_size.y - half_size.y - 96.0)
-			screen_pos.x = clampf(screen_pos.x, min_x, max_x)
-			screen_pos.y = clampf(screen_pos.y, min_y, max_y)
-		panel.position = screen_pos - half_size
+		var slot := marker_slot(Rect2(screen_pos - panel.size * 0.5, panel.size), safe, occupied)
+		panel.visible = slot.has_area()
+		if not panel.visible:
+			continue
+		panel.position = slot.position
+		occupied.append(slot.grow(4.0))
+		if direction == Vector2.ZERO and not slot.has_point(screen_pos):
+			direction = slot.get_center().direction_to(screen_pos)
+		pointer.direction = direction
 
 func push_toast(text: String, color: Color = COLOR_GOLD) -> void:
-	while _toast_entries.size() >= MAX_TOASTS:
+	for entry in _toast_entries:
+		if entry["text"] == text:
+			entry["remaining"] = TOAST_DURATION
+			(entry["node"] as Control).modulate.a = 1.0
+			return
+	var limit := clampi(floori(get_viewport().get_visible_rect().size.y / 210.0), 2, MAX_TOASTS)
+	while _toast_entries.size() >= limit:
 		var oldest: Dictionary = _toast_entries.pop_front()
 		(oldest["node"] as Control).queue_free()
 
@@ -349,7 +409,7 @@ func push_toast(text: String, color: Color = COLOR_GOLD) -> void:
 	row.add_child(message_label)
 
 	_toast_column.add_child(toast_panel)
-	_toast_entries.append({"node": toast_panel, "remaining": TOAST_DURATION})
+	_toast_entries.append({"node": toast_panel, "remaining": TOAST_DURATION, "text": text})
 
 func show_lobby_panel(is_host: bool, peers: Array, start_cb: Callable, quit_cb: Callable) -> void:
 	_lobby_start_cb = start_cb
@@ -582,20 +642,18 @@ func _build_center_elements() -> void:
 	_crosshair_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_group.add_child(_crosshair_dot)
 
-	var prompt_center := CenterContainer.new()
-	prompt_center.anchor_left = 0.0
-	prompt_center.anchor_right = 1.0
-	prompt_center.anchor_top = 0.56
-	prompt_center.anchor_bottom = 0.56
-	prompt_center.offset_top = 0.0
-	prompt_center.offset_bottom = 48.0
-	prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_group.add_child(prompt_center)
+	_prompt_center = CenterContainer.new()
+	_prompt_center.anchor_left = 0.0
+	_prompt_center.anchor_right = 1.0
+	_prompt_center.offset_top = 0.0
+	_prompt_center.offset_bottom = 48.0
+	_prompt_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_group.add_child(_prompt_center)
 
 	_prompt_panel = PanelContainer.new()
 	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_panel.add_theme_stylebox_override("panel", _make_box(COLOR_BG, COLOR_GOLD, 2, 10, 18, 8))
-	prompt_center.add_child(_prompt_panel)
+	_prompt_center.add_child(_prompt_panel)
 
 	_prompt_label = Label.new()
 	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -607,8 +665,8 @@ func _build_skill_check_overlay() -> void:
 	var holder := CenterContainer.new()
 	holder.anchor_left = 0.0
 	holder.anchor_right = 1.0
-	holder.anchor_top = 0.71
-	holder.anchor_bottom = 0.71
+	holder.anchor_top = 0.65
+	holder.anchor_bottom = 0.65
 	holder.offset_top = 0.0
 	holder.offset_bottom = 86.0
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -785,7 +843,7 @@ func _build_toast_feed() -> void:
 	_toast_column.anchor_bottom = 0.0
 	_toast_column.offset_left = -330.0
 	_toast_column.offset_right = -18.0
-	_toast_column.offset_top = 86.0
+	_toast_column.offset_top = 98.0
 	_toast_column.offset_bottom = 420.0
 	_toast_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_column.add_theme_constant_override("separation", 8)
@@ -802,20 +860,22 @@ func _create_marker_widget() -> Dictionary:
 	row.add_theme_constant_override("separation", 6)
 	panel.add_child(row)
 
-	var dot := ColorRect.new()
-	dot.custom_minimum_size = Vector2(8.0, 8.0)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(dot)
+	var pointer := MarkerPointer.new()
+	pointer.custom_minimum_size = Vector2(12, 12)
+	pointer.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pointer.modulate = Color.TRANSPARENT
+	row.add_child(pointer)
 
 	var text_label := Label.new()
 	text_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_label.add_theme_font_size_override("font_size", 12)
+	text_label.add_theme_color_override("font_color", COLOR_TEXT)
 	row.add_child(text_label)
 
 	return {
 		"panel": panel,
-		"dot": dot,
+		"pointer": pointer,
 		"label": text_label,
 	}
 

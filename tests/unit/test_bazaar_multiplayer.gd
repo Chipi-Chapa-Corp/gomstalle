@@ -94,21 +94,42 @@ func test_snapshot_applies_teleport_once_and_preserves_endgame_clock() -> void:
 	actor.teleport_to(BazaarLayout.PEN_POS)
 	GameState.set_match_phase(GameState.MatchPhase.ENDGAME)
 	GameState.phase_timer = 34.0
-	var snapshot: Dictionary = _world._build_match_snapshot()
+	actor.position += Vector3.LEFT
+	var snapshot: PackedByteArray = _world._build_match_snapshot()
 	GameState.match_phase = GameState.MatchPhase.RITUAL
 	GameState.burrow_open = false
 	actor.teleport_to(Vector3.ZERO, 0)
-	_world._rpc_apply_match_snapshot(snapshot)
+	_world._rpc_apply_match_snapshot(snapshot, {})
 	assert_eq(GameState.phase_timer, 34.0)
 	assert_true(GameState.burrow_open)
 	assert_eq(actor.position, BazaarLayout.PEN_POS)
 	actor.position += Vector3.RIGHT
-	_world._rpc_apply_match_snapshot(snapshot)
+	_world._rpc_apply_match_snapshot(snapshot, {})
 	assert_eq(actor.position, BazaarLayout.PEN_POS + Vector3.RIGHT)
 	GameState.match_id += 1
 	GameState.phase_timer = GameState.NIGHT_DURATION
-	_world._rpc_apply_match_snapshot(snapshot)
+	_world._rpc_apply_match_snapshot(snapshot, {})
 	assert_eq(GameState.phase_timer, GameState.NIGHT_DURATION)
+
+func test_full_lobby_snapshot_fits_one_packet_and_keeps_runes_private() -> void:
+	for index in LocalBackend.MAX_MEMBERS:
+		var actor := _player(346571 + index * 15973, index < 2)
+		actor.teleport_to(BazaarLayout.GNOME_SPAWNS[index % BazaarLayout.GNOME_SPAWNS.size()])
+		actor.apply_slow(0.33 * index, 0.65)
+		if actor.is_hunter:
+			GameState.hunter_peer_ids.append(actor.peer_id)
+		else:
+			actor.capture_count = index % 3
+			actor.set_held_gadget(&"whistle")
+			actor.set_mushroom_count(index % 4)
+			_world._tick_skill_check_for_charger(actor, index % 4, 5.0)
+	var packet: PackedByteArray = _world._build_match_snapshot()
+	var public_state: Dictionary = bytes_to_var(packet.decompress_dynamic(_world.MAX_SNAPSHOT_BYTES, FileAccess.COMPRESSION_DEFLATE))
+	assert_eq(public_state.players.size(), LocalBackend.MAX_MEMBERS)
+	assert_false(public_state.has("checks"))
+	assert_false(public_state.has("reveals"))
+	var check: Dictionary = _world._active_skill_checks.values().front()
+	assert_lt(var_to_bytes([packet, check]).size(), 1300)
 
 func test_wriggle_cooldown_and_drop_use_the_carrier_position() -> void:
 	var knight := _player(33, true)

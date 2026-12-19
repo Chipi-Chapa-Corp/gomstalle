@@ -185,6 +185,7 @@ var _last_synced_crouch: bool = false
 var _last_synced_action: StringName = &"idle"
 var _has_pending_settle: bool = false
 var teleport_revision := 0
+var teleport_destination := Vector3.ZERO
 var _last_motion_frame := -1
 
 var _remote_target_position: Vector3 = Vector3.ZERO
@@ -424,6 +425,7 @@ func teleport_to(target_position: Vector3, revision: int = -1) -> void:
 		teleport_revision = revision
 	elif multiplayer.is_server():
 		teleport_revision += 1
+	teleport_destination = target_position
 	is_interacting = false
 	global_position = target_position
 	velocity = Vector3.ZERO

@@ -31,6 +31,7 @@ const NET_STUN_RADIUS := 4.5
 const NET_STUN_DURATION := 2.8
 
 const SNAPSHOT_SYNC_INTERVAL := 0.1
+const MAX_SNAPSHOT_BYTES := 32 * 1024
 const HUD_REFRESH_INTERVAL := 0.05
 
 const COLOR_GOLD := Color("f3c465")
@@ -222,7 +223,7 @@ func sync_world_state_to_peer(target_peer_id: int) -> void:
 		return
 	if interactables_controller != null:
 		interactables_controller.sync_to_peer(target_peer_id)
-	_rpc_apply_match_snapshot.rpc_id(target_peer_id, _build_match_snapshot())
+	_rpc_apply_match_snapshot.rpc_id(target_peer_id, _build_match_snapshot(), _active_skill_checks.get(target_peer_id, {}))
 	if GameState.match_phase == GameState.MatchPhase.FINISHED and not GameState.last_match_summary.is_empty():
 		GameState._notify_match_finished.rpc_id(target_peer_id, bool(GameState.last_match_summary.get("gnomes_won", false)), GameState.last_match_summary)
 
@@ -498,6 +499,7 @@ func _step_authoritative_match(delta: float) -> void:
 			"mouse_king_freed": side_npcs_controller != null and side_npcs_controller.mouse_king_freed,
 			"relic_positions": _get_available_relic_positions(),
 			"noise_pings": _active_noise_pings,
+			"reveals": _active_reveals,
 		})
 
 	_check_phase_and_win_conditions(players)
@@ -505,7 +507,9 @@ func _step_authoritative_match(delta: float) -> void:
 	_snapshot_accumulator += delta
 	if _is_online_authority() and _snapshot_accumulator >= SNAPSHOT_SYNC_INTERVAL:
 		_snapshot_accumulator = 0.0
-		_rpc_apply_match_snapshot.rpc(_build_match_snapshot())
+		var snapshot := _build_match_snapshot()
+		for peer_id in multiplayer.get_peers():
+			_rpc_apply_match_snapshot.rpc_id(peer_id, snapshot, _active_skill_checks.get(peer_id, {}))
 
 func _tick_ephemeral_lists(delta: float) -> void:
 	var reveal_index := _active_reveals.size() - 1
@@ -1551,7 +1555,7 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 
 	return ""
 
-func _build_match_snapshot() -> Dictionary:
+func _build_match_snapshot() -> PackedByteArray:
 	var player_states: Dictionary = {}
 	for actor in _get_all_players():
 		var entry := {
@@ -1564,7 +1568,7 @@ func _build_match_snapshot() -> Dictionary:
 		}
 		if actor.teleport_revision > 0:
 			entry["revision"] = actor.teleport_revision
-			entry["position"] = actor.global_position
+			entry["position"] = actor.teleport_destination
 		if actor.stun_remaining > 0.0:
 			entry["stun"] = actor.stun_remaining
 		if actor.slow_remaining > 0.0:
@@ -1572,43 +1576,42 @@ func _build_match_snapshot() -> Dictionary:
 		if actor.speed_boost_timer > 0.0:
 			entry["boost"] = Vector2(actor.speed_boost_timer, actor.speed_boost_multiplier)
 		player_states[int(actor.peer_id)] = entry
-	return {
+	var snapshot := {
 		"match_id": GameState.match_id,
-		"hunters": GameState.hunter_peer_ids.duplicate(),
-		"wriggle": _wriggle_progress.duplicate(),
-		"untie": _bag_rescue_progress.duplicate(),
-		"checks": _active_skill_checks.duplicate(true),
+		"hunters": GameState.hunter_peer_ids,
+		"wriggle": _wriggle_progress,
+		"untie": _bag_rescue_progress,
 		"phase": GameState.match_phase,
 		"timer": GameState.phase_timer,
 		"burrow_open": GameState.burrow_open,
 		"sunstones": Array(GameState.sunstone_progress),
 		"sparks": Array(_sunstone_spark_timers),
-		"relics": _relic_available.duplicate(),
+		"relics": _relic_available,
 		"pen_progress": _pen_unlock_progress,
-		"escaped": GameState.escaped_peer_ids.duplicate(),
+		"escaped": GameState.escaped_peer_ids,
 		"players": player_states,
 	}
+	return var_to_bytes(snapshot).compress(FileAccess.COMPRESSION_DEFLATE)
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _rpc_apply_match_snapshot(snapshot: Dictionary) -> void:
-	if snapshot["match_id"] != GameState.match_id or GameState.game_state != GameState.State.STARTED or GameState.match_phase == GameState.MatchPhase.FINISHED:
-		return
-	if int(snapshot["phase"]) < GameState.match_phase:
-		return
-	_apply_match_snapshot(snapshot)
+func _rpc_apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
+	if GameState.game_state == GameState.State.STARTED and GameState.match_phase != GameState.MatchPhase.FINISHED:
+		_apply_match_snapshot(packet, check)
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_apply_final_snapshot(snapshot: Dictionary) -> void:
-	if snapshot["match_id"] == GameState.match_id and GameState.match_phase == GameState.MatchPhase.FINISHED:
-		_apply_match_snapshot(snapshot)
+func _rpc_apply_final_snapshot(packet: PackedByteArray) -> void:
+	if GameState.match_phase == GameState.MatchPhase.FINISHED:
+		_apply_match_snapshot(packet, {})
 
-func _apply_match_snapshot(snapshot: Dictionary) -> void:
+func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
+	var snapshot: Dictionary = bytes_to_var(packet.decompress_dynamic(MAX_SNAPSHOT_BYTES, FileAccess.COMPRESSION_DEFLATE))
+	if snapshot["match_id"] != GameState.match_id or int(snapshot["phase"]) < GameState.match_phase:
+		return
 	var next_phase: GameState.MatchPhase = int(snapshot.get("phase", GameState.match_phase)) as GameState.MatchPhase
 	if next_phase == GameState.MatchPhase.ENDGAME and GameState.match_phase == GameState.MatchPhase.RITUAL:
 		GameState.set_match_phase(next_phase)
 	GameState.phase_timer = float(snapshot["timer"])
 	var local_id := _local_peer_id()
-	var check: Dictionary = snapshot["checks"].get(local_id, {})
 	if not check.is_empty() and int(check["id"]) > _last_attempted_check:
 		_active_skill_checks[local_id] = check
 	else:

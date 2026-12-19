@@ -222,6 +222,10 @@ func _on_before_spawn(data: Dictionary) -> void:
 	if data.has("position"):
 		position = data["position"]
 
+func _enter_tree() -> void:
+	GameState.state_changed.connect(_on_game_state_changed)
+	GameState.match_phase_changed.connect(_on_match_phase_changed)
+
 func _ready() -> void:
 	_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity"))
 	_capsule_shape = collider.shape.duplicate() as CapsuleShape3D
@@ -268,9 +272,6 @@ func _ready() -> void:
 		name_label.visible = true
 		set_process_unhandled_input(false)
 		set_process(true)
-
-	GameState.state_changed.connect(_on_game_state_changed)
-	GameState.match_phase_changed.connect(_on_match_phase_changed)
 
 func _exit_tree() -> void:
 	if GameState.state_changed.is_connected(_on_game_state_changed):

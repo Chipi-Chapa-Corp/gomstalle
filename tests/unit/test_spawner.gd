@@ -55,14 +55,33 @@ func test_set_path_reparents_staged_nodes() -> void:
 	var spawner := SpawnerScript.new()
 	_created_nodes.append(spawner)
 	add_child(spawner)
-	var staged := Node3D.new()
-	staged.name = "42"
+	var staged: CharacterBody3D = spawner._do_spawn({"entity": "player", "data": {"peer_id": 42, "is_hunter": false}})
 	spawner._staging_container.add_child(staged)
 	var target_container := Node.new()
 	target_container.name = "PlayersContainer"
 	add_child(target_container)
 	_created_nodes.append(target_container)
 
+	var first_rig: Node3D = staged.visual_root
 	spawner.set_path(target_container.get_path())
 	assert_eq(staged.get_parent(), target_container, "Staged node should reparent into target container")
 	assert_eq(spawner._staging_container.get_child_count(), 0, "Staging container should be empty after reparent")
+
+	assert_same(staged.visual_root, first_rig)
+	assert_true(GameState.state_changed.is_connected(staged._on_game_state_changed))
+	assert_true(GameState.match_phase_changed.is_connected(staged._on_match_phase_changed))
+	var hunters := GameState.hunter_peer_ids
+	var positions := GameState.start_positions
+	GameState.hunter_peer_ids = [42]
+	GameState.start_positions = {42: BazaarLayout.KNIGHT_SPAWNS[0]}
+	GameState.state_changed.emit(GameState.State.STARTED)
+	assert_true(staged.is_hunter)
+	assert_eq(staged.global_position, BazaarLayout.KNIGHT_SPAWNS[0])
+	GameState.hunter_peer_ids = [1]
+	GameState.start_positions = {42: BazaarLayout.GNOME_SPAWNS[0]}
+	GameState.state_changed.emit(GameState.State.STARTED)
+	assert_false(staged.is_hunter)
+	assert_eq(staged.global_position, BazaarLayout.GNOME_SPAWNS[0])
+	GameState.hunter_peer_ids = hunters
+	GameState.start_positions = positions
+	await wait_process_frames(2)

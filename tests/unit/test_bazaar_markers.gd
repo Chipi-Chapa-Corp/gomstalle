@@ -35,6 +35,7 @@ func test_objectives_follow_the_assigned_role_after_a_switch() -> void:
 	assert_string_contains(hud._phase_label.text, "БЕГИ")
 	hud.update_top_bar(GameState.MatchPhase.RITUAL, 230, 0)
 	assert_string_contains(hud._phase_label.text, "ПРОБУДИ")
+	await wait_process_frames(2)
 
 func test_repeated_toast_refreshes_without_occupying_another_row() -> void:
 	var hud := MatchHud.new()
@@ -47,3 +48,4 @@ func test_repeated_toast_refreshes_without_occupying_another_row() -> void:
 	assert_eq(hud._toast_entries.front()["node"].modulate.a, 1.0)
 	hud._process(4.0)
 	assert_true(hud._toast_entries.is_empty())
+	await wait_process_frames(2)

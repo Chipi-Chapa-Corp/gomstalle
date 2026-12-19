@@ -38,7 +38,7 @@ const HAT_OPTIONS: Array[Dictionary] = [
 ]
 
 const HUNTER_COUNT_OPTIONS: Array[Dictionary] = [
-	{"id": 0, "label": "Авто (1v5 / 2v6)"},
+	{"id": 0, "label": "Авто"},
 	{"id": 1, "label": "1 Охотник"},
 	{"id": 2, "label": "2 Охотника"},
 ]
@@ -57,12 +57,18 @@ var _role_buttons: Dictionary = {}
 var _archetype_buttons: Dictionary = {}
 var _hat_buttons: Dictionary = {}
 var _hunter_buttons: Dictionary = {}
+var _host_section: VBoxContainer
+var _guest_section: VBoxContainer
 var _bots_toggle: CheckButton
 var _gnome_tab_button: Button
 var _knight_tab_button: Button
 var _perk_grid: GridContainer
 var _slot_summary_label: Label
 var _perk_cards: Dictionary = {}
+var _replacement_slot := -1
+var _rendered_slot := -1
+var _rendered_perks: Array[StringName] = []
+var _rendered_knight := false
 
 func _ready() -> void:
 	_gnome_draft = GameState.local_gnome_perks.duplicate()
@@ -87,7 +93,7 @@ func refresh_state() -> void:
 	_refresh_choice_group(_archetype_buttons, GameState.local_knight_archetype)
 	_refresh_hat_buttons()
 	_refresh_choice_group(_hunter_buttons, GameState.desired_hunter_count)
-	_bots_toggle.button_pressed = GameState.fill_with_bots
+	_bots_toggle.set_pressed_no_signal(GameState.fill_with_bots)
 	_refresh_host_controls()
 	_refresh_perk_tabs()
 	_rebuild_perk_grid()
@@ -113,12 +119,15 @@ func _build_layout() -> void:
 	title_label.text = "СНАРЯЖЕНИЕ И ПЕРКИ"
 	title_label.add_theme_font_size_override("font_size", 18)
 	title_label.add_theme_color_override("font_color", COLOR_GOLD)
-	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	header_row.add_child(title_label)
 
 	_slot_summary_label = Label.new()
 	_slot_summary_label.add_theme_font_size_override("font_size", 13)
 	_slot_summary_label.add_theme_color_override("font_color", COLOR_TEXT_MUTED)
+	_slot_summary_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_slot_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_slot_summary_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(_slot_summary_label)
 
 	var settings_grid := GridContainer.new()
@@ -131,7 +140,16 @@ func _build_layout() -> void:
 	settings_grid.add_child(_build_role_section())
 	settings_grid.add_child(_build_hat_section())
 	settings_grid.add_child(_build_archetype_section())
-	settings_grid.add_child(_build_host_section())
+	_host_section = _build_host_section()
+	settings_grid.add_child(_host_section)
+	_guest_section = _make_section_box("Задача матча")
+	var goal := Label.new()
+	goal.text = "Гномы зажигают 3 из 4 Камней. Нора открывается на 45 секунд. Охотники стерегут выход."
+	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal.add_theme_font_size_override("font_size", 13)
+	goal.add_theme_color_override("font_color", COLOR_TEXT)
+	_guest_section.add_child(goal)
+	settings_grid.add_child(_guest_section)
 
 	var divider := ColorRect.new()
 	divider.custom_minimum_size = Vector2(0.0, 1.0)
@@ -144,6 +162,7 @@ func _build_layout() -> void:
 
 	_gnome_tab_button = _make_tab_button()
 	_gnome_tab_button.pressed.connect(func() -> void:
+		_replacement_slot = -1
 		_viewing_knight_perks = false
 		_refresh_perk_tabs()
 		_rebuild_perk_grid()
@@ -152,6 +171,7 @@ func _build_layout() -> void:
 
 	_knight_tab_button = _make_tab_button()
 	_knight_tab_button.pressed.connect(func() -> void:
+		_replacement_slot = -1
 		_viewing_knight_perks = true
 		_refresh_perk_tabs()
 		_rebuild_perk_grid()
@@ -162,7 +182,7 @@ func _build_layout() -> void:
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(0.0, 260.0)
+	scroll.custom_minimum_size = Vector2(0.0, 84.0)
 	root_column.add_child(scroll)
 
 	_perk_grid = GridContainer.new()
@@ -239,6 +259,8 @@ func _build_host_section() -> VBoxContainer:
 		var count_id: int = option["id"]
 		var button := _make_choice_button(option["label"])
 		button.add_theme_font_size_override("font_size", 12)
+		if count_id == 0:
+			button.tooltip_text = "До 5 участников — один охотник. От 6 — два. Боты тоже считаются."
 		button.pressed.connect(func() -> void:
 			GameState.desired_hunter_count = count_id
 			GameState.match_settings_changed.emit()
@@ -250,6 +272,7 @@ func _build_host_section() -> VBoxContainer:
 
 	_bots_toggle = CheckButton.new()
 	_bots_toggle.text = "Заполнять ботами"
+	_bots_toggle.tooltip_text = "Боты дополнят команду до %d участников." % WorldPlayerListUtils.MIN_BOT_MATCH_ACTORS
 	_bots_toggle.focus_mode = Control.FOCUS_NONE
 	_bots_toggle.add_theme_font_size_override("font_size", 13)
 	_bots_toggle.add_theme_color_override("font_color", COLOR_TEXT)
@@ -326,6 +349,8 @@ func _refresh_hat_buttons() -> void:
 		button.text = "✦" if is_active else str(int(hat_id) + 1)
 
 func _refresh_host_controls() -> void:
+	_host_section.visible = host_controls_enabled
+	_guest_section.visible = not host_controls_enabled
 	for count_id in _hunter_buttons:
 		var button: Button = _hunter_buttons[count_id]
 		button.disabled = not host_controls_enabled
@@ -357,15 +382,23 @@ func _refresh_slot_summary() -> void:
 		if not perk_data.is_empty():
 			names.append(String(perk_data["name"]))
 	_slot_summary_label.text = "Активно: %s" % (" + ".join(names) if not names.is_empty() else "—")
+	if _replacement_slot >= 0:
+		_slot_summary_label.text = "Выберите замену для слота %d" % (_replacement_slot + 1)
+	_slot_summary_label.tooltip_text = _slot_summary_label.text
 
 func _rebuild_perk_grid() -> void:
+	var active_list: Array[StringName] = _knight_draft if _viewing_knight_perks else _gnome_draft
+	if _rendered_knight == _viewing_knight_perks and _rendered_perks == active_list and _rendered_slot == _replacement_slot and not _perk_cards.is_empty():
+		return
+	_rendered_perks = active_list.duplicate()
+	_rendered_knight = _viewing_knight_perks
+	_rendered_slot = _replacement_slot
 	for child in _perk_grid.get_children():
 		_perk_grid.remove_child(child)
 		child.queue_free()
 	_perk_cards.clear()
 
 	var perk_list := PerkCatalog.list_for_role(_viewing_knight_perks)
-	var active_list: Array[StringName] = _knight_draft if _viewing_knight_perks else _gnome_draft
 
 	for entry in perk_list:
 		var perk_id: StringName = entry["id"]
@@ -381,13 +414,14 @@ func _build_perk_card(entry: Dictionary, slot_index: int) -> Button:
 
 	var card := Button.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(0.0, 68.0)
+	card.custom_minimum_size = Vector2(0.0, 78.0)
 	card.focus_mode = Control.FOCUS_NONE
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.tooltip_text = "%s [%s]\n%s" % [entry["name"], entry["category"], entry["short"]]
 
 	var bg := COLOR_CARD_SELECTED if is_selected else COLOR_CARD
-	var border := COLOR_GOLD if is_selected else COLOR_BORDER
+	var replacing := is_selected and slot_index == _replacement_slot
+	var border := Color("57dcf2") if replacing else (COLOR_GOLD if is_selected else COLOR_BORDER)
 	var border_width := 2 if is_selected else 1
 	var normal_box := _make_box(bg, border, border_width, 8, 10, 8)
 	var hover_box := _make_box(COLOR_CARD_HOVER, COLOR_GOLD if is_selected else accent, 2, 8, 10, 8)
@@ -433,16 +467,20 @@ func _build_perk_card(entry: Dictionary, slot_index: int) -> Button:
 
 	if is_selected:
 		var slot_label := Label.new()
-		slot_label.text = "СЛОТ %d" % (slot_index + 1)
+		slot_label.text = "ЗАМЕНА" if replacing else "СЛОТ %d" % (slot_index + 1)
 		slot_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		slot_label.add_theme_font_size_override("font_size", 11)
-		slot_label.add_theme_color_override("font_color", COLOR_GOLD)
+		slot_label.add_theme_color_override("font_color", border)
 		top_row.add_child(slot_label)
 
 	var desc_label := Label.new()
 	desc_label.text = String(entry["short"])
 	desc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc_label.custom_minimum_size.y = 36.0
+	desc_label.max_lines_visible = 2
+	desc_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	desc_label.add_theme_font_size_override("font_size", 12)
 	desc_label.add_theme_color_override("font_color", COLOR_TEXT_MUTED)
 	content.add_child(desc_label)
@@ -456,18 +494,17 @@ func _on_perk_clicked(perk_id: StringName) -> void:
 	var active_list: Array[StringName] = _knight_draft if _viewing_knight_perks else _gnome_draft
 	var existing_index := active_list.find(perk_id)
 	if existing_index != -1:
-		if active_list.size() > 1:
-			active_list.remove_at(existing_index)
-			_refresh_perk_tabs()
-			_rebuild_perk_grid()
-			settings_updated.emit()
+		_replacement_slot = -1 if existing_index == _replacement_slot else existing_index
+		_refresh_slot_summary()
+		_rebuild_perk_grid()
 		return
 
 	if active_list.size() < PerkCatalog.MAX_PERKS_PER_LOADOUT:
 		active_list.append(perk_id)
 	else:
-		active_list[PerkCatalog.MAX_PERKS_PER_LOADOUT - 1] = perk_id
-
+		var slot := _replacement_slot if _replacement_slot >= 0 else PerkCatalog.MAX_PERKS_PER_LOADOUT - 1
+		active_list[slot] = perk_id
+	_replacement_slot = -1
 	GameState.set_local_perks(_viewing_knight_perks, active_list)
 	settings_updated.emit()
 

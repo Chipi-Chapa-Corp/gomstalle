@@ -221,6 +221,8 @@ func handle_player_disconnected(disconnected_peer_id: int) -> void:
 func sync_world_state_to_peer(target_peer_id: int) -> void:
 	if not _is_online_authority():
 		return
+	if GameState.game_state == GameState.State.LOBBY and match_hud != null:
+		match_hud._update_lobby_balance()
 	if interactables_controller != null:
 		interactables_controller.sync_to_peer(target_peer_id)
 	_rpc_apply_match_snapshot.rpc_id(target_peer_id, _build_match_snapshot(), _active_skill_checks.get(target_peer_id, {}))

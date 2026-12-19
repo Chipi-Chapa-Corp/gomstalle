@@ -111,6 +111,8 @@ var _lobby_perk_picker: PerkPicker
 var _lobby_start_cb: Callable
 var _lobby_quit_cb: Callable
 var _lobby_peers_cache: Array = []
+var _lobby_margin: MarginContainer
+var _roster_panel: PanelContainer
 
 var _results_overlay: ColorRect
 var _results_title_label: Label
@@ -151,6 +153,8 @@ func _ready() -> void:
 	_sync_initial_from_game_state()
 
 func _exit_tree() -> void:
+	if GameState.match_settings_changed.is_connected(_update_lobby_balance):
+		GameState.match_settings_changed.disconnect(_update_lobby_balance)
 	if GameState.loadouts_changed.is_connected(_on_loadouts_changed):
 		GameState.loadouts_changed.disconnect(_on_loadouts_changed)
 
@@ -415,17 +419,43 @@ func show_lobby_panel(is_host: bool, peers: Array, start_cb: Callable, quit_cb: 
 	_lobby_start_cb = start_cb
 	_lobby_quit_cb = quit_cb
 	_lobby_peers_cache = peers.duplicate(true)
+	if _lobby_perk_picker.host_controls_enabled != is_host:
+		_lobby_status_label.text = ""
 	_lobby_perk_picker.set_host_controls_enabled(is_host)
 	_lobby_perk_picker.refresh_state()
 	_lobby_start_button.visible = is_host
-	_lobby_status_label.visible = not is_host
-	_lobby_status_label.text = "Ожидание хоста..."
+	if is_host:
+		_update_lobby_balance()
+	elif _lobby_status_label.text.is_empty():
+		_lobby_status_label.text = "Ожидание хоста…"
 	_populate_lobby_peers(_lobby_peers_cache)
 	_pause_overlay.visible = false
 	_results_overlay.visible = false
 	_lobby_overlay.visible = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _update_lobby_balance() -> void:
+	if not _lobby_perk_picker.host_controls_enabled:
+		return
+	var players := _lobby_peers_cache.size()
+	var total := maxi(players, WorldPlayerListUtils.MIN_BOT_MATCH_ACTORS) if GameState.fill_with_bots else players
+	var hunters := GameState.resolved_hunter_count(total)
+	_lobby_start_button.disabled = total < 2
+	_set_lobby_balance(players, total, hunters)
+	if not GameState.solo_practice_mode and NetworkManager.is_host():
+		for peer_id in NetworkManager.get_ready_world_peers():
+			_set_lobby_balance.rpc_id(peer_id, players, total, hunters)
+
+@rpc("authority", "call_remote", "reliable")
+func _set_lobby_balance(players: int, total: int, hunters: int) -> void:
+	var host := _lobby_perk_picker.host_controls_enabled
+	if total < 2:
+		_lobby_status_label.text = "Дождитесь второго игрока или включите ботов." if host else "Ждём ещё одного игрока…"
+		return
+	var layout := "Охотники: %d  ·  Гномы: %d" % [hunters, total - hunters]
+	var roster := "Игроки: %d  ·  Боты: %d" % [players, total - players]
+	_lobby_status_label.text = layout + "\n" + roster + ("" if host else "\nОжидание хоста…")
 
 func hide_lobby_panel() -> void:
 	_lobby_overlay.visible = false
@@ -887,29 +917,24 @@ func _build_lobby_overlay() -> void:
 	_lobby_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_lobby_overlay)
 
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 42)
-	margin.add_theme_constant_override("margin_right", 42)
-	margin.add_theme_constant_override("margin_top", 32)
-	margin.add_theme_constant_override("margin_bottom", 32)
-	_lobby_overlay.add_child(margin)
+	_lobby_margin = MarginContainer.new()
+	_lobby_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lobby_overlay.add_child(_lobby_margin)
 
 	var columns := HBoxContainer.new()
 	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_theme_constant_override("separation", 20)
-	margin.add_child(columns)
+	columns.add_theme_constant_override("separation", 14)
+	_lobby_margin.add_child(columns)
 
-	var roster_panel := PanelContainer.new()
-	roster_panel.custom_minimum_size = Vector2(360.0, 0.0)
-	roster_panel.add_theme_stylebox_override("panel", _make_box(COLOR_BG_SOLID, COLOR_GOLD, 2, 12, 18, 16))
-	columns.add_child(roster_panel)
+	_roster_panel = PanelContainer.new()
+	_roster_panel.add_theme_stylebox_override("panel", _make_box(COLOR_BG_SOLID, COLOR_GOLD, 2, 12, 16, 16))
+	columns.add_child(_roster_panel)
 
 	var roster_column := VBoxContainer.new()
 	roster_column.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	roster_column.add_theme_constant_override("separation", 12)
-	roster_panel.add_child(roster_column)
+	_roster_panel.add_child(roster_column)
 
 	var header_label := Label.new()
 	header_label.text = "ЛОББИ БАЗАРА"
@@ -951,6 +976,19 @@ func _build_lobby_overlay() -> void:
 	_lobby_perk_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lobby_perk_picker.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	columns.add_child(_lobby_perk_picker)
+	_lobby_overlay.resized.connect(_fit_lobby)
+	_fit_lobby()
+	GameState.match_settings_changed.connect(_update_lobby_balance)
+
+func _fit_lobby() -> void:
+	var extent := _lobby_overlay.size
+	var horizontal := clampi(roundi((extent.x - 736.0) / 12.0), 10, 42)
+	var vertical := clampi(roundi((extent.y - 400.0) / 9.0), 10, 32)
+	_lobby_margin.add_theme_constant_override("margin_left", horizontal)
+	_lobby_margin.add_theme_constant_override("margin_right", horizontal)
+	_lobby_margin.add_theme_constant_override("margin_top", vertical)
+	_lobby_margin.add_theme_constant_override("margin_bottom", vertical)
+	_roster_panel.custom_minimum_size.x = clampf(roundf(extent.x * 0.29), 220.0, 360.0)
 
 func _populate_lobby_peers(peers: Array) -> void:
 	for child in _lobby_peers_box.get_children():
@@ -989,6 +1027,8 @@ func _populate_lobby_peers(peers: Array) -> void:
 
 		var name_label := Label.new()
 		name_label.text = peer_name
+		name_label.tooltip_text = peer_name
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.add_theme_font_size_override("font_size", 15)
 		name_label.add_theme_color_override("font_color", COLOR_TEXT)

@@ -80,6 +80,55 @@ func test_a_one_frame_relic_tap_uses_the_input_pose_and_does_not_hold() -> void:
 	assert_almost_eq(GameState.sunstone_progress[1], 0.4, 0.0001)
 	assert_true(_world._active_skill_checks.is_empty())
 
+func test_overtaken_taps_use_their_own_position_without_rewinding_motion() -> void:
+	var guest := _player(22)
+	var pickup: Vector3 = BazaarLayout.RELIC_SPAWNS[1]
+	for moving_out in [true, false]:
+		_world._relic_available.assign([false, true, false, false, false])
+		var tap := pickup + Vector3.RIGHT * (2.39 if moving_out else 2.45)
+		var latest := tap + Vector3.RIGHT * (0.28 if moving_out else -0.28)
+		guest.teleport_to(tap)
+		guest.set_held_relic(false)
+		var revision: int = guest.teleport_revision
+		guest._receive_kinematics(GameState.match_id, revision, 103, latest, 0.0, 5.6, false, &"run")
+		guest._process(0.5)
+		guest._receive_kinematics_settled(GameState.match_id, revision, 100, tap, 0.0, 5.6, false, &"run")
+		guest._request_action(GameState.match_id, revision, &"interact", 0.0, 100)
+		guest._request_action(GameState.match_id, revision, &"release", 0.0)
+		assert_eq(guest.held_relic, moving_out)
+		assert_eq(guest.position, latest)
+
+func test_one_interaction_deposits_the_relic_and_keeps_the_catalyst() -> void:
+	var guest := _player(22)
+	for ticks in [0, 1, 30]:
+		GameState.sunstone_progress[0] = 0.3
+		guest.set_held_relic(true)
+		guest.set_held_gadget(&"catalyst")
+		guest._request_action(GameState.match_id, 0, &"interact", 0.0)
+		for tick in ticks:
+			_world._step_sunstones_and_skill_checks(1.0 / 60.0, [guest])
+		guest._request_action(GameState.match_id, 0, &"release", 0.0)
+		assert_false(guest.held_relic)
+		assert_eq(guest.held_gadget, &"catalyst")
+		assert_almost_eq(GameState.sunstone_progress[0], 0.7 + float(ticks) / 1200.0, 0.0001)
+	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
+	assert_eq(guest.held_gadget, &"")
+	assert_eq(GameState.sunstone_progress[0], 1.0)
+
+func test_perfect_rune_completes_the_second_stone_once() -> void:
+	var guest := _player(22)
+	GameState.sunstone_progress[1] = 1.0
+	GameState.sunstone_progress[0] = 0.98
+	guest.is_interacting = true
+	_world._tick_skill_check_for_charger(guest, 0, 5.0)
+	var check: Dictionary = _world._active_skill_checks[22]
+	check.cursor = check.great_start
+	_world._resolve_skill_check_attempt(22)
+	_world._resolve_skill_check_attempt(22)
+	assert_eq(GameState.lit_sunstone_count(), 2)
+	assert_eq(_world._active_noise_pings.size(), 1)
+	assert_eq(_world._active_noise_pings[0].pos, BazaarLayout.SUNSTONES[0].pos)
+
 func test_guest_uses_only_equipped_gadget_in_an_active_round() -> void:
 	var guest := _player(22)
 	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
@@ -155,7 +204,36 @@ func test_stale_movement_cannot_undo_relocation_or_overtake_a_settle() -> void:
 	guest.set_actor_state(&"carried")
 	guest._receive_kinematics(GameState.match_id, 1, 11, Vector3.ZERO, 0.0, 0.0, false, &"run")
 	guest._process(0.1)
-	assert_eq(guest.global_position, BazaarLayout.PEN_POS)
+	assert_eq(guest.global_position, destination)
+
+func test_guest_fall_stagger_uses_landing_pose_and_yields_to_a_real_snare() -> void:
+	var hunter := _player(22, true)
+	var landing := Vector3(14, 0, 21)
+	hunter._handle_fall_and_landing(false, landing + Vector3.UP * 4.4)
+	hunter._receive_kinematics(GameState.match_id, 0, 180, landing, 0.0, 0.0, false, &"idle")
+	hunter._handle_fall_and_landing(true, landing)
+	assert_eq(hunter.position, landing)
+	assert_eq(hunter.stun_remaining, hunter.KNIGHT_FALL_STAGGER)
+	assert_eq(hunter.teleport_revision, 0)
+	assert_eq(hunter.landing_end_frame, 180 + Engine.physics_ticks_per_second)
+	hunter._receive_kinematics(GameState.match_id, 0, 190, Vector3.ZERO, 0.0, 2.0, false, &"run")
+	assert_eq(hunter._remote_target_position, landing)
+	hunter.apply_stun(1.7)
+	assert_eq(hunter.stun_remaining, 1.7)
+	assert_eq(hunter.landing_end_frame, 0)
+	assert_eq(hunter.teleport_revision, 1)
+
+func test_a_late_landing_snapshot_only_restores_unelapsed_time() -> void:
+	var hunter := _player(1, true)
+	hunter.stun_remaining = 0.98
+	hunter.landing_end_frame = Engine.get_physics_frames() + 15
+	var packet: PackedByteArray = _world._build_match_snapshot()
+	hunter.stun_remaining = 0.0
+	_world._rpc_apply_match_snapshot(packet, {})
+	assert_almost_eq(hunter.stun_remaining, 15.0 / Engine.physics_ticks_per_second, 0.001)
+	hunter.stun_remaining = 1.2
+	_world._rpc_apply_match_snapshot(packet, {})
+	assert_eq(hunter.stun_remaining, 1.2)
 
 func test_stunned_guest_cannot_slide_the_sack_into_the_pen() -> void:
 	var hunter := _player(22, true)
@@ -480,6 +558,31 @@ func test_results_disconnect_preserves_last_sack_and_relic_state() -> void:
 	assert_true(captive.held_relic)
 	assert_false(_world._relic_available[1])
 	assert_eq(GameState.match_phase, GameState.MatchPhase.FINISHED)
+
+func test_last_tick_escape_is_independent_of_render_cadence_and_e() -> void:
+	var guest := _player(22)
+	var goal := BazaarLayout.BURROW_POS
+	var summary := {}
+	GameState.burrow_open = true
+	for render_delta in [0.0, 1.0 / 60.0, 1.0 / 15.0]:
+		for tap in [false, true]:
+			GameState.match_phase = GameState.MatchPhase.ENDGAME
+			GameState.phase_timer = 0.0
+			GameState.escaped_peer_ids = []
+			guest.set_actor_state(&"free")
+			guest.teleport_to(goal + Vector3.LEFT * 2.8)
+			var revision: int = guest.teleport_revision
+			guest._receive_kinematics(GameState.match_id, revision, 22, goal + Vector3.LEFT * 2.5, 0.0, 6.1, false, &"run")
+			guest._process(render_delta)
+			if tap:
+				guest._request_action(GameState.match_id, revision, &"interact", 0.0, 22)
+			_world._step_proximity_mechanics(1.0 / 60.0, [guest])
+			_world._check_phase_and_win_conditions([guest])
+			assert_eq(GameState.escaped_peer_ids, [22])
+			assert_eq(GameState.match_winner, "gnomes")
+			if summary.is_empty():
+				summary = GameState.last_match_summary
+			assert_eq(GameState.last_match_summary, summary)
 
 func test_first_escape_still_wins_if_the_escaped_player_leaves() -> void:
 	var captive := _player(22)

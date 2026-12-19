@@ -165,6 +165,18 @@ func get_peer_perks(target_peer_id: int, is_knight: bool) -> Array[StringName]:
 		return local_knight_perks if is_knight else local_gnome_perks
 	return PerkCatalog.default_loadout(is_knight)
 
+func has_pending_local_profile() -> bool:
+	if game_state != State.STARTED or solo_practice_mode:
+		return false
+	var local_id := _local_peer_id()
+	return (
+		peer_roles.get(local_id, "auto") != local_role_preference
+		or peer_archetypes.get(local_id, KnightArchetype.ROYAL_KNIGHT) != local_knight_archetype
+		or peer_hats.get(local_id, 0) != local_gnome_hat
+		or get_peer_perks(local_id, false) != local_gnome_perks
+		or get_peer_perks(local_id, true) != local_knight_perks
+	)
+
 func start_game() -> Error:
 	if not solo_practice_mode and not NetworkManager.is_host():
 		return ERR_UNAUTHORIZED
@@ -187,8 +199,13 @@ func start_game() -> Error:
 	_calculate_positions(peer_ids)
 	match_id += 1
 	if not solo_practice_mode:
+		for peer_id in peer_ids:
+			if not peer_perks.has(peer_id):
+				peer_perks[peer_id] = {"gnome": PerkCatalog.default_loadout(false), "knight": PerkCatalog.default_loadout(true)}
+				peer_archetypes[peer_id] = KnightArchetype.ROYAL_KNIGHT
+				peer_hats[peer_id] = absi(peer_id) % GnomeRig.HAT_STYLES.size()
 		NetworkManager.set_match_started(true)
-		_notify_game_start.rpc(match_id, hunter_peer_ids, start_positions, peer_perks, peer_archetypes, peer_hats)
+		_notify_game_start.rpc(match_id, hunter_peer_ids, start_positions, peer_perks, peer_archetypes, peer_hats, peer_roles)
 	_apply_game_start(hunter_peer_ids, start_positions, peer_perks)
 	return OK
 
@@ -301,10 +318,11 @@ func _sync_peer_loadout(sender_peer_id: int, gnome_list: PackedStringArray, knig
 	loadouts_changed.emit()
 
 @rpc("authority", "call_remote", "reliable")
-func _notify_game_start(round_id: int, new_hunter_ids: Array, new_positions: Dictionary, synced_perks: Dictionary, archetypes: Dictionary, hats: Dictionary) -> void:
+func _notify_game_start(round_id: int, new_hunter_ids: Array, new_positions: Dictionary, synced_perks: Dictionary, archetypes: Dictionary, hats: Dictionary, roles: Dictionary) -> void:
 	match_id = round_id
 	peer_archetypes = archetypes
 	peer_hats = hats
+	peer_roles = roles
 	var typed_hunters: Array[int] = []
 	for item in new_hunter_ids:
 		typed_hunters.append(int(item))

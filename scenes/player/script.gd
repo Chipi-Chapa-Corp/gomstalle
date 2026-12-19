@@ -69,7 +69,7 @@ const GNOME_DASH_SPEED := 11.6
 const GNOME_DASH_DURATION := 0.24
 const GNOME_SNARE_COOLDOWN := 14.0
 const GNOME_WRIGGLE_COOLDOWN := 0.45
-const POWER_INPUT_BUFFER := 0.15
+const INPUT_BUFFER := 0.15
 const BREW_DURATION := 6.0
 const BREW_SPEED_MULT := 1.32
 const GADGET_USE_COOLDOWN := 0.35
@@ -116,6 +116,7 @@ var held_gadget: StringName = &""
 var mushroom_count: int = 0
 var stamina: float = MAX_STAMINA
 var stun_remaining: float = 0.0
+var landing_end_frame := 0
 var stoop_remaining: float = 0.0
 var ability_cooldown: float = 0.0
 var snare_cooldown: float = 0.0
@@ -126,7 +127,12 @@ var afk_still_timer: float = 0.0
 
 var soft_landing_cooldown: float = 0.0
 var is_crouched: bool = false
-var is_interacting: bool = false
+var deposited_this_hold := false
+var is_interacting: bool = false:
+	set(value):
+		is_interacting = value
+		if not value:
+			deposited_this_hold = false
 var consumed_jump := false
 var first_person_mode: bool = true
 var speed_boost_multiplier: float = SOFT_LANDING_BOOST_MULT
@@ -190,6 +196,8 @@ var _last_synced_crouch: bool = false
 var _last_synced_action: StringName = &"idle"
 var _has_pending_settle: bool = false
 var _future_settle := Callable()
+var _tap_sample_frame := -1
+var _tap_sample_position := Vector3.ZERO
 var teleport_revision := 0
 var teleport_destination := Vector3.ZERO
 var _last_motion_frame := -1
@@ -348,6 +356,7 @@ func set_actor_state(new_state: StringName) -> void:
 	if is_multiplayer_authority():
 		_buffered_power = Callable()
 	if actor_state != &"free":
+		visual_root.position = Vector3.ZERO
 		_dash_timer = 0.0
 		if actor_state == &"carried" and _pending_actions.has(&"power"):
 			ability_cooldown = 0.0
@@ -403,11 +412,15 @@ func set_first_person_mode(enabled: bool) -> void:
 	if _is_local_human():
 		_snap_camera()
 
-func apply_stun(duration: float) -> void:
+func apply_stun(duration: float, landing: bool = false) -> void:
 	if actor_state == &"spirit":
 		return
-	if multiplayer.is_server() and not is_multiplayer_authority() and stun_remaining <= 0.0:
-		teleport_to(global_position)
+	if multiplayer.is_server() and not is_multiplayer_authority():
+		if landing and _last_motion_frame >= 0:
+			landing_end_frame = _last_motion_frame + roundi(duration * Engine.physics_ticks_per_second)
+		elif stun_remaining <= 0.0 or landing_end_frame > 0:
+			landing_end_frame = 0
+			teleport_to(global_position)
 	is_interacting = false
 	stun_remaining = maxf(stun_remaining, duration)
 	_lunge_timer = 0.0
@@ -450,6 +463,8 @@ func teleport_to(target_position: Vector3, revision: int = -1) -> void:
 	teleport_destination = target_position
 	is_interacting = false
 	global_position = target_position
+	visual_root.position = Vector3.ZERO
+	_tap_sample_frame = -1
 	velocity = Vector3.ZERO
 	_last_motion_frame = -1
 	_step_distance_accum = 0.0
@@ -491,6 +506,7 @@ func _process(delta: float) -> void:
 		return
 	var blend_weight := 1.0 - exp(-REMOTE_INTERPOLATION_SPEED * delta)
 	if actor_state == &"free" or actor_state == &"spirit":
+		visual_root.position = visual_root.position.lerp(Vector3.ZERO, blend_weight)
 		if position.distance_squared_to(_remote_target_position) > REMOTE_SNAP_DISTANCE_SQ:
 			position = _remote_target_position
 			_remote_previous_position = position
@@ -509,7 +525,7 @@ func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		if multiplayer.is_server() and actor_state == &"free" and GameState.match_phase in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]:
 			var grounded := test_move(global_transform, Vector3.DOWN * 0.08)
-			_handle_fall_and_landing(grounded)
+			_handle_fall_and_landing(grounded, global_position)
 			_update_footprints_and_afk(delta, _remote_previous_position, Vector2(velocity.x, velocity.z).length() > 4.5, grounded)
 			_remote_previous_position = position
 		return
@@ -628,7 +644,7 @@ func _process_free_movement_and_actions(delta: float, can_act: bool) -> void:
 
 	var previous_pos := global_position
 	move_and_slide()
-	_handle_fall_and_landing(is_on_floor())
+	_handle_fall_and_landing(is_on_floor(), global_position)
 
 	if is_hunter and first_person_mode and _is_local_human():
 		body_yaw = camera_yaw
@@ -667,7 +683,7 @@ func _try_wriggle() -> void:
 			"wriggle_aura": bool(gnome_mods.get("wriggle_aura", false)),
 			"position": global_position,
 		})
-	elif _is_local_human() and ability_cooldown <= POWER_INPUT_BUFFER:
+	elif _is_local_human() and ability_cooldown <= INPUT_BUFFER:
 		_buffered_power = _try_wriggle
 
 func _handle_free_actions(delta: float, wish_dir: Vector3) -> void:
@@ -719,7 +735,7 @@ func submit_action(action_name: StringName) -> void:
 		var speed := Vector2(velocity.x, velocity.z).length()
 		_receive_kinematics_settled.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, teleport_revision, sequence, position, body_yaw, speed, is_crouched, _resolve_anim_action(speed))
 	if action_name != &"interact":
-		_pending_actions[_action_slot(action_name)] = sequence
+		_pending_actions[_action_slot(action_name)] = {"sequence": sequence, "revision": teleport_revision}
 	_request_action.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, teleport_revision, action_name, camera_yaw, sequence, gadget_revision)
 
 func _action_slot(action_name: StringName) -> StringName:
@@ -735,14 +751,18 @@ func _request_action(round_id: int, revision: int, action_name: StringName, faci
 		is_interacting = false
 		return
 	var valid := revision == teleport_revision and actor_state == &"free" and stun_remaining <= 0.0
-	if valid and sequence > 0 and _last_motion_frame == sequence:
-		position = _remote_target_position
-		body_yaw = _remote_target_yaw
 	if action_name == &"interact":
 		if valid and not is_interacting:
+			var tap_position := global_position
+			if sequence > 0 and sequence < _last_motion_frame:
+				var age := float(_last_motion_frame - sequence) / Engine.physics_ticks_per_second
+				if sequence != _tap_sample_frame or age > INPUT_BUFFER or _tap_sample_position.distance_to(position) > KNIGHT_LEAP_SPEED * age + 0.05:
+					return
+				tap_position = _tap_sample_position
+			_tap_sample_frame = -1
 			camera_yaw = facing_yaw
 			is_interacting = true
-			_apply_free_actions(Vector3.ZERO, false, false, false, false, true)
+			action_requested.emit(peer_id, &"interact", {"position": tap_position})
 		return
 	var remaining := ability_cooldown
 	match action_name:
@@ -761,7 +781,7 @@ func _request_action(round_id: int, revision: int, action_name: StringName, faci
 			remaining = _gadget_cooldown
 		_:
 			return
-	if valid and _action_slot(action_name) == &"power" and remaining > 0.0 and remaining <= POWER_INPUT_BUFFER and _buffered_power.is_null():
+	if valid and _action_slot(action_name) == &"power" and remaining > 0.0 and remaining <= INPUT_BUFFER and _buffered_power.is_null():
 		_buffered_power = _request_action.bind(round_id, revision, action_name, facing_yaw, sequence)
 		return
 	var accepted := valid and remaining <= 0.0
@@ -782,7 +802,8 @@ func _action_result(round_id: int, sequence: int, action_name: StringName, accep
 	if multiplayer.get_remote_sender_id() != MultiplayerPeer.TARGET_PEER_SERVER or not is_multiplayer_authority() or round_id != GameState.match_id:
 		return
 	var slot := _action_slot(action_name)
-	if _pending_actions.get(slot) != sequence:
+	var pending: Dictionary = _pending_actions.get(slot, {})
+	if pending.get("sequence") != sequence:
 		return
 	_pending_actions.erase(slot)
 	set_held_gadget(gadget, revision)
@@ -792,8 +813,15 @@ func _action_result(round_id: int, sequence: int, action_name: StringName, accep
 			ability_cooldown = maxf(0.0, remaining - elapsed)
 		if drank:
 			_drink_brew()
-		elif action_name == &"knight_power":
-			_show_power_aura()
+		if pending.revision == teleport_revision and actor_state == &"free" and stun_remaining <= 0.0:
+			match action_name:
+				&"attack":
+					_lunge_timer = KNIGHT_LUNGE_DURATION
+				&"dash":
+					_begin_dash()
+				&"knight_power":
+					_apply_knight_motion()
+					_show_power_aura()
 		return
 	match slot:
 		&"power":
@@ -816,7 +844,8 @@ func _apply_free_actions(wish_dir: Vector3, want_primary: bool, want_secondary: 
 	if is_hunter:
 		if want_primary and attack_cooldown <= 0.0:
 			attack_cooldown = KNIGHT_ATTACK_COOLDOWN
-			_lunge_timer = KNIGHT_LUNGE_DURATION
+			if multiplayer.is_server():
+				_lunge_timer = KNIGHT_LUNGE_DURATION
 			_lunge_direction = flat_forward
 			body_yaw = camera_yaw
 			_set_action_anim(&"attack", 0.42)
@@ -841,11 +870,9 @@ func _apply_free_actions(wish_dir: Vector3, want_primary: bool, want_secondary: 
 	else:
 		if want_power and ability_cooldown <= 0.0:
 			ability_cooldown = GNOME_DASH_COOLDOWN
-			_dash_timer = GNOME_DASH_DURATION
 			_dash_direction = wish_dir.normalized() if wish_dir.length_squared() > 0.01 else flat_forward
-			var post_silent := float(gnome_mods.get("post_vault_silent", 0.0))
-			if post_silent > 0.0:
-				silent_sprint_timer = maxf(silent_sprint_timer, post_silent)
+			if multiplayer.is_server():
+				_begin_dash()
 			_set_action_anim(&"dash", 0.30)
 			action_requested.emit(peer_id, &"dash", {
 				"origin": global_position,
@@ -877,6 +904,18 @@ func _apply_free_actions(wish_dir: Vector3, want_primary: bool, want_secondary: 
 				"fake_crank": bool(gnome_mods.get("fake_crank", false)),
 			})
 
+func _begin_dash() -> void:
+	_dash_timer = GNOME_DASH_DURATION
+	silent_sprint_timer = maxf(silent_sprint_timer, float(gnome_mods.get("post_vault_silent", 0.0)))
+
+func _apply_knight_motion() -> void:
+	if knight_archetype == GameState.KnightArchetype.BOG_LEAPER:
+		velocity = _charge_direction * KNIGHT_LEAP_SPEED + Vector3.UP * KNIGHT_LEAP_UP_SPEED
+		_was_on_floor = false
+		_airborne_peak_y = global_position.y
+	elif knight_archetype == GameState.KnightArchetype.ROYAL_KNIGHT:
+		_charge_timer = KNIGHT_CHARGE_DURATION
+
 func _show_power_aura() -> void:
 	match knight_archetype:
 		GameState.KnightArchetype.OLD_MOSS:
@@ -889,8 +928,11 @@ func _show_power_aura() -> void:
 			trigger_aura(Color("f4665c"), 0.9)
 
 func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_forward: Vector3) -> void:
-	if multiplayer.is_server() and _is_local_human():
-		_show_power_aura()
+	_charge_direction = flat_forward
+	if multiplayer.is_server() and is_multiplayer_authority():
+		_apply_knight_motion()
+		if not is_bot:
+			_show_power_aura()
 	if knight_archetype == GameState.KnightArchetype.OLD_MOSS:
 		ability_cooldown = KNIGHT_SNIFF_COOLDOWN
 		_set_action_anim(&"roar", 0.55)
@@ -916,11 +958,6 @@ func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_for
 	elif knight_archetype == GameState.KnightArchetype.BOG_LEAPER:
 		ability_cooldown = KNIGHT_LEAP_COOLDOWN
 		_set_action_anim(&"leap", 0.65)
-		velocity.x = flat_forward.x * KNIGHT_LEAP_SPEED
-		velocity.z = flat_forward.z * KNIGHT_LEAP_SPEED
-		velocity.y = KNIGHT_LEAP_UP_SPEED
-		_was_on_floor = false
-		_airborne_peak_y = global_position.y
 		action_requested.emit(peer_id, &"knight_power", {
 			"archetype": knight_archetype,
 			"power": &"leap",
@@ -932,8 +969,6 @@ func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_for
 	else:
 		ability_cooldown = KNIGHT_CHARGE_COOLDOWN
 		_set_action_anim(&"smash", KNIGHT_CHARGE_DURATION)
-		_charge_timer = KNIGHT_CHARGE_DURATION
-		_charge_direction = flat_forward
 		body_yaw = camera_yaw
 		action_requested.emit(peer_id, &"knight_power", {
 			"archetype": knight_archetype,
@@ -965,36 +1000,37 @@ func _trigger_gnome_gadget(aim_origin: Vector3, aim_direction: Vector3) -> void:
 	if gadget_kind == &"brew" and multiplayer.is_server():
 		set_held_gadget(&"")
 
-func _handle_fall_and_landing(on_floor: bool) -> void:
+func _handle_fall_and_landing(on_floor: bool, feet: Vector3) -> void:
 	if not on_floor:
 		if _was_on_floor:
-			_airborne_peak_y = global_position.y
+			_airborne_peak_y = feet.y
 		else:
-			_airborne_peak_y = maxf(_airborne_peak_y, global_position.y)
+			_airborne_peak_y = maxf(_airborne_peak_y, feet.y)
 		_was_on_floor = false
 		return
 
 	if not _was_on_floor and actor_state == &"free":
-		var fall_distance := _airborne_peak_y - global_position.y
+		var fall_distance := _airborne_peak_y - feet.y
 		if fall_distance > FALL_STAGGER_MIN_HEIGHT:
-			if BazaarLayoutScript.is_in_hay_cushion(global_position):
+			if BazaarLayoutScript.is_in_hay_cushion(feet):
 				_set_action_anim(&"crouch" if not is_hunter else &"stoop", 0.28)
-				action_requested.emit(peer_id, &"hay_land", {"position": global_position})
+				action_requested.emit(peer_id, &"hay_land", {"position": feet})
 			elif not is_hunter and bool(gnome_mods.get("soft_landing", false)) and soft_landing_cooldown <= 0.0:
 				soft_landing_cooldown = SOFT_LANDING_COOLDOWN
 				apply_speed_boost(SOFT_LANDING_BOOST_DURATION, SOFT_LANDING_BOOST_MULT)
 				if _is_local_human():
 					trigger_aura(Color("4de094"), SOFT_LANDING_BOOST_DURATION)
-				action_requested.emit(peer_id, &"soft_landing", {"position": global_position})
+				action_requested.emit(peer_id, &"soft_landing", {"position": feet})
 			elif is_hunter and bool(knight_mods.get("plunge_crush", false)):
 				_set_action_anim(&"smash", 0.45)
 				if _is_local_human():
 					trigger_aura(Color("f4665c"), 0.65)
-				plunge_shockwave.emit(peer_id, global_position)
+				plunge_shockwave.emit(peer_id, feet)
 			else:
-				apply_stun(KNIGHT_FALL_STAGGER if is_hunter else GNOME_FALL_STAGGER)
+				apply_stun(KNIGHT_FALL_STAGGER if is_hunter else GNOME_FALL_STAGGER, true)
+				_sync_accumulator = NETWORK_SYNC_INTERVAL
 	_was_on_floor = true
-	_airborne_peak_y = global_position.y
+	_airborne_peak_y = feet.y
 
 func _update_stamina(delta: float, is_moving: bool, is_sprinting: bool) -> void:
 	if actor_state == &"spirit":
@@ -1063,6 +1099,8 @@ func _update_footprints_and_afk(delta: float, previous_pos: Vector3, is_sprintin
 func _tick_timers(delta: float) -> void:
 	if stun_remaining > 0.0:
 		stun_remaining = maxf(stun_remaining - delta, 0.0)
+		if stun_remaining == 0.0:
+			landing_end_frame = 0
 	if stoop_remaining > 0.0:
 		stoop_remaining = maxf(stoop_remaining - delta, 0.0)
 	if ability_cooldown > 0.0:
@@ -1310,6 +1348,14 @@ func _accept_motion(round_id: int, revision: int, frame: int, target_position: V
 func _receive_kinematics(round_id: int, revision: int, frame: int, target_position: Vector3, target_yaw: float, target_speed: float, target_crouch: bool, target_action: StringName) -> void:
 	if not _accept_motion(round_id, revision, frame, target_position, target_yaw, target_speed):
 		return
+	if multiplayer.is_server():
+		var offset := position - target_position
+		if offset.length_squared() > REMOTE_SNAP_DISTANCE_SQ:
+			visual_root.position = Vector3.ZERO
+			_remote_previous_position = target_position
+		else:
+			visual_root.position += offset
+		position = target_position
 	_remote_target_position = target_position
 	_remote_target_yaw = target_yaw
 	_remote_target_speed = target_speed
@@ -1323,6 +1369,9 @@ func _receive_kinematics_settled(round_id: int, revision: int, frame: int, targe
 	if revision > teleport_revision and round_id == GameState.match_id and not multiplayer.is_server():
 		_future_settle = _receive_kinematics_settled.bind(round_id, revision, frame, target_position, target_yaw, target_speed, target_crouch, target_action)
 		return
+	if multiplayer.is_server() and round_id == GameState.match_id and revision == teleport_revision and target_position.is_finite():
+		_tap_sample_frame = frame
+		_tap_sample_position = target_position
 	_receive_kinematics(round_id, revision, frame, target_position, target_yaw, target_speed, target_crouch, target_action)
 
 func _on_match_phase_changed(phase: GameState.MatchPhase) -> void:
@@ -1347,6 +1396,7 @@ func _on_game_state_changed(state: GameState.State) -> void:
 	mushroom_count = 0
 	stamina = MAX_STAMINA
 	stun_remaining = 0.0
+	landing_end_frame = 0
 	stoop_remaining = 0.0
 	ability_cooldown = 0.0
 	snare_cooldown = 0.0

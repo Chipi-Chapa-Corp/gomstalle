@@ -619,6 +619,7 @@ func _advance_sunstone(stone_index: int, amount: float) -> void:
 		_broadcast_toast("%s пробуждён! (%d/%d)" % [stone.name, GameState.lit_sunstone_count(), GameState.SUNSTONES_REQUIRED], COLOR_GOLD)
 
 func _deposit_relic(charger: Node3D, stone_index: int) -> void:
+	charger.deposited_this_hold = true
 	charger.set_held_relic(false)
 	_emit_noise_ping(BazaarLayout.SUNSTONES[stone_index].pos, COLOR_GOLD, "РЕЛИКВИЯ +40%!", 4.5)
 	_broadcast_toast("Реликвия внесена в Солнечный Камень! (+40%)", COLOR_GOLD)
@@ -654,7 +655,7 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 					break
 				if charger.held_relic:
 					_deposit_relic(charger, stone_index)
-				elif charger.held_gadget == &"catalyst":
+				elif charger.held_gadget == &"catalyst" and not charger.deposited_this_hold:
 					charger.set_held_gadget(&"")
 					_advance_sunstone(stone_index, CATALYST_BONUS)
 					_broadcast_toast("Катализатор Ведьмы ускорил Камень! (+35%)", COLOR_GNOME)
@@ -743,7 +744,7 @@ func _resolve_skill_check_attempt(actor_peer_id: int, pressed_frame: int = -1) -
 		return
 	if cursor >= great_start and cursor <= great_end:
 		var bonus := float(charger.gnome_mods.get("skill_check_great_bonus", 0.03))
-		GameState.sunstone_progress[stone_index] = minf(1.0, GameState.sunstone_progress[stone_index] + bonus)
+		_advance_sunstone(stone_index, bonus)
 		_broadcast_toast("Идеальная руна! +%d%% заряда!" % roundi(bonus * 100.0), COLOR_GNOME)
 	elif cursor >= zone_start and cursor <= zone_end:
 		_broadcast_toast("Руна поймана!", COLOR_GOLD)
@@ -1013,12 +1014,13 @@ func _can_reach_gnome(knight: Node3D, gnome: Node3D) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(knight.collider.global_position, gnome.collider.global_position, 1)
 	return knight.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
-func _can_reach_stone(actor: Node3D, stone_pos: Vector3, radius: float = SUNSTONE_INTERACT_RADIUS) -> bool:
+func _can_reach_stone(actor: Node3D, stone_pos: Vector3, radius: float = SUNSTONE_INTERACT_RADIUS, from_position: Vector3 = Vector3.INF) -> bool:
 	if GameState.match_phase != GameState.MatchPhase.RITUAL:
 		return false
-	if actor.global_position.distance_squared_to(stone_pos) > radius * radius:
+	var feet := actor.global_position if from_position == Vector3.INF else from_position
+	if feet.distance_squared_to(stone_pos) > radius * radius:
 		return false
-	var query := PhysicsRayQueryParameters3D.create(actor.collider.global_position, stone_pos + Vector3.UP * 0.52, 1)
+	var query := PhysicsRayQueryParameters3D.create(feet + actor.collider.position, stone_pos + Vector3.UP * 0.52, 1)
 	var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.is_empty() or hit.collider.name == &"MonolithCollider"
 
@@ -1098,12 +1100,13 @@ func _handle_knight_power(knight: Node3D, payload: Dictionary) -> void:
 			interactables_controller.damage_breakable(String(nearby["id"]), 2.5, 2.0, int(knight.peer_id))
 
 func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
+	var tap_position: Vector3 = payload.get("position", actor.global_position)
 	if actor.is_hunter:
-		if int(actor.carried_victim_id) != -1 and actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_STASH_RADIUS:
+		if int(actor.carried_victim_id) != -1 and tap_position.distance_to(BazaarLayout.PEN_POS) <= PEN_STASH_RADIUS:
 			_stash_carried_gnome_in_pen(actor)
 			return
 		if side_npcs_controller != null:
-			var npc_hit: Dictionary = side_npcs_controller.find_nearest_npc_interaction(actor.global_position, true)
+			var npc_hit: Dictionary = side_npcs_controller.find_nearest_npc_interaction(tap_position, true)
 			var npc_id := String(npc_hit.get("id", ""))
 			if npc_id == "wizard_ghost":
 				side_npcs_controller.claim_wizard_ghost(int(actor.peer_id), true)
@@ -1113,7 +1116,7 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 				side_npcs_controller.interact_goblin(int(actor.peer_id), true, 0, 0, free_bribe, _collect_free_gnome_positions(_get_all_players()), 0.5)
 				return
 		if interactables_controller != null:
-			var prop_hit: Dictionary = interactables_controller.find_nearest_interaction(actor.global_position, true)
+			var prop_hit: Dictionary = interactables_controller.find_nearest_interaction(tap_position, true)
 			_dispatch_interactable_hit(actor, prop_hit, payload)
 		return
 
@@ -1123,29 +1126,29 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 	var ritual_active := GameState.match_phase == GameState.MatchPhase.RITUAL and GameState.lit_sunstone_count() < GameState.SUNSTONES_REQUIRED
 	if ritual_active and actor.held_relic:
 		for stone_index in BazaarLayout.SUNSTONES.size():
-			if GameState.sunstone_progress[stone_index] < 1.0 and _can_reach_stone(actor, BazaarLayout.SUNSTONES[stone_index].pos):
+			if GameState.sunstone_progress[stone_index] < 1.0 and _can_reach_stone(actor, BazaarLayout.SUNSTONES[stone_index].pos, SUNSTONE_INTERACT_RADIUS, tap_position):
 				_deposit_relic(actor, stone_index)
 				return
 	elif ritual_active:
 		for relic_index in range(_relic_available.size()):
 			if not _relic_available[relic_index]:
 				continue
-			if actor.global_position.distance_to(BazaarLayout.RELIC_SPAWNS[relic_index]) <= RELIC_PICKUP_RADIUS:
+			if tap_position.distance_to(BazaarLayout.RELIC_SPAWNS[relic_index]) <= RELIC_PICKUP_RADIUS:
 				_relic_available[relic_index] = false
 				actor.set_held_relic(true, relic_index)
-				_emit_noise_ping(actor.global_position, COLOR_GOLD, "РЕЛИКВИЯ ВЗЯТА!", 3.2)
+				_emit_noise_ping(tap_position, COLOR_GOLD, "РЕЛИКВИЯ ВЗЯТА!", 3.2)
 				_broadcast_toast("Гном несёт Реликвию! Она даёт Камню +40%.", COLOR_GOLD)
 				return
 
 	if side_npcs_controller != null:
-		var npc_hit: Dictionary = side_npcs_controller.find_nearest_npc_interaction(actor.global_position, false)
+		var npc_hit: Dictionary = side_npcs_controller.find_nearest_npc_interaction(tap_position, false)
 		var npc_id := String(npc_hit.get("id", ""))
 		if npc_id == "mushroom":
-			if side_npcs_controller.try_pickup_mushroom(actor.global_position, 2.8):
+			if side_npcs_controller.try_pickup_mushroom(tap_position, 2.8):
 				actor.set_mushroom_count(actor.mushroom_count + 1)
 				return
 		elif npc_id == "mouse_tunnel_a" or npc_id == "mouse_tunnel_b":
-			var tunnel_result: Dictionary = side_npcs_controller.try_use_mouse_tunnel(int(actor.peer_id), actor.global_position, false)
+			var tunnel_result: Dictionary = side_npcs_controller.try_use_mouse_tunnel(int(actor.peer_id), tap_position, false)
 			if bool(tunnel_result.get("ok", false)):
 				actor.teleport_to(tunnel_result["destination"])
 				_broadcast_toast("Шмыг по тайному ходу Мышиного Короля!", COLOR_GOLD)
@@ -1168,7 +1171,7 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 				return
 
 	if interactables_controller != null:
-		var prop_hit: Dictionary = interactables_controller.find_nearest_interaction(actor.global_position, false)
+		var prop_hit: Dictionary = interactables_controller.find_nearest_interaction(tap_position, false)
 		_dispatch_interactable_hit(actor, prop_hit, payload)
 
 func _dispatch_interactable_hit(actor: Node3D, prop_hit: Dictionary, payload: Dictionary) -> void:
@@ -1679,6 +1682,8 @@ func _build_match_snapshot() -> PackedByteArray:
 			entry["inventory"] = actor.gadget_revision
 		if actor.stun_remaining > 0.0:
 			entry["stun"] = actor.stun_remaining
+			if actor.landing_end_frame > 0:
+				entry["landing"] = actor.landing_end_frame
 		if actor.slow_remaining > 0.0:
 			entry["slow"] = Vector2(actor.slow_remaining, actor.slow_multiplier)
 		if actor.speed_boost_timer > 0.0:
@@ -1773,7 +1778,11 @@ func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
 			actor.teleport_to(entry["position"], revision)
 		if actor.is_multiplayer_authority():
 			if entry.has("stun"):
-				actor.apply_stun(float(entry["stun"]))
+				var remaining := float(entry["stun"])
+				if entry.has("landing"):
+					remaining = minf(remaining, float(int(entry.landing) - Engine.get_physics_frames()) / Engine.physics_ticks_per_second)
+				if remaining > 0.0:
+					actor.apply_stun(remaining)
 			if entry.has("slow"):
 				var slow: Vector2 = entry["slow"]
 				actor.apply_slow(slow.x, slow.y)

@@ -114,6 +114,7 @@ func _ready() -> void:
 		player_list_utils.spawn_existing_players()
 		match_hud.set_hud_visible(false)
 		match_hud.show_lobby_panel(true, _cached_lobby_peers, _on_start_pressed, _on_quit_pressed)
+		_refresh_start_readiness()
 	else:
 		match_hud.set_hud_visible(false)
 		match_hud.show_lobby_panel(false, _cached_lobby_peers, _on_start_pressed, _on_quit_pressed)
@@ -140,13 +141,22 @@ func _exit_tree() -> void:
 	if player_list_utils != null:
 		player_list_utils.cleanup()
 
-func _on_start_pressed() -> void:
-	if not player_list_utils.is_world_authority():
-		return
-	for peer_id in NetworkManager.get_connected_peer_ids():
+func _refresh_start_readiness() -> bool:
+	if match_hud == null or not player_list_utils.is_world_authority():
+		return false
+	var players := NetworkManager.get_connected_peer_ids()
+	var loaded := true
+	for peer_id in players:
 		if _find_player(peer_id) == null:
-			match_hud.push_toast("Дождитесь загрузки всех игроков.", COLOR_GOLD)
-			return
+			loaded = false
+			break
+	var enough := GameState.fill_with_bots or players.size() >= 2
+	match_hud.set_start_readiness(loaded, enough)
+	return loaded and enough
+
+func _on_start_pressed() -> void:
+	if not _refresh_start_readiness():
+		return
 	var result := GameState.start_game()
 	if result == ERR_UNAVAILABLE:
 		match_hud.push_toast("Дождитесь второго игрока или включите ботов.", COLOR_GOLD)
@@ -198,6 +208,7 @@ func refresh_lobby_peers(peers: Array[Dictionary]) -> void:
 	_cached_lobby_peers = peers.duplicate(true)
 	if GameState.game_state == GameState.State.LOBBY and match_hud != null:
 		match_hud.show_lobby_panel(player_list_utils.is_world_authority(), _resolved_lobby_peers(), _on_start_pressed, _on_quit_pressed)
+	_refresh_start_readiness()
 
 func handle_player_disconnected(disconnected_peer_id: int) -> void:
 	_bag_rescue_progress.erase(disconnected_peer_id)
@@ -385,6 +396,8 @@ func _on_player_node_entered(node: Node) -> void:
 	if not node.plunge_shockwave.is_connected(_on_player_plunge_shockwave):
 		node.plunge_shockwave.connect(_on_player_plunge_shockwave)
 	call_deferred("_sync_local_loadout_hud")
+	if GameState.game_state == GameState.State.LOBBY:
+		_refresh_start_readiness.call_deferred()
 
 func _on_game_state_changed(state: GameState.State) -> void:
 	if state != GameState.State.STARTED:
@@ -401,6 +414,7 @@ func _on_game_state_changed(state: GameState.State) -> void:
 			match_hud.hide_results()
 			if state == GameState.State.LOBBY:
 				match_hud.show_lobby_panel(player_list_utils.is_world_authority(), _resolved_lobby_peers(), _on_start_pressed, _on_quit_pressed)
+				_refresh_start_readiness()
 		return
 
 	GameState.set_local_paused(false)
@@ -452,6 +466,7 @@ func _on_match_finished(gnomes_won: bool, summary: Dictionary) -> void:
 	var replay_cb := Callable(self, "_on_replay_pressed") if is_authority else Callable()
 	var lobby_cb := Callable(self, "_on_return_to_lobby_pressed") if is_authority else Callable()
 	match_hud.show_results(gnomes_won, summary, replay_cb, lobby_cb, Callable(self, "_on_quit_pressed"))
+	_refresh_start_readiness()
 
 func _on_loadouts_changed() -> void:
 	if GameState.game_state == GameState.State.LOBBY:

@@ -120,6 +120,7 @@ var _lobby_start_cb: Callable
 var _lobby_quit_cb: Callable
 var _lobby_peers_cache: Array = []
 var _balance_queued := false
+var _lobby_loading := false
 var _lobby_margin: MarginContainer
 var _roster_panel: PanelContainer
 
@@ -448,13 +449,21 @@ func show_lobby_panel(is_host: bool, peers: Array, start_cb: Callable, quit_cb: 
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func set_start_readiness(loaded: bool, enough_players: bool) -> void:
+	if _lobby_loading != (not loaded):
+		_lobby_loading = not loaded
+		_update_lobby_balance()
+	if _results_overlay.visible and _results_replay_button.visible:
+		_results_replay_button.disabled = not loaded or not enough_players
+		_results_replay_button.text = "СЫГРАТЬ СНОВА" if not _results_replay_button.disabled else "ЖДЁМ ИГРОКОВ"
+
 func _update_lobby_balance() -> void:
 	if not _lobby_perk_picker.host_controls_enabled:
 		return
 	var players := _lobby_peers_cache.size()
 	var total := maxi(players, WorldPlayerListUtils.MIN_BOT_MATCH_ACTORS) if GameState.fill_with_bots else players
 	var hunters := GameState.resolved_hunter_count(total)
-	_lobby_start_button.disabled = total < 2
+	_lobby_start_button.disabled = total < 2 or _lobby_loading
 	_set_lobby_balance(players, total, hunters)
 	if not _balance_queued and not GameState.solo_practice_mode and NetworkManager.is_host():
 		_balance_queued = true
@@ -477,6 +486,9 @@ func _send_lobby_balance() -> void:
 @rpc("authority", "call_remote", "reliable")
 func _set_lobby_balance(players: int, total: int, hunters: int) -> void:
 	var host := _lobby_perk_picker.host_controls_enabled
+	if host and _lobby_loading:
+		_lobby_status_label.text = "Ждём загрузки игроков…"
+		return
 	if total < 2:
 		_lobby_status_label.text = "Дождитесь второго игрока или включите ботов." if host else "Ждём ещё одного игрока…"
 		return
@@ -1064,6 +1076,7 @@ func _populate_lobby_peers(peers: Array) -> void:
 		var name_label := Label.new()
 		name_label.text = peer_name
 		name_label.tooltip_text = peer_name
+		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
 		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.add_theme_font_size_override("font_size", 15)

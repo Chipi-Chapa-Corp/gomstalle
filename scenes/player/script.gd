@@ -214,6 +214,9 @@ var _input_reference_position := Vector3.ZERO
 
 var _remote_target_position: Vector3 = Vector3.ZERO
 var _remote_previous_position: Vector3 = Vector3.ZERO
+# Accepted motion frames are strictly increasing. Keep each segment's start
+# until the host resolves delivery, even if several packets arrive in one poll.
+var _carry_steps: Dictionary[int, Vector3] = {}
 var _remote_target_yaw: float = 0.0
 var _remote_target_speed: float = 0.0
 var _remote_current_speed: float = 0.0
@@ -391,7 +394,24 @@ func set_actor_state(new_state: StringName) -> void:
 		gnome_rig.set_crouched(is_crouched)
 		gnome_rig.set_spirit_mode(actor_state == &"spirit")
 
+func take_carry_path(endpoint: Vector3, press_frame: int = -1) -> PackedVector3Array:
+	if is_multiplayer_authority():
+		return PackedVector3Array([global_position - get_position_delta(), endpoint])
+	var path := PackedVector3Array()
+	for frame in _carry_steps:
+		path.append(_carry_steps[frame])
+		# A reliable tap can arrive after newer movement from the same poll.
+		if press_frame > 0 and frame >= press_frame:
+			break
+	if path.is_empty() or press_frame > _last_motion_frame:
+		path.append(global_position)
+	path.append(endpoint)
+	_carry_steps.clear()
+	return path
+
 func set_carrying_victim(victim_peer_id: int, wriggle_strength: float = 0.0) -> void:
+	if victim_peer_id != carried_victim_id:
+		_carry_steps.clear()
 	carried_victim_id = victim_peer_id
 	wriggle_sway_strength = wriggle_strength if carried_victim_id != -1 else 0.0
 	if knight_rig != null:
@@ -471,6 +491,7 @@ func teleport_to(target_position: Vector3, revision: int = -1) -> void:
 	elif multiplayer.is_server():
 		teleport_revision += 1
 	teleport_destination = target_position
+	_carry_steps.clear()
 	is_interacting = false
 	global_position = target_position
 	visual_root.position = Vector3.ZERO
@@ -780,7 +801,7 @@ func _request_action(round_id: int, revision: int, action_name: StringName, faci
 				if sequence > 0:
 					_press_frame = sequence
 					_press_position = origin
-				action_requested.emit(peer_id, &"interact", {"position": origin})
+				action_requested.emit(peer_id, &"interact", {"position": origin, "frame": sequence})
 		return
 	var remaining := ability_cooldown
 	match action_name:
@@ -1395,7 +1416,10 @@ func _receive_kinematics(round_id: int, revision: int, frame: int, target_positi
 		if offset.length_squared() > REMOTE_SNAP_DISTANCE_SQ:
 			visual_root.position = Vector3.ZERO
 			_remote_previous_position = target_position
+			_carry_steps.clear()
 		else:
+			if is_hunter and carried_victim_id != -1:
+				_carry_steps[frame] = global_position
 			visual_root.position += offset
 		position = target_position
 		if _input_reference_frame < 0:

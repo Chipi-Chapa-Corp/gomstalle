@@ -597,19 +597,33 @@ func _step_carried_gnomes(players: Array) -> void:
 			_show_reveal("gnome", int(actor.peer_id), 0.35, COLOR_KNIGHT, "НЕСЁТ ГНОМА")
 		if not authoritative:
 			continue
-		if actor.stun_remaining <= 0.0 and actor.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
-			if not _tripped_before_pen(actor, actor.global_position):
-				_stash_carried_gnome_in_pen(actor)
+		if actor.stun_remaining <= 0.0:
+			_resolve_delivery(actor, actor.global_position)
 
-func _tripped_before_pen(carrier: CharacterBody3D, endpoint: Vector3) -> bool:
+func _resolve_delivery(carrier: CharacterBody3D, endpoint: Vector3, press_frame: int = -1) -> void:
+	var path: PackedVector3Array = carrier.take_carry_path(endpoint, press_frame)
+	for index in range(1, path.size()):
+		var previous := path[index - 1]
+		var point := path[index]
+		if previous == point:
+			continue
+		if previous.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
+			_stash_carried_gnome_in_pen(carrier)
+			return
+		var crossing := Geometry3D.segment_intersects_sphere(previous, point, BazaarLayout.PEN_POS, PEN_AUTO_STASH_RADIUS)
+		if not crossing.is_empty():
+			point = crossing[0].move_toward(previous, 0.001)
+		if _tripped_on_segment(carrier, previous, point):
+			return
+		if not crossing.is_empty():
+			_stash_carried_gnome_in_pen(carrier)
+			return
+	if press_frame >= 0 or endpoint.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
+		_stash_carried_gnome_in_pen(carrier)
+
+func _tripped_on_segment(carrier: CharacterBody3D, previous: Vector3, endpoint: Vector3) -> bool:
 	if interactables_controller == null:
 		return false
-	var previous: Vector3 = carrier.global_position - carrier.get_position_delta() if carrier.is_multiplayer_authority() else carrier._remote_previous_position
-	if previous.distance_to(BazaarLayout.PEN_POS) <= PEN_AUTO_STASH_RADIUS:
-		return false
-	var crossing := Geometry3D.segment_intersects_sphere(previous, endpoint, BazaarLayout.PEN_POS, PEN_AUTO_STASH_RADIUS)
-	if not crossing.is_empty():
-		endpoint = crossing[0].move_toward(previous, 0.001)
 	var start := Vector2(previous.x, previous.z)
 	var finish := Vector2(endpoint.x, endpoint.z)
 	var contacts: Array[float] = []
@@ -1135,8 +1149,7 @@ func _handle_tap_interact(actor: Node3D, payload: Dictionary) -> void:
 	var tap_position: Vector3 = payload.get("position", actor.global_position)
 	if actor.is_hunter:
 		if int(actor.carried_victim_id) != -1 and tap_position.distance_to(BazaarLayout.PEN_POS) <= PEN_STASH_RADIUS:
-			if not _tripped_before_pen(actor, tap_position):
-				_stash_carried_gnome_in_pen(actor)
+			_resolve_delivery(actor, tap_position, int(payload.get("frame", 0)))
 			return
 		if side_npcs_controller != null:
 			var npc_hit: Dictionary = side_npcs_controller.find_nearest_npc_interaction(tap_position, true)

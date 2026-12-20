@@ -426,6 +426,37 @@ func test_pen_delivery_checks_the_path_to_the_tap_or_automatic_boundary() -> voi
 	assert_eq(captive.actor_state, &"caged")
 	assert_eq(_world._total_captures, 1)
 
+func test_batched_approach_trips_before_the_last_step_into_the_pen() -> void:
+	_replay_carrier_path([Vector2(-2.44, 0), Vector2(-2.1605, 0), Vector2(-1.881, 0), Vector2(-1.6015, 0)], true)
+
+func test_batched_turn_around_a_snare_does_not_cut_across_it() -> void:
+	_replay_carrier_path([Vector2(-2.37, 0), Vector2(-2.101, -0.0325), Vector2(-1.832, 0)], false)
+
+func _replay_carrier_path(route: Array[Vector2], should_trip: bool) -> void:
+	var hunter := _player(22, true)
+	var captive := _player(33)
+	_world.interactables_controller = add_child_autofree(InteractablesController.new())
+	_world.interactables_controller.snare_triggered.connect(_world._on_snare_triggered)
+	var pen := BazaarLayout.PEN_POS
+	hunter.teleport_to(pen + Vector3(route[0].x, 0, route[0].y))
+	hunter.set_carrying_victim(33)
+	captive.set_actor_state(&"carried")
+	_world.interactables_controller.plant_vine_snare(44, pen + Vector3(-2.12, 0, 1.135), Vector3.FORWARD)
+	var revision: int = hunter.teleport_revision
+	for index in route.size():
+		var point := pen + Vector3(route[index].x, 0, route[index].y)
+		hunter._receive_kinematics(GameState.match_id, revision, 100 + 3 * index, point, 0.0, 5.59, false, &"run")
+		# Two accepted updates arrive in the same poll, before the next host tick.
+		if index == 1:
+			continue
+		_world._step_carried_gnomes([hunter, captive])
+		_world._step_proximity_mechanics(1.0 / 60.0, [hunter, captive])
+		hunter._physics_process(1.0 / 60.0)
+	assert_eq(hunter.stun_remaining > 0.0, should_trip)
+	assert_eq(captive.actor_state, &"carried" if should_trip else &"caged")
+	assert_eq(_world._total_captures, 0 if should_trip else 1)
+	assert_eq(_world.interactables_controller.get_active_snares().is_empty(), should_trip)
+
 func test_replay_drops_old_aura_and_late_noise() -> void:
 	var guest := _player(22)
 	guest.trigger_aura(Color.RED, 4.0)

@@ -1255,9 +1255,10 @@ func _set_action_anim(action_name: StringName, duration: float) -> void:
 	_action_anim_duration = maxf(duration, 0.05)
 	_action_anim_timer = maxf(_action_anim_timer, duration)
 
-func _update_camera(delta: float) -> void:
+func _update_camera(delta: float, snap: bool = false) -> void:
 	var cam_basis := Basis.from_euler(Vector3(camera_pitch, camera_yaw, 0.0), EULER_ORDER_YXZ)
 	if is_hunter and first_person_mode:
+		visual_root.visible = true
 		var eye_height := KNIGHT_STOOP_EYE_HEIGHT if stoop_remaining > 0.0 else KNIGHT_EYE_HEIGHT
 		camera.global_position = global_position + Vector3(0.0, eye_height, 0.0)
 		camera.global_basis = cam_basis
@@ -1281,29 +1282,20 @@ func _update_camera(delta: float) -> void:
 		var offset_len := offset_vector.length()
 		if offset_len > 0.001:
 			var pullback := offset_vector / offset_len
-			var hit_dist := maxf(pivot.distance_to(hit_point) - CAMERA_WALL_MARGIN, 0.45)
+			var hit_dist := maxf(pivot.distance_to(hit_point) - CAMERA_WALL_MARGIN, 0.0)
 			desired_position = pivot + pullback * hit_dist
 			clipped = true
 
-	var follow_weight := 1.0 if clipped else (1.0 - exp(-CAMERA_SMOOTH_SPEED * delta))
+	var follow_weight := 1.0 if clipped or snap else (1.0 - exp(-CAMERA_SMOOTH_SPEED * delta))
 	camera.global_position = camera.global_position.lerp(desired_position, follow_weight)
+	visual_root.visible = camera.global_position.distance_to(pivot) >= (0.75 if is_hunter else 0.45)
 	camera.global_basis = cam_basis
 	var target_fov := 82.0 if (_dash_timer > 0.0 or speed_boost_timer > 0.0) else 74.0
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-10.0 * delta))
 
 func _snap_camera() -> void:
-	if not _is_local_human():
-		return
-	var cam_basis := Basis.from_euler(Vector3(camera_pitch, camera_yaw, 0.0), EULER_ORDER_YXZ)
-	if is_hunter and first_person_mode:
-		camera.global_position = global_position + Vector3(0.0, KNIGHT_EYE_HEIGHT, 0.0)
-		camera.global_basis = cam_basis
-		return
-	var pivot_y := KNIGHT_THIRD_PIVOT_Y if is_hunter else (GNOME_CROUCH_PIVOT_Y if is_crouched else GNOME_STAND_PIVOT_Y)
-	var pivot := global_position + Vector3(0.0, pivot_y, 0.0)
-	var cam_distance := KNIGHT_THIRD_DISTANCE if is_hunter else GNOME_CAM_DISTANCE
-	camera.global_position = pivot + cam_basis.z * cam_distance
-	camera.global_basis = cam_basis
+	if _is_local_human():
+		_update_camera(0.0, true)
 
 func _clear_bot_latches() -> void:
 	_bot_jump = false

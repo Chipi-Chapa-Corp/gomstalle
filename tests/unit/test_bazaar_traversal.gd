@@ -275,3 +275,21 @@ func test_descending_cab_and_casks_wait_for_players_to_leave() -> void:
 		props._step_casks(1.0 / 60.0)
 	assert_eq(props.get_dumbwaiter_floor(), 0)
 	assert_eq(props.get_sync_snapshot()["casks"]["cask_b"]["drop_anim"], 1.0)
+
+func test_camera_can_pull_in_closer_than_the_gnome_when_backed_against_a_stone() -> void:
+	var runner := _spawn_runner(Vector3(13.0, 0.001, -14.5), false)
+	runner.camera_yaw = PI / 2.0
+	runner.camera_pitch = 0.0
+	var stone := level.get_node("Sunstones/Sunstone_0/MonolithCollider") as StaticBody3D
+	var collision := stone.get_child(0) as CollisionShape3D
+	var box := collision.shape as BoxShape3D
+	var west_face := collision.global_position.x - box.size.x / 2.0
+	for crouch in [false, true]:
+		runner.is_crouched = crouch
+		runner._update_camera(1.0 / 60.0)
+		var lens: Vector3 = runner.camera.global_position
+		assert_lt(lens.x + runner.camera.near, west_face, "The lens stays on the player's side")
+		assert_false(runner.visual_root.visible, "The local hat must not fill the screen")
+	runner.camera_yaw = 0.0
+	runner._update_camera(1.0)
+	assert_true(runner.visual_root.visible, "Turning away restores the avatar")

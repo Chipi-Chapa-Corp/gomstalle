@@ -213,6 +213,8 @@ func _can_wriggle(bot: Player, knights: Array[Player]) -> bool:
 		if knight.carried_victim_id != bot.peer_id or knight.wriggle_sway_strength < 0.8:
 			continue
 		var behind := Vector3(sin(knight.body_yaw), 0.0, cos(knight.body_yaw))
+		if knight.velocity.dot(behind) >= 0.0:
+			return true
 		var drop := PhysicsPointQueryParameters3D.new()
 		drop.position = knight.global_position + behind * BAG_DROP_DISTANCE + Vector3.UP * Player.GNOME_RADIUS
 		drop.collision_mask = 1

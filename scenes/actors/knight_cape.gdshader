@@ -18,8 +18,8 @@ void vertex() {
 	VERTEX.z -= (0.009 + 0.032 * drop) * pleat + sweep * (1.0 + 0.075 * sin(beat + width - 3.0 * drop));
 	if (sack_origin.y > 0.0) {
 		float tuck = smoothstep(0.03, 0.31, drop);
-		float trail = smoothstep(0.49, 0.96, drop) * (0.15 + 0.56 * bustle);
-		VERTEX.y = mix(VERTEX.y, min(VERTEX.y, sack_origin.y + 0.225 - 0.98 * drop), tuck);
+		float trail = smoothstep(0.435, 0.62, drop) * (0.27 + 0.54 * bustle);
+		VERTEX.y = mix(VERTEX.y, max(0.42 - 0.36 * drop, min(VERTEX.y, sack_origin.y + 0.128 - drop)), tuck);
 		VERTEX.z = mix(VERTEX.z, max(VERTEX.z, sack_origin.z + 0.318 - trail), tuck);
 	}
 	NORMAL.x += sin(arc) * 0.55 * drop * sign(NORMAL.z);

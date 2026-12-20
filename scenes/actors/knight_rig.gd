@@ -97,6 +97,8 @@ var action_time := 0.0
 var is_built: bool = false
 var rig_clock: float = 0.0
 var stride_phase: float = 0.0
+var stride_scale: float = 1.0
+var cape_speed := 0.0
 
 func _ready() -> void:
 	if not is_built:
@@ -198,6 +200,7 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 	action_time = action_time + delta if current_action == action else delta
 	current_action = action
 	var speed_ratio := clampf(move_speed / 5.2, 0.0, 1.4)
+	cape_speed = maxf(speed_ratio, cape_speed - delta * 1.7) if carrying_gnome else speed_ratio
 	var sway := sin(stride_phase) * speed_ratio
 	var breath := sin(rig_clock * 2.4)
 	var sniffing := action == &"roar" and current_archetype == GameState.KnightArchetype.OLD_MOSS
@@ -229,7 +232,7 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 		_pose_grips(phase if striking else 0.0, sway, breath, pose_weight, sniffing, charging)
 		fp_left_pivot.position += Vector3(0.032, -0.084, -0.049) * burden
 		fp_left_pivot.rotation.z -= 0.17 * burden
-		fp_right_pivot.position += Vector3(-0.06, -0.09, -0.027) * burden
+		fp_right_pivot.position += Vector3(0.048, -0.038, -0.027) * burden
 		fp_right_pivot.rotation.x -= 0.23 * burden
 		return
 
@@ -251,14 +254,9 @@ func animate(delta: float, move_speed: float, action: StringName, phase: float) 
 		var search := sin(action_time * 12.0) * 0.56 if sniffing else 0.0
 		look.basis = Basis.from_euler(Vector3(tilt, search, 0.0) * pose_weight) * look.basis
 		skeleton.set_bone_global_pose(head, look)
-	if charging:
-		var guard := skeleton.get_bone_global_pose(sword_hand)
-		guard.origin = guard.origin.lerp(Vector3(-0.45, 1.03, 0.40), pose_weight)
-		var point := guard.basis.z.slerp(Vector3(-0.25, 0.25, 1.0).normalized(), pose_weight)
-		guard.basis = Basis(Quaternion(guard.basis.z.normalized(), point.normalized())) * guard.basis
-		_place_limb(sword_hand, guard)
+	_hold_sword(pose_weight, charging)
 	_hold_lantern(sway, speed_ratio, breath, pose_weight, sniffing, charging)
-	cape_material.set_shader_parameter("bustle", 0.19 + 0.43 * speed_ratio)
+	cape_material.set_shader_parameter("bustle", 0.19 + 0.43 * cape_speed)
 	cape_material.set_shader_parameter("beat", stride_phase + 0.6 * rig_clock)
 	if carrying_gnome:
 		var seat := to_local(captive.global_position) if is_instance_valid(captive) else SACK_ANCHOR
@@ -320,7 +318,8 @@ func _advance_motion(delta: float, move_speed: float, striking: bool, sniffing: 
 	leg_weight = move_toward(leg_weight, drive, delta * 8.0)
 	if leg_weight > 0.0:
 		foot_clock = fmod(foot_clock + move_speed * delta / JOG_SPEED, jog.length)
-	return stride_ratio
+	stride_scale = move_toward(stride_scale, stride_ratio, delta * 2.5)
+	return stride_scale
 
 func _fit_strap(strap: Node3D, bone: int) -> void:
 	var anchor := skeleton.to_global(skeleton.get_bone_global_pose(bone).origin)
@@ -337,19 +336,19 @@ func _pose_grips(strike: float, sway: float, breath: float, power: float, sniffi
 	var howl := power if current_action == &"roar" and not sniffing else 0.0
 	var jump := power if current_action == &"leap" else 0.0
 	fp_left_pivot.position = Vector3(
-		-0.522 - 0.022 * cut + 0.13 * raise_lamp,
+		-0.522 - 0.022 * cut + 0.078 * raise_lamp,
 		0.034 + lift + 0.14 * raise_lamp - 0.076 * brace + 0.18 * howl - 0.11 * jump,
 		-0.57 - 0.018 * sway - 0.16 * howl + 0.055 * jump
 	)
 	fp_left_pivot.rotation = Vector3(0.045 * sway + 0.16 * howl, 0.12, -0.04 * breath + 0.075 * sway + 0.27 * jump)
 	fp_right_pivot.position = Vector3(
-		0.427 + 0.11 * power + 0.055 * windup - 0.16 * cut,
+		0.427 + 0.11 * power + 0.045 * brace + 0.055 * windup - 0.16 * cut,
 		-0.22 - lift + 0.08 * windup + 0.07 * power - 0.18 * jump,
 		-0.51 - 0.13 * cut
 	)
 	fp_right_pivot.rotation = Vector3(
 		-0.56 + 0.32 * windup - 0.63 * cut - 0.51 * brace - 0.16 * howl,
-		-0.10 + 0.46 * cut,
+		-0.10 + 0.46 * cut + 0.35 * brace,
 		-0.21 - 0.3 * windup + 0.66 * cut - 0.29 * jump + 0.22 * howl
 	)
 	fp_right_pivot.position += Vector3(0.034, -0.088, 0.014) * guard_pull
@@ -393,7 +392,23 @@ func _plant_feet(stride_ratio: float) -> void:
 		foot.basis = incline * foot.basis
 		var gap := floor_plane.distance_to(foot.origin) + sole - foot.origin.y
 		foot.origin.y += (lift - gap) / normal.y
-		_place_limb(ankle, foot)
+		_place_limb(ankle, foot, true)
+
+func _hold_sword(weight: float, charging: bool) -> void:
+	var wrist := skeleton.get_bone_global_pose(sword_hand)
+	if charging:
+		wrist.origin = wrist.origin.lerp(Vector3(-0.45, 1.03, 0.40), weight)
+		var point := wrist.basis.z.slerp(Vector3(-0.25, 0.25, 1.0).normalized(), weight)
+		wrist.basis = Basis(Quaternion(wrist.basis.z.normalized(), point.normalized())) * wrist.basis
+		_place_limb(sword_hand, wrist)
+		wrist = skeleton.get_bone_global_pose(sword_hand)
+	var hilt := wrist * SWORD_GRIP
+	var hood := skeleton.get_bone_global_pose(head) * Vector3(0.0, 0.065, 0.0)
+	var blade := Geometry3D.get_closest_point_to_segment(hood, hilt, hilt + wrist.basis.z * 1.07)
+	var deflection := 1.0 - smoothstep(0.14, 0.365, blade.distance_to(hood))
+	if deflection > 0.0:
+		wrist.basis = Basis(Vector3.BACK, 0.67 * deflection) * wrist.basis
+		skeleton.set_bone_global_pose(sword_hand, wrist)
 
 func _hold_lantern(sway: float, speed: float, breath: float, weight: float, sniffing: bool, charging: bool) -> void:
 	var wrist := skeleton.get_bone_global_pose(lantern_hand)
@@ -415,7 +430,7 @@ func _hold_lantern(sway: float, speed: float, breath: float, weight: float, snif
 	lantern_pivot.position = skeleton.get_bone_global_pose(lantern_hand) * LANTERN_GRIP
 	lantern_pivot.rotation = Vector3(0.13 * sway - 0.15 * speed, atan2(across.z, -across.x), 0.05 * breath + 0.10 * sway)
 
-func _place_limb(end: int, goal: Transform3D) -> void:
+func _place_limb(end: int, goal: Transform3D, leg: bool = false) -> void:
 	var middle := skeleton.get_bone_parent(end)
 	var start := skeleton.get_bone_parent(middle)
 	var root := skeleton.get_bone_global_pose(start)
@@ -426,7 +441,8 @@ func _place_limb(end: int, goal: Transform3D) -> void:
 	var direction := (goal.origin - root.origin).normalized()
 	var reach := minf(root.origin.distance_to(goal.origin), upper.length() + lower.length() - 0.0001)
 	var along := (upper.length_squared() - lower.length_squared() + reach * reach) / (2.0 * reach)
-	var bend := upper.slide(direction).normalized()
+	var pole := Vector3(root.origin.x, 0.0, 1.0) if leg else upper
+	var bend := pole.slide(direction).normalized()
 	var new_upper := direction * along + bend * sqrt(maxf(0.0, upper.length_squared() - along * along))
 	var new_lower := direction * reach - new_upper
 	root.basis = Basis(Quaternion(upper.normalized(), new_upper.normalized())) * root.basis

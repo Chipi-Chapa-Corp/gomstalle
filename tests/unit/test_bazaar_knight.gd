@@ -53,6 +53,31 @@ func test_swing_clears_the_near_plane_and_walls() -> void:
 	assert_gt(nearest, camera.near)
 	assert_lt(farthest, 0.42)
 
+func test_sleeves_clear_the_wide_camera_during_tracking_and_charge() -> void:
+	var camera := Camera3D.new()
+	camera.near = 0.08
+	camera.fov = 82.0
+	add_child_autofree(camera)
+	camera.make_current()
+	rig.set_first_person(true)
+	rig._process(0.0)
+	var lens := Plane(Vector3.FORWARD, camera.near)
+	var half_height := camera.near * tan(deg_to_rad(camera.fov * 0.5))
+	for tracking: bool in [true, false]:
+		rig.set_archetype(GameState.KnightArchetype.OLD_MOSS if tracking else GameState.KnightArchetype.ROYAL_KNIGHT)
+		for frame in 16:
+			rig.animate(1.0 / 60.0, 0.0 if tracking else 10.5, &"roar" if tracking else &"smash", 0.0)
+		var sleeve: MeshInstance3D = rig.fp_left_pivot if tracking else rig.fp_right_pivot
+		var transform := camera.global_transform.affine_inverse() * sleeve.global_transform
+		var triangles := transform * sleeve.mesh.get_faces()
+		var margin := INF
+		for index in triangles.size():
+			var neighbor := index + 1 if index % 3 < 2 else index - 2
+			var crossing: Variant = lens.intersects_segment(triangles[index], triangles[neighbor])
+			if crossing != null:
+				margin = minf(margin, maxf(absf(crossing.x) / 2.4, absf(crossing.y)) - half_height)
+		assert_gt(margin, 0.0)
+
 func test_sword_lowers_at_a_wall_and_returns_when_turning_away() -> void:
 	var camera := Camera3D.new()
 	player.add_child(camera)
@@ -222,18 +247,47 @@ func test_royal_plunge_and_charge_have_distinct_poses() -> void:
 	rig.animate(1.0 / 60.0, 10.5, &"smash", 0.0)
 	assert_eq(rig.current_anim_name, &"Sprint")
 
+func test_loaded_cape_settles_gradually_after_braking() -> void:
+	rig.set_carrying_gnome(true)
+	rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	var resting: float = rig.cape_material.get_shader_parameter("bustle")
+	rig.animate(1.0 / 60.0, 5.2, &"run", 0.0)
+	var running: float = rig.cape_material.get_shader_parameter("bustle")
+	for frame in 6:
+		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	var braking: float = rig.cape_material.get_shader_parameter("bustle")
+	assert_gt(braking, lerpf(resting, running, 0.5))
+	assert_lt(braking, running)
+	for frame in 36:
+		rig.animate(1.0 / 60.0, 0.0, &"idle", 0.0)
+	assert_almost_eq(rig.cape_material.get_shader_parameter("bustle"), resting, 0.001)
+
+func test_running_keeps_the_blade_clear_and_knees_bending_forward() -> void:
+	await _place_ground(0.0)
+	rig.set_carrying_gnome(true, 0.6)
+	var clearance := INF
+	var minimum_bend := INF
+	for frame in 120:
+		if frame == 60:
+			rig.set_carrying_gnome(false)
+		rig.animate(1.0 / 60.0, 4.47 if frame < 60 else 6.5, &"run", 0.0)
+		var hand := rig.skeleton.get_bone_global_pose(rig.sword_hand)
+		var hilt := hand * KnightRig.SWORD_GRIP
+		var face := rig.skeleton.get_bone_global_pose(rig.head).origin
+		var blade := Geometry3D.get_closest_point_to_segment(face, hilt, hilt + hand.basis.z * 1.07)
+		clearance = minf(clearance, blade.distance_to(face))
+		for toe: int in [rig.left_toe, rig.right_toe]:
+			var ankle := rig.skeleton.get_bone_parent(toe)
+			var knee := rig.skeleton.get_bone_parent(ankle)
+			var hip := rig.skeleton.get_bone_global_pose(rig.skeleton.get_bone_parent(knee)).origin
+			var axis := rig.skeleton.get_bone_global_pose(ankle).origin - hip
+			var thigh := rig.skeleton.get_bone_global_pose(knee).origin - hip
+			minimum_bend = minf(minimum_bend, thigh.slide(axis.normalized()).z)
+	assert_gt(clearance, 0.16)
+	assert_gt(minimum_bend, -0.02)
+
 func test_boot_contact_tracks_the_cellar_ramp() -> void:
-	var ramp := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var surface := BoxShape3D.new()
-	surface.size = Vector3(8.0, 0.2, 8.0)
-	shape.shape = surface
-	shape.position.y = -0.1
-	ramp.add_child(shape)
-	ramp.rotation.x = -0.71883
-	add_child_autofree(ramp)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	var ramp := await _place_ground(-0.71883)
 	var minimum := INF
 	var contacts := 0
 	for frame in 64:
@@ -268,3 +322,17 @@ func test_carrying_does_not_accumulate_skeleton_offsets() -> void:
 		scale_error = maxf(scale_error, absf(head.basis.determinant() - 1.0))
 	assert_gt(lowest, 1.1)
 	assert_lt(scale_error, 0.001)
+
+func _place_ground(incline: float) -> StaticBody3D:
+	var ramp := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var surface := BoxShape3D.new()
+	surface.size = Vector3(8.0, 0.2, 8.0)
+	shape.shape = surface
+	shape.position.y = -0.1
+	ramp.add_child(shape)
+	ramp.rotation.x = incline
+	add_child_autofree(ramp)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return ramp

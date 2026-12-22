@@ -242,7 +242,7 @@ func _receive_roster(peers: Array[Dictionary]) -> void:
 func _on_peer_connected(peer_id: int) -> void:
 	if not multiplayer.is_server():
 		return
-	var metadata := _pending_players.get(peer_id, _build_player_metadata(peer_id))
+	var metadata: Dictionary = _pending_players.get(peer_id, _build_player_metadata(peer_id))
 	_pending_players.erase(peer_id)
 	connected_players_metadata.append(metadata)
 	_receive_roster.rpc(connected_players_metadata)

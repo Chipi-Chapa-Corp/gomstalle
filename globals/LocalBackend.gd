@@ -76,7 +76,7 @@ func leave_lobby() -> void:
 	_pending_join_lobby_id = 0
 	_lobby_state = "waiting"
 	if _peer != null:
-		if _peer is ENetMultiplayerPeer and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and _peer.get_unique_id() != MultiplayerPeer.TARGET_PEER_SERVER:
+		if _peer is ENetMultiplayerPeer and _peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and _peer.get_unique_id() != MultiplayerPeer.TARGET_PEER_SERVER and get_tree().get_multiplayer().get_peers().has(MultiplayerPeer.TARGET_PEER_SERVER):
 			NetworkManager.request_local_leave.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER)
 			_finish_client_leave(_peer)
 		else:

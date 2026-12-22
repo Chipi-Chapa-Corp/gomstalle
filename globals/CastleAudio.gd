@@ -85,7 +85,7 @@ var _takes: Dictionary[StringName, Takes] = {}
 var _shutting_down := false
 var _hunter_waiting: bool:
 	get:
-		return GameState.game_state == GameState.State.HIDING and is_instance_valid(listener) and listener.is_hunter
+		return false
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -130,86 +130,17 @@ func _layer(stream: AudioStream) -> AudioStreamPlayer:
 	return voice
 
 func _physics_process(delta: float) -> void:
-	var in_castle := GameState.game_state != GameState.State.IDLE
-	var hunting := GameState.game_state == GameState.State.STARTED
-	var in_round := hunting or GameState.game_state == GameState.State.HIDING
-	var playing: bool = in_round and is_instance_valid(listener) and not listener.is_dead \
-		and not GameState.portal_cinematic_active and GameState.can_player_act(listener.peer_id)
-	var danger := _exposure() if playing and hunting else 0.0
-	var revealing := GameState.portal_cinematic_active
-	_danger = move_toward(_danger, danger, delta * (3.0 if danger > _danger or revealing else 0.75))
-	var menu_gain := 0.0 if in_round else (0.12 if in_castle else 0.2)
+	var in_match := GameState.game_state == GameState.State.STARTED
+	var in_lobby := GameState.game_state == GameState.State.LOBBY
+	var menu_gain := 0.0 if in_match else (0.12 if in_lobby else 0.0)
 	music.volume_linear = move_toward(music.volume_linear, menu_gain, delta * 0.23)
-	ambience.volume_db = move_toward(ambience.volume_db, -17.0 if in_castle else -24.0, delta * 6.0)
-	var bed := 0.076 if playing and listener.is_crouching else 0.14
-	if revealing:
-		bed = 0.026
-	var fade_step := delta * (0.4 if revealing else 0.23)
-	_nocturne.fade(lerpf(bed, 0.061, _danger) if in_round else 0.0, fade_step)
-	_pursuit.fade(0.20 * _danger, fade_step)
+	ambience.volume_db = move_toward(ambience.volume_db, -17.0 if in_lobby else -40.0, delta * 6.0)
+	_nocturne.fade(0.0, delta * 0.23)
+	_pursuit.fade(0.0, delta * 0.23)
 	var audible := _nocturne.playing or _pursuit.playing
 	if _round_music.playing != audible:
 		_round_music.playing = audible
 	pulse = move_toward(pulse, 0.0, delta * 2.9)
-	if not playing:
-		return
-	_update_room(delta)
-	_update_breath_and_pulse(delta, danger)
-	var seconds := ceili(GameState.remaining_seconds)
-	if hunting and seconds > 0 and seconds < _last_tick:
-		_tick.pitch_scale = 1.0 if seconds % 2 == 0 else 0.78
-		_tick.volume_db = -11.0 - seconds * 0.75
-		_tick.play()
-		_last_tick = seconds
-
-func _update_breath_and_pulse(delta: float, danger: float) -> void:
-	_next_beat -= delta
-	if danger > 0.0 and _next_beat <= 0.0 and not listener.is_hunter:
-		_next_beat = lerpf(0.88, 0.46, danger)
-		_heart.volume_db = lerpf(-21.0, -9.0, danger)
-		_heart.play()
-		pulse = danger
-	_next_breath -= delta
-	var fatigue: float = 1.0 - listener.stamina / listener.max_stamina
-	if fatigue > 0.42 and _next_breath <= 0.0 and not listener.is_crouching:
-		_next_breath = lerpf(3.2, 1.58, fatigue)
-		_breath.stream = _takes[&"breath"].draw(_variation)
-		_breath.pitch_scale = lerpf(0.87, 1.12, fatigue) + _variation.randf_range(-0.04, 0.04)
-		_breath.volume_db = lerpf(-29.0, -20.0, fatigue)
-		_breath.play()
-
-func _exposure() -> float:
-	if listener.is_hunter:
-		return listener.movement_state_blend * 0.55
-	for hunter: CharacterBody3D in get_tree().get_nodes_in_group("players"):
-		if hunter.peer_id == GameState.hunter_peer_id and hunter.can_see_hider(listener):
-			var distance := hunter.global_position.distance_to(listener.global_position)
-			return 1.0 - 0.8 * smoothstep(1.6, HunterSight.RANGE, distance)
-	return 0.0
-
-func _update_room(delta: float) -> void:
-	var current_room := CastleDressing.get_room_name(listener.global_position)
-	if current_room != _room_name:
-		_room_name = current_room
-		_room_delay = 0.65
-	if _room_delay <= 0.0:
-		return
-	_room_delay -= delta
-	if _room_delay > 0.0 or _room.playing or _danger > 0.15:
-		return
-	match _room_name:
-		"The Midnight Library", "The Scriptorium", "The Lost Archives":
-			_room.stream = preload("res://assets/sounds/castle/pages.ogg")
-		"The Apothecary", "The Alchemist's Still", "The Wine Cellar", "The Mirror Parlor":
-			_room.stream = preload("res://assets/sounds/castle/glass.ogg")
-		"The Armory", "The Banquet Hall", "The Old Kitchen":
-			_room.stream = preload("res://assets/sounds/castle/embers.ogg")
-		"The Royal Crypt", "The Candle Chapel", "The Ossuary", "The Portrait Gallery":
-			_room.stream = preload("res://assets/sounds/castle/choir.ogg")
-		_:
-			_room.stream = preload("res://assets/sounds/castle/clock.ogg")
-	_room.volume_db = -19.0
-	_room.play()
 
 func _configure_spatial(voice: AudioStreamPlayer3D) -> void:
 	voice.unit_size = 4.0
@@ -257,7 +188,7 @@ func _surface(position: Vector3) -> StringName:
 		for floorboards in PARQUET:
 			if floorboards.has_point(point):
 				return &"step_wood"
-	return &"step_wood" if CastleDressing.ROOM_BOUNDS[0].has_point(point) else &"step_stone"
+	return &"step_stone"
 
 func play_step(voice: AudioStreamPlayer3D, armored: bool) -> void:
 	var player := voice.owner as CharacterBody3D
@@ -294,7 +225,7 @@ func _on_node_added(node: Node) -> void:
 		button.pressed.connect(play_ui.bind(&"confirm"))
 
 func _on_state_changed(state: GameState.State) -> void:
-	if state == GameState.State.HIDING or state == GameState.State.IDLE:
+	if state == GameState.State.IDLE:
 		for voice in spatial_voices:
 			voice.stop()
 	if state != GameState.State.STARTED:
@@ -306,10 +237,8 @@ func _on_state_changed(state: GameState.State) -> void:
 		_room_name = ""
 		for voice: AudioStreamPlayer in [_heart, _breath, _tick, _room]:
 			voice.stop()
-	if state == GameState.State.HIDING or state == GameState.State.STARTED:
+	if state == GameState.State.STARTED:
 		play_ui(&"round_start")
-	elif state == GameState.State.RESULTS:
-		play_ui(&"round_end")
 
 func _stop_playback() -> void:
 	_shutting_down = true

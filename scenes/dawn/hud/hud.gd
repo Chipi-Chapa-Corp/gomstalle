@@ -2,6 +2,7 @@ extends Control
 
 const DawnTheme := preload("res://theme/dawn/dawn_theme.gd")
 const Portrait := preload("portrait.gd")
+const Keys := preload("keys.gd")
 const Night := preload("../night.gd")
 const ACTIONS := preload("actions.svg")
 const TICKS := [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN]
@@ -41,6 +42,7 @@ var _reticle := Control.new()
 var _drawn := -1
 
 func _ready() -> void:
+	add_to_group(&"keys")
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -109,16 +111,16 @@ func _draw() -> void:
 	var action := size - Vector2(74, 83)
 	var ability := Icon.DASH
 	if _hunter:
-		_draw_action(action - Vector2(105, 0), Icon.GRAB, tr("LMB"), _grab_progress, _can_grab and _aiming())
+		_draw_action(action - Vector2(105, 0), Icon.GRAB, Keys.label(&"attack"), _grab_progress, _can_grab and _aiming())
 		ability = POWERS[kind]
 	elif _fates[0] == Fate.CAUGHT:
 		ability = Icon.WRIGGLE
-	else:
+	elif _fates[0] != Fate.HOME:
 		_draw_load(action - Vector2(292, 0))
-		_draw_action(action - Vector2(210, 0), Icon.FREEZE, tr("Ctrl"), 1.0, _concealed)
-		_draw_action(action - Vector2(105, 0), Icon.SPRINT, tr("Shift"), _stamina)
+		_draw_action(action - Vector2(210, 0), Icon.FREEZE, Keys.label(&"crouch"), 1.0, _concealed)
+		_draw_action(action - Vector2(105, 0), Icon.SPRINT, Keys.label(&"run"), _stamina)
 	if _hunter or _fates[0] != Fate.HOME and not _caged:
-		_draw_action(action, ability, "F", 1.0 - _cooldown)
+		_draw_action(action, ability, Keys.label(&"skill_1"), 1.0 - _cooldown)
 	if not _message.is_empty():
 		var width := _strong.get_string_size(_message, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 64
 		var center := Vector2(size.x * 0.5, size.y - (177 if width > size.x - 700 else 75))

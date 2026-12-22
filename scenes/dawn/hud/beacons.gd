@@ -68,7 +68,7 @@ func _draw() -> void:
 	for beacon in _beacons:
 		if beacon.alpha <= 0.0:
 			continue
-		var tone := DawnTheme.LEAF if beacon.kind == Sign.DOOR else DawnTheme.RED if beacon.kind == Sign.CAGE else DawnTheme.GOLD
+		var tone := DawnTheme.RED if beacon.kind == Sign.CAGE else DawnTheme.GOLD
 		var radius := 19.0 if beacon.onscreen else 25.0
 		draw_circle(beacon.spot + Vector2(0, 2), radius + 2.0, Color(DawnTheme.INK, 0.35 * beacon.alpha), true, -1, true)
 		draw_circle(beacon.spot, radius, Color(DawnTheme.INK, 0.78 * beacon.alpha), true, -1, true)

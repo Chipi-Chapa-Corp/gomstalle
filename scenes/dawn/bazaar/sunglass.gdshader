@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
 uniform float fill : hint_range(0.0, 1.0) = 0.0;
+uniform float daylight : hint_range(0.0, 1.0) = 0.0;
 varying float level;
 
 float hash(vec2 cell) {
@@ -32,6 +33,7 @@ void fragment() {
 	vec3 glow = amber * (0.55 + 1.5 * swirl) * mix(0.5, 1.6, facing * facing) * mix(1.0, 2.1, fill);
 	vec3 idle = vec3(0.42, 0.17, 0.045) * (0.35 + 0.8 * swirl) * (0.3 + facing * facing);
 	EMISSION = mix(idle, glow, inside) + vec3(1.0, 0.75, 0.32) * (surface * 1.5 + sparks * 1.7);
+	EMISSION *= 1.0 - 0.8 * daylight;
 	ALBEDO = vec3(0.09, 0.055, 0.035);
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.6;

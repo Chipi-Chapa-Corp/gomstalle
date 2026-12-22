@@ -8,6 +8,7 @@ var _slot := 0
 var _seconds := 0.0
 var _fill := -1.0
 var _gate := 0.0
+var _victory := 0.0
 var _menu := ""
 var _troll := PackedFloat64Array()
 var _cameras: Array[PackedFloat32Array] = []
@@ -26,6 +27,8 @@ func _initialize() -> void:
 				_troll = pair[1].split_floats(",")
 			"fill":
 				_fill = float(pair[1])
+			"victory":
+				_victory = float(pair[1])
 			"quality":
 				root.get_node("Settings").quality = int(pair[1])
 				root.get_node("Settings").apply()
@@ -81,7 +84,14 @@ func _run() -> void:
 		giant.pos = Vector2(_troll[0], _troll[1])
 		giant.face = Vector2.from_angle(_troll[2])
 		game.night.control(Night.TROLL, Vector2.ZERO, giant.face, 0)
-	await _settle()
+	if _victory:
+		for slot in Night.TROLL:
+			game.night.actors[slot].home = true
+		game.night.seconds = 0.01
+		for frame in int(_victory * Engine.physics_ticks_per_second):
+			await physics_frame
+	else:
+		await _settle()
 	_save("play")
 	print("play ", await _measure())
 	game.set_process(false)

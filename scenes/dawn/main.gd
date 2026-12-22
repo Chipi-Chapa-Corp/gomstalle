@@ -4,10 +4,12 @@ const Night := preload("night.gd")
 const Instinct := preload("instinct.gd")
 const Abilities := preload("troll/abilities.gd")
 const Map := preload("clearing.gd")
+const Keys := preload("hud/keys.gd")
 const Hints := preload("hud/hints.gd")
 const TROLL := Night.TROLL
 const GNOME_LOOK := 0.0026
 const TROLL_LOOK := 0.0021
+const STICK_LOOK := 3.4
 const LOOK_SETTLE := 70.0
 const GNOME_ACCELERATION := 11.0
 const TROLL_ACCELERATION := 7.5
@@ -163,6 +165,11 @@ func _receive(packet: PackedFloat32Array) -> void:
 	night.restore(packet)
 	_state_tick = tick
 
+func _input(event: InputEvent) -> void:
+	if Keys.notice(event):
+		get_tree().call_group(&"keys", &"queue_redraw")
+		front.offer_focus()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not night:
 		if not session.online() and not hunter and event.is_action_pressed("attack"):
@@ -175,7 +182,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if results or paused or night.outcome:
 		return
-	if slot != TROLL and event is InputEventKey and event.physical_keycode == KEY_V and event.pressed and not event.echo:
+	if slot != TROLL and event.is_action_pressed("zoom"):
 		_zoom_to(_last_zoom if zoom == 0.0 else 0.0)
 		return
 	if event.is_action_pressed("menu"):
@@ -210,6 +217,8 @@ func _walk() -> Vector2:
 	return Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
 
 func _steer(delta: float) -> void:
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	_look += stick * stick.length() * STICK_LOOK * delta * Settings.look_speed
 	var turn := _look * (1.0 - exp(-delta * LOOK_SETTLE)) if delta else _look
 	_look -= turn
 	if slot == TROLL:

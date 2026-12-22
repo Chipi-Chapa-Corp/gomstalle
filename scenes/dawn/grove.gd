@@ -16,6 +16,8 @@ const LEASH := 1.45
 const TURN := [2.45, 1.15, -1.48, 0.9, -0.57]
 
 const HOMECOMING := 0.55
+const TROPHY := Vector3(-3.3, 0.0, -0.4)
+const PARTY: Array[Vector3] = [Vector3(0.1, 0, 1.5), Vector3(1.0, 0, 2.2), Vector3(-1.1, 0, 2.0), Vector3(2.1, 0, 1.4), Vector3(-2.3, 0, 2.5)]
 
 class Veil:
 	var parts: Array[MeshInstance3D] = []
@@ -64,6 +66,8 @@ var pitch := DEFAULT_PITCH
 var _player_meshes: Array[MeshInstance3D] = []
 var _veils: Array[Veil] = []
 var _lock := 0.0
+var _trauma := 0.0
+var _party := 0.0
 var _homing := PackedFloat32Array()
 var watching := 0
 var calm := false
@@ -279,6 +283,7 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	_player_meshes.clear()
 	_veils.clear()
 	watching = slot
+	_trauma = 0.0
 	pitch = DEFAULT_PITCH
 	tilt = 0.0
 	_carry = 0.0
@@ -331,7 +336,10 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	var local := night.actors[slot]
 	var giant := night.actors[Night.TROLL]
 	var daylight := 1.0 - smoothstep(0.0, 24.0, night.seconds) if night.harvest.full() else 0.0
+	if night.outcome == 1:
+		daylight = maxf(daylight, smoothstep(0.0, 1.5, night.ending))
 	lights.night(daylight, slot != Night.TROLL)
+	bazaar.lamp.fade(daylight)
 	forest.glaze(lights.environment.fog_light_color)
 	elder.set_captives(night.sack.size())
 	if night.sack.size() > _caught:
@@ -362,6 +370,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		var body: Node3D = elder if massive else villagers[index]
 		var audible := slot == index or (massive and local.pos.distance_to(actor.pos) < 11)
 		var flight := 0.0
+		if _end and night.outcome == 1 and not massive:
+			continue
 		if actor.home:
 			_enter(index, actor, delta)
 			continue
@@ -452,6 +462,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 			if boot and actor.action == &"run":
 				var foot := boot.to_global(pressure.FOOT)
 				tracks.step(foot, boot.global_basis.z, true)
+				_rattle(actor.pos, 0.34 if slot != Night.TROLL else 0.2, 8.0)
 				if foot.distance_to(marsh.position) < 4:
 					marsh.splash(foot)
 				if audible:
@@ -488,6 +499,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	_sniff = night.sniff
 	if night.sack.size() > _caught:
 		audio.play(&"catch")
+		_rattle(giant.pos, 0.75, 12.0)
 	if night.rescued > _saves:
 		audio.play(&"rescue")
 	_saves = night.rescued
@@ -495,6 +507,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	if night.outcome and not _end:
 		_end = true
 		if night.outcome == 1:
+			_party = 0.0
+			_celebrate(0.0)
 			morning.dawn(elder.position)
 		audio.play(&"dawn" if night.outcome == 1 else &"defeat")
 	hands.visible = slot == Night.TROLL and not _end
@@ -506,6 +520,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		lens.rotation = Vector3(pitch, yaw, 0.0)
 		var stashing := local.action == &"stash"
 		hands.pose(local.velocity.length(), &"grab" if stashing else local.action, 1.0 - local.phase if stashing else local.phase, delta, target)
+	elif _end and night.outcome == 1:
+		_celebrate(delta)
 	else:
 		_follow(watching, night.actors[watching], yaw, zoom if watching == slot else maxf(zoom, 0.9), delta, lead)
 		_unveil()
@@ -515,6 +531,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	petrify.creep(night.seconds if hands.visible and night.harvest.full() else Night.DURATION, delta)
 	moths.brush(night, slot, delta, audio)
 	effects.play(night, delta, audio)
+	_quiver(night.elapsed, delta)
 
 func _tend(night: Night, slot: int, delta: float, audio: Audio) -> void:
 	var local := night.actors[slot]
@@ -523,12 +540,13 @@ func _tend(night: Night, slot: int, delta: float, audio: Audio) -> void:
 	var broken := statues.show_state(night.harvest)
 	if broken >= 0 and local.pos.distance_to(Map.STATUES[broken]) < 20:
 		audio.play(&"shatter")
+		_rattle(Map.STATUES[broken], 0.8, 14.0)
 	for index in _loads.size():
 		var load := night.actors[index].load
 		if load > _loads[index] and index == slot:
 			audio.play(&"pluck")
 		_loads[index] = load
-	doors.open(smoothstep(0.98, 1.0, _glow), night.gates)
+	doors.open(smoothstep(0.98, 1.0, _glow), PackedFloat32Array([1.0, 1.0]) if _end and night.outcome == 1 else night.gates)
 	if night.gates.count(1.0) > _opened:
 		audio.play(&"gate")
 	_opened = night.gates.count(1.0)
@@ -540,6 +558,31 @@ func _tend(night: Night, slot: int, delta: float, audio: Audio) -> void:
 		_shine(move_toward(_glow, night.harvest.fill(), delta * 0.35))
 		if ignited and _glow == 1.0:
 			audio.play(&"ignite")
+
+func _celebrate(delta: float) -> void:
+	var stage := Map.point(Map.EXITS[1])
+	elder.position = stage + TROPHY
+	elder.rotation.y = 0.22
+	for index in villagers.size():
+		var dancer := villagers[index]
+		dancer.show()
+		dancer.position = stage + PARTY[index] + Vector3.UP * 0.16 * absf(sin(_party * 5.2 + index * 1.7))
+		dancer.rotation.y = 0.5 * sin(_party * 2.6 + index * 2.1)
+		dancer.animate(delta, 0.0, &"cheer", fposmod(_party * 0.8 + index * 0.27, 1.0))
+	_party += delta
+	sleeves.hide()
+	_fade_player(0.0)
+	cutaway.reset()
+	compose(stage + Vector3(-0.9, 1.3, 7.1 - 0.9 * smoothstep(0.0, 4.0, _party)), stage + Vector3(-0.75, 1.75, 0.0), 57.0)
+
+func _rattle(at: Vector2, power: float, reach: float) -> void:
+	_trauma = maxf(_trauma, power * (1.0 - smoothstep(1.5, reach, Vector2(lens.position.x, lens.position.z).distance_to(at))))
+
+func _quiver(time: float, delta: float) -> void:
+	_trauma = move_toward(_trauma, 0.0, delta * 1.9)
+	var kick := _trauma * _trauma * 0.085
+	lens.h_offset = (lens.h_offset + kick * sin(time * 53.0)) * float(not calm)
+	lens.v_offset = (lens.v_offset + kick * sin(time * 67.0 + 1.0)) * float(not calm)
 
 func _enter(index: int, actor: Night.Actor, delta: float) -> void:
 	_homing[index] = minf(1.0, _homing[index] + delta / HOMECOMING)

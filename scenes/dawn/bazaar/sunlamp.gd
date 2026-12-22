@@ -47,9 +47,13 @@ func kindle(fill: float) -> void:
 		return
 	_fill = fill
 	_glass.set_shader_parameter(&"fill", fill)
-	_light.light_energy = lerpf(1.6, 11.0, fill * fill)
 	_light.light_volumetric_fog_energy = lerpf(0.6, 2.4, fill)
-	_bowl.light_energy = lerpf(1.1, 4.5, fill)
+	fade(0.0)
+
+func fade(daylight: float) -> void:
+	_light.light_energy = lerpf(1.6, 11.0, _fill * _fill) * (1.0 - 0.85 * daylight)
+	_bowl.light_energy = lerpf(1.1, 4.5, _fill) * (1.0 - daylight)
+	_glass.set_shader_parameter(&"daylight", daylight)
 
 func _spin(angle: float) -> Basis:
 	return Basis(Vector3.UP, angle)

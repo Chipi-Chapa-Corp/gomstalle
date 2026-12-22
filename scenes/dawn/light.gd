@@ -2,6 +2,9 @@ extends WorldEnvironment
 
 const Painter := preload("look/painter.gd")
 
+const NIGHT_TONE := Color(0.1, 0.34, 0.74)
+const DAWN_TONE := Color(0.5, 0.33, 0.62)
+
 var sky_material := ShaderMaterial.new()
 var sun := DirectionalLight3D.new()
 var edge := DirectionalLight3D.new()
@@ -182,10 +185,10 @@ func night(daylight: float, keen: bool) -> void:
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.18
 	environment.adjustment_saturation = 1.28
-	environment.tonemap_exposure = lerpf(1.45 if keen else 1.2, 0.95, daylight)
+	environment.tonemap_exposure = lerpf(1.45 if keen else 1.2, 0.72, daylight)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("4a86d8").lerp(Color("c79fc0"), daylight)
-	environment.ambient_light_energy = 0.55
+	environment.ambient_light_energy = lerpf(0.55, 1.1, daylight)
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.0
 	environment.fog_aerial_perspective = 0.3
@@ -201,11 +204,14 @@ func night(daylight: float, keen: bool) -> void:
 	haze.set_shader_parameter(&"slope", Vector2(axis.x, axis.z) / axis.y)
 	var dawn := Color("a3c8ff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
 	sun.light_color = dawn.lerp(Color("ffbe83"), smoothstep(0.55, 1.0, daylight))
-	sun.light_energy = lerpf(1.5, 9.0, daylight)
+	sun.light_energy = lerpf(1.5, 7.0, daylight)
 	sun.light_volumetric_fog_energy = lerpf(1.7, 2.0, daylight)
 	edge.rotation_degrees = Vector3(-24, 47, 0).lerp(Vector3(-17, 26, 0), daylight)
 	edge.light_color = Color("6fa0e0").lerp(Color("fbd0ac"), daylight)
-	edge.light_energy = lerpf(0.4, 0.4, daylight)
+	edge.light_energy = 0.4
+	if painter:
+		painter.cold = NIGHT_TONE.lerp(DAWN_TONE, daylight)
+		painter.unify = lerpf(0.62, 0.42, daylight)
 
 func _aim(lamp: SpotLight3D, origin: Vector3, focus: Vector3, tint: Color, energy: float, reach: float, angle: float) -> void:
 	lamp.show()

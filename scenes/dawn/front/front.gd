@@ -12,6 +12,7 @@ signal replay()
 
 const DawnTheme := preload("res://theme/dawn/dawn_theme.gd")
 const Choice := preload("choice.gd")
+const Keys := preload("../hud/keys.gd")
 const Night := preload("../night.gd")
 const Kind := Choice.Kind
 const Icon := Choice.Icon
@@ -90,7 +91,17 @@ func _page(back := Callable(), card_top := 0, card_bottom := 0) -> void:
 	_back = back
 	mouse_filter = MOUSE_FILTER_STOP if back.is_valid() else MOUSE_FILTER_IGNORE
 	visible = true
+	offer_focus.call_deferred()
 	queue_redraw()
+
+func offer_focus() -> void:
+	if not Keys.pad or not is_visible_in_tree():
+		return
+	var best: Choice
+	for button: Choice in _menu.find_children("*", "Button", true, false):
+		if button.focus_mode != FOCUS_NONE and button.visible and (not best or button.kind == Kind.PRIMARY):
+			best = button
+	best.grab_focus()
 
 func _input(event: InputEvent) -> void:
 	if is_visible_in_tree() and _back.is_valid() and event.is_action_pressed("ui_cancel"):

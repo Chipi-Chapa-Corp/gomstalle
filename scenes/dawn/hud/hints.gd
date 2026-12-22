@@ -1,6 +1,7 @@
 extends Object
 
 const Night := preload("../night.gd")
+const Keys := preload("keys.gd")
 const Abilities := preload("../troll/abilities.gd")
 const Effects := preload("../troll/effects.gd")
 
@@ -16,7 +17,7 @@ static func troll(night: Night) -> String:
 		var strength := night.bearing.length()
 		return TranslationServer.translate("A strong scent, very close" if strength > 0.9 else "A scent, a few steps away" if strength > 0.5 else "A faint scent, far off" if strength > 0.0 else "No settled scent")
 	if night.kind == Abilities.ELDER and local.cooldown <= 0 and night.scented():
-		return TranslationServer.translate("Someone sat still too long  ·  Stand still and press F")
+		return Keys.hint("Someone sat still too long  ·  Stand still and press %s", &"skill_1")
 	return ""
 
 static func gnome(night: Night, slot: int, effects: Effects, warned: bool) -> String:
@@ -24,9 +25,9 @@ static func gnome(night: Night, slot: int, effects: Effects, warned: bool) -> St
 	if local.home:
 		return TranslationServer.translate("You made it home  ·  Click to watch a friend")
 	if local.captive:
-		return TranslationServer.translate("F  ·  Wriggle to slow the troll")
+		return Keys.hint("%s  ·  Wriggle to slow the troll", &"skill_1")
 	if local.caged:
-		return TranslationServer.translate("Hold E  ·  Pick the lock" if night.actors[Night.TROLL].pos.distance_to(Night.Map.DEN) > Night.LOCK_WATCH else "The troll is watching the lock")
+		return Keys.hint("Hold %s  ·  Pick the lock", &"interact") if night.actors[Night.TROLL].pos.distance_to(Night.Map.DEN) > Night.LOCK_WATCH else TranslationServer.translate("The troll is watching the lock")
 	if effects.dazed(slot):
 		return TranslationServer.translate("Knocked down by the landing!")
 	if local.action == &"stun":
@@ -36,17 +37,17 @@ static func gnome(night: Night, slot: int, effects: Effects, warned: bool) -> St
 	if local.action == &"pose":
 		return TranslationServer.translate("Hold your nerve") if local.nerve < 1.0 else TranslationServer.translate("Frozen  ·  Just another garden gnome")
 	if local.target == Night.RESCUE:
-		return TranslationServer.translate("Hold E  ·  Untie the sack")
+		return Keys.hint("Hold %s  ·  Untie the sack", &"interact")
 	if local.target == Night.PEN:
-		return TranslationServer.translate("Hold E  ·  Open the cage")
+		return Keys.hint("Hold %s  ·  Open the cage", &"interact")
 	if local.target == Night.LAMP:
-		return TranslationServer.translate("Hold E  ·  Feed the lamp")
+		return Keys.hint("Hold %s  ·  Feed the lamp", &"interact")
 	if local.target >= Night.GATE:
-		return TranslationServer.translate("Hold E  ·  Open the door")
+		return Keys.hint("Hold %s  ·  Open the door", &"interact")
 	if local.action == &"plant":
 		return TranslationServer.translate("Setting the snare…")
 	if night.sack_low():
-		return TranslationServer.translate("Get behind the troll and hold E")
+		return Keys.hint("Get behind the troll and hold %s", &"interact")
 	if night.paths.tunnel(local.pos):
 		return TranslationServer.translate("Out of air!") if local.dust >= Night.BREATH else TranslationServer.translate("Air left  ·  %ds") % ceili(Night.BREATH - local.dust)
 	if effects.shaken(slot):
@@ -56,7 +57,7 @@ static func gnome(night: Night, slot: int, effects: Effects, warned: bool) -> St
 	if night.vine_armed():
 		return TranslationServer.translate("Lure the troll into the snare")
 	if not night.sack.is_empty() and night.can_plant(local):
-		return TranslationServer.translate("Q  ·  Set a snare")
+		return Keys.hint("%s  ·  Set a snare", &"plant_vine")
 	if warned and local.pos.distance_to(night.actors[Night.TROLL].pos) < Night.NERVE_RANGE * 1.5:
-		return TranslationServer.translate("Hold Ctrl  ·  Freeze like a statue")
+		return Keys.hint("Hold %s  ·  Freeze like a statue", &"crouch")
 	return ""

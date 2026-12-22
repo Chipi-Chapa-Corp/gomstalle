@@ -318,6 +318,7 @@ func _present(delta: float) -> void:
 		grove.watching = slot
 	var lead := minf(MAX_LEAD, (tick - _state_tick + Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second)
 	grove.calm = Settings.calm_camera
+	grove.lights.creases = Settings.quality == Settings.Quality.BEAUTIFUL
 	grove.play(night, slot, yaw + _orbit, zoom, delta, sound, lead)
 	if night.outcome:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

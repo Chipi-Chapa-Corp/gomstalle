@@ -15,6 +15,7 @@ var key := SpotLight3D.new()
 var accent := SpotLight3D.new()
 var back := SpotLight3D.new()
 var painter: Painter
+var creases := true
 var _daylight := -1.0
 var _keen := false
 
@@ -167,7 +168,7 @@ func larder(pantry: Vector3) -> void:
 	edge.light_energy = 0.2
 
 func night(daylight: float, keen: bool) -> void:
-	environment.ssao_enabled = Settings.quality == Settings.Quality.BEAUTIFUL
+	environment.ssao_enabled = creases
 	if daylight == _daylight and keen == _keen:
 		return
 	_daylight = daylight

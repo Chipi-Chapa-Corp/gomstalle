@@ -47,7 +47,7 @@ func kindle(fill: float) -> void:
 		return
 	_fill = fill
 	_glass.set_shader_parameter(&"fill", fill)
-	_light.light_energy = lerpf(0.6, 11.0, fill * fill)
+	_light.light_energy = lerpf(1.6, 11.0, fill * fill)
 	_light.light_volumetric_fog_energy = lerpf(0.6, 2.4, fill)
 	_bowl.light_energy = lerpf(1.1, 4.5, fill)
 

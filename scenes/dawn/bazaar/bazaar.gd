@@ -7,7 +7,7 @@ const Workshop := preload("../market/workshop.gd")
 const Flora := preload("../flora/flora.gd")
 const MAST := 3.95
 const HALO := 5.95
-const PENNANTS := [Color("b03a36"), Color("e2b25a"), Color("2f7d79"), Color("e6cda0"), Color("6a4b93")]
+const PENNANTS := [Color("c2483a"), Color("e6cda0"), Color("dc9a35"), Color("e6cda0")]
 
 var stalls: Array[Node3D] = []
 var lamp := Sunlamp.new()
@@ -37,7 +37,7 @@ func kindle(fill: float) -> void:
 	_paving.set_shader_parameter(&"warmth", fill)
 	_bulbs.set_shader_parameter(&"fill", fill)
 	for index in _garland.size():
-		_garland[index].light_energy = 0.35 + 2.6 * smoothstep(index / float(_garland.size()) - 0.1, (index + 1.0) / _garland.size(), fill)
+		_garland[index].light_energy = 0.75 + 2.3 * smoothstep(index / float(_garland.size()) - 0.1, (index + 1.0) / _garland.size(), fill)
 
 func _pave() -> void:
 	_paving.shader = preload("cobbles.gdshader")

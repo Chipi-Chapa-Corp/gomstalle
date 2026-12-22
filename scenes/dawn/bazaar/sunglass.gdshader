@@ -30,7 +30,7 @@ void fragment() {
 	float sparks = smoothstep(0.83, 0.97, wash(vec2(UV.x * 42.0, UV.y * 17.0 - TIME * 0.8))) * inside;
 	vec3 amber = mix(vec3(0.95, 0.24, 0.03), vec3(1.0, 0.62, 0.16), swirl);
 	vec3 glow = amber * (0.55 + 1.5 * swirl) * mix(0.5, 1.6, facing * facing) * mix(1.0, 2.1, fill);
-	vec3 idle = vec3(0.09, 0.052, 0.026) * (0.35 + 0.8 * swirl) * (0.4 + facing);
+	vec3 idle = vec3(0.42, 0.17, 0.045) * (0.35 + 0.8 * swirl) * (0.3 + facing * facing);
 	EMISSION = mix(idle, glow, inside) + vec3(1.0, 0.75, 0.32) * (surface * 1.5 + sparks * 1.7);
 	ALBEDO = vec3(0.09, 0.055, 0.035);
 	ROUGHNESS = 0.12;

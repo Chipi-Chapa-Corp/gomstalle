@@ -100,7 +100,7 @@ vec3 grade(vec3 light) {
 	vec3 ember = look.warm.rgb / dot(look.warm.rgb, LUMA);
 	vec3 cream = mix(ember, vec3(1.3, 0.98, 0.5), smoothstep(0.08, 2.2, glow));
 	vec3 cool = mix(light, pale * dot(light, LUMA), look.unify);
-	vec3 hot = mix(light, cream * dot(light, LUMA), min(1.0, look.unify * 2.4));
+	vec3 hot = mix(light, cream * dot(light, LUMA), look.unify);
 	return mix(cool, hot, lit);
 }
 

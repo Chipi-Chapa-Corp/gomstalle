@@ -18,6 +18,8 @@ const SPRUCE_ROOTS := [Vector4(-0.25, -1.75, 1.75, 0.25), Vector4(-1.75, -1.25, 
 	Vector4(0.0, -0.25, 5.0, 0.25), Vector4(0.25, 0.25, 4.25, 0.25), Vector4(0.0, 0.75, 5.0, 0.25), Vector4(0.0, 1.25, 6.0, 0.25), Vector4(-3.5, 1.75, 2.5, 0.25),
 	Vector4(3.25, 1.75, 2.25, 0.25), Vector4(-4.5, 2.25, 0.5, 0.25), Vector4(-2.0, 2.25, 1.0, 0.25), Vector4(3.25, 2.25, 1.75, 0.25)]
 const SPRING := Vector4(-12.0, 3.8, 1.2, 2.0)
+const GATEHOUSE := Vector2(2.0, 0.75)
+const GUTTER := Vector2(2.6, 0.9)
 const HEARTH := Vector4(-1.05, -0.1, 2.95, 1.9)
 
 class Solid:
@@ -140,6 +142,10 @@ func _init() -> void:
 	fixed.append(Solid.new(Map.MILL, Vector2(2.04, 1.56)))
 	fixed.append(Solid.new(Map.MILL + Vector2(2.89, 0), Vector2(0.79, 1.55)))
 	fixed.append(Solid.new(Map.MILL + Vector2(2.9, -2.975), Vector2(1.4, 1.425)))
+	for index in Map.EXITS.size():
+		var across := Map.HOMEWARD[index].orthogonal()
+		fixed.append(Solid.new(Map.gate(index), GATEHOUSE, across.angle()))
+		fixed.append(Solid.new(Map.gate(index) + across * GUTTER.x - Map.HOMEWARD[index] * 0.6, Vector2(GUTTER.y, 0.2), across.angle()))
 	common.append_array(fixed)
 	_troll.solids.append_array(fixed)
 	_sight.append_array(fixed)

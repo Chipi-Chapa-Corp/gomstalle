@@ -15,7 +15,9 @@ const LANTERNS := [Vector2(-12.9, -4.9), Vector2(8.9, 2.2), Vector2(13.9, -6.3),
 const DECK := Vector3(5, 7.8, -34)
 const ROOTS := [Vector2(-16, 5), Vector2(-7.0, -3.4), Vector2(8.9, -4.6), Vector2(14.5, -7.5), Vector2(-9.9, 14.8), Vector2(16.8, 11),
 	Vector2(20.6, -15.2), Vector2(-22.8, 17.0), Vector2(9.6, 18.2)]
-const EXITS: Array[Vector2] = [Vector2(20.2, -4.0), Vector2(-10.0, -12.6)]
+const EXITS: Array[Vector2] = [Vector2(24.7, 1.5), Vector2(2.0, -17.2)]
+const HOMEWARD: Array[Vector2] = [Vector2.RIGHT, Vector2.UP]
+const PORCH := 1.7
 const SPROUTS: Array[Vector2] = [Vector2(-19.5, -10.4), Vector2(-7.0, -13.0), Vector2(3.2, -13.2), Vector2(12.6, -10.2), Vector2(17.4, -12.8), Vector2(22.6, -10.6),
 	Vector2(19.3, -6.2), Vector2(23.0, 4.8), Vector2(19.2, 2.0), Vector2(22.6, 15.0), Vector2(16.4, 14.6), Vector2(12.8, 18.4), Vector2(-5.0, 19.8),
 	Vector2(-15.4, 15.4), Vector2(-20.8, 12.0), Vector2(-18.6, -4.2), Vector2(13.4, 5.2), Vector2(-6.3, 4.6), Vector2(7.2, 4.4), Vector2(0.6, 10.6), Vector2(1.4, -2.8)]
@@ -30,7 +32,7 @@ const LOGS := [Vector2(-16.3, 12.8), Vector2(10.2, -12.4), Vector2(21.4, 8.4), V
 const ANGLES := [0.35, -0.5, 1.24, -0.29, 0.18, 1.02, -2.27, 2.29, 0.87, -0.72, 0.05, 1.99, 2.67, -2.65, -2.08]
 const CAPS := [Vector2(-12.9, 4.4), Vector2(1.9, 17.4), Vector2(6.0, -10.2), Vector2(12.4, 2.8),
 	Vector2(-11.0, 10.4), Vector2(-11.6, 0.7), Vector2(-17.7, -6.5), Vector2(11.6, -8.8),
-	Vector2(-5.2, -10.4), Vector2(17, -3.9), Vector2(25.6, 2.4), Vector2(15.4, 7.2),
+	Vector2(-5.2, -10.4), Vector2(17, -3.9), Vector2(26.6, 9.0), Vector2(15.4, 7.2),
 	Vector2(-17.6, -15.6), Vector2(13.4, -17.4), Vector2(24.8, -8.6), Vector2(19.4, 16.6),
 	Vector2(-6.8, 19.4), Vector2(-25.4, -1.0)]
 const THICKET_RADII: Array[float] = [0.85, 1.08, 0.74]
@@ -57,6 +59,9 @@ static func _line_up() -> PackedVector2Array:
 			row.append(LOGS[index] + corner.rotated(-ANGLES[index]))
 	row.append_array(PackedVector2Array(FAIR))
 	return row
+
+static func gate(index: int) -> Vector2:
+	return EXITS[index] + HOMEWARD[index] * PORCH
 
 static func rim(at: Vector2) -> float:
 	var corner := at.abs() - (HOLLOW - Vector2.ONE * BEND)

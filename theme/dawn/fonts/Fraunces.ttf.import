@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://36g5edoldo0x"
-path="res://.godot/imported/AlegreyaSans-Bold.ttf-ddd0d683a4960614c7ae4e74f0312deb.fontdata"
+uid="uid://c6wl74232it58"
+path="res://.godot/imported/Fraunces.ttf-80a6d2d0e13a2d1bd1740bbf733013f4.fontdata"
 
 [deps]
 
-source_file="res://theme/dawn/fonts/AlegreyaSans-Bold.ttf"
-dest_files=["res://.godot/imported/AlegreyaSans-Bold.ttf-ddd0d683a4960614c7ae4e74f0312deb.fontdata"]
+source_file="res://theme/dawn/fonts/Fraunces.ttf"
+dest_files=["res://.godot/imported/Fraunces.ttf-80a6d2d0e13a2d1bd1740bbf733013f4.fontdata"]
 
 [params]
 

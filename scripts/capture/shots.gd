@@ -7,6 +7,8 @@ var _output := "user://shots"
 var _slot := 0
 var _seconds := 0.0
 var _fill := -1.0
+var _gate := 0.0
+var _menu := ""
 var _troll := PackedFloat64Array()
 var _cameras: Array[PackedFloat32Array] = []
 
@@ -24,6 +26,10 @@ func _initialize() -> void:
 				_troll = pair[1].split_floats(",")
 			"fill":
 				_fill = float(pair[1])
+			"gate":
+				_gate = float(pair[1])
+			"menu":
+				_menu = pair[1]
 			"camera":
 				_cameras.append(PackedFloat32Array(Array(pair[1].split(",")).map(func(part: String) -> float: return float(part))))
 	_run.call_deferred()
@@ -35,12 +41,35 @@ func _run() -> void:
 	await process_frame
 	print("ready ", Time.get_ticks_msec() - began, " ms")
 	seed(7)
+	if _menu:
+		for page in _menu.split(","):
+			match page:
+				"home":
+					game.front.show_home()
+				"troll":
+					game.front.show_home()
+					game.front.select(true, 0)
+				"controls":
+					game.front._controls(false)
+				"results":
+					var night := Night.new(1)
+					night.outcome = 1
+					night.rescued = 3
+					night.harvest.delivered = Night.Harvest.NEED
+					for slot in 4:
+						night.actors[slot].home = true
+					game.front.show_results(night, false)
+			await _settle()
+			_save(page)
+		quit()
+		return
 	game._start(_slot, [0, 1, 2, 3, 4, 0] as Array[int])
 	for frame in int(_seconds * Engine.physics_ticks_per_second):
 		await physics_frame
 	if _fill >= 0.0:
 		game.night.harvest.delivered = roundi(_fill * Night.Harvest.NEED)
 		game.grove._shine(_fill)
+		game.night.gates.fill(_gate)
 	if _troll:
 		var giant: Night.Actor = game.night.actors[Night.TROLL]
 		giant.bot = false

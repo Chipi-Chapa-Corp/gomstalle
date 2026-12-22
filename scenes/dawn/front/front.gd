@@ -22,7 +22,6 @@ const HEIGHTS := {Kind.PRIMARY: 80, Kind.SECONDARY: 56, Kind.LINK: 52, Kind.SEGM
 const HATS := ["Red cap", "Blue pompom", "Forest scout", "Ochre trapper", "Violet witch"]
 const TROLLS := ["Old Moss", "Crag Howler", "Bog Leaper"]
 const TROLL_HINTS := ["Stand still to sniff out\ngnomes who stopped moving.", "Roar to shake every hidden\ngnome out of the leaves.", "Leap far ahead and stun\ngnomes where you land."]
-const TROLL_FOLK := ["Forest elders, slow as old oaks.\nBark-woven cloaks, carved charms.", "Mountain clans of stone and scrap.\nSlate, hide and iron, crystal-crowned.", "Fen folk of reed and bone.\nThey net the mire and leap its pools."]
 
 var _hunter := false
 var _hat := 0
@@ -50,7 +49,7 @@ func setup() -> void:
 	theme = DawnTheme.shared
 	_shade.gradient = Gradient.new()
 	_shade.gradient.offsets = PackedFloat32Array([0.0, 0.46, 0.76, 1.0])
-	_shade.gradient.colors = PackedColorArray([Color("110f22e8"), Color("191326c2"), Color("20152c58"), Color("23152c00")])
+	_shade.gradient.colors = PackedColorArray([Color("0a1526ec"), Color("0a1526c4"), Color("0d1c3058"), Color("0d1c3000")])
 	_shade.width = 512
 	_shade.height = 1
 	_title.texture = TITLE
@@ -75,7 +74,7 @@ func _layout() -> void:
 
 func _draw() -> void:
 	if mouse_filter == MOUSE_FILTER_STOP:
-		draw_rect(Rect2(Vector2.ZERO, size), Color("17132770"))
+		draw_rect(Rect2(Vector2.ZERO, size), Color("0a152680"))
 	draw_texture_rect(_shade, Rect2(0, 0, _menu.position.x + 660, size.y), false)
 	if _card.has_area():
 		draw_style_box(get_theme_stylebox("panel", &"Card"), Rect2(_menu.position + _card.position, _card.size))
@@ -173,7 +172,7 @@ func _refresh() -> void:
 	_name.text = HATS[_hat]
 	_objective.theme_type_variation = &""
 	_objective.position.y = 468 if _hunter else 450
-	_objective.text = tr(TROLL_FOLK[_kind]) if _hunter else tr("Light the lamp. Get home before dawn.")
+	_objective.text = tr("Catch the gnomes. Keep the lamp dark.") if _hunter else tr("Light the lamp. Get home before dawn.")
 
 func _show_join(empty := false) -> void:
 	_page(show_home, 244, 680)

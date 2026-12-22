@@ -73,14 +73,11 @@ func _draw() -> void:
 	var mark := points + 1.0
 	var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points).x
 	var start := center.x - (width + (mark + 10.0 if glyph != Icon.NONE else 0.0)) * 0.5
-	var emboss := Color("fff0b8", 0.8) if tint == DawnTheme.WOOD_INK else Color(DawnTheme.INK, 0.85)
 	if glyph != Icon.NONE:
 		var source := Rect2(glyph * 96, 0, 96, 96)
-		draw_texture_rect_region(ICONS, Rect2(start, center.y - mark * 0.5 + 2, mark, mark), source, emboss)
 		draw_texture_rect_region(ICONS, Rect2(start, center.y - mark * 0.5, mark, mark), source, tint)
 		start += mark + 10.0
 	var origin := Vector2(start, center.y + (font.get_ascent(points) - font.get_descent(points)) * 0.5).round()
-	draw_string(font, origin + Vector2(0, 2), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points, emboss)
 	draw_string(font, origin, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, points, tint)
 
 func _face(center: Vector2) -> void:

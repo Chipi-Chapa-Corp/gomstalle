@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dsobsljcm1fdr"
-path="res://.godot/imported/Almendra-Bold.ttf-47dc3f1993a62d8c44c14741310285b0.fontdata"
+uid="uid://2oepl0jonqy"
+path="res://.godot/imported/Nunito.ttf-397cecc2d3f06b75524816a83fae7d04.fontdata"
 
 [deps]
 
-source_file="res://theme/dawn/fonts/Almendra-Bold.ttf"
-dest_files=["res://.godot/imported/Almendra-Bold.ttf-47dc3f1993a62d8c44c14741310285b0.fontdata"]
+source_file="res://theme/dawn/fonts/Nunito.ttf"
+dest_files=["res://.godot/imported/Nunito.ttf-397cecc2d3f06b75524816a83fae7d04.fontdata"]
 
 [params]
 

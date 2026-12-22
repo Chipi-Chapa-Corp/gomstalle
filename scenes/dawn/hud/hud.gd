@@ -46,7 +46,7 @@ func _ready() -> void:
 	theme = DawnTheme.shared
 	_display = get_theme_font("font", &"Heading")
 	_strong = get_theme_font("font", &"Strong")
-	_halo.set_corner_radius_all(9)
+	_halo.set_corner_radius_all(40)
 	_halo.draw_center = false
 	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_reticle.draw.connect(_draw_aim)
@@ -131,15 +131,14 @@ func _plate(bounds: Rect2) -> void:
 func _draw_face(index: int, center: Vector2) -> void:
 	var player := index == 0 and not _hunter
 	var diameter := 74 if player else 64
-	var frame := Rect2(center - Vector2.ONE * diameter * 0.5, Vector2.ONE * diameter)
 	if player:
-		draw_style_box(_halo, frame.grow(-2))
-	draw_style_box(get_theme_stylebox("normal", &"TileChosen" if player else &"Button"), frame.grow(-3))
+		draw_style_box(_halo, Rect2(center - Vector2.ONE * diameter * 0.5, Vector2.ONE * diameter).grow(-2))
+	draw_circle(center, diameter * 0.5, Color(DawnTheme.INK, 0.72), true, -1, true)
+	draw_circle(center, diameter * 0.5 - 1.5, DawnTheme.GOLD if player else Color(DawnTheme.EDGE, 0.6), false, 3 if player else 2, true)
 	var caught := _fates[index] == Fate.CAUGHT
 	Portrait.draw(self, center, diameter - 10, _hats[index], _time + index * 2.67, caught)
 	var mark := center + Vector2(25, 24)
 	draw_circle(mark, 11, DawnTheme.INK, true, -1, true)
-	draw_circle(mark, 9, DawnTheme.BRASS, true, -1, true)
 	draw_circle(mark, 7, DawnTheme.RED if caught else DawnTheme.GOLD if _fates[index] == Fate.HOME else DawnTheme.LEAF, true, -1, true)
 	if _fates[index] == Fate.HOME:
 		_icon(mark, Icon.DOOR, 13, DawnTheme.INK)
@@ -167,8 +166,8 @@ func _draw_goal(center: Vector2) -> void:
 	for index in need:
 		var lit := index < _delivered
 		var fresh := _gain if index == _delivered - 1 else 0.0
-		var bar := Rect2(start + index * pitch, center.y - 9 - 5 * fresh, pitch - 3.0, 18 + 10 * fresh)
-		draw_rect(bar, (DawnTheme.GOLD.lerp(Color.WHITE, fresh)) if lit else Color(DawnTheme.DUSK, 0.9))
+		var spot := Vector2(start + (index + 0.5) * pitch, center.y)
+		draw_circle(spot, 6.5 + 5.0 * fresh, DawnTheme.GOLD.lerp(Color.WHITE, fresh) if lit else Color(DawnTheme.DUSK, 0.9), true, -1, true)
 	_icon(center + Vector2(112, 0), Icon.MOON, 26, DawnTheme.RED if urgent else DawnTheme.MOON)
 	_label(center + Vector2(172, 0), clock, _strong, 30, DawnTheme.RED if urgent else DawnTheme.CREAM)
 
@@ -196,19 +195,17 @@ func _draw_aim() -> void:
 		_reticle.draw_polyline(tick, tint, 2.0, true)
 
 func _draw_action(center: Vector2, icon: Icon, key: String, amount := 1.0, active := false) -> void:
-	draw_circle(center + Vector2(0, 3), 47, Color(DawnTheme.INK, 0.5), true, -1, true)
-	draw_circle(center, 46, Color(DawnTheme.INK, 0.94), true, -1, true)
-	draw_circle(center, 46, DawnTheme.RED if _hunter else DawnTheme.BRASS, false, 2, true)
+	draw_circle(center, 44, Color(DawnTheme.INK, 0.72), true, -1, true)
 	var accent := (DawnTheme.GOLD if icon == Icon.GRAB else DawnTheme.LEAF) if active else DawnTheme.MOON
-	draw_circle(center, 40, accent if amount == 1.0 else Color(DawnTheme.BRASS, 0.35), false, 3, true)
+	draw_circle(center, 41, Color(accent, 1.0 if active else 0.0) if amount == 1.0 else Color(DawnTheme.EDGE, 0.35), false, 4, true)
 	if amount > 0.0 and amount < 1.0:
-		draw_arc(center, 40, -PI * 0.5, TAU * amount - PI * 0.5, 60, accent, 3, true)
+		draw_arc(center, 41, -PI * 0.5, TAU * amount - PI * 0.5, 60, accent, 4, true)
 	var shade := accent if active else DawnTheme.CREAM
 	var ready := amount > 0 if icon == Icon.SPRINT else amount == 1.0
 	_icon(center - Vector2(0, 4), icon, 44, Color(shade, 1.0 if ready else 0.5))
-	var key_width := maxf(34, _strong.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 22)
-	draw_style_box(get_theme_stylebox("panel", &"Key"), Rect2(center.x - key_width * 0.5, center.y + 27, key_width, 28))
-	_label(center + Vector2(0, 41), key, _strong, 18, DawnTheme.GOLD)
+	var key_width := maxf(28, _strong.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 18)
+	draw_style_box(get_theme_stylebox("panel", &"Key"), Rect2(center.x - key_width * 0.5, center.y + 28, key_width, 24))
+	_label(center + Vector2(0, 40), key, _strong, 16, DawnTheme.BARK, false)
 
 func _meter(start: Vector2, width: float, height: float, amount: float, color: Color) -> void:
 	if amount < 1:
@@ -225,9 +222,10 @@ func _icon(center: Vector2, icon: Icon, width: float, tint: Color) -> void:
 	var dimensions := Vector2.ONE * width
 	draw_texture_rect_region(ACTIONS, Rect2(center - dimensions * 0.5, dimensions), Rect2(icon * 128, 0, 128, 128), tint)
 
-func _label(center: Vector2, content: String, font: Font, font_size: int, color := DawnTheme.CREAM) -> void:
+func _label(center: Vector2, content: String, font: Font, font_size: int, color := DawnTheme.CREAM, shaded := true) -> void:
 	var baseline := (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 	var width := font.get_string_size(content, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var origin := (center + Vector2(-0.5 * width, baseline)).round()
-	draw_string(font, origin + Vector2(0, 2), content, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(DawnTheme.INK, 0.8))
+	if shaded:
+		draw_string(font, origin + Vector2(0, 2), content, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(DawnTheme.INK, 0.5))
 	draw_string(font, origin, content, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

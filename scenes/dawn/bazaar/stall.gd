@@ -60,32 +60,6 @@ func _glow(parent: Node3D, at: Vector3, energy: float, reach: float) -> void:
 	light.distance_fade_length = 10.0
 	parent.add_child(light)
 
-func _tone(color: Color, spread := 0.09) -> Color:
-	return color.lightened(_random.randf_range(0.0, spread)) if _random.randf() > 0.5 else color.darkened(_random.randf_range(0.0, spread * 1.6))
-
-func _sheet(columns: int, rows: int, from: float, to: float, shape: Callable, tint: Color, finish_type := LINEN) -> void:
-	const NUDGE := 0.004
-	var first := _points.size()
-	for row in rows + 1:
-		for column in columns + 1:
-			var across := lerpf(from, to, column / float(columns))
-			var along := row / float(rows)
-			var point: Vector3 = shape.call(across, along)
-			var right: Vector3 = shape.call(across + NUDGE, along) - shape.call(across - NUDGE, along)
-			var down: Vector3 = shape.call(across, minf(along + NUDGE, 1.0)) - shape.call(across, maxf(along - NUDGE, 0.0))
-			_vertex(point, down.cross(right).normalized(), Color(tint, finish_type), Vector2(point.x, point.z + point.y))
-	for row in rows:
-		for column in columns:
-			var corner := first + row * (columns + 1) + column
-			_indices.append_array(PackedInt32Array([corner, corner + columns + 1, corner + 1, corner + 1, corner + columns + 1, corner + columns + 2]))
-
-func _bow(from: Vector3, to: Vector3, belly: Vector3, thick: float, tint: Color) -> void:
-	var path := PackedVector3Array()
-	for step in 11:
-		var share := step / 10.0
-		path.append(from.lerp(to, share) + belly * sin(PI * share))
-	cord(path, thick, tint, WOOD, 9)
-
 func _frame() -> void:
 	for side: float in [-1.0, 1.0]:
 		for depth: float in [-1.0, 1.0]:

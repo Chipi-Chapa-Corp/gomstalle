@@ -16,7 +16,7 @@ func _init() -> void:
 	for troll: bool in [false, true]:
 		var radius := Paths.TROLL if troll else Paths.GNOME
 		var edge := Paths.TROLL_EDGE if troll else radius
-		for start: Vector2 in [Vector2(27, 0), Vector2(0, -19.5), Vector2(-27, -9), Vector2(6, 19)]:
+		for start: Vector2 in [Vector2(27, -7), Vector2(-3, -19.5), Vector2(-27, -9), Vector2(6, 19)]:
 			var heading := Vector2(signf(start.x) if absf(start.x) > 20 else 0.0, signf(start.y) if absf(start.x) < 20 else 0.0)
 			var stop := paths.slide(start, heading * 6, troll)
 			_expect(absf(Map.rim(stop) + edge) < 0.01 and stop.dot(heading) > start.dot(heading) + 0.5, "cliff %s" % heading)

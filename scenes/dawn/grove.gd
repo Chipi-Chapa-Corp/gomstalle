@@ -73,6 +73,7 @@ var _sniff := 0.0
 var _glow := 0.0
 var _loads := PackedInt32Array()
 var _arrived := 0
+var _opened := 0
 var _end := false
 var _anchor := Vector3.ZERO
 var _lifting := -1
@@ -287,6 +288,7 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	_loads.resize(Night.TROLL)
 	_loads.fill(0)
 	_arrived = 0
+	_opened = 0
 	statues.reset()
 	seeds.reset()
 	_shine(night.harvest.fill())
@@ -403,6 +405,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 			villagers[index].untie(drawcord.brace_position(), drawcord.pull_position(), actor.progress)
 		elif actor.action == &"pour":
 			villagers[index].ritual(bazaar.lamp.global_position, actor.progress)
+		elif actor.target >= Night.GATE and actor.progress > 0.0:
+			villagers[index].ritual(Map.point(Map.EXITS[actor.target - Night.GATE], 0.8), fposmod(actor.progress * 4.0, 1.0))
 		elif actor.action == &"sneeze":
 			villagers[index].sneeze(actor.phase)
 		if _previous[index] != actor.action:
@@ -495,6 +499,10 @@ func _tend(night: Night, slot: int, delta: float, audio: Audio) -> void:
 		if load > _loads[index] and index == slot:
 			audio.play(&"pluck")
 		_loads[index] = load
+	doors.open(smoothstep(0.98, 1.0, _glow), night.gates)
+	if night.gates.count(1.0) > _opened:
+		audio.play(&"gate")
+	_opened = night.gates.count(1.0)
 	if night.home_count() > _arrived:
 		audio.play(&"home")
 	_arrived = night.home_count()
@@ -507,7 +515,6 @@ func _tend(night: Night, slot: int, delta: float, audio: Audio) -> void:
 func _shine(fill: float) -> void:
 	_glow = fill
 	bazaar.kindle(fill)
-	doors.open(smoothstep(0.98, 1.0, fill))
 
 func _fade_player(amount: float) -> void:
 	lens.set_cull_mask_value(PLAYER_LAYER, amount < 1.0)

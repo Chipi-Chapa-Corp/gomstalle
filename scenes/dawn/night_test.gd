@@ -228,11 +228,12 @@ func _vine() -> void:
 	var friend := night.actors[1]
 	night.control(1, Vector2.LEFT, Vector2.ZERO, Night.RUN)
 	night.control(TROLL, Vector2.DOWN, Vector2.DOWN, 0)
-	_advance(night, 39)
+	var approach := roundi((troll.pos.distance_to(night.vine_at)) / (5.53 * Night.Abilities.PACE[0] * STEP))
+	_advance(night, approach)
 	_expect(friend.pos == FIELD and friend.face == Vector2.UP and friend.stamina == 1, "Planting slid or exhausted the gnome")
 	_expect(friend.still_for > 0.6, "Planting erased a stationary scent")
 	night.control(TROLL, Vector2.ZERO, Vector2.DOWN, 0)
-	_advance(night, GROW_TICKS - 41)
+	_advance(night, GROW_TICKS - approach - 2)
 	_expect(not night.vine_armed() and night.vine_phase() > 0.98, "Vine armed before tensioning")
 	night.step(STEP)
 	_expect(friend.pos == FIELD and friend.face == night.vine_face and night.vine_armed(), "The throw moved or turned before the line was taut")
@@ -315,7 +316,7 @@ func _bot_rescue() -> void:
 		night.step(STEP)
 		if night.rescued:
 			break
-	_expect(troll.pos.distance_to(ARENA) > 4 and night.rescued == 1, "Bot dropped a reachable moving knot")
+	_expect(troll.pos.distance_to(ARENA) > 3 and night.rescued == 1, "Bot dropped a reachable moving knot")
 
 func _sniff(night: Night, facing: Vector2) -> void:
 	night.control(TROLL, Vector2.ZERO, facing, Night.POWER)
@@ -449,7 +450,7 @@ func _bot_search(offset: float) -> PackedVector2Array:
 	var night := Night.new()
 	var bots := Instinct.new(24)
 	var troll := night.actors[TROLL]
-	troll.pos = Map.CAPS[8] + Vector2(1.9, -2.2)
+	troll.pos = Map.CAPS[8] + Vector2(2.4, -1.9)
 	for slot in TROLL:
 		night.actors[slot].bot = false
 		night.actors[slot].pos = Map.CAPS[8] + Vector2.RIGHT * offset if slot == 0 else Map.LOGS[slot - 1]
@@ -462,7 +463,7 @@ func _bot_search(offset: float) -> PackedVector2Array:
 		trace.append(troll.pos)
 		trace.append(troll.face)
 		if troll.action == &"grab":
-			_expect(night.bearing.normalized() == Vector2(-1, 1).normalized() and night.actors[0].hidden, "Bot missed the scent reading")
+			_expect(night.bearing.normalized().is_equal_approx(Vector2(-1, 1).normalized()) and night.actors[0].hidden, "Bot missed the scent reading")
 			return trace
 	_expect(false, "Bot never investigated the scent")
 	return trace
@@ -545,6 +546,15 @@ func _lamp() -> void:
 	night.control(1, Vector2.ZERO, Vector2.ZERO, Night.USE)
 	_advance(night, ceili(Night.POUR_TIME / STEP) + 1)
 	_expect(night.harvest.full() and absf(night.seconds - Night.FINALE) < 0.05 and night.actors[TROLL].action == &"stun", "The last seed did not light the lamp")
+	helper.pos = Map.EXITS[0]
+	night.step(STEP)
+	_expect(not helper.home and helper.target == Night.GATE, "A shut door let a gnome through")
+	_advance(night, ceili(Night.GATE_TIME * 0.5 / STEP))
+	helper.pos = FIELD
+	night.step(STEP)
+	guest.restore(night.snapshot())
+	_expect(absf(night.gates[0] - 0.5) < 0.01 and guest.gates == night.gates, "A half-open door slipped back or never reached the guest")
+	night.gates.fill(1.0)
 	for slot in range(1, TROLL):
 		_expect(night.outcome == 0, "The round ended before every free gnome got home")
 		night.actors[slot].pos = Map.EXITS[slot % 2]

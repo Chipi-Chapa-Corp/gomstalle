@@ -24,6 +24,7 @@ var _delivered: int
 var _load: int
 var _gain := 0.0
 var _finale: bool
+var _open: bool
 var _seconds: int
 var _stamina: float
 var _cooldown: float
@@ -71,6 +72,7 @@ func tally(night: Night, slot: int, order: Array[int]) -> void:
 		_gain = 1.0
 	_delivered = night.harvest.delivered
 	_finale = night.harvest.full()
+	_open = night.gates.has(1.0)
 	_seconds = ceili(night.seconds)
 	_load = night.actors[slot].load
 	for index in order.size():
@@ -154,7 +156,7 @@ func _draw_goal(center: Vector2) -> void:
 		var home := _fates.count(Fate.HOME)
 		_icon(center - Vector2(200, 0), Icon.DAWN, 46, Color.WHITE)
 		_label(center - Vector2(134, 0), clock, _strong, 34, DawnTheme.RED if urgent else DawnTheme.GOLD)
-		_label(center + Vector2(10, 0), tr("Stop them") if _hunter else tr("Get home"), _display, 30)
+		_label(center + Vector2(10, 0), tr("Stop them") if _hunter else tr("Get home") if _open else tr("Open a door"), _display, 30)
 		for index in Night.HOME_NEED:
 			_icon(center + Vector2(122 + 36 * index, 0), Icon.DOOR, 34, DawnTheme.LEAF if index < home else Color(DawnTheme.MUTED, 0.35))
 		return

@@ -39,6 +39,7 @@ func _ready() -> void:
 	_effects[&"glaze"] = _player(preload("res://scenes/dawn/sound/glaze.wav"), -4.0)
 	_effects[&"ignite"] = _player(preload("res://scenes/dawn/sound/ignite.wav"), -1.0)
 	_effects[&"home"] = _player(preload("res://scenes/dawn/sound/home.wav"), -4.0)
+	_effects[&"gate"] = _player(preload("res://scenes/dawn/sound/gate.wav"), -2.0)
 	_variations(&"pluck", 3, -5.0)
 	_variations(&"pour", 4, -5.0)
 	_variations(&"shatter", 3, -3.0)

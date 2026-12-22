@@ -120,7 +120,7 @@ func _carry(kind: int, start: Vector2) -> void:
 		_fail("Troll kind %d carried a gnome from %s around the pen" % [kind, start])
 
 func _scent() -> void:
-	var cap: Vector2 = Night.Map.CAPS[0]
+	var cap: Vector2 = Night.Map.CAPS[8]
 	var blocked := cap + Vector2.RIGHT
 	var open := cap + Vector2.LEFT
 	var patrol := _look(blocked, 0.0)
@@ -135,7 +135,7 @@ func _look(at: Vector2, exposure: float, lose_contact := false) -> Vector2:
 	var night := Night.new()
 	var bots := Instinct.new(24)
 	var troll := night.actors[Night.TROLL]
-	troll.pos = Night.Map.CAPS[0] + Vector2.LEFT * 3.0
+	troll.pos = Night.Map.CAPS[8] + Vector2.LEFT * 3.0
 	troll.face = Vector2.LEFT
 	for slot in Night.TROLL:
 		night.actors[slot].bot = false
@@ -151,7 +151,7 @@ func _look(at: Vector2, exposure: float, lose_contact := false) -> Vector2:
 		if troll.aim:
 			if not lose_contact or troll.flags & Night.GRAB:
 				return troll.aim
-			gnome.pos = Night.Map.CAPS[0] + Vector2.RIGHT
+			gnome.pos = Night.Map.CAPS[8] + Vector2.RIGHT
 	return Vector2.ZERO
 
 func _escape_log(center: Vector2) -> void:

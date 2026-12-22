@@ -4,7 +4,7 @@ const Night := preload("../night.gd")
 const RUNNER := 0
 const RESCUER := 1
 const HATS := [3, 4]
-const ARENA := {RUNNER: Vector2(-1, 7.7), RESCUER: Vector2(-4.3, 5.3), Night.TROLL: Vector2(0, -4.7)}
+const ARENA := {RUNNER: Vector2(-23.6, -8.2), RESCUER: Vector2(-25.8, -9.4), Night.TROLL: Vector2(-23.2, -16.4)}
 
 var _scene: Node
 var _night: Night
@@ -46,6 +46,8 @@ func _run() -> void:
 	if _player == Night.TROLL:
 		await _until("rescue snapshot", func():
 			return _night.actors[RUNNER].immune < 2.0 and _scene.tick % 3 == 0)
+		for slot in range(HATS.size(), Night.TROLL):
+			_night.actors[slot].home = true
 		_night.seconds = 0.0
 	await _until("results", func(): return _scene.results)
 	assert(_night.outcome == 1 and _night.rescued == 1 and _night.sack.is_empty())

@@ -41,6 +41,8 @@ static func gnome(night: Night, slot: int, effects: Effects, warned: bool) -> St
 		return TranslationServer.translate("Hold E  ·  Untie the pen gate")
 	if local.target == Night.LAMP:
 		return TranslationServer.translate("Hold E  ·  Feed the lamp")
+	if local.target >= Night.GATE:
+		return TranslationServer.translate("Hold E  ·  Open the door")
 	if local.action == &"plant":
 		return TranslationServer.translate("Setting the snare…")
 	if night.sack_low():

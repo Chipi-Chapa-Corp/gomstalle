@@ -178,6 +178,10 @@ func _hunt(night: Night, plan: Plan) -> void:
 				plan.goal = Map.EXITS[_random.randi_range(0, Map.EXITS.size() - 1)]
 			if not night.den.is_empty() and _random.randf() < GUARD:
 				plan.goal = Map.DEN + Vector2.from_angle(_random.randf_range(-1.2, 1.2)) * _random.randf_range(4.0, 7.0)
+		if plan.task == Task.PATROL and not night.gates.has(1.0):
+			var creak := night.gates[0] - night.gates[1]
+			if absf(creak) > 0.12:
+				plan.goal = Map.EXITS[int(creak < 0.0)]
 		var whiff := night.kind == Abilities.ELDER and plan.task != Task.SLAP and night.scented()
 		if (night.kind == Abilities.CRAG and plan.task == Task.PATROL or whiff) and troll.cooldown <= 0.0 and night.elapsed > Night.SCENT_AGE and troll.remaining <= 0:
 			plan.flags = Night.POWER
@@ -282,7 +286,12 @@ func _evade(night: Night, slot: int, plan: Plan) -> void:
 		plan.aim = actor.pos.direction_to(troll.pos)
 		return
 	var approaching := plan.task != Task.HIDE or (plan.goal - actor.pos).dot(troll.pos - actor.pos) > 0.0
-	if night.harvest.full():
+	if actor.target >= Night.GATE and (not danger or distance > 4.5 or actor.progress > 0.85):
+		plan.task = Task.ERRAND
+		plan.flags = Night.USE
+		return
+	var pressed := danger and distance < 5.0 and night.gates[Map.EXITS.find(plan.goal)] < 1.0 if plan.goal in Map.EXITS else false
+	if night.harvest.full() and not pressed and (plan.task != Task.HIDE or night.elapsed >= plan.until or not danger):
 		_flee_home(night, actor, plan)
 	elif danger and distance < 5.4 and not actor.hidden and approaching:
 		_cover(night, actor.pos, plan, troll.pos.direction_to(actor.pos))
@@ -306,9 +315,10 @@ func _evade(night: Night, slot: int, plan: Plan) -> void:
 func _flee_home(night: Night, actor: Night.Actor, plan: Plan) -> void:
 	var troll := night.actors[TROLL]
 	var best := INF
-	for exit in Map.EXITS:
+	for index in Map.EXITS.size():
+		var exit := Map.EXITS[index]
 		var toward := maxf(0.0, actor.pos.direction_to(exit).dot(actor.pos.direction_to(troll.pos)))
-		var cost := actor.pos.distance_to(exit) + 16.0 * (1.0 - smoothstep(2.0, 9.0, troll.pos.distance_to(exit)))
+		var cost := actor.pos.distance_to(exit) + 14.0 * (1.0 - night.gates[index]) + 16.0 * (1.0 - smoothstep(2.0, 9.0, troll.pos.distance_to(exit)))
 		cost += 9.0 * toward * (1.0 - smoothstep(3.0, 9.0, actor.pos.distance_to(troll.pos))) - (2.0 if exit == plan.goal else 0.0)
 		if cost < best:
 			best = cost

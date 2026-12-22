@@ -1,11 +1,11 @@
 extends RefCounted
 
 const Map := preload("../clearing.gd")
-const NEED := 20
+const NEED := 12
 const CARRY := 3
-const SOWN := 5
+const SOWN := 6
 const SPARE := 3
-const REGROW := 5.0
+const REGROW := 3.5
 const PICK := 0.62
 const PATCH := 9.0
 const CROWDED := 6.0

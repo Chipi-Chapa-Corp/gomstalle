@@ -83,6 +83,10 @@ def ignition():
     layers += [(0.95, 0.5, cut(HIGH_BOW, 2 ** (note / 12), 2.6, 150, 5000, fade=1.6)) for note in (0, 4, 7)]
     layers.append((1.0, 0.24, cut("bell_01", 0.6, 2.4, 200, 5200, fade=1.6)))
     render("ignite", layers, -12, 0.35, 2.4, True)
+    latch = cut("wooden_03", 0.62, 0.5, 70, 2400, fade=0.2)
+    creak = cut("wood_squeak_02", 0.42, 0.9, 120, 2600, fade=0.3)
+    render("gate", [(0, 1, latch), (0.12, 0.7, creak), (0.55, 0.9, cut(DRUM, 0.95, 0.7, 45, 600, fade=0.4)),
+                    *[(0.6 + order * 0.08, 0.7, harp(note, 1.6)) for order, note in enumerate((0, 7, 12, 19))]], -12, 0.28, 1.4, True)
     home = [(order * 0.09, 0.8, harp(note, 1.4)) for order, note in enumerate((7, 12, 16, 19))]
     render("home", [(0, 0.8, cut("wooden_02", 0.8, 0.4, 90, 2600)), *home], -14, 0.25, 1.2, True)
 

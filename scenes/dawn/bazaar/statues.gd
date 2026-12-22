@@ -26,38 +26,12 @@ var _shard := ArrayMesh.new()
 var _surface := StandardMaterial3D.new()
 
 func setup() -> void:
-	var casts: Array[ArrayMesh] = []
-	var faces: Array[Transform3D] = []
-	var models: Array[Gnome] = []
-	for variant in Gnome.FOLK.size():
-		var model := Gnome.new()
-		add_child(model)
-		model.setup(variant)
-		casts.append(Bole.levels(model.cast()))
-		faces.append(model.global_transform.affine_inverse() * model.visage.global_transform)
-		models.append(model)
 	for index in Map.STATUES.size():
-		var variant := index % models.size()
 		var figure := Node3D.new()
 		figure.position = Map.point(Map.STATUES[index], 0.05 if Map.STATUES[index].distance_to(Map.PLAZA) < Map.PLAZA_RADIUS else 0.0)
 		figure.rotation.y = heading(index)
-		var body := MeshInstance3D.new()
-		body.mesh = casts[variant]
-		body.transform = models[variant].global_transform.affine_inverse() * models[variant].figured.global_transform
-		var face := MeshInstance3D.new()
-		face.mesh = models[variant].visage.mesh
-		face.transform = faces[variant]
-		face.set_instance_shader_parameter(&"identity", variant)
-		face.set_instance_shader_parameter(&"gaze", Vector2(0.0, 0.062))
-		for part: MeshInstance3D in [body, face]:
-			part.material_override = Gnome.Figure.cloth
-			part.set_instance_shader_parameter(&"glaze", 1.0)
-			part.visibility_range_end = 46.0
-			figure.add_child(part)
 		add_child(figure)
 		_figures.append(figure)
-	for model in models:
-		model.queue_free()
 	_whole.resize(_figures.size())
 	_whole.fill(1)
 	_surface.vertex_color_use_as_albedo = true
@@ -65,6 +39,31 @@ func setup() -> void:
 	_surface.roughness = 0.35
 	_surface.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_shape_shard()
+	if RenderingServer.get_rendering_device():
+		for variant in Gnome.FOLK.size():
+			_mould(variant)
+
+func _mould(variant: int) -> void:
+	var model := Gnome.new()
+	add_child(model)
+	model.setup(variant)
+	var origin := model.global_transform.affine_inverse()
+	var body := Bole.levels(model.cast())
+	for index in range(variant, _figures.size(), Gnome.FOLK.size()):
+		var trunk := MeshInstance3D.new()
+		trunk.mesh = body
+		trunk.transform = origin * model.figured.global_transform
+		var face := MeshInstance3D.new()
+		face.mesh = model.visage.mesh
+		face.transform = origin * model.visage.global_transform
+		face.set_instance_shader_parameter(&"identity", variant)
+		face.set_instance_shader_parameter(&"gaze", Vector2(0.0, 0.062))
+		for part: MeshInstance3D in [trunk, face]:
+			part.material_override = Gnome.Figure.cloth
+			part.set_instance_shader_parameter(&"glaze", 1.0)
+			part.visibility_range_end = 46.0
+			_figures[index].add_child(part)
+	model.queue_free()
 
 static func heading(index: int) -> float:
 	var away := Map.STATUES[index] - Map.PLAZA

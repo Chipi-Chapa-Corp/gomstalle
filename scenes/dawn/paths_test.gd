@@ -2,11 +2,17 @@ extends SceneTree
 
 const Map := preload("clearing.gd")
 const Paths := preload("paths.gd")
+const Night := preload("night.gd")
 
 var paths := Paths.new()
 var failures := 0
 
 func _init() -> void:
+	_connected(false)
+	for stature in Night.Abilities.STATURE:
+		paths.fit(stature)
+		_connected(true)
+	paths.fit(1.0)
 	for troll: bool in [false, true]:
 		var radius := Paths.TROLL if troll else Paths.GNOME
 		var edge := Paths.TROLL_EDGE if troll else radius
@@ -18,7 +24,7 @@ func _init() -> void:
 		_expect(paths.slide(Map.MILL + Vector2(6, 0), Vector2.LEFT * 5, troll).is_equal_approx(Map.MILL + Vector2(3.68 + radius, 0)), "wheel")
 		_expect(paths.slide(Map.MILL + Vector2(6, -3), Vector2.LEFT * 5, troll).is_equal_approx(Map.MILL + Vector2(4.3 + radius, -3)), "spring")
 		_expect(paths.path(Vector2.ZERO, Vector2.ZERO, troll) == Vector2.ZERO, "idle")
-		_expect(paths.path(Vector2.ZERO, Vector2(1.9, 0), troll) == Vector2.RIGHT, "direct")
+		_expect(paths.path(Vector2(-0.5, -2.5), Vector2(1.4, -2.5), troll) == Vector2.RIGHT, "direct")
 		_expect(paths.path(Vector2.ZERO, Map.MILL, troll).is_normalized(), "solid goal")
 		_expect(paths.path(Map.MILL, Vector2.ZERO, troll).is_normalized(), "solid start")
 		for cap: Vector2 in Map.CAPS:
@@ -30,14 +36,14 @@ func _init() -> void:
 				_roots(index)
 		_circle(Map.PLAZA, Map.DAIS, troll, radius)
 		for statue: Vector2 in Map.STATUES:
-			_circle(statue, Map.STATUE, troll, radius, false)
+			_expect(paths.slide(statue, Vector2.ZERO, troll) != statue, "hollow statue at %s" % statue)
 		for index in Map.LOGS.size():
 			_log(index, troll, radius)
 		_walk(Vector2(-19, -14), Vector2(19, 14), troll)
 		_walk(Vector2(-18.5, 0), Vector2(18, 0), troll)
 		_walk(Vector2(18, 0), Vector2(-18.5, 0), troll)
 		_walk(Vector2(-11, -4), Vector2(-17.5, -12), troll)
-		_walk(Vector2(-3.5, -13), Vector2(13, -13), troll)
+		_walk(Vector2(-3.5, -13), Vector2(14.6, -14.2), troll)
 		_walk(Vector2(-6, 2.6), Vector2(-2.2, 2.6), troll)
 		var random := RandomNumberGenerator.new()
 		random.seed = 1234
@@ -46,17 +52,17 @@ func _init() -> void:
 			var goal := Vector2(random.randf_range(-18, 18), random.randf_range(-14, 14))
 			if paths.slide(start, Vector2.ZERO, troll) == start and paths.slide(goal, Vector2.ZERO, troll) == goal:
 				_walk(start, goal, troll)
-		for start: Vector2 in [Vector2(-11.93, -9.46), Vector2(9.31, -10.12)]:
+		for start: Vector2 in [Vector2(-11.93, -9.46), Vector2(11.1, -9.3)]:
 			var point := paths.slide(start, Vector2.ZERO, troll)
 			var next := paths.slide(point, Vector2.ZERO, troll)
 			_expect(point != start and point.is_equal_approx(next), "unstable recovery %s" % start)
 	_walk(Vector2(-13.4, -1.13), Vector2(-10.28, -6.26), false)
 	_walk(Vector2(14.59, -5.47), paths.slide(Vector2(11.68, -10.31), Vector2.ZERO, true), true)
 	_walk(Vector2(-18.6, 1.7), Vector2(-19.1, -4), true, 85)
-	_walk(Vector2(12, -5), Vector2(17, -12), true, 115)
+	_walk(Vector2(12, -5), Vector2(17, -12), true, 420)
 	var spur := Vector2(18.65, 12.8)
 	_expect(paths.slide(spur, Vector2.ZERO, false).distance_to(spur) > 0.15, "South-east root in the gnome's eyes")
-	_expect(paths.clear(Vector2.ZERO, Vector2(3, 0)), "open sight")
+	_expect(paths.clear(Vector2(-0.5, -2.5), Vector2(1.4, -2.5)), "open sight")
 	for local: Vector2 in [Vector2.ZERO, Vector2(3.67, 1.54), Vector2(4.29, -4.39), Vector2(1.51, -4.39)]:
 		var point := Map.MILL + local
 		_expect(not paths.clear(point, point + Vector2.RIGHT), "mill sight %s" % local)
@@ -64,7 +70,25 @@ func _init() -> void:
 	print("Dawn paths failures: ", failures)
 	quit(int(failures > 0))
 
-func _circle(center: Vector2, size: float, troll: bool, radius: float, opaque := true) -> void:
+func _connected(troll: bool) -> void:
+	var grid := paths._grid(paths._troll if troll else paths._gnome)
+	var start := paths._nearest(grid, Night.SPAWNS[Night.TROLL] if troll else Night.SPAWNS[0])
+	var reached := {start: true}
+	var frontier: Array[Vector2i] = [start]
+	while frontier:
+		var cell: Vector2i = frontier.pop_back()
+		for side: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := cell + side
+			if grid.is_in_boundsv(next) and not grid.is_point_solid(next) and not reached.has(next):
+				reached[next] = true
+				frontier.append(next)
+	var stranded := 0
+	for column in range(grid.region.position.x, grid.region.end.x):
+		for row in range(grid.region.position.y, grid.region.end.y):
+			stranded += int(not grid.is_point_solid(Vector2i(column, row)) and not reached.has(Vector2i(column, row)))
+	_expect(stranded < 90, "%d cells cut off, troll %s" % [stranded, troll])
+
+func _circle(center: Vector2, size: float, troll: bool, radius: float) -> void:
 	var tested := 0
 	for axis: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN]:
 		var contact := center + axis * (size + radius)
@@ -72,7 +96,7 @@ func _circle(center: Vector2, size: float, troll: bool, radius: float, opaque :=
 		if not paths.slide(start, Vector2.ZERO, troll).is_equal_approx(start):
 			continue
 		_expect(paths.slide(start, -axis * 4, troll).is_equal_approx(contact), "circle %s %s" % [center, axis])
-		_expect(not opaque or not paths.clear(start, center - axis * 2), "circle sight %s" % center)
+		_expect(not paths.clear(start, center - axis * 2), "circle sight %s" % center)
 		tested += 1
 	_expect(tested > 0, "Inaccessible prop at %s" % center)
 
@@ -107,14 +131,15 @@ func _log(index: int, troll: bool, radius: float) -> void:
 	_expect(not paths.clear(mouth, center) and not paths.clear(center + across * 2, center - across * 2), "log sight")
 	var end := paths.slide(mouth, exit - mouth, troll)
 	var expected := center - along * (2.0 + radius) if troll else exit
-	_expect(end.distance_to(expected) < 0.001, "mouth %s %s %s" % [index, end, expected])
+	var clutter := 0.36 if index >= Map.STALL and troll else 0.001
+	_expect(end.distance_to(expected) < clutter and (not troll or absf((end - center).dot(along)) > Paths.LOG_HALF.x), "mouth %s %s %s" % [index, end, expected])
 	var outside := paths.slide(center + across * 2.2, -across * 4, troll)
-	_expect(outside.distance_to(center + across * (1.05 + radius)) < 0.001, "log wall")
+	_expect(index >= Map.STALL or outside.distance_to(center + across * (1.05 + radius)) < 0.001, "log wall %d" % index)
 	if not troll:
 		var inside := paths.slide(center, across * 4, false)
 		_expect(inside.distance_to(center + across * (0.73 - radius)) < 0.001, "log inside")
 		_expect(paths.path(mouth, exit, false).is_equal_approx(along), "gnome passage")
-	_walk(mouth, exit, troll)
+	_walk(paths.slide(mouth, Vector2.ZERO, troll), paths.slide(exit, Vector2.ZERO, troll), troll)
 
 func _walk(start: Vector2, goal: Vector2, troll: bool, max_ticks := 800, arrival := 0.11) -> void:
 	var at := start

@@ -31,11 +31,12 @@ func setup() -> void:
 		lamp.light_volumetric_fog_energy = 3.0
 		add_child(lamp)
 		_lamps.append(lamp)
-	open(0.0)
+	open(0.0, PackedFloat32Array([0.0, 0.0]))
 
-func open(amount: float) -> void:
-	_shine.set_shader_parameter(&"strength", amount)
+func open(lit: float, gates: PackedFloat32Array) -> void:
 	for index in _beams.size():
-		_beams[index].visible = amount > 0.0
-		_lamps[index].visible = amount > 0.0
-		_lamps[index].light_energy = 4.2 * amount
+		var strength := lit * lerpf(0.3, 1.0, gates[index])
+		_beams[index].visible = strength > 0.0
+		_beams[index].set_instance_shader_parameter(&"strength", strength)
+		_lamps[index].visible = strength > 0.0
+		_lamps[index].light_energy = 4.2 * strength

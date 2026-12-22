@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
-uniform float strength : hint_range(0.0, 1.0) = 0.0;
+instance uniform float strength : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	float rise = 1.0 - UV.y * 2.0;

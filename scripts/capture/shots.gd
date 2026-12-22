@@ -6,6 +6,8 @@ const SETTLE := 24
 var _output := "user://shots"
 var _slot := 0
 var _seconds := 0.0
+var _fill := -1.0
+var _troll := PackedFloat64Array()
 var _cameras: Array[PackedFloat32Array] = []
 
 func _initialize() -> void:
@@ -18,6 +20,10 @@ func _initialize() -> void:
 				_slot = int(pair[1])
 			"after":
 				_seconds = float(pair[1])
+			"troll":
+				_troll = pair[1].split_floats(",")
+			"fill":
+				_fill = float(pair[1])
 			"camera":
 				_cameras.append(PackedFloat32Array(Array(pair[1].split(",")).map(func(part: String) -> float: return float(part))))
 	_run.call_deferred()
@@ -32,6 +38,15 @@ func _run() -> void:
 	game._start(_slot, [0, 1, 2, 3, 4, 0] as Array[int])
 	for frame in int(_seconds * Engine.physics_ticks_per_second):
 		await physics_frame
+	if _fill >= 0.0:
+		game.night.harvest.delivered = roundi(_fill * Night.Harvest.NEED)
+		game.grove._shine(_fill)
+	if _troll:
+		var giant: Night.Actor = game.night.actors[Night.TROLL]
+		giant.bot = false
+		giant.pos = Vector2(_troll[0], _troll[1])
+		giant.face = Vector2.from_angle(_troll[2])
+		game.night.control(Night.TROLL, Vector2.ZERO, giant.face, 0)
 	await _settle()
 	_save("play")
 	print("play ", await _measure())

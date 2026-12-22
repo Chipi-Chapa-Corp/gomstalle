@@ -5,7 +5,7 @@ const Abilities := preload("troll/abilities.gd")
 const Harvest := preload("bazaar/harvest.gd")
 const TROLL := 5
 const DURATION := 180.0
-const FINALE := 45.0
+const FINALE := 50.0
 const FURY := 1.12
 const HOME_NEED := 3
 const EXIT_REACH := 1.25
@@ -19,7 +19,7 @@ const LOOMING := 2.7
 const SNEEZE := 0.9
 const JOSTLE := 1.12
 const BLUNDER := 1.0
-const PEN_TIME := 6.0
+const PEN_TIME := 5.0
 const PEN_REACH := 1.55
 const STASH_TIME := 0.9
 const STASH_RANGE := 2.7
@@ -60,6 +60,9 @@ const AIR_TIME := 0.61
 const LAMP := 3
 const RESCUE := 4
 const PEN := 5
+const GATE := 6
+const GATE_TIME := 11.0
+const GATE_REACH := 1.9
 const SPAWNS := [Vector2(3.4, -18.4), Vector2(5, -17.8), Vector2(6.6, -18.4), Vector2(4.2, -19.4), Vector2(5.8, -19.4), Vector2(-12, -3)]
 const ACTIONS := [&"idle", &"run", &"crouch", &"dash", &"jump", &"rescue", &"carried", &"grab", &"stun", &"cheer", &"stone", &"plant", &"stoop", &"caged", &"stash", &"roar", &"leap", &"pose", &"sneeze", &"pour"]
 
@@ -110,6 +113,8 @@ var sack: Array[int] = []
 var den: Array[int] = []
 var harvest: Harvest
 var smashed := -1
+var gates := PackedFloat32Array([0.0, 0.0])
+var _cranked := PackedByteArray([0, 0])
 var slapped := -1
 var jolt := 0.0
 var elapsed := 0.0
@@ -244,6 +249,7 @@ func step(delta: float) -> void:
 		actor.exposed = maxf(0, actor.exposed - delta)
 		actor.cooldown = maxf(0, actor.cooldown - delta)
 		actor.recovery = maxf(0, actor.recovery - delta)
+	_cranked.fill(0)
 	var folk: Array[Vector2] = []
 	for index in TROLL:
 		_gnome(index, delta)
@@ -428,15 +434,14 @@ func _gnome(slot: int, delta: float) -> void:
 	else:
 		actor.still_for += delta
 	actor.hidden = tunnel or (not active and duck and actor.exposed <= 0 and _sheltered(actor.pos))
-	if harvest.full():
-		for exit in Map.EXITS:
-			if actor.pos.distance_to(exit) < EXIT_REACH:
-				actor.home = true
-				actor.hidden = false
-				actor.target = -1
-				actor.progress = 0.0
-				actor.velocity = Vector2.ZERO
-				return
+	for index in gates.size():
+		if gates[index] >= 1.0 and actor.pos.distance_to(Map.EXITS[index]) < EXIT_REACH:
+			actor.home = true
+			actor.hidden = false
+			actor.target = -1
+			actor.progress = 0.0
+			actor.velocity = Vector2.ZERO
+			return
 	var target := -1 if active or tunnel or actor.action == &"pose" else _nearby(actor)
 	if actor.target != target or not actor.flags & USE:
 		actor.progress = 0
@@ -451,6 +456,14 @@ func _gnome(slot: int, delta: float) -> void:
 	elif target == PEN:
 		actor.face = actor.pos.direction_to(Map.DEN)
 		actor.progress = minf(1.0, actor.progress + delta / PEN_TIME)
+	elif target >= GATE:
+		var gate := target - GATE
+		if not _cranked[gate]:
+			_cranked[gate] = 1
+			gates[gate] = minf(1.0, gates[gate] + delta / GATE_TIME)
+		actor.face = actor.pos.direction_to(Map.EXITS[gate])
+		actor.progress = gates[gate]
+		actor.exposed = maxf(actor.exposed, 0.5)
 	else:
 		actor.pose(&"pour")
 		actor.face = actor.pos.direction_to(Map.PLAZA)
@@ -498,6 +511,10 @@ func _nearby(actor: Actor) -> int:
 		return PEN
 	if actor.load > 0 and not harvest.full() and at.distance_to(Map.PLAZA) < Map.DAIS + POUR_REACH:
 		return LAMP
+	if harvest.full():
+		for index in gates.size():
+			if gates[index] < 1.0 and at.distance_to(Map.EXITS[index]) < GATE_REACH:
+				return GATE + index
 	return -1
 
 func _unpen(toward: Vector2) -> void:
@@ -677,7 +694,7 @@ func in_reach(visible_only := false) -> int:
 	return victim
 
 func snapshot() -> PackedFloat32Array:
-	var packet := PackedFloat32Array([elapsed, seconds, outcome, ending, rescued, struggle, sniff, bearing.x, bearing.y, slapped, jolt, smashed])
+	var packet := PackedFloat32Array([elapsed, seconds, outcome, ending, rescued, struggle, sniff, bearing.x, bearing.y, slapped, jolt, smashed, gates[0], gates[1]])
 	packet.append_array(harvest.snapshot())
 	for index in actors.size():
 		var actor := actors[index]
@@ -710,7 +727,8 @@ func restore(packet: PackedFloat32Array) -> void:
 	vine_at = Vector2(packet[-4], packet[-3])
 	vine_face = Vector2(packet[-2], packet[-1])
 	smashed = int(packet[11])
-	var offset := harvest.restore(packet, 12)
+	gates = packet.slice(12, 14)
+	var offset := harvest.restore(packet, 14)
 	sack.clear()
 	den.clear()
 	for index in actors.size():

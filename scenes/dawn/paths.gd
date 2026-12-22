@@ -231,7 +231,7 @@ func path(at: Vector2, destination: Vector2, troll: bool) -> Vector2:
 	var finish := _nearest(grid, goal)
 	if start == finish:
 		return at.direction_to(goal)
-	var route := grid.get_point_path(start, finish)
+	var route := grid.get_point_path(start, finish, true)
 	for index in range(route.size() - 1, 0, -1):
 		if _visible(at, route[index], field.solids, field.body - CONTACT):
 			return at.direction_to(route[index])

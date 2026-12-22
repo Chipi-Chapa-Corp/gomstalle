@@ -45,6 +45,7 @@ var _state_tick := 0
 func _ready() -> void:
 	var args := OS.get_cmdline_args()
 	if args.has("--e2e") or args.has("--host") or args.has("--bazaar") or args.has("+connect_lobby"):
+		set_physics_process(false)
 		get_tree().change_scene_to_file.call_deferred("res://scenes/main/scene.tscn")
 		return
 	CastleAudio.set_physics_process(false)
@@ -318,6 +319,7 @@ func _present(delta: float) -> void:
 		grove.watching = slot
 	var lead := minf(MAX_LEAD, (tick - _state_tick + Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second)
 	grove.calm = Settings.calm_camera
+	grove.lights.creases = Settings.quality == Settings.Quality.BEAUTIFUL
 	grove.play(night, slot, yaw + _orbit, zoom, delta, sound, lead)
 	if night.outcome:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

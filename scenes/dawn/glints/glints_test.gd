@@ -63,6 +63,7 @@ func _run() -> void:
 func _start(slot: int) -> void:
 	game.hunter = slot == Night.TROLL
 	game.front.solo.emit()
+	game.night.harvest.delivered = Night.Harvest.NEED
 	for actor: Night.Actor in game.night.actors:
 		actor.bot = false
 

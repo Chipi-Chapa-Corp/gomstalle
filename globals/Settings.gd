@@ -5,7 +5,9 @@ enum Quality { SMOOTH, BALANCED, BEAUTIFUL }
 const SAVE_PATH := "user://settings.cfg"
 const RESOLUTION: Array[float] = [0.6, 0.8, 1.0]
 const SMOOTHING: Array[Viewport.MSAA] = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
-const DETAIL: Array[float] = [3.0, 1.6, 1.0]
+const DETAIL: Array[float] = [3.0, 2.2, 1.0]
+const SHADOWS: Array[RenderingServer.ShadowQuality] = [RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM]
+const CREASES: Array[RenderingServer.EnvironmentSSAOQuality] = [RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM]
 
 var player_name := "Wanderer"
 var master_volume := 0.75
@@ -37,6 +39,9 @@ func apply() -> void:
 	window.scaling_3d_scale = RESOLUTION[quality]
 	window.msaa_3d = SMOOTHING[quality]
 	window.mesh_lod_threshold = DETAIL[quality]
+	RenderingServer.directional_soft_shadow_filter_set_quality(SHADOWS[quality])
+	RenderingServer.positional_soft_shadow_filter_set_quality(SHADOWS[quality])
+	RenderingServer.environment_set_ssao_quality(CREASES[quality], true, 0.5, 2, 50.0, 300.0)
 	window.content_scale_factor = 1.15 if large_interface else 1.0
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)

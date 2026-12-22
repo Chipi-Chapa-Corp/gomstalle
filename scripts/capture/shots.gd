@@ -1,0 +1,68 @@
+extends SceneTree
+
+const Night := preload("res://scenes/dawn/night.gd")
+const SETTLE := 24
+
+var _output := "user://shots"
+var _slot := 0
+var _seconds := 0.0
+var _cameras: Array[PackedFloat32Array] = []
+
+func _initialize() -> void:
+	for argument in OS.get_cmdline_user_args():
+		var pair := argument.trim_prefix("--").split("=")
+		match pair[0]:
+			"output":
+				_output = pair[1]
+			"slot":
+				_slot = int(pair[1])
+			"after":
+				_seconds = float(pair[1])
+			"camera":
+				_cameras.append(PackedFloat32Array(Array(pair[1].split(",")).map(func(part: String) -> float: return float(part))))
+	_run.call_deferred()
+
+func _run() -> void:
+	var began := Time.get_ticks_msec()
+	var game: Node = load("res://scenes/dawn/scene.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	print("ready ", Time.get_ticks_msec() - began, " ms")
+	seed(7)
+	game._start(_slot, [0, 1, 2, 3, 4, 0] as Array[int])
+	for frame in int(_seconds * Engine.physics_ticks_per_second):
+		await physics_frame
+	await _settle()
+	_save("play")
+	print("play ", await _measure())
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.hud.hide()
+	game.grove.player_fill.hide()
+	game.grove.sleeves.hide()
+	game.grove.hands.hide()
+	for index in _cameras.size():
+		var view := _cameras[index]
+		game.grove.compose(Vector3(view[0], view[1], view[2]), Vector3(view[3], view[4], view[5]), view[6])
+		await _settle()
+		_save("camera_%d" % index)
+		print("camera_%d " % index, await _measure())
+	quit()
+
+func _settle() -> void:
+	for frame in SETTLE:
+		await process_frame
+
+func _measure() -> String:
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	var gpu := 0.0
+	var began := Time.get_ticks_usec()
+	for frame in 40:
+		await process_frame
+		gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())
+	return "frame %.1f ms, gpu %.1f ms, draws %d, primitives %d" % [(Time.get_ticks_usec() - began) / 40000.0, gpu / 40.0,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)]
+
+func _save(label: String) -> void:
+	DirAccess.make_dir_recursive_absolute(_output)
+	root.get_texture().get_image().save_png(_output.path_join(label + ".png"))

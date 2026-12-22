@@ -97,7 +97,13 @@ void fragment() {
 		METALLIC = 0.47;
 		ROUGHNESS = 0.37 + 0.19 * patina;
 		relief = 0.00071 * pore;
-	} else if (finish > 0.7) {
+	} else if (finish > 0.65 && finish < 0.75) {
+		float depth = pow(max(dot(VIEW, NORMAL), 0.0), 1.5);
+		EMISSION = pigment * mix(0.25, 1.35, depth) * (0.8 + 0.4 * mottling);
+		pigment *= 0.35;
+		ROUGHNESS = 0.08;
+		SPECULAR = 0.7;
+	} else if (finish > 0.75) {
 		float phase = TIME * 3.63 + local_point.x;
 		float flame = sin(phase) * 0.04 + sin(phase * 2.4) * 0.028;
 		float vertical = 1.0 - smoothstep(0.025, 0.11, abs(UV.x));

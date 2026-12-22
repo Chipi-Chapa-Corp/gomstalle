@@ -132,7 +132,8 @@ func _init() -> void:
 	var fixed: Array[Solid] = []
 	for stone: Vector2 in Map.STONES:
 		fixed.append(Solid.new(stone, Vector2.ZERO, 0.0, 0.72))
-	for post: Vector2 in Map.LANTERNS:
+	fixed.append(Solid.new(Map.PLAZA, Vector2.ZERO, 0.0, Map.DAIS))
+	for post: Vector2 in Map.LANTERNS + Map.MASTS:
 		fixed.append(Solid.new(post, Vector2.ZERO, 0.0, POST))
 	fixed.append(Solid.new(Map.LAIR + Vector2(-0.5, -3.6), Vector2(3.1, 1.45)))
 	fixed.append(Solid.new(Map.LAIR + Vector2(-0.5, 3.35), Vector2(3.1, 1.45)))

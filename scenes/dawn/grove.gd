@@ -24,7 +24,8 @@ var petrify := preload("glints/petrify.gd").new()
 var elder := Elder.new()
 var villagers: Array[Gnome] = []
 var stones: Array[Shelter] = []
-var hollows: Array[Shelter] = []
+var hollows: Array[Node3D] = []
+var bazaar := preload("bazaar/bazaar.gd").new()
 var pen := preload("den/den.gd").new()
 var mushrooms: Array[Shelter] = []
 var deck := Node3D.new()
@@ -143,7 +144,7 @@ func _ready() -> void:
 		post.setup(index)
 		scenery.append(post)
 	for kind in 4:
-		var sites: Array = [Map.CAPS, Map.LOGS, Map.ROOTS, Map.STONES][kind]
+		var sites: Array = [Map.CAPS, Map.LOGS.slice(0, Map.STALL), Map.ROOTS, Map.STONES][kind]
 		for index in sites.size():
 			var spot := Shelter.new()
 			spot.position = Map.point(sites[index])
@@ -157,6 +158,10 @@ func _ready() -> void:
 				hollows.append(spot)
 			elif kind == 3:
 				stones.append(spot)
+	add_child(bazaar)
+	bazaar.setup()
+	hollows.append_array(bazaar.stalls)
+	scenery.append(bazaar)
 	for index in 5:
 		var actor := Gnome.new()
 		add_child(actor)

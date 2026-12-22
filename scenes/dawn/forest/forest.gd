@@ -234,7 +234,8 @@ func _path(east: float, south: float) -> float:
 	var mill := Vector2(east, south) - Clearing.MILL
 	var mill_lane := maxf(absf(mill.x + 0.56 - 0.47 * sin(mill.y * 0.67)), absf(mill.y - 5.8) - 4.5)
 	var edge := _margin(east, south) + 2.0
-	return maxf(minf(minf(crossroad, approach), minf(loop * 1.32, mill_lane)), edge)
+	var plaza := Clearing.PLAZA.distance_to(Vector2(east, south)) - Clearing.PLAZA_RADIUS + 0.6
+	return maxf(minf(plaza, minf(minf(crossroad, approach), minf(loop * 1.32, mill_lane))), edge)
 
 func _terrain() -> ArrayMesh:
 	var ground := Shape.new()

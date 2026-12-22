@@ -2,6 +2,7 @@ extends Control
 
 signal chosen(hunter: bool, hat: int)
 signal solo()
+signal bazaar()
 signal host()
 signal join(address: String)
 signal launch()
@@ -62,7 +63,7 @@ func setup() -> void:
 	_title.material = firelight
 	add_child(_title)
 	_menu.mouse_filter = MOUSE_FILTER_IGNORE
-	_menu.size = Vector2(WIDTH, 768)
+	_menu.size = Vector2(WIDTH, 820)
 	add_child(_menu)
 	resized.connect(_layout)
 	_layout()
@@ -145,11 +146,12 @@ func show_home(message: String = "") -> void:
 		_objective.text = message
 		_objective.theme_type_variation = &"Accent"
 	_button("Solo with bots", 528, solo.emit, Kind.PRIMARY, Icon.PLAY)
-	_button("Host LAN", 626, host.emit, Kind.SECONDARY, Icon.HOST, 0, 202)
-	_button("Join LAN", 626, _show_join, Kind.SECONDARY, Icon.JOIN, 214, 202)
-	_button("Controls", 700, _controls.bind(false), Kind.LINK, Icon.KEYS, -8, 152)
-	_button("Settings", 700, _settings.bind(show_home), Kind.LINK, Icon.GEAR, 148, 148)
-	_button("Quit", 700, quit_game.emit, Kind.LINK, Icon.QUIT, 304, 112)
+	_button("Host LAN", 624, host.emit, Kind.SECONDARY, Icon.HOST, 0, 202)
+	_button("Join LAN", 624, _show_join, Kind.SECONDARY, Icon.JOIN, 214, 202)
+	_button("Bazaar", 690, bazaar.emit, Kind.SECONDARY, Icon.PLAY)
+	_button("Controls", 756, _controls.bind(false), Kind.LINK, Icon.KEYS, -8, 152)
+	_button("Settings", 756, _settings.bind(show_home), Kind.LINK, Icon.GEAR, 148, 148)
+	_button("Quit", 756, quit_game.emit, Kind.LINK, Icon.QUIT, 304, 112)
 
 func select(hunter: bool, hat: int) -> void:
 	if _hunter == hunter and hat == (_kind if hunter else _hat):

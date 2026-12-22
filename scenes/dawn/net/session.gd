@@ -140,7 +140,7 @@ func _connected(error: Variant) -> void:
 		NetworkManager.set_lobby_open(true)
 		_roster(NetworkManager.connected_players_metadata)
 	else:
-		NetworkManager.client_world_ready()
+		NetworkManager.complete_handshake()
 
 func _hat(peer: Dictionary) -> int:
 	return clampi(peer.outfit, 0, GNOMES - 1)

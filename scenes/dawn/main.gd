@@ -43,6 +43,10 @@ var _stride := Vector2.ZERO
 var _state_tick := 0
 
 func _ready() -> void:
+	var args := OS.get_cmdline_args()
+	if args.has("--e2e") or args.has("--host") or args.has("--bazaar") or args.has("+connect_lobby"):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/main/scene.tscn")
+		return
 	CastleAudio.set_physics_process(false)
 	CastleAudio.music.stop()
 	CastleAudio.ambience.stop()
@@ -59,6 +63,7 @@ func _ready() -> void:
 	front.setup()
 	front.chosen.connect(_select)
 	front.solo.connect(_solo)
+	front.bazaar.connect(_open_bazaar)
 	front.replay.connect(_solo)
 	front.host.connect(func(): session.host(hunter, hat))
 	front.join.connect(func(address: String): session.join(address, hat))
@@ -102,6 +107,11 @@ func _solo() -> void:
 		hats[hat] = 0
 	roster = 1
 	_start(TROLL if hunter else 0, hats)
+
+func _open_bazaar() -> void:
+	session.leave()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file("res://scenes/main/scene.tscn")
 
 func _start(player: int, hats: Array[int]) -> void:
 	slot = player

@@ -38,6 +38,16 @@ func set_lobby_joinable(joinable: bool) -> void:
 	Steam.setLobbyJoinable(current_lobby_id, joinable)
 	Steam.setLobbyData(current_lobby_id, "state", "waiting" if joinable else "playing")
 
+func set_lobby_state(state: String) -> void:
+	if _ready_ok and current_lobby_id != 0:
+		Steam.setLobbyData(current_lobby_id, "state", state)
+
+func get_peer_name(peer_id: int) -> String:
+	if not _ready_ok or _peer == null:
+		return str(peer_id)
+	var steam_id := _peer.get_steam_id_for_peer_id(peer_id)
+	return Steam.getFriendPersonaName(steam_id) if steam_id != 0 else str(peer_id)
+
 func is_lobby_member(peer_id: int) -> bool:
 	var steam_id := _peer.get_steam_id_for_peer_id(peer_id)
 	for index in Steam.getNumLobbyMembers(current_lobby_id):

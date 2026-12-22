@@ -4,5 +4,7 @@
 
 build/
 third_party/godotsteam/
+**/__pycache__/
+*.unwrap_cache
 *.unwrap_cache
 __pycache__/

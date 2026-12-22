@@ -31,7 +31,6 @@ func _initialize() -> void:
 				_victory = float(pair[1])
 			"quality":
 				root.get_node("Settings").quality = int(pair[1])
-				root.get_node("Settings").apply()
 			"gate":
 				_gate = float(pair[1])
 			"menu":

@@ -209,7 +209,8 @@ func _ready() -> void:
 	if RenderingServer.get_rendering_device():
 		var shade := preload("look/shade.gd").new()
 		for site: Node3D in scenery + ([statues, deck] as Array[Node3D]):
-			shade.cast(site)
+			shade.cast(site, 0.02)
+		shade.cast(elder, 0.12)
 	stall(false, 0)
 
 func compose(eye: Vector3, focus: Vector3, angle: float) -> void:

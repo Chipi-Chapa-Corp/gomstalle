@@ -2,11 +2,10 @@ extends RefCounted
 
 const Bole := preload("../forest/bole.gd")
 const HEAVY := 2500
-const COARSE := 0.02
 
 var _light: Dictionary[Mesh, Mesh] = {}
 
-func cast(root: Node3D) -> void:
+func cast(root: Node3D, coarseness: float) -> void:
 	for body: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		if body.skin or body.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or not body.mesh is ArrayMesh or _corners(body.mesh) < HEAVY * 3:
 			continue
@@ -14,7 +13,7 @@ func cast(root: Node3D) -> void:
 		silhouette.mesh = _lighten(body.mesh)
 		silhouette.material_override = body.material_override
 		silhouette.layers = body.layers
-		silhouette.lod_bias = COARSE
+		silhouette.lod_bias = coarseness
 		silhouette.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		silhouette.add_to_group(&"thin")
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

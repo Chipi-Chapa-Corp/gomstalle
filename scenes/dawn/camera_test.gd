@@ -96,7 +96,7 @@ func _backed_against_scenery() -> void:
 	var jumps := 0
 	var longest := 0.0
 	var beyond := -INF
-	var sites: Array[Vector2] = [Map.ROOTS[0], Map.LOGS[0], Map.CAPS[0], Map.STONES[0], Map.BURROW, Map.MILL]
+	var sites: Array[Vector2] = [Map.ROOTS[0], Map.LOGS[0], Map.CAPS[0], Map.PLAZA, Map.BURROW, Map.MILL]
 	var stands: Array[PackedVector2Array] = []
 	for site in sites:
 		for side in 8:

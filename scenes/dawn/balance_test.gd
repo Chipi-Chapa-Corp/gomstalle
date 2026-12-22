@@ -9,7 +9,12 @@ var troll_wins := 0
 var kind_wins: Array[int] = [0, 0, 0]
 var captures := 0
 var rescues := 0
-var runes := 0
+var delivered := 0
+var lamps := 0
+var poses := 0
+var smashed := 0
+var sneezes := 0
+var escapes: Array[int] = [0, 0, 0, 0, 0, 0]
 var grabs := 0
 var vines := 0
 var trips := 0
@@ -39,15 +44,16 @@ func _init() -> void:
 	var first := int(options[1]) if options.size() > 1 else 0
 	for seed_value in range(first, first + rounds):
 		_match(seed_value)
-	if rounds >= 32 and (troll_wins == 0 or troll_wins == rounds or rescues == 0 or runes == 0):
-		_fail("The bots never won on one side, rescued a gnome, or lit a rune")
+	if rounds >= 32 and (troll_wins == 0 or troll_wins == rounds or rescues == 0 or poses == 0 or smashed == 0):
+		_fail("The bots never won on one side, rescued a gnome, posed or smashed a statue")
 	var survival := 1.0 - float(troll_wins) / rounds
 	if rounds >= 32 and (survival < 0.35 or survival > 0.65 or stashes == 0 or slaps == 0 or sniffed == 0):
 		_fail("Gnome survival %.2f outside 0.35..0.65, or the troll never used the den, a log slap or scent" % survival)
-	print("Dawn loop survival=%.2f free_gnomes=%.2f stashes=%d slaps=%d sniff_captures=%d" % [
+	print("Dawn loop survival=%.2f home=%.2f stashes=%d slaps=%d sniff_captures=%d" % [
 		survival, float(survivors) / (rounds * Night.TROLL), stashes, slaps, sniffed])
-	print("Dawn balance rounds=%d first=%d troll=%d captures=%d rescues=%d runes=%d grabs=%d vines=%d trips=%d seconds=%.2f failures=%d kinds=%s" % [
-		rounds, first, troll_wins, captures, rescues, runes, grabs, vines, trips, seconds, failures, kind_wins])
+	print("Dawn market lamps=%d delivered=%d poses=%d smashed=%d sneezes=%d escapes=%s" % [lamps, delivered, poses, smashed, sneezes, escapes])
+	print("Dawn balance rounds=%d first=%d troll=%d captures=%d rescues=%d grabs=%d vines=%d trips=%d seconds=%.2f failures=%d kinds=%s" % [
+		rounds, first, troll_wins, captures, rescues, grabs, vines, trips, seconds, failures, kind_wins])
 	quit(int(failures > 0))
 
 func _controls() -> void:
@@ -153,7 +159,7 @@ func _escape_log(center: Vector2) -> void:
 	var bots := Instinct.new(13)
 	for slot in range(1, night.actors.size()):
 		night.actors[slot].bot = false
-	night.wake.fill(1.0)
+	night.harvest.loose.clear()
 	var gnome := night.actors[0]
 	gnome.pos = center
 	for tick in 300:
@@ -217,21 +223,25 @@ func _log_abuser(index: int) -> void:
 		_fail("Gnome stayed uncatchable for %.1fs in log %d" % [longest, index])
 
 func _match(seed_value: int) -> void:
-	var night := Night.new()
+	var night := Night.new(seed_value)
 	night.kind = seed_value % kind_wins.size()
 	var bots := Instinct.new(seed_value)
 	var captive := 0
 	var penned := 0
-	var free := Night.TROLL
 	var smelled := -INF
 	var troll := night.actors[Night.TROLL]
-	for tick in ceili(Night.DURATION / DELTA) + 1:
+	for tick in ceili((Night.DURATION + Night.FINALE) / DELTA) + 1:
 		var action := troll.action
 		var jolt := night.jolt
-		free = night.free_gnomes()
 		var cooldown := night.vine_cooldown
+		var statues := night.harvest.statues.count(1)
+		var acts := night.actors.map(func(actor: Night.Actor) -> StringName: return actor.action)
 		bots.think(night, DELTA)
 		night.step(DELTA)
+		smashed += statues - night.harvest.statues.count(1)
+		for slot in Night.TROLL:
+			poses += int(acts[slot] != &"pose" and night.actors[slot].action == &"pose")
+			sneezes += int(acts[slot] != &"sneeze" and night.actors[slot].action == &"sneeze")
 		if action != &"grab" and troll.action == &"grab":
 			grabs += 1
 		if night.vine_cooldown > cooldown:
@@ -249,7 +259,7 @@ func _match(seed_value: int) -> void:
 		slaps += int(night.jolt > jolt)
 		if night.outcome:
 			break
-	if not night.outcome or (night.outcome == 2) != (night.free_gnomes() == 0):
+	if not night.outcome or (night.outcome == 1) != (night.home_count() >= Night.HOME_NEED):
 		_fail("Inconsistent outcome for seed %d" % seed_value)
 	for actor in night.actors:
 		if not actor.pos.is_finite() or not actor.face.is_finite():
@@ -257,8 +267,10 @@ func _match(seed_value: int) -> void:
 	troll_wins += int(night.outcome == 2)
 	kind_wins[night.kind] += int(night.outcome == 2)
 	seconds += night.elapsed
-	runes += night.woken()
-	survivors += free
+	delivered += night.harvest.delivered
+	lamps += int(night.harvest.full())
+	survivors += night.home_count()
+	escapes[night.home_count()] += 1
 	rescues += night.rescued
 
 func _fail(reason: String) -> void:

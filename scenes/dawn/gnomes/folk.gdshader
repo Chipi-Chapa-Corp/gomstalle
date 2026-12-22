@@ -19,6 +19,7 @@ uniform float soiled = 1.0;
 instance uniform float daylight = 1.0;
 instance uniform int identity;
 instance uniform vec2 gaze;
+instance uniform float glaze = 0.0;
 varying vec3 rest;
 varying flat int kind;
 varying float layer;
@@ -209,6 +210,8 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, 0.8, splash * soiled);
 		gloss *= 1.0 - 0.6 * splash * soiled;
 	}
+	float fired = smoothstep(-0.04, 0.1, glaze * 1.5 - rest.y + 0.12 * (broad - 0.5)) * step(0.001, glaze);
+	bump *= 1.0 - 0.8 * fired;
 	vec3 across = dFdx(VERTEX);
 	vec3 along = dFdy(VERTEX);
 	vec3 first = cross(along, NORMAL);
@@ -218,6 +221,24 @@ void fragment() {
 	NORMAL = normalize((abs(area) + 0.000000001) * NORMAL - sign(area) * (slope.x * first + slope.y * second) * bump);
 	strand = normalize((first * dFdx(UV.y) + second * dFdy(UV.y)) * sign(area) + vec3(0.0000001)) + NORMAL * 0.45 * (stuff.x - 0.7);
 	shelter = COLOR.a * (0.25 + 0.75 * COLOR.a);
+	if (fired > 0.0) {
+		vec3 dye = pow(max(COLOR.rgb, 0.0), vec3(2.2)) * 2.0;
+		dye = kind == FACE || kind == EYE ? mix(dye, tint, 0.8) : dye;
+		vec3 paint = mix(vec3(dot(dye, vec3(0.3, 0.55, 0.15))), dye, 1.12) * (0.82 + 0.22 * broad);
+		float vein = speck(rest, 3.1);
+		float craze = smoothstep(0.022, 0.004, abs(vein - 0.5)) * smoothstep(0.4, 0.62, broad) * near;
+		float chip = smoothstep(0.745, 0.77, speck(rest + 0.37, 1.9));
+		paint = mix(paint * (1.0 - 0.6 * craze), vec3(0.36, 0.17, 0.1) * (0.8 + 0.4 * fine), chip);
+		vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		float dusty = smoothstep(0.55, 0.95, up.y) * smoothstep(0.35, 0.7, fine);
+		paint = mix(paint, vec3(0.1, 0.13, 0.045), dusty * 0.5);
+		tint = mix(tint, paint, fired);
+		ROUGHNESS = mix(ROUGHNESS, mix(0.2, 0.85, max(chip, dusty)), fired);
+		SPECULAR = mix(SPECULAR, 0.5, fired);
+		gloss = mix(gloss, 1.5 * (1.0 - max(chip, dusty)), fired);
+		through *= 1.0 - fired;
+		fuzz *= 1.0 - fired;
+	}
 	AO = shelter;
 	AO_LIGHT_AFFECT = 0.0;
 	float edge = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);

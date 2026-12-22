@@ -644,9 +644,6 @@ func _open_ground(field: Vector2, radius: float) -> bool:
 	var lake := (field - MARSH) / (Vector2(4.14, 2.42) + Vector2.ONE * radius)
 	if lake.length_squared() < 1.0 or _reserved(field, radius) or _in_tunnel(field, radius):
 		return false
-	for stone: Vector2 in Clearing.STONES:
-		if field.distance_to(stone) < 1.12 + radius:
-			return false
 	for root: Vector2 in Clearing.ROOTS:
 		if field.distance_to(root) < 1.25 + radius:
 			return false

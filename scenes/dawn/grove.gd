@@ -23,9 +23,11 @@ var moths := preload("glints/moths.gd").new()
 var petrify := preload("glints/petrify.gd").new()
 var elder := Elder.new()
 var villagers: Array[Gnome] = []
-var stones: Array[Shelter] = []
 var hollows: Array[Node3D] = []
 var bazaar := preload("bazaar/bazaar.gd").new()
+var statues := preload("bazaar/statues.gd").new()
+var seeds := preload("bazaar/seeds.gd").new()
+var doors := preload("bazaar/doors.gd").new()
 var pen := preload("den/den.gd").new()
 var mushrooms: Array[Shelter] = []
 var deck := Node3D.new()
@@ -68,7 +70,9 @@ var _steps := PackedFloat32Array()
 var _caught := 0
 var _saves := 0
 var _sniff := 0.0
-var _runes := 0
+var _glow := 0.0
+var _loads := PackedInt32Array()
+var _arrived := 0
 var _end := false
 var _anchor := Vector3.ZERO
 var _lifting := -1
@@ -143,12 +147,12 @@ func _ready() -> void:
 		post.rotation.y = -Vector2.LEFT.angle_to(Map.MILL - Map.LANTERNS[index])
 		post.setup(index)
 		scenery.append(post)
-	for kind in 4:
-		var sites: Array = [Map.CAPS, Map.LOGS.slice(0, Map.STALL), Map.ROOTS, Map.STONES][kind]
+	for kind in 3:
+		var sites: Array = [Map.CAPS, Map.LOGS.slice(0, Map.STALL), Map.ROOTS][kind]
 		for index in sites.size():
 			var spot := Shelter.new()
 			spot.position = Map.point(sites[index])
-			spot.rotation.y = Map.ANGLES[index] if kind == 1 else index * 2.4 if kind != 3 else 0.0
+			spot.rotation.y = Map.ANGLES[index] if kind == 1 else index * 2.4
 			add_child(spot)
 			spot.setup(kind, CAP_PROFILES[index] if kind == 0 else index)
 			scenery.append(spot)
@@ -156,12 +160,17 @@ func _ready() -> void:
 				mushrooms.append(spot)
 			elif kind == 1:
 				hollows.append(spot)
-			elif kind == 3:
-				stones.append(spot)
 	add_child(bazaar)
 	bazaar.setup()
 	hollows.append_array(bazaar.stalls)
 	scenery.append(bazaar)
+	add_child(statues)
+	statues.setup()
+	add_child(seeds)
+	seeds.setup()
+	add_child(doors)
+	doors.setup()
+	scenery.append(doors)
 	for index in 5:
 		var actor := Gnome.new()
 		add_child(actor)
@@ -203,8 +212,9 @@ func stall(hunter: bool, hat: int) -> void:
 	hands.hide()
 	sleeves.hide()
 	drawcord.hide()
-	for stone in stones:
-		stone.activate(0.0)
+	statues.reset()
+	seeds.reset()
+	_shine(0.0)
 	dress([0, 1, 2, 3, 4])
 	market.browsing = not hunter
 	elapsed = 0
@@ -274,7 +284,12 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	_caught = 0
 	_lifting = -1
 	_saves = 0
-	_runes = 0
+	_loads.resize(Night.TROLL)
+	_loads.fill(0)
+	_arrived = 0
+	statues.reset()
+	seeds.reset()
+	_shine(night.harvest.fill())
 	_steps.resize(Night.TROLL)
 	_steps.fill(0.0)
 	_previous.resize(night.actors.size())
@@ -282,8 +297,6 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	_escape.resize(night.actors.size())
 	_escape.fill(0.0)
 	_launch.resize(night.actors.size())
-	for stone in stones:
-		stone.activate(0.0)
 	for index in night.actors.size():
 		var actor := night.actors[index]
 		var body: Node3D = elder if index == Night.TROLL else villagers[index]
@@ -293,7 +306,7 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio: Audio, lead := 0.0) -> void:
 	var local := night.actors[slot]
 	var giant := night.actors[Night.TROLL]
-	var daylight := 1.0 - smoothstep(0.0, 20.0, night.seconds)
+	var daylight := 1.0 - smoothstep(0.0, 24.0, night.seconds) if night.harvest.full() else 0.0
 	lights.night(daylight, slot != Night.TROLL)
 	forest.glaze(lights.environment.fog_light_color)
 	elder.set_captives(night.sack.size())
@@ -325,7 +338,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		var body: Node3D = elder if massive else villagers[index]
 		var audible := slot == index or (massive and local.pos.distance_to(actor.pos) < 11)
 		var flight := 0.0
-		body.visible = slot != Night.TROLL or not actor.hidden
+		body.visible = not actor.home and (slot != Night.TROLL or not actor.hidden)
 		if actor.captive:
 			var beneath := _lifting >= 0 and night.sack.size() > 1 and index == night.sack[-2]
 			var depth := smoothstep(0.62, 0.9, giant.phase) if beneath else uncover
@@ -364,6 +377,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 			body.animate(delta, speed, &"jump", flight)
 		elif actor.action == &"stash":
 			body.animate(delta, speed, &"grab", 1.0 - actor.phase)
+		elif actor.action == &"pose":
+			body.animate(delta, speed, &"pose", actor.nerve)
 		else:
 			body.animate(delta, speed, actor.action, actor.phase)
 		if massive:
@@ -386,14 +401,18 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 			body.position = body.position.lerp(anchor, approach)
 			body.rotation.y = lerp_angle(body.rotation.y, elder.rotation.y, approach)
 			villagers[index].untie(drawcord.brace_position(), drawcord.pull_position(), actor.progress)
-		elif actor.action == &"rescue" and actor.target >= 0 and actor.target < stones.size():
-			villagers[index].ritual(stones[actor.target].global_position, actor.progress)
+		elif actor.action == &"pour":
+			villagers[index].ritual(bazaar.lamp.global_position, actor.progress)
+		elif actor.action == &"sneeze":
+			villagers[index].sneeze(actor.phase)
 		if _previous[index] != actor.action:
 			_previous[index] = actor.action
 			if actor.action == &"dash" and body.visible:
 				tracks.step(body.position, body.basis.z, false)
 			if audible and actor.action in [&"dash", &"grab", &"jump"]:
 				audio.play(actor.action)
+			if actor.action in [&"pose", &"sneeze"] and local.pos.distance_to(actor.pos) < 12:
+				audio.play(&"glaze" if actor.action == &"pose" else actor.action)
 			if actor.action == &"plant" and local.pos.distance_to(actor.pos) < 10:
 				audio.play(&"rustle")
 			if actor.action == &"stoop" and audible:
@@ -424,11 +443,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	meadow.bend(_feet, slot)
 	thicket.flatten(night.flattened, delta)
 	audio.knot(pull if local.pos.distance_squared_to(giant.pos) < 36 else 0.0)
-	for index in stones.size():
-		stones[index].activate(night.wake[index])
-	if _runes != night.woken():
-		_runes = night.woken()
-		audio.play(&"rune")
+	_tend(night, slot, delta, audio)
 	for index in hollows.size():
 		var shake := night.jolt / Night.SLAP_JOLT if index == night.slapped else 0.0
 		hollows[index].position.y = 0.09 * shake * absf(sin(shake * 11.0))
@@ -464,9 +479,35 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 	player_fill.visible = slot != Night.TROLL and lens.get_cull_mask_value(PLAYER_LAYER)
 	player_fill.light_energy = 0.42 * (1.0 - daylight)
 	flare.aim(daylight)
-	petrify.creep(night.seconds if hands.visible else Night.DURATION, delta)
+	petrify.creep(night.seconds if hands.visible and night.harvest.full() else Night.DURATION, delta)
 	moths.brush(night, slot, delta, audio)
 	effects.play(night, delta, audio)
+
+func _tend(night: Night, slot: int, delta: float, audio: Audio) -> void:
+	var local := night.actors[slot]
+	if seeds.show_state(night, villagers, delta):
+		audio.play(&"pour")
+	var broken := statues.show_state(night.harvest)
+	if broken >= 0 and local.pos.distance_to(Map.STATUES[broken]) < 20:
+		audio.play(&"shatter")
+	for index in _loads.size():
+		var load := night.actors[index].load
+		if load > _loads[index] and index == slot:
+			audio.play(&"pluck")
+		_loads[index] = load
+	if night.home_count() > _arrived:
+		audio.play(&"home")
+	_arrived = night.home_count()
+	if _glow != night.harvest.fill():
+		var ignited := _glow < 1.0
+		_shine(move_toward(_glow, night.harvest.fill(), delta * 0.35))
+		if ignited and _glow == 1.0:
+			audio.play(&"ignite")
+
+func _shine(fill: float) -> void:
+	_glow = fill
+	bazaar.kindle(fill)
+	doors.open(smoothstep(0.98, 1.0, fill))
 
 func _fade_player(amount: float) -> void:
 	lens.set_cull_mask_value(PLAYER_LAYER, amount < 1.0)

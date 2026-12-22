@@ -28,8 +28,9 @@ func _init() -> void:
 				_circle(Map.ROOTS[index], Paths.ROOT_ARCH, true, radius)
 			else:
 				_roots(index)
-		for stone: Vector2 in Map.STONES:
-			_circle(stone, 0.72, troll, radius)
+		_circle(Map.PLAZA, Map.DAIS, troll, radius)
+		for statue: Vector2 in Map.STATUES:
+			_circle(statue, Map.STATUE, troll, radius, false)
 		for index in Map.LOGS.size():
 			_log(index, troll, radius)
 		_walk(Vector2(-19, -14), Vector2(19, 14), troll)
@@ -37,7 +38,7 @@ func _init() -> void:
 		_walk(Vector2(18, 0), Vector2(-18.5, 0), troll)
 		_walk(Vector2(-11, -4), Vector2(-17.5, -12), troll)
 		_walk(Vector2(-3.5, -13), Vector2(13, -13), troll)
-		_walk(Vector2(-6, 2.6), Vector2(0, 2.6), troll)
+		_walk(Vector2(-6, 2.6), Vector2(-2.2, 2.6), troll)
 		var random := RandomNumberGenerator.new()
 		random.seed = 1234
 		for trial in 128:
@@ -63,7 +64,7 @@ func _init() -> void:
 	print("Dawn paths failures: ", failures)
 	quit(int(failures > 0))
 
-func _circle(center: Vector2, size: float, troll: bool, radius: float) -> void:
+func _circle(center: Vector2, size: float, troll: bool, radius: float, opaque := true) -> void:
 	var tested := 0
 	for axis: Vector2 in [Vector2.LEFT, Vector2.UP, Vector2.RIGHT, Vector2.DOWN]:
 		var contact := center + axis * (size + radius)
@@ -71,7 +72,7 @@ func _circle(center: Vector2, size: float, troll: bool, radius: float) -> void:
 		if not paths.slide(start, Vector2.ZERO, troll).is_equal_approx(start):
 			continue
 		_expect(paths.slide(start, -axis * 4, troll).is_equal_approx(contact), "circle %s %s" % [center, axis])
-		_expect(not paths.clear(start, center - axis * 2), "circle sight %s" % center)
+		_expect(not opaque or not paths.clear(start, center - axis * 2), "circle sight %s" % center)
 		tested += 1
 	_expect(tested > 0, "Inaccessible prop at %s" % center)
 

@@ -119,6 +119,6 @@ func commit(mesh: ArrayMesh, material: Material) -> void:
 static func levels(mesh: ArrayMesh) -> ArrayMesh:
 	var source := ImporterMesh.new()
 	for surface in mesh.get_surface_count():
-		source.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(surface), [], {}, mesh.surface_get_material(surface))
+		source.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(surface), [], {}, mesh.surface_get_material(surface), "", mesh.surface_get_format(surface))
 	source.generate_lods(25.0, 60.0, [])
 	return source.get_mesh()

@@ -4,6 +4,7 @@ const Night := preload("night.gd")
 const Instinct := preload("instinct.gd")
 const Abilities := preload("troll/abilities.gd")
 const Map := preload("clearing.gd")
+const Hints := preload("hud/hints.gd")
 const TROLL := Night.TROLL
 const GNOME_LOOK := 0.0026
 const TROLL_LOOK := 0.0021
@@ -33,8 +34,7 @@ var _dragging := false
 var tick := 0
 var paused := false
 var results := false
-var _rescue_hint := 0.0
-var _captives := 0
+var _lessons := 6.0
 var last_input := PackedFloat32Array()
 var _look := Vector2.ZERO
 var _stride := Vector2.ZERO
@@ -103,7 +103,7 @@ func _solo() -> void:
 
 func _start(player: int, hats: Array[int]) -> void:
 	slot = player
-	night = Night.new()
+	night = Night.new(randi())
 	night.kind = hats[TROLL]
 	bots = Instinct.new(randi())
 	night.actors[slot].bot = false
@@ -124,8 +124,6 @@ func _start(player: int, hats: Array[int]) -> void:
 	_stride = Vector2.ZERO
 	last_input.clear()
 	results = false
-	_rescue_hint = 0.0
-	_captives = 0
 	yaw = PI if slot == TROLL else 0.0
 	_orbit = 0.0
 	_dragging = false
@@ -273,7 +271,7 @@ func _physics_process(delta: float) -> void:
 		results = true
 		hud.hide()
 		spray.clear()
-		front.show_results(night.outcome == 1, night.rescued, night.elapsed, session.online())
+		front.show_results(night, session.online())
 
 func _process(delta: float) -> void:
 	if night and is_physics_processing() and not results and not (paused and not session.online()):
@@ -295,89 +293,30 @@ func _present(delta: float) -> void:
 		spray.clear()
 		return
 	var local := night.actors[slot]
-	if night.sack.size() > _captives:
-		_rescue_hint = 4.0
-	_captives = night.sack.size()
-	_rescue_hint = maxf(0, _rescue_hint - delta)
 	var threat := 0.0
-	var captive: Array[bool] = []
-	for index in order:
+	for index in TROLL:
 		var actor := night.actors[index]
-		captive.append(actor.captive or actor.caged)
-		if (slot == TROLL or slot == index) and not actor.captive and not actor.caged and not actor.hidden:
+		if (slot == TROLL or slot == index) and not actor.away() and not actor.hidden:
 			threat = maxf(threat, 1 - smoothstep(2.0, 11.0, actor.pos.distance_to(night.actors[TROLL].pos)))
-	var message := ""
 	var cooldown := 3.0
+	var progress := local.progress
 	if slot == TROLL:
 		cooldown = Abilities.COOLDOWN[night.kind]
 		var reach := Map.point(local.pos + local.face * night.reach(), 0.5)
 		hud.reach_point = Vector2.INF if grove.lens.is_position_behind(reach) else grove.lens.unproject_position(reach)
-		hud.aim(local.remaining <= 0 and local.recovery <= 0 and night.in_reach(true) >= 0, 1.0 - local.recovery / Night.GRAB_RECOVERY)
-		if local.action == &"stoop":
-			message = tr("Entangled  ·  Stand up in %.1fs") % ((1.0 - local.phase) * Night.BOW_TIME)
-		elif night.struggle > 0:
-			message = tr("The sack is moving!")
-		elif local.action == &"stash":
-			message = tr("Locking the gnome in your pen")
-		elif not night.sack.is_empty():
-			message = tr("Sack full  ·  Carry the gnome to your pen by the cave")
-		elif local.action == &"roar":
-			message = tr("Your roar shakes gnomes out of the leaves")
-		elif local.action == &"leap":
-			message = tr("Leap  ·  The landing stuns gnomes nearby")
-		elif night.sniff > Night.SCENT_DURATION:
-			message = tr("Stay still  ·  Testing the air")
-		elif night.sniff > 0:
-			var strength := night.bearing.length()
-			message = tr("A strong scent, very close") if strength > 0.9 else tr("A scent, a few steps away") if strength > 0.5 else tr("A faint scent, far off") if strength > 0.0 else tr("No settled scent")
-		elif night.kind == Abilities.ELDER and local.cooldown <= 0 and night.scented():
-			message = tr("You smell a gnome who sat still  ·  Stand still and press F")
-		elif night.kind == Abilities.ELDER and local.flags & Night.POWER and local.move and local.cooldown <= 0:
-			message = tr("Stand still to sniff")
+		hud.aim(local.remaining <= 0 and local.recovery <= 0 and night.tempting(), 1.0 - local.recovery / Night.GRAB_RECOVERY)
 	elif local.captive:
-		cooldown = 8
-		message = tr("F  ·  Wriggle to slow the troll")
+		cooldown = 8.0
 		threat = 0.65
 	elif local.caged:
-		message = tr("Locked in the troll's pen  ·  A friend can untie the gate")
 		threat = 0.4
-	elif grove.effects.dazed(slot):
-		message = tr("Knocked down by the troll's landing!")
-	elif local.action == &"stun":
-		message = tr("Shaken out of the log!")
-	elif local.target == Night.RESCUE:
-		message = tr("Hold E  ·  Untie the sack")
-	elif local.target == Night.PEN:
-		message = tr("Hold E  ·  Untie the pen gate")
-	elif local.target >= 0:
-		message = tr("Hold E  ·  Wake the stone  ·  Dawn comes %ds sooner") % Night.STONE_DAWN
-	elif local.action == &"plant":
-		message = tr("Setting the snare…")
-	elif night.sack_low():
-		message = tr("Get behind the troll and hold E")
-	elif night.paths.tunnel(local.pos):
-		message = tr("Out of air  ·  Leaving the log") if local.dust >= Night.BREATH else tr("Air left  ·  Choose an exit in %ds") % ceili(Night.BREATH - local.dust)
-	elif local.dust > Night.REENTRY_DUST:
-		message = tr("Catch your breath outside  ·  %ds") % ceili(local.dust - Night.REENTRY_DUST)
-	elif grove.effects.shaken(slot):
-		message = tr("The roar shook you out of hiding")
-	elif local.exposed > 0:
-		message = tr("The stone's glow reveals you")
-	elif local.still_for > Night.SCENT_AGE - 1.5:
-		message = tr("Sitting still lets the troll smell you  ·  Move on soon")
-	elif night.vine_armed():
-		message = tr("Lure the troll into the snare")
-	elif not local.hidden and night.in_thicket(local.pos):
-		message = tr("Hold Ctrl  ·  Hide in the leaves")
-	elif _captives > 0 and night.vine_cooldown <= 0:
-		message = tr("Q  ·  Set a snare") if night.can_plant(local) else tr("Find open ground for a snare")
-	elif _captives > 0 and _rescue_hint > 0:
-		message = tr("Approach the sack from behind")
-	elif not night.den.is_empty():
-		message = tr("A friend is locked in the pen by the troll's cave")
-	elif night.woken() < night.wake.size():
-		message = tr("Wake the sunstones  ·  %d of %d") % [night.woken(), night.wake.size()]
+	elif local.action == &"pose":
+		progress = local.nerve
+	if local.action == &"pose":
+		_lessons -= delta
 	sound.tension(threat)
 	spray.approach(local.pos, delta)
-	hud.runes(night.woken(), night.wake.size())
-	hud.refresh(night.seconds, Night.DURATION, captive, local.stamina, minf(1, local.cooldown / cooldown), local.hidden, threat, message, local.progress)
+	hud.beacons.point_out(night, slot, grove.lens)
+	hud.tally(night, slot, order)
+	var message := Hints.troll(night) if slot == TROLL else Hints.gnome(night, slot, grove.effects, _lessons > 0.0)
+	hud.refresh(delta, local.stamina, minf(1, local.cooldown / cooldown), local.hidden or local.action == &"pose", threat, message, progress, local.action == &"pose")

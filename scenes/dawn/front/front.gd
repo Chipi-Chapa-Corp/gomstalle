@@ -12,6 +12,7 @@ signal replay()
 
 const DawnTheme := preload("res://theme/dawn/dawn_theme.gd")
 const Choice := preload("choice.gd")
+const Night := preload("../night.gd")
 const Kind := Choice.Kind
 const Icon := Choice.Icon
 const TITLE := preload("gomstalle.svg")
@@ -172,7 +173,7 @@ func _refresh() -> void:
 	_name.text = HATS[_hat]
 	_objective.theme_type_variation = &""
 	_objective.position.y = 468 if _hunter else 450
-	_objective.text = tr(TROLL_FOLK[_kind]) if _hunter else tr("Hide until dawn. Rescue your friends.")
+	_objective.text = tr(TROLL_FOLK[_kind]) if _hunter else tr("Light the lamp. Get home before dawn.")
 
 func _show_join(empty := false) -> void:
 	_page(show_home, 244, 680)
@@ -230,7 +231,8 @@ func show_party(names: Array[String], hats: Array[int], hosting: bool) -> void:
 		_label("Waiting for the host…", 628, &"Accent")
 	_button("Leave party", 708, leave.emit, Kind.LINK, Icon.BACK, 88, 240)
 
-func show_results(gnomes_won: bool, rescued: int, seconds: float, online: bool) -> void:
+func show_results(night: Night, online: bool) -> void:
+	var gnomes_won := night.outcome == 1
 	_page(leave.emit, 244, 612 if online else 698)
 	if gnomes_won:
 		for index in HATS.size():
@@ -238,10 +240,11 @@ func show_results(gnomes_won: bool, rescued: int, seconds: float, online: bool) 
 	else:
 		_button("Troll", 260, Callable(), Kind.FACE, Icon.TROLL, 164, 88)
 	_label("Gnomes win!" if gnomes_won else "Troll wins!", 352, &"Hero" if gnomes_won else &"HeroHunter", 66)
-	_label("Dawn turned the troll to stone." if gnomes_won else "All five gnomes were caught.", 420, &"", 36)
-	var saves := tr_n("%d rescue", "%d rescues", rescued) % rescued
-	var duration := tr_n("%d second", "%d seconds", roundi(seconds)) % roundi(seconds)
-	_label(saves + "   ·   " + duration, 456, &"Accent", 36)
+	_label("Dawn turned the troll to stone." if gnomes_won else "The lamp went out." if not night.harvest.full() else "Too few gnomes got home.", 420, &"", 36)
+	var seeds := tr("%d/%d seeds") % [night.harvest.delivered, Night.Harvest.NEED]
+	var home := tr("%d/%d home") % [night.home_count(), Night.TROLL]
+	var saves := tr_n("%d rescue", "%d rescues", night.rescued) % night.rescued
+	_label("   ·   ".join([seeds, home, saves]), 456, &"Accent", 36)
 	if not online:
 		_button("Play again", 510, replay.emit, Kind.PRIMARY, Icon.PLAY)
 	_button("Back to menu", 510 if online else 612, leave.emit, Kind.SECONDARY, Icon.BACK, 48, 320)

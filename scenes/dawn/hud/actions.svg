@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1408" height="128" viewBox="0 0 1408 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="128" viewBox="0 0 1920 128">
 	<defs>
-		<radialGradient id="stone">
-			<stop stop-color="#ec7951"/><stop offset=".46" stop-color="#a35b56"/><stop offset="1" stop-color="#564058"/>
+		<radialGradient id="seed" cy=".62">
+			<stop stop-color="#fff6c4"/><stop offset=".45" stop-color="#ffc94f"/><stop offset="1" stop-color="#e5772a"/>
 		</radialGradient>
 		<linearGradient id="dawn" x2="0" y2="1">
 			<stop stop-color="#fff5a6"/><stop offset="1" stop-color="#ffad46"/>
@@ -34,14 +34,9 @@
 			<path d="M19 48L7 65L13 88M109 46L121 60L116 81" fill="none" stroke="white" stroke-width="8"/>
 		</g>
 		<g transform="translate(896)">
-			<path d="M7 86L24 25L72 6L105 23L119 98L104 116L37 122L10 103Z" fill="#604e67"/>
-			<path d="M7 86L24 25L72 6L59 27L35 39L25 84Z" fill="#90798a"/>
-			<path d="M72 6L105 23L97 37L59 27Z" fill="#ac8b90"/>
-			<path d="M25 84L35 39L59 27L97 37L104 91L84 111L42 106Z" fill="url(#stone)"/>
-			<path d="M9 96L25 84L42 106L85 111L104 91L119 98L104 116L37 122L10 103Z" fill="#41344b"/>
-			<path d="M67 37L66 98M48 46L67 62L86 46M50 68L66 81L83 67" stroke="#f86841" stroke-width="11" fill="none"/>
-			<path d="M67 37L66 98M48 46L67 62L86 46M50 68L66 81L83 67" stroke="#ffe190" stroke-width="6" fill="none"/>
-			<path d="M7 86L24 25L72 6L105 23L119 98L104 116L37 122L10 103Z" stroke="#f9debc" fill="none" stroke-width="5"/>
+			<path d="M64 5C78 30 104 48 104 78C104 104 86 122 64 122C42 122 24 104 24 78C24 48 50 30 64 5Z" fill="url(#seed)" stroke="#6b3216" stroke-width="5"/>
+			<path d="M64 22C60 52 60 84 64 112M45 52C38 72 40 92 50 108M83 52C90 72 88 92 78 108" fill="none" stroke="#a9541c" stroke-width="5" opacity=".7"/>
+			<path d="M42 66C40 78 41 86 45 94" fill="none" stroke="#fffbe0" stroke-width="7"/>
 		</g>
 		<g transform="translate(1024)">
 			<path d="M34 94A30 30 0 0 1 94 94Z" fill="url(#dawn)"/>
@@ -56,6 +51,22 @@
 			<path d="M12 96Q34 14 90 56" fill="none" stroke="white" stroke-width="11"/>
 			<path d="M76 36L106 66L70 74Z"/>
 			<path d="M54 114H124M76 100L68 88M112 100L120 88M94 96V82" fill="none" stroke="white" stroke-width="7"/>
+		</g>
+		<g transform="translate(1408)">
+			<path d="M20 118V62A44 50 0 0 1 108 62V118H92V64A28 34 0 0 0 36 64V118Z"/>
+			<path d="M44 118V66A20 26 0 0 1 84 66V118ZM74 84A5 5 0 1 0 74 95A5 5 0 1 0 74 84Z" fill-rule="evenodd"/>
+		</g>
+		<g transform="translate(1536)">
+			<path d="M14 34Q64 -6 114 34V46H14ZM12 104H116V118H12Z"/>
+			<path d="M24 46V104M50 46V104M78 46V104M104 46V104" fill="none" stroke="white" stroke-width="10"/>
+		</g>
+		<g transform="translate(1664)">
+			<path d="M82 12A54 54 0 1 0 116 86A46 46 0 0 1 82 12Z"/>
+		</g>
+		<g transform="translate(1792)">
+			<path d="M64 4L90 54Q98 58 94 64H34Q30 58 38 54Z"/>
+			<path d="M42 68H86Q90 88 64 92Q38 88 42 68ZM32 98Q64 86 96 98L100 122H28Z"/>
+			<path d="M12 44L22 54M10 70H22M116 44L106 54M118 70H106" fill="none" stroke="white" stroke-width="7"/>
 		</g>
 	</g>
 </svg>

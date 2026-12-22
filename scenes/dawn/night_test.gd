@@ -7,14 +7,15 @@ const TROLL := Night.TROLL
 const STEP := 1.0 / 60.0
 const IMPACT := 28
 const GROW_TICKS := roundi(Night.GROW_TIME / STEP)
-const ARENA := Vector2(0, -4.7)
+const ARENA := Vector2(-24, -16.7)
+const FIELD := Vector2(-24, -12)
 
 var failures := PackedStringArray()
 
 func _init() -> void:
 	_reach()
 	_motion()
-	_search(Map.CAPS[0], 1.55, 0.8)
+	_search(Map.CAPS[8], 1.55, 0.8)
 	_search(Map.ROOTS[1], 2.0, 1.44)
 	for index in Map.THICKETS.size():
 		_thicket(index)
@@ -28,7 +29,8 @@ func _init() -> void:
 	_inhale()
 	_blocked_scent()
 	_expect(_bot_search(0.8) == _bot_search(1.2), "Bot tracked a hidden position within the same scent sector")
-	_dawn()
+	_pose()
+	_lamp()
 	_full_sack()
 	_slap()
 	for message in failures:
@@ -63,8 +65,8 @@ func _reach() -> void:
 	}
 	for offset: Vector2 in cases:
 		var night := Night.new()
-		night.actors[TROLL].pos = Vector2.ZERO
-		night.actors[0].pos = offset
+		night.actors[TROLL].pos = FIELD
+		night.actors[0].pos = FIELD + offset
 		night.control(TROLL, Vector2.ZERO, Vector2.RIGHT, 0)
 		night.step(STEP)
 		_expect((night.in_reach(true) == 0) == cases[offset], "Wrong reach marker at %s" % offset)
@@ -75,14 +77,14 @@ func _motion() -> void:
 	for flags: int in [0, Night.RUN]:
 		var night := Night.new()
 		var gnome := night.actors[0]
-		night.actors[TROLL].pos = Vector2.ZERO
-		gnome.pos = Vector2.DOWN * 2.0
+		night.actors[TROLL].pos = FIELD
+		gnome.pos = FIELD + Vector2.DOWN * 2.0
 		night.control(0, Vector2.DOWN, Vector2.ZERO, flags)
 		_swing(night, Vector2.DOWN)
-		_expect(not gnome.captive and gnome.pos.y > 3.25, "Grab caught someone who moved out of reach")
+		_expect(not gnome.captive and gnome.pos.y - FIELD.y > 3.25, "Grab caught someone who moved out of reach")
 	var incoming := Night.new()
-	incoming.actors[TROLL].pos = Vector2.ZERO
-	incoming.actors[0].pos = Vector2.DOWN * 4.7
+	incoming.actors[TROLL].pos = FIELD
+	incoming.actors[0].pos = FIELD + Vector2.DOWN * 4.7
 	incoming.control(0, Vector2.UP, Vector2.ZERO, Night.RUN)
 	_swing(incoming, Vector2.DOWN)
 	_expect(incoming.actors[0].captive, "Grab missed a gnome entering the hand during wind-up")
@@ -160,13 +162,12 @@ func _rescue() -> void:
 	var night := Night.new()
 	var troll := night.actors[TROLL]
 	var friend := night.actors[1]
-	var stone: Vector2 = Map.STONES[3]
-	night.wake[3] = 1.0
-	troll.pos = stone + Vector2(-1.67, -0.69)
-	var blocked := stone + Vector2(0.61, -0.69)
+	var post := Map.LANTERNS[5]
+	troll.pos = post + Vector2(-1.67, -0.1)
+	var blocked := post + Vector2(0.61, -0.1)
 	night.actors[0].pos = blocked
 	_swing(night, Vector2.RIGHT)
-	_expect(night.sack.is_empty(), "Grab passed through a stone")
+	_expect(night.sack.is_empty(), "Grab passed through a lantern post")
 	_advance(night, 48)
 	night.actors[0].pos = troll.pos + Vector2.LEFT * 2.0
 	_swing(night, Vector2.LEFT)
@@ -196,10 +197,10 @@ func _plant() -> Night:
 	_swing(night, troll.face)
 	_advance(night, 25)
 	_expect(night.sack == [0] and not night.can_plant(night.actors[0]), "A captive can plant")
-	for blocked: Vector2 in [Map.LOGS[0], Map.STONES[0] + Vector2.DOWN, Map.LIMIT, troll.pos + Vector2.DOWN * 2.3]:
+	for blocked: Vector2 in [Map.LOGS[0], Map.PLAZA + Vector2.DOWN * 2.0, Map.LIMIT, troll.pos + Vector2.DOWN * 2.3]:
 		friend.pos = blocked
 		_expect(not night.can_plant(friend), "Vine allowed at %s" % blocked)
-	friend.pos = Vector2.ZERO
+	friend.pos = FIELD
 	friend.reset_scent()
 	var guest := Night.new()
 	night.control(1, Vector2.ZERO, Vector2.ZERO, Night.DUCK)
@@ -208,14 +209,14 @@ func _plant() -> Night:
 	_expect(not night.can_plant(friend) and not guest.can_plant(guest.actors[1]), "Guest offered a vine while crouched")
 	night.control(1, Vector2.ZERO, Vector2.ZERO, 0)
 	night.step(STEP)
-	night.actors[2].pos = Vector2.RIGHT * 0.2
+	night.actors[2].pos = FIELD + Vector2.RIGHT * 0.2
 	night.control(1, Vector2.UP, Vector2.ZERO, Night.PLANT | Night.RUN)
 	night.control(2, Vector2.UP, Vector2.ZERO, Night.PLANT)
 	night.step(STEP)
 	night.control(1, Vector2.ZERO, Vector2.ZERO, 0)
 	night.control(2, Vector2.ZERO, Vector2.ZERO, 0)
 	_expect(friend.action == &"plant" and night.actors[2].action != &"plant", "Simultaneous casts replaced the vine")
-	_expect(night.vine_at == Vector2.UP * Night.VINE_REACH and night.vine_face == Vector2.UP, "Wrong vine transform")
+	_expect(night.vine_at == FIELD + Vector2.UP * Night.VINE_REACH and night.vine_face == Vector2.UP, "Wrong vine transform")
 	guest.restore(night.snapshot())
 	_expect(guest.vine_owner == 1 and not guest.vine_armed() and guest.vine_phase() == guest.actors[1].phase, "Guest lost the planter or hand phase")
 	_expect(guest.vine_left > 0 and guest.vine_cooldown > 0 and guest.snapshot() == night.snapshot(), "Guest lost the planting animation or timer")
@@ -228,13 +229,13 @@ func _vine() -> void:
 	night.control(1, Vector2.LEFT, Vector2.ZERO, Night.RUN)
 	night.control(TROLL, Vector2.DOWN, Vector2.DOWN, 0)
 	_advance(night, 39)
-	_expect(friend.pos == Vector2.ZERO and friend.face == Vector2.UP and friend.stamina == 1, "Planting slid or exhausted the gnome")
+	_expect(friend.pos == FIELD and friend.face == Vector2.UP and friend.stamina == 1, "Planting slid or exhausted the gnome")
 	_expect(friend.still_for > 0.6, "Planting erased a stationary scent")
 	night.control(TROLL, Vector2.ZERO, Vector2.DOWN, 0)
 	_advance(night, GROW_TICKS - 41)
 	_expect(not night.vine_armed() and night.vine_phase() > 0.98, "Vine armed before tensioning")
 	night.step(STEP)
-	_expect(friend.pos == Vector2.ZERO and friend.face == night.vine_face and night.vine_armed(), "The throw moved or turned before the line was taut")
+	_expect(friend.pos == FIELD and friend.face == night.vine_face and night.vine_armed(), "The throw moved or turned before the line was taut")
 	night.control(1, Vector2.ZERO, Vector2.ZERO, 0)
 	_expect(troll.pos.distance_to(night.vine_at) < 0.1 and troll.action == &"idle", "A growing vine caught the troll beneath it")
 	night.control(TROLL, Vector2.DOWN, Vector2.DOWN, 0)
@@ -282,7 +283,7 @@ func _interrupt_vine() -> void:
 	for impact: int in [roundi(0.43 * GROW_TICKS), roundi(0.72 * GROW_TICKS), GROW_TICKS - 1, GROW_TICKS, GROW_TICKS + 8]:
 		var night := _plant()
 		_advance(night, impact - IMPACT - 1)
-		night.actors[TROLL].pos = Vector2.UP * Night.REACH
+		night.actors[TROLL].pos = FIELD + Vector2.UP * Night.REACH
 		_swing(night, Vector2.DOWN)
 		var guest := Night.new()
 		guest.restore(night.snapshot())
@@ -326,8 +327,8 @@ func _sniff(night: Night, facing: Vector2) -> void:
 
 func _concealment() -> void:
 	var night := Night.new()
-	night.actors[TROLL].pos = Vector2.ZERO
-	night.actors[0].pos = Map.CAPS[0] + Vector2.RIGHT
+	night.actors[0].pos = Map.CAPS[8] + Vector2.RIGHT
+	night.actors[TROLL].pos = night.actors[0].pos + Vector2(1, -1).normalized() * 3.6
 	night.actors[1].pos = Map.ROOTS[1] + Vector2.RIGHT * 1.6
 	night.actors[2].pos = Map.LOGS[0]
 	night.actors[3].pos = Map.CAPS[7] + Vector2.LEFT * 0.8
@@ -339,8 +340,7 @@ func _concealment() -> void:
 	night.step(STEP)
 	for slot in TROLL:
 		_expect(night.actors[slot].hidden == (slot != 4), "Crouched cover for slot %d" % slot)
-	for slot: int in [0, 1, 3]:
-		_expect(night.paths.clear(Vector2.ZERO, night.actors[slot].pos), "Obstructed scent fixture at slot %d" % slot)
+	_expect(night.paths.clear(night.actors[TROLL].pos, night.actors[0].pos), "Obstructed scent fixture")
 	night.actors[4].pos = Night.SPAWNS[4]
 	_advance(night, 300)
 	_sniff(night, Vector2.DOWN)
@@ -362,12 +362,12 @@ func _concealment() -> void:
 func _scent_sources() -> void:
 	var night := Night.new()
 	var gnome := night.actors[0]
-	night.actors[TROLL].pos = Vector2.ZERO
+	night.actors[TROLL].pos = FIELD
 	for slot in range(1, TROLL):
 		night.actors[slot].pos = Map.LOGS[slot - 1]
-	gnome.pos = Vector2.DOWN * 3.35
+	gnome.pos = FIELD + Vector2.DOWN * 3.35
 	_advance(night, 248)
-	gnome.pos = Vector2.DOWN * 3.95
+	gnome.pos = FIELD + Vector2.DOWN * 3.95
 	_sniff(night, Vector2.UP)
 	night.step(STEP)
 	_expect(night.bearing == Vector2.DOWN * 0.66, "Missed a five-second scent behind the troll at the edge of range")
@@ -377,10 +377,10 @@ func _scent_sources() -> void:
 	_expect(gnome.still_for == 0 and gnome.rest_at == gnome.pos, "Small steps did not reset the rest point")
 	for wait: int in [300, 540]:
 		var distant := Night.new()
-		distant.actors[TROLL].pos = Vector2.ZERO
+		distant.actors[TROLL].pos = FIELD
 		for slot in range(1, TROLL):
 			distant.actors[slot].pos = Map.LOGS[slot - 1]
-		distant.actors[0].pos = Vector2.DOWN * 8.0
+		distant.actors[0].pos = FIELD + Vector2.DOWN * 8.0
 		_advance(distant, wait)
 		_sniff(distant, Vector2.DOWN)
 		distant.step(STEP)
@@ -389,13 +389,13 @@ func _scent_sources() -> void:
 func _inhale() -> void:
 	var night := Night.new()
 	var troll := night.actors[TROLL]
-	troll.pos = Vector2.ZERO
-	night.actors[0].pos = Vector2.DOWN * 2
+	troll.pos = FIELD
+	night.actors[0].pos = FIELD + Vector2.DOWN * 2
 	_advance(night, 247)
 	_sniff(night, Vector2.DOWN)
 	_advance(night, 2)
 	_expect(not night.bearing and troll.cooldown > 11, "An empty sniff sampled again or refunded its cost")
-	night.actors[1].pos = Vector2(1.0, 1.4)
+	night.actors[1].pos = FIELD + Vector2(1.0, 1.4)
 	_advance(night, 667)
 	_sniff(night, Vector2.UP)
 	night.control(TROLL, Vector2.ZERO, Vector2.DOWN, 0)
@@ -403,8 +403,8 @@ func _inhale() -> void:
 	_expect(night.bearing == Vector2.ONE.normalized(), "Sniff missed the closest source at the end of the inhale")
 	for action: int in [0, Night.GRAB]:
 		var attempt := Night.new()
-		attempt.actors[TROLL].pos = Vector2.ZERO
-		attempt.actors[0].pos = Vector2.DOWN * 2
+		attempt.actors[TROLL].pos = FIELD
+		attempt.actors[0].pos = FIELD + Vector2.DOWN * 2
 		attempt.control(TROLL, Vector2.RIGHT, Vector2.DOWN, Night.POWER)
 		attempt.step(STEP)
 		_expect(attempt.sniff == 0 and attempt.actors[TROLL].cooldown == 0, "Sniff started while moving")
@@ -417,9 +417,9 @@ func _inhale() -> void:
 
 func _blocked_scent() -> void:
 	var walls := {
-		Map.CAPS[0]: Vector2.RIGHT * 0.8,
+		Map.CAPS[8]: Vector2.RIGHT * 0.8,
 		Map.ROOTS[1]: Vector2.RIGHT * 1.6,
-		Map.STONES[3]: Vector2.RIGHT,
+		Map.LANTERNS[5]: Vector2.RIGHT,
 		Map.LOGS[0]: Vector2.DOWN.rotated(-Map.ANGLES[0]) * 2.0,
 		Map.MILL: Vector2.DOWN * 2.3
 	}
@@ -449,10 +449,10 @@ func _bot_search(offset: float) -> PackedVector2Array:
 	var night := Night.new()
 	var bots := Instinct.new(24)
 	var troll := night.actors[TROLL]
-	troll.pos = Vector2.ZERO
+	troll.pos = Map.CAPS[8] + Vector2(1.9, -2.2)
 	for slot in TROLL:
 		night.actors[slot].bot = false
-		night.actors[slot].pos = Map.CAPS[0] + Vector2.RIGHT * offset if slot == 0 else Map.LOGS[slot - 1]
+		night.actors[slot].pos = Map.CAPS[8] + Vector2.RIGHT * offset if slot == 0 else Map.LOGS[slot - 1]
 		night.control(slot, Vector2.ZERO, Vector2.ZERO, Night.DUCK)
 	_advance(night, 300)
 	var trace := PackedVector2Array()
@@ -467,43 +467,92 @@ func _bot_search(offset: float) -> PackedVector2Array:
 	_expect(false, "Bot never investigated the scent")
 	return trace
 
-func _dawn() -> void:
+func _pose() -> void:
 	var night := Night.new()
-	night.actors[TROLL].pos = Vector2.ZERO
-	night.actors[0].pos = Vector2.RIGHT * 2
-	_swing(night, Vector2.RIGHT)
-	var helper := night.actors[1]
-	helper.pos = Map.STONES[1] + Vector2.DOWN
-	night.control(1, Vector2.ZERO, Vector2.ZERO, Night.USE)
-	_advance(night, 60)
-	_expect(is_equal_approx(night.wake[1], 1.0 / Night.STONE_WORK) and helper.progress == night.wake[1] and not helper.hidden, "Stone work rate")
-	night.control(1, Vector2.ZERO, Vector2.ZERO, 0)
-	night.step(STEP)
-	_expect(helper.progress == 0 and is_equal_approx(night.wake[1], 1.0 / Night.STONE_WORK), "An interrupted stone lost its light")
-	var partner := night.actors[2]
-	partner.pos = Map.STONES[1] + Vector2.UP
-	night.control(1, Vector2.ZERO, Vector2.ZERO, Night.USE)
-	night.control(2, Vector2.ZERO, Vector2.ZERO, Night.USE)
-	var ticks := 0
-	while night.wake[1] < 1.0:
-		night.step(STEP)
-		ticks += 1
-	_expect(absi(ticks - roundi((Night.STONE_WORK - 1.0) * 0.5 / STEP)) <= 1 and helper.exposed > 0, "Two gnomes did not share the stone work")
-	_expect(is_equal_approx(night.seconds + night.elapsed, Night.DURATION - Night.STONE_DAWN), "A stone brought dawn by the wrong amount")
+	var gnome := night.actors[0]
+	var troll := night.actors[TROLL]
+	gnome.pos = FIELD
+	gnome.load = 2
+	troll.pos = FIELD + Vector2.DOWN * (Night.NERVE_RANGE + 0.5)
+	var loose := night.harvest.loose.size()
+	night.control(0, Vector2.ZERO, Vector2.ZERO, Night.DUCK)
+	_advance(night, ceili(Night.SETTLE / STEP) + 1)
+	_expect(gnome.action == &"pose" and not gnome.hidden and gnome.load == 0 and night.harvest.loose.size() == loose + 2, "Freezing did not set the seeds down")
+	_advance(night, 240)
+	_expect(gnome.nerve == 1.0, "A distant troll frayed the nerve")
+	troll.pos = FIELD + Vector2.DOWN * (Night.LOOMING + 0.5)
+	_advance(night, ceili((Night.NERVE - 0.1) / STEP))
+	_expect(gnome.action == &"pose" and gnome.nerve < 0.1, "The nerve broke early")
+	_advance(night, 12)
+	_expect(gnome.action == &"sneeze" and gnome.exposed > Night.SNEEZE, "The nerve never broke")
 	var guest := Night.new()
 	guest.restore(night.snapshot())
-	_expect(guest.sack == [0] and guest.woken() == 1 and guest.wake == night.wake and guest.actors[0].captive, "Late guest lost captive or stone light")
-	_expect(is_equal_approx(guest.actors[1].exposed, helper.exposed), "Missing scent warning on guest")
-	var hurried := Night.new()
-	hurried.restore(night.snapshot())
-	hurried.wake.fill(1.0)
-	hurried.wake[1] = 0.9999
-	hurried.control(1, Vector2.ZERO, Vector2.ZERO, Night.USE)
-	hurried.step(STEP)
-	_expect(hurried.outcome == 1 and hurried.seconds == 0, "Waking every stone did not call the sun")
-	_advance(night, ceili(night.seconds / STEP) + 205)
-	_expect(night.outcome == 1 and night.sack.is_empty() and not night.actors[0].captive, "Dawn failed to free sack")
+	_expect(guest.snapshot() == night.snapshot() and guest.actors[0].action == &"sneeze", "Guest missed the sneeze")
+	_advance(night, ceili((Night.SNEEZE + 0.8) / STEP))
+	gnome.nerve = 1.0
+	night.control(TROLL, Vector2.UP, Vector2.UP, 0)
+	_advance(night, 60)
+	_expect(gnome.action == &"sneeze", "The troll walked through a frozen gnome")
+	var statue := Map.STATUES[-1]
+	var hall := Night.new()
+	var giant := hall.actors[TROLL]
+	giant.pos = hall.paths.slide(statue + Vector2(0.9, -1.8), Vector2.ZERO, true)
+	var facing := giant.pos.direction_to(statue)
+	hall.control(TROLL, Vector2.ZERO, facing, 0)
+	hall.step(STEP)
+	_expect(hall.tempting(), "The hand ignored a statue")
+	_swing(hall, facing)
+	_expect(hall.harvest.statues[-1] == 0 and giant.action == &"stun" and hall.sack.is_empty(), "A smashed statue did not stagger the troll")
+	guest.restore(hall.snapshot())
+	_expect(guest.harvest.statues == hall.harvest.statues and guest.smashed == Map.STATUES.size() - 1, "Guest kept a broken statue")
+
+func _lamp() -> void:
+	var night := Night.new()
+	night.actors[TROLL].pos = FIELD
+	night.actors[0].pos = FIELD + Vector2.RIGHT * 2
+	_swing(night, Vector2.RIGHT)
+	for slot in range(2, TROLL):
+		night.actors[slot].pos = Map.LOGS[slot]
+	var helper := night.actors[1]
+	helper.pos = Night.Map.SPROUTS[0]
+	night.harvest.loose = PackedVector2Array([helper.pos])
+	night.step(STEP)
+	_expect(helper.load == 1 and night.harvest.gathered == 1, "Walking over a seed did not pick it up")
+	helper.pos = Map.PLAZA + Vector2.UP * (Map.DAIS + 0.4)
+	night.control(1, Vector2.ZERO, Vector2.ZERO, Night.USE)
+	_advance(night, ceili(Night.POUR_TIME / STEP) - 2)
+	_expect(helper.target == Night.LAMP and helper.progress > 0.9 and night.harvest.delivered == 0 and helper.exposed > 0, "Pouring time")
+	night.control(1, Vector2.ZERO, Vector2.ZERO, 0)
+	night.step(STEP)
+	_expect(helper.progress == 0 and helper.load == 1, "An interrupted pour spent the seed")
+	night.control(1, Vector2.ZERO, Vector2.ZERO, Night.USE)
+	_advance(night, ceili(Night.POUR_TIME / STEP) + 1)
+	_expect(night.harvest.delivered == 1 and helper.load == 0, "The lamp ignored a seed")
+	helper.pos = Map.EXITS[0]
+	night.step(STEP)
+	_expect(not helper.home, "An exit opened before the lamp was lit")
+	var guest := Night.new()
+	guest.restore(night.snapshot())
+	_expect(guest.sack == [0] and guest.harvest.delivered == 1 and guest.harvest.loose == night.harvest.loose and guest.actors[0].captive, "Late guest lost the captive or the harvest")
+	var idle := Night.new()
+	idle.restore(night.snapshot())
+	idle.seconds = STEP
+	idle.step(STEP)
+	_expect(idle.outcome == 2, "Moonset with a dark lamp was not the troll's night")
+	helper.pos = Map.PLAZA + Vector2.UP * (Map.DAIS + 0.4)
+	helper.load = 2
+	night.harvest.delivered = Night.Harvest.NEED - 1
+	night.control(1, Vector2.ZERO, Vector2.ZERO, Night.USE)
+	_advance(night, ceili(Night.POUR_TIME / STEP) + 1)
+	_expect(night.harvest.full() and absf(night.seconds - Night.FINALE) < 0.05 and night.actors[TROLL].action == &"stun", "The last seed did not light the lamp")
+	for slot in range(1, TROLL):
+		_expect(night.outcome == 0, "The round ended before every free gnome got home")
+		night.actors[slot].pos = Map.EXITS[slot % 2]
+		night.step(STEP)
+		_expect(night.actors[slot].home and night.home_count() == slot, "Exit %d stayed shut" % (slot % 2))
+	_expect(night.outcome == 1 and night.sack.is_empty() and not night.actors[0].captive, "Dawn failed to free the sack")
 	_expect(night.actors[TROLL].action == &"stone" and night.actors[0].action == &"cheer", "Dawn poses")
+	_advance(night, 210)
 	_ending(night, guest)
 
 func _full_sack() -> void:
@@ -511,19 +560,19 @@ func _full_sack() -> void:
 	var guest := Night.new()
 	var troll := night.actors[TROLL]
 	var lair := Map.DEN + Vector2.RIGHT * 2.4
-	troll.pos = Vector2.ZERO
-	night.actors[1].pos = Vector2.RIGHT * 2
+	troll.pos = FIELD
+	night.actors[1].pos = FIELD + Vector2.RIGHT * 2
 	_swing(night, Vector2.RIGHT)
 	_advance(night, 48)
-	night.actors[2].pos = Vector2.RIGHT * 2
+	night.actors[2].pos = FIELD + Vector2.RIGHT * 2
 	_swing(night, Vector2.RIGHT)
 	_expect(night.sack == [1] and not night.actors[2].captive and night.in_reach() == -1, "A full sack took a second gnome")
 	night.actors[2].pos = Night.SPAWNS[2]
 	_advance(night, 48)
 	for slot: int in [1, 3, 0, 4]:
 		if slot != 1:
-			troll.pos = Vector2.ZERO
-			night.actors[slot].pos = Vector2.RIGHT * 2
+			troll.pos = FIELD
+			night.actors[slot].pos = FIELD + Vector2.RIGHT * 2
 			_swing(night, Vector2.RIGHT)
 			_advance(night, 48)
 		troll.pos = lair
@@ -536,7 +585,7 @@ func _full_sack() -> void:
 		if night.den.size() == 1:
 			var friend := night.actors[0]
 			friend.pos = Map.DEN + Vector2.UP * (Map.PEN_RADIUS + 0.3)
-			troll.pos = Vector2.ZERO
+			troll.pos = FIELD
 			night.control(0, Vector2.ZERO, Vector2.ZERO, Night.USE)
 			_advance(night, ceili(Night.PEN_TIME / STEP) - 2)
 			_expect(night.den == [slot] and friend.target == Night.PEN, "Pen opened too early")
@@ -545,15 +594,15 @@ func _full_sack() -> void:
 			_expect(night.paths.slide(night.actors[slot].pos, Vector2.ZERO, false) == night.actors[slot].pos, "Freed gnome stuck in the fence")
 			night.control(0, Vector2.ZERO, Vector2.ZERO, 0)
 			night.actors[slot].immune = 0.0
-			troll.pos = Vector2.ZERO
-			night.actors[slot].pos = Vector2.RIGHT * 2
+			troll.pos = FIELD
+			night.actors[slot].pos = FIELD + Vector2.RIGHT * 2
 			_swing(night, Vector2.RIGHT)
 			_advance(night, 48)
 			troll.pos = lair
 			night.step(STEP)
 			_advance(night, ceili(Night.STASH_TIME / STEP))
-	troll.pos = Vector2.ZERO
-	night.actors[2].pos = Vector2.RIGHT * 2
+	troll.pos = FIELD
+	night.actors[2].pos = FIELD + Vector2.RIGHT * 2
 	_swing(night, Vector2.RIGHT)
 	_expect(night.outcome == 2 and night.den == [1, 3, 0, 4] and night.sack == [2], "Catching the last free gnome did not end the round")
 	_advance(night, 210)

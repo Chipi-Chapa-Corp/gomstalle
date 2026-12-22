@@ -6,6 +6,7 @@ const Clearing := preload("res://scenes/dawn/clearing.gd")
 const Paths := preload("res://scenes/dawn/paths.gd")
 const Bole := preload("res://scenes/dawn/forest/bole.gd")
 const Flora := preload("res://scenes/dawn/flora/flora.gd")
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
 const MILL_YARD := Rect2(-2.05, -2.52, 6.25, 4.1)
 const MILL_STREAM := Rect2(1.05, 1.58, 3.15, 4.74)
 const CAVE := Rect2(-29, 0.6, 10.0, 10.8)
@@ -176,9 +177,11 @@ func setup() -> void:
 	_material.shader = WOODLAND
 	_material.set_shader_parameter("grain", texture)
 	Flora.soak(_material, ["noise"])
+	Stains.soak(_material)
 	soil.shader = GROUND
 	soil.set_shader_parameter("grain", texture)
-	Flora.soak(soil, ["noise", "clay", "litter", "moss"])
+	Flora.soak(soil, ["noise", "litter"])
+	Stains.soak(soil)
 	var earth := MeshInstance3D.new()
 	earth.mesh = _terrain()
 	earth.material_override = soil
@@ -234,7 +237,8 @@ func _path(east: float, south: float) -> float:
 	var mill := Vector2(east, south) - Clearing.MILL
 	var mill_lane := maxf(absf(mill.x + 0.56 - 0.47 * sin(mill.y * 0.67)), absf(mill.y - 5.8) - 4.5)
 	var edge := _margin(east, south) + 2.0
-	return maxf(minf(minf(crossroad, approach), minf(loop * 1.32, mill_lane)), edge)
+	var plaza := Clearing.PLAZA.distance_to(Vector2(east, south)) - Clearing.PLAZA_RADIUS + 0.6
+	return maxf(minf(plaza, minf(minf(crossroad, approach), minf(loop * 1.32, mill_lane))), edge)
 
 func _terrain() -> ArrayMesh:
 	var ground := Shape.new()
@@ -643,9 +647,6 @@ func _open_ground(field: Vector2, radius: float) -> bool:
 	var lake := (field - MARSH) / (Vector2(4.14, 2.42) + Vector2.ONE * radius)
 	if lake.length_squared() < 1.0 or _reserved(field, radius) or _in_tunnel(field, radius):
 		return false
-	for stone: Vector2 in Clearing.STONES:
-		if field.distance_to(stone) < 1.12 + radius:
-			return false
 	for root: Vector2 in Clearing.ROOTS:
 		if field.distance_to(root) < 1.25 + radius:
 			return false

@@ -52,7 +52,7 @@ void fragment() {
 	} else if (COLOR.a > 0.86) {
 		vec3 facing = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 		Stain rock = stain_around(STAIN_ROCK, local * 0.5, facing);
-		rock.color *= clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * 7.0, 0.5, 1.5);
+		rock.color *= vec3(1.3, 1.06, 0.78) * clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * 7.0, 0.5, 1.5);
 		Stain moss = stain_around(STAIN_MOSS, local * 0.8, facing);
 		rock = mix_stain(rock, moss, grown(smoothstep(0.35, 0.75, UV.y + 0.5 * (stain - 0.5) + 0.3 * (chips - 0.5)), rock.height, moss.height));
 		tint = rock.color * rock.open;

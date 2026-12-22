@@ -3,6 +3,7 @@ extends Node3D
 const Clearing := preload("../clearing.gd")
 const Flora := preload("flora.gd")
 const Forest := preload("../forest/forest.gd")
+const Stains := preload("../materials/stains.gd")
 const STEP := 3.4
 const REACH := 58.0
 const CELL := 16.0
@@ -70,6 +71,7 @@ func setup(forest: Forest) -> void:
 	var shader := preload("tree.gdshader")
 	for breed: String in BREEDS:
 		var material := Flora.dyed(shader, ["noise", "foliage"], BREEDS[breed])
+		Stains.soak(material)
 		var shapes := Flora.strain(breed, 2)
 		for cell: Vector2i in stands[breed]:
 			var near := Clearing.rim((Vector2(cell) + Vector2.ONE * 0.5) * CELL) < 14.0

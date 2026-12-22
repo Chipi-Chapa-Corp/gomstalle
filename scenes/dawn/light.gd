@@ -1,5 +1,10 @@
 extends WorldEnvironment
 
+const Painter := preload("look/painter.gd")
+
+const NIGHT_TONE := Color(0.1, 0.34, 0.74)
+const DAWN_TONE := Color(0.5, 0.33, 0.62)
+
 var sky_material := ShaderMaterial.new()
 var sun := DirectionalLight3D.new()
 var edge := DirectionalLight3D.new()
@@ -9,6 +14,7 @@ var vapor := FogVolume.new()
 var key := SpotLight3D.new()
 var accent := SpotLight3D.new()
 var back := SpotLight3D.new()
+var painter: Painter
 var _daylight := -1.0
 var _keen := false
 
@@ -20,8 +26,12 @@ func _ready() -> void:
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	environment.sky.sky_material = sky_material
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	if RenderingServer.get_rendering_device():
+		painter = Painter.new()
+		compositor = Compositor.new()
+		compositor.compositor_effects = [painter]
 	environment.tonemap_white = 6.0
 	environment.glow_enabled = true
 	environment.glow_normalized = true
@@ -167,20 +177,23 @@ func night(daylight: float, keen: bool) -> void:
 	environment.volumetric_fog_density = 0.0
 	canopy.show()
 	vapor.show()
-	environment.ssao_enabled = false
-	sun.light_angular_distance = 0.0
+	environment.ssao_enabled = true
+	environment.ssao_radius = 0.9
+	environment.ssao_intensity = 1.6
+	sun.light_angular_distance = 1.6
 	sky_material.set_shader_parameter(&"daylight", daylight)
 	environment.adjustment_enabled = true
-	environment.tonemap_exposure = lerpf(1.5 if keen else 1.2, 0.95, daylight)
+	environment.adjustment_contrast = 1.2
+	environment.adjustment_saturation = 1.12
+	environment.tonemap_exposure = lerpf(1.45 if keen else 1.2, 0.86, daylight)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_sky_contribution = 1.0
-	environment.ambient_light_energy = 0.7
+	environment.ambient_light_energy = lerpf(1.35, 1.6, daylight)
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.0
-	environment.fog_aerial_perspective = 0.3
-	environment.fog_light_energy = 1.0
-	environment.fog_light_color = Color("3e5986").lerp(Color("dd9c78"), daylight)
-	environment.fog_density = lerpf(0.94, 0.8, daylight)
+	environment.fog_aerial_perspective = 0.85
+	environment.fog_light_energy = 0.62
+	environment.fog_light_color = Color("2f5f8e").lerp(Color("dd9c78"), daylight)
+	environment.fog_density = lerpf(0.88, 0.7, daylight)
 	environment.fog_height = 0.4
 	environment.fog_height_density = 0.0
 	environment.volumetric_fog_enabled = true
@@ -188,13 +201,16 @@ func night(daylight: float, keen: bool) -> void:
 	var axis := sun.basis.z
 	canopy.position = axis * (10.0 / axis.y)
 	haze.set_shader_parameter(&"slope", Vector2(axis.x, axis.z) / axis.y)
-	var dawn := Color("a3c8ff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
+	var dawn := Color("cdd6ff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
 	sun.light_color = dawn.lerp(Color("ffbe83"), smoothstep(0.55, 1.0, daylight))
-	sun.light_energy = lerpf(0.9, 11.0, daylight)
+	sun.light_energy = lerpf(1.5, 7.0, daylight)
 	sun.light_volumetric_fog_energy = lerpf(1.7, 2.0, daylight)
 	edge.rotation_degrees = Vector3(-24, 47, 0).lerp(Vector3(-17, 26, 0), daylight)
 	edge.light_color = Color("6fa0e0").lerp(Color("fbd0ac"), daylight)
-	edge.light_energy = lerpf(0.4, 0.4, daylight)
+	edge.light_energy = 0.4
+	if painter:
+		painter.cold = NIGHT_TONE.lerp(DAWN_TONE, daylight)
+		painter.unify = lerpf(0.16, 0.05, daylight)
 
 func _aim(lamp: SpotLight3D, origin: Vector3, focus: Vector3, tint: Color, energy: float, reach: float, angle: float) -> void:
 	lamp.show()

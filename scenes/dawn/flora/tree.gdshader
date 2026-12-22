@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_lambert_wrap, specular_disabled, alpha_to_coverage;
 
 #include "res://scenes/dawn/flora/flora.gdshaderinc"
+#include "res://scenes/dawn/materials/bark.gdshaderinc"
 
 uniform sampler2D foliage : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform vec3 young = vec3(1.0);
@@ -38,7 +39,7 @@ void fragment() {
 	vec3 view = normalize(CAMERA_POSITION_WORLD - world);
 	if (UV.x < -0.5) {
 		normal = facing(normal, view);
-		ALBEDO = barked(tint, vec2(UV.x * -0.37, rise * 0.242), world, 0.12 - 0.05 * rise, normalize(cross(normal, vec3(0.0, 1.0, 0.03))), normal);
+		ALBEDO = barked(tint, vec2(UV.x * -0.37, rise * 0.242), world, 0.12 - 0.05 * rise, normal);
 		AO = mix(0.44, 0.8, clamp(rise * 0.6, 0.0, 1.0));
 		ALPHA = 1.0;
 	} else {

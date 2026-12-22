@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, skip_vertex_transform;
 
 #include "res://scenes/dawn/flora/flora.gdshaderinc"
+#include "res://scenes/dawn/materials/bark.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 world;
@@ -36,7 +37,7 @@ void fragment() {
 		float near = smoothstep(40.0, 8.0, length(VERTEX));
 		float cover = 0.0;
 		if (COLOR.a < 0.25) {
-			ALBEDO = barked(vec3(0.2, 0.125, 0.085) * clamp(luma * 7.0, 0.7, 2.3), UV * vec2(1.6, 0.6), world, 0.12 - 0.05 * local.y, -girdle(world, skin, UV.x), skin);
+			ALBEDO = barked(vec3(0.2, 0.125, 0.085) * clamp(luma * 7.0, 0.7, 2.3), UV * vec2(1.6, 0.6), world, 0.12 - 0.05 * local.y, skin);
 		} else if (COLOR.a < 0.45) {
 			float bed = UV.y + 0.16 * (texture(grain, UV * vec2(0.061, 0.17)).r - 0.5);
 			float lip = fract(bed);

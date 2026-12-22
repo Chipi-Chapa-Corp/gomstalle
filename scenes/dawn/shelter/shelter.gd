@@ -49,6 +49,7 @@ static func _static_init() -> void:
 	material.shader = PAINT
 	Stains.soak(material)
 	Flora.soak(material, ["noise"])
+	Stains.soak(leaves)
 	var script: Script = Sculpt
 	if script.has_source_code():
 		sculpt_hash = script.source_code.sha256_text()

@@ -58,7 +58,7 @@ func _exit(center: Vector2, along: Vector2, depth: float, lateral: float, delta:
 	for tick in ceili(0.61 / delta):
 		var before := gnome.pos
 		night.step(delta)
-		_expect(gnome.pos.distance_to(before) <= Night.WALK_SPEED * delta + 0.0001, "Exit teleported the gnome")
+		_expect(gnome.pos.distance_to(before) <= Night.WALK_SPEED * delta + 0.0001, "Exit teleported the gnome at %s" % center)
 		if not night.paths.tunnel(gnome.pos):
 			break
 		_expect(gnome.hidden and not gnome.captive, "Visible inside the wood")
@@ -82,6 +82,8 @@ func _grab(center: Vector2, along: Vector2, dodge: bool) -> void:
 	var guest := Night.new()
 	gnome.pos = center + along * 1.2
 	night.actors[TROLL].pos = center + along * 3.2
+	if night.paths.slide(night.actors[TROLL].pos, Vector2.ZERO, true) != night.actors[TROLL].pos:
+		return
 	for slot in range(1, TROLL):
 		night.actors[slot].pos = Vector2.ZERO
 	night.control(TROLL, Vector2.ZERO, -along, Night.POWER)

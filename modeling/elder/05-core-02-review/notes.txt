@@ -1,3 +1,0 @@
-Right shows an isolated brown spur cutting through the vamp. The strap follows a hand-estimated arch and disappears into the leather on both sides. Low and bottom reveal smooth slab undersides. The original hole has shrunk but the innermost 36-vertex ring is still open, and the lateral wrinkle runs through it. Build a closed sole with a shaped instep and two weight patches. Drive the band from the actual upper using its horizontal sections. Preserve -.261 contact and the lifted toe.
-
-Unchanged model from the preceding capture. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

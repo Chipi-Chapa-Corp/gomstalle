@@ -1,50 +1,22 @@
 # Gömställe
 
-A hide-and-seek game of small gnomes and one very large troll.
+An asymmetric hide-and-seek game of nimble gnomes and royal knights in a painterly moonlit castle bazaar.
 
-## Moonmarket
+Built with Godot 4.5.1 and GodotSteam (`SteamMultiplayerPeer` + local dev LAN mode).
 
-The game opens in a night market. Five gnomes feed the Sunlamp, one troll hunts them.
+## Gameplay
 
-- Gnomes collect glowing seeds, carry up to three and pour them into the lamp in the plaza. Ten seeds light it.
-- **Freeze** in the open to pass for one of the clay garden gnomes. Nerves run out while the troll is close. A troll that grabs a real statue is stunned.
-- When the lamp is lit, roll a sun door open and get home. Three gnomes home before dawn win.
-- A caught gnome rides in the sack until the troll reaches his cage. Friends can untie the sack or open the cage, and captives can pick the lock themselves while the troll is away.
+- **Two phases**: Gnomes awaken **3 of 4 Sunstones** across the multi-level castle bazaar (cellar, market plaza, banquet hall, apothecary, forge, and battlements) while dodging **1–2 Knights**. Awakening 3 Sunstones lights the plaza festoon garlands and rolls open the carved **Sun Door** at the Forest Burrow for a 45-second endgame escape to golden dawn.
+- **Statue Freeze (`C`)**: Gnomes can freeze into glazed clay garden gnome statues among the bazaar's real ceramic decoys. Nerves drain while a Knight is close (triggering a loud sneeze if held too long); a Knight who swings at a real clay statue shatters it and is stunned.
+- **Capture, Rescue & Self-Lockpick**: Caught gnomes ride in the Knight's sack to the Cellar Pen. Captives can wriggle free (`F`), be untied from behind (`E`), be rescued at the Pen (`E`), or pick the Pen lock from inside (`E`) while Knights are away. On a 3rd capture, a gnome becomes a glowing Spirit Wisp that scouts for teammates.
+- **20 Perks & 4 Knight Archetypes**: Royal Knight, Old Moss, Crag Howler, and Bog Leaper, plus 10 Gnome perks and 10 Knight perks selectable in the lobby.
+- **5 Side NPCs**: Mouse King (cellar tunnels + faster Pen unlock), Owl Sentinel (spots sprinting gnomes), Forest Witch (mushroom mist + brew/catalyst/smoke), Goblin Peddler (gadgets & intel), and Wizard King Ghost (mid-match global aura buff).
 
-Keyboard and gamepad prompts follow the device in use. **Controls** in the menu lists every key, **Settings** has graphics quality, larger text, a calm camera, mouse speed and sound.
+## Running & Testing
 
-Start **Solo with bots**, or **Host LAN** and have friends join by address. Run a test with `third_party/godotsteam/godotsteam --headless --path . --script res://scenes/dawn/night_test.gd`. To film a bot match, run `res://scripts/capture/round.gd` with a display and `--write-movie match.avi`.
+- Start the game via `third_party/godotsteam/godotsteam --path .` (or `--dev --host` for local dev lobby).
+- Run the GUT test suite:
 
-## Bazaar
-
-Open **Bazaar** from the main menu (or pass `--bazaar`). Gnomes charge three of four Sunstones in the moonlit bazaar and get 45 seconds to reach the forest burrow, while one or two Knights hunt them and deliver captives to the cellar pen.
-
-- **WASD** move, **Shift** sprint, **Ctrl** crouch, **Space** jump / timed skill checks, **E** interact / charge Sunstones / deposit Sun Relics, **F** dash or Knight power, **Q** snare vine, **V** toggle Knight camera.
-- Supports **Solo Practice** with bots and **Host / Join** multiplayer (Steam or local `--dev`).
-
-## Run from source on Linux
-
-This project uses Godot 4.5.1 with GodotSteam. From the repository root, run
-
-```sh
-git submodule update --init --recursive
-./scripts/setup_godot_steam.sh
-third_party/godotsteam/godotsteam --headless --import
-third_party/godotsteam/godotsteam --dev
+```bash
+USE_STEAMGODOT=0 GODOT_BIN="$PWD/third_party/godotsteam/godotsteam" GODOT_HEADLESS=1 ./scripts/run_tests.sh
 ```
-
-Append `--solo` to skip the menu. For local multiplayer, run one instance with `--dev --host` and a second with `--dev +connect_lobby 1`.
-
-Run `./scripts/run_tests.sh` for the Godot suite, `python3 scripts/run_e2e_tests.py` for a host and client, or `python3 scripts/backtest_bots.py --seeds 1 2 3 4` for complete bot matches at each party size.
-
-## Rebuild The Plan
-
-With the editor above, a GPU display, FFmpeg and uv, run
-
-```sh
-uv run --python 3.12 --with-requirements scripts/trailer/nocturne/requirements.txt scripts/trailer/nocturne/film.py
-```
-
-The default cut is wordless. The first score render downloads the pinned instrument recordings. Use `--render clutch` to reshoot the escape and remix an existing cut.
-
-Use `--dialogue` for English dialogue in the opening, ending with Bear’s shout. After a wordless render, `--dialogue --render table heist` reshoots the conversation and Bear’s chase while reusing the score, escape and title. The selected takes in `scripts/trailer/nocturne/takes` use original voices designed with [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign/tree/5ecdb67327fd37bb2e042aab12ff7391903235d3) and [Qwen3-TTS Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base/tree/fd4b254389122332181a7c3db7f27e918eec64e3). Rebuilding the film needs no speech model or API key.

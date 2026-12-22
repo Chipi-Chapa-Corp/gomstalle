@@ -1,5 +1,0 @@
-A–B Front crop shows two set forehead grooves, dark sloping brow edges, yellow slit shading into an amber rim and pierced east hoop. One continuous corneal surface per eye, lids formed by cheek and brow. Scaled highlights and pupil remain centered behind lids. Drop the floating third crease, vary outer tufts and thread stud through lobe. 282 unique patches with connected groups. Top and underside retain their construction. Isolated flex is still blocked by body shadow. Use direct light in next check.
-detail.png from front 1160x740+760+730
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-
-GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

@@ -1,3 +1,0 @@
-Pupil half-width reduced from .039 to .023 with an elongated cap silhouette. Amber concentrates around that narrower opening, fading to deep orange and brown at the edges. Existing eye emission and wet highlight retained. Front, three-quarter and low show a focused stare. All eight local attachment cases and pupil center checks pass. No change to jaw, tusks, camera or animation.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

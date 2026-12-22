@@ -1,3 +1,0 @@
-Left shows two dark thigh breakthrough patches between belt and hem. Front shows the same on the right of the image. Bottom looks up into an unlined coat and open breeches. The rear ring and old lamp stud remain despite the hidden loads. The shoulder, wrist and boot profiles remain readable. Widen the lower fabric over the splayed hips, make the turned underlayer meet the trousers and remove both fixed fittings for this pass. Compare left, front, bottom and back. The twelve full images match 04-core.
-
-Unchanged model from the preceding capture. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

@@ -1,9 +1,0 @@
-Work list — R, R1–R6, P, S, K open.
-
-Lead visual read (07-wood):
-- a3.webp, a5.webp, a6.webp, a7.webp: Radial citrus-slice spokes are completely eliminated; all four broken caps now show crisp bark edges and fibrous sapwood/heartwood.
-- front.webp, right.webp, back.webp, a3–a7: Regression — crevice_col in bark.gdshaderinc was brighter than linear-space COLOR.rgb, rendering cracks as pale blue-lavender streaks instead of dark cool bark crevices.
-- a3.webp, a4.webp, crotch.png: Regression — trim=6 started P's rings inside the trunk wall, causing a pinched crease at the upper perch collar.
-
-Decision:
-- R, R1–R6, P, S, K: open. Fix linear-space dark bark cracks and restore non-intersecting P collar with smooth downward arch in 08-wood.

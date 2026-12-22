@@ -1,8 +1,0 @@
-Fresh review. Front-right: dark coat, strap edging, pin, keeper, heavy arm, tied cuff, metal heads, waist return. Shell: peripheral hem, leaning branch, crook cage, stitched backing and shoulder outgrowths. Top and roots: centered scalp seam, shoulder fans and folded mane. Throat and clay: eyes, brow, ears, cheek locks, tusks, jaw and tongue. Lower studies: thigh, gathered boot, heel, sole, tied tongue, palm, bar and fingers. Hitch: mouth, bridle, catch, threads and patch.
-01,12 Front-right defect is real. +Z section rays from in front of the outside welt reach the coat .074 before the piping at the belt lip. At that height the coat bulges into space intended for the strap. Form a compressed seat in the coat, not another displaced band. Pin and buckle unaffected.
-02–03,07–09 Good seat coverage and articulated limbs at grab. Palm study fits the bar. 04–06 Throat still lined and angle of tusks clear at roar. 10–11 Roots remain in visible strata without fur, all tips break unevenly. 13–14 Cuffs backed, supports and light continuous in shell. 15–16 Stitches return to bag, metal pin inside loop. Confirm loaded pose in context at final check. No new elements needed.
-Correction to prior delta list: low changed, the zero-difference underside was bottom. This review matches its predecessor in all twelve rendered views.
-detail.png from front-right 810x580+1055+1370
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-
-GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

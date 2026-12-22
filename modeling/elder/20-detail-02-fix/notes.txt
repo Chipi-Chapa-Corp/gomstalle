@@ -1,3 +1,0 @@
-Front and low now show the harness tucked behind the belt with the edge continuous over it. Three pairs of loops per boot open space for a thinner interlocking tie. New welt stitches follow each footprint. Right and rear expose a problem in the new wrap. The back reinforcement flares away from the boot and the outer faces disappear. Rebuild the section against the heel and verify orientation. Motion, abilities, clearance, carry and first-person grip checks passed.
-
-GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

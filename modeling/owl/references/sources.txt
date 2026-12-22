@@ -1,1 +1,0 @@
-sentinel.png — scenes/dawn/owl/sentinel.png at fcae75d804804bd435aa66f0c88a48060e1ede45. Original art direction, scale, colors and off-axis expression. The model and runtime shaders at that revision govern dimensions and motion. See ../00-baseline for aligned views.

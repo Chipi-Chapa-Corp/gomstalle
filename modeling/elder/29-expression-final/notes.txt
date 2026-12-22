@@ -1,3 +1,0 @@
-Final inspection against c262b5b and the 21-final images. Slightly more menacing expression through lowered inner brows, paired creases, narrowed eyes and warmer iris margins. No additional accessories, animation edits or changes to the light source. All twelve views match the reviewed assembly. Preview next to the GLB uses front-right at the existing framing. The in-game poses and unchanged forest rendering issue are recorded in 28-detail-02-light. All five gameplay tests, expression_check.py, lint and the independent rebuild passed. Eye occlusion sampled at four poses, not every frame.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

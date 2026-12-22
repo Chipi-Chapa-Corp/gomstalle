@@ -1,1 +1,0 @@
-Toad skin for the bog race: raised warts, dark speckles, wet sheen. Same mesh, shader only. Left before, right after.

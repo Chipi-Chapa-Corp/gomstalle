@@ -15,14 +15,31 @@ const Q_VILLAGE := "res://assets/quaternius/village/"
 const Q_PROPS := "res://assets/quaternius/props/"
 const Q_NATURE := "res://assets/quaternius/nature/"
 const Q_CUSTOM := "res://assets/quaternius/custom/"
+const Painter := preload("res://scenes/map/look/painter.gd")
+const Workshop := preload("res://scenes/map/sun_door/workshop.gd")
+const Gatehouse := preload("res://scenes/map/sun_door/gatehouse.gd")
+const BULB_SHADER := preload("res://scenes/map/sun_door/bulb.gdshader")
+const PENNANTS := [Color("c2483a"), Color("e6cda0"), Color("dc9a35"), Color("e6cda0")]
 
 static var _materials: Dictionary = {}
 static var _metal_variants: Dictionary[Array, StandardMaterial3D] = {}
+var clay_statues: ClayStatues
 var _surface_maps: Dictionary[String, Texture2D] = {}
 var _sunstone_entries: Array[Dictionary] = []
 var _burrow_visual: Dictionary = {}
 var _flicker_lights: Array[Dictionary] = []
 var _elapsed_time := 0.0
+var _painter: Painter
+var _world_env: WorldEnvironment
+var _moon_light: DirectionalLight3D
+var _gatehouse: Node3D
+var _garland_bulbs: ShaderMaterial
+var _garland_lights: Array[OmniLight3D] = []
+var _garland_fill := 0.0
+var _burrow_open_target := 0.0
+var _burrow_open_progress := 0.0
+var _dawn_target := 0.0
+var _dawn_progress := 0.0
 
 func _ready() -> void:
 	_init_materials()
@@ -44,7 +61,13 @@ func _ready() -> void:
 	_build_sunstones()
 	_build_landmarks_lighting()
 	_build_stylized_architecture_and_dressing()
+	_build_festoon_garlands()
+	clay_statues = ClayStatues.new()
+	clay_statues.name = "ClayStatues"
+	add_child(clay_statues)
 	set_burrow_open(false)
+	update_garland_fill(0.0)
+	set_dawn_progress(0.0, true)
 
 func _process(delta: float) -> void:
 	_elapsed_time += delta
@@ -67,6 +90,12 @@ func _process(delta: float) -> void:
 		if beam_node.visible:
 			var pulse := 1.0 + sin(_elapsed_time * 3.4) * 0.08
 			beam_node.scale = Vector3(pulse, 1.0, pulse)
+	if is_instance_valid(_gatehouse) and not is_equal_approx(_burrow_open_progress, _burrow_open_target):
+		_burrow_open_progress = move_toward(_burrow_open_progress, _burrow_open_target, delta * 0.65)
+		_gatehouse.open(1.0 if _burrow_open_target > 0.5 else 0.0, _burrow_open_progress)
+	if not is_equal_approx(_dawn_progress, _dawn_target):
+		_dawn_progress = move_toward(_dawn_progress, _dawn_target, delta * 0.45)
+		_apply_dawn_visuals(_dawn_progress)
 
 func update_sunstone_visual(index: int, progress: float, sparked: bool) -> void:
 	if index < 0 or index >= _sunstone_entries.size():
@@ -125,10 +154,46 @@ func set_burrow_open(open_flag: bool) -> void:
 	beam_outer.visible = open_flag
 	ground_ring.visible = open_flag
 	rune_mat.emission_energy_multiplier = 4.8 if open_flag else 1.1
-	portal_mat.albedo_color = Color(0.18, 1.0, 0.55, 0.88) if open_flag else Color(0.08, 0.32, 0.18, 0.72)
+	portal_mat.albedo_color = Color(0.18, 1.0, 0.55, 0.28) if open_flag else Color(0.08, 0.32, 0.18, 0.35)
 	portal_mat.emission_energy_multiplier = 4.5 if open_flag else 0.7
 	burrow_light.light_energy = 6.5 if open_flag else 2.2
 	burrow_light.omni_range = 24.0 if open_flag else 13.0
+	_burrow_open_target = 1.0 if open_flag else 0.0
+	if not open_flag:
+		_burrow_open_progress = 0.0
+	if is_instance_valid(_gatehouse):
+		_gatehouse.open(1.0 if open_flag else 0.0, _burrow_open_progress)
+
+func update_garland_fill(ratio: float) -> void:
+	_garland_fill = clampf(ratio, 0.0, 1.0)
+	if _garland_bulbs != null:
+		_garland_bulbs.set_shader_parameter(&"fill", _garland_fill)
+	for index in _garland_lights.size():
+		var light_node := _garland_lights[index]
+		var fraction := float(index) / float(maxi(1, _garland_lights.size()))
+		var glow := smoothstep(fraction - 0.12, fraction + 0.25, _garland_fill)
+		light_node.light_energy = lerpf(1.2, 3.8, glow)
+
+func set_dawn_progress(amount: float, instant: bool = false) -> void:
+	_dawn_target = clampf(amount, 0.0, 1.0)
+	if instant:
+		_dawn_progress = _dawn_target
+		_apply_dawn_visuals(_dawn_progress)
+
+func _apply_dawn_visuals(amount: float) -> void:
+	if _painter != null:
+		_painter.set_dawn(amount)
+	if _world_env != null and _world_env.environment != null:
+		var env := _world_env.environment
+		env.ambient_light_color = Color("90acd0").lerp(Color("ffcf9b"), amount)
+		env.ambient_light_energy = lerpf(0.62, 0.92, amount)
+		env.fog_light_color = Color("547895").lerp(Color("f4b072"), amount)
+		env.fog_light_energy = lerpf(0.90, 1.18, amount)
+		env.fog_sky_affect = lerpf(0.0, 0.62, amount)
+		env.tonemap_exposure = lerpf(1.05, 1.14, amount)
+	if _moon_light != null:
+		_moon_light.light_color = Color("99ccff").lerp(Color("ffcf86"), amount)
+		_moon_light.light_energy = lerpf(1.52, 2.25, amount)
 
 func _init_materials() -> void:
 	if not _materials.is_empty():
@@ -299,7 +364,12 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.05
 	world_env.environment = env
+	var compositor := Compositor.new()
+	_painter = Painter.new()
+	compositor.compositor_effects = [_painter]
+	world_env.compositor = compositor
 	add_child(world_env)
+	_world_env = world_env
 
 	var moon_light := DirectionalLight3D.new()
 	moon_light.name = "Moonlight"
@@ -311,6 +381,7 @@ func _build_environment() -> void:
 	moon_light.directional_shadow_blend_splits = true
 	moon_light.directional_shadow_max_distance = 70.0
 	add_child(moon_light)
+	_moon_light = moon_light
 
 	var moon_sphere := MeshInstance3D.new()
 	moon_sphere.name = "FullMoon"
@@ -865,23 +936,28 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	_add_static_box(root_group, "BurrowRootPillarL", Vector3(-1.55, 1.65, 0.0), Vector3(0.65, 3.3, 1.0), _materials["root_bark"], false)
 	_add_static_box(root_group, "BurrowRootPillarR", Vector3(1.55, 1.65, 0.0), Vector3(0.65, 3.3, 1.0), _materials["root_bark"], false)
 	_add_static_box(root_group, "BurrowRootCrown", Vector3(0.0, 3.45, 0.0), Vector3(3.8, 0.75, 1.0), _materials["root_bark"], false)
-	_spawn_prop_scene(root_group, Q_VILLAGE + "DoorFrame_Round_Brick.gltf", "BurrowStoneArch", Vector3(0.0, 0.0, 0.0), Vector3.ZERO, 1.55, 0.0)
-	var twist_l := _spawn_prop_scene(root_group, Q_NATURE + "TwistedTree_1.gltf", "BurrowRootTreeL", Vector3(-2.45, 0.0, -0.35), Vector3(0.0, 42.0, -8.0), 0.32, 0.0)
+	_gatehouse = Gatehouse.new()
+	_gatehouse.name = "SunDoorGatehouse"
+	_gatehouse.position = Vector3(0.0, 0.0, -0.18)
+	_gatehouse.scale = Vector3.ONE * 1.06
+	root_group.add_child(_gatehouse)
+	_gatehouse.setup(0)
+	var twist_l := _spawn_prop_scene(root_group, Q_NATURE + "TwistedTree_1.gltf", "BurrowRootTreeL", Vector3(-2.65, 0.0, -0.35), Vector3(0.0, 42.0, -8.0), 0.32, 0.0)
 	_tint_nature_foliage(twist_l, Color(0.10, 0.34, 0.24))
-	var twist_r := _spawn_prop_scene(root_group, Q_NATURE + "TwistedTree_2.gltf", "BurrowRootTreeR", Vector3(2.45, 0.0, -0.35), Vector3(0.0, -140.0, 8.0), 0.30, 0.0)
+	var twist_r := _spawn_prop_scene(root_group, Q_NATURE + "TwistedTree_2.gltf", "BurrowRootTreeR", Vector3(2.65, 0.0, -0.35), Vector3(0.0, -140.0, 8.0), 0.30, 0.0)
 	_tint_nature_foliage(twist_r, Color(0.10, 0.34, 0.24))
-	_spawn_prop_scene(root_group, Q_NATURE + "Rock_Medium_1.gltf", "BurrowRockL", Vector3(-2.15, 0.0, 0.45), Vector3(0.0, 35.0, 0.0), 0.68, -0.15)
-	_spawn_prop_scene(root_group, Q_NATURE + "Rock_Medium_2.gltf", "BurrowRockR", Vector3(2.15, 0.0, 0.45), Vector3(0.0, 145.0, 0.0), 0.64, -0.15)
-	_spawn_prop_scene(root_group, Q_NATURE + "Fern_1.gltf", "BurrowFernL", Vector3(-1.8, 0.0, 1.15), Vector3(0.0, 20.0, 0.0), 1.35, 0.0)
-	_spawn_prop_scene(root_group, Q_NATURE + "Fern_1.gltf", "BurrowFernR", Vector3(1.8, 0.0, 1.15), Vector3(0.0, -35.0, 0.0), 1.25, 0.0)
-	_spawn_prop_scene(root_group, Q_NATURE + "Mushroom_Common.gltf", "BurrowShroomL", Vector3(-1.35, 0.0, 1.35), Vector3(0.0, 15.0, 0.0), 0.95, 0.0)
+	_spawn_prop_scene(root_group, Q_NATURE + "Rock_Medium_1.gltf", "BurrowRockL", Vector3(-2.35, 0.0, 0.55), Vector3(0.0, 35.0, 0.0), 0.68, -0.15)
+	_spawn_prop_scene(root_group, Q_NATURE + "Rock_Medium_2.gltf", "BurrowRockR", Vector3(4.15, 0.0, -0.15), Vector3(0.0, 145.0, 0.0), 0.64, -0.15)
+	_spawn_prop_scene(root_group, Q_NATURE + "Fern_1.gltf", "BurrowFernL", Vector3(-1.95, 0.0, 1.25), Vector3(0.0, 20.0, 0.0), 1.35, 0.0)
+	_spawn_prop_scene(root_group, Q_NATURE + "Fern_1.gltf", "BurrowFernR", Vector3(3.45, 0.0, 1.35), Vector3(0.0, -35.0, 0.0), 1.25, 0.0)
+	_spawn_prop_scene(root_group, Q_NATURE + "Mushroom_Common.gltf", "BurrowShroomL", Vector3(-1.45, 0.0, 1.45), Vector3(0.0, 15.0, 0.0), 0.95, 0.0)
 
 	var rune_mat := _make_emissive_mat(Color(0.18, 0.96, 0.48), Color(0.14, 0.98, 0.46), 1.4)
-	var rune_l := _add_visual_box(root_group, "BurrowRuneL", Vector3(-1.02, 1.48, 0.0), Vector3(0.08, 2.05, 0.18), rune_mat)
+	var rune_l := _add_visual_box(root_group, "BurrowRuneL", Vector3(-1.12, 1.48, 0.14), Vector3(0.08, 2.05, 0.16), rune_mat)
 	rune_l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var rune_r := _add_visual_box(root_group, "BurrowRuneR", Vector3(1.02, 1.48, 0.0), Vector3(0.08, 2.05, 0.18), rune_mat)
+	var rune_r := _add_visual_box(root_group, "BurrowRuneR", Vector3(1.12, 1.48, 0.14), Vector3(0.08, 2.05, 0.16), rune_mat)
 	rune_r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var rune_top := _add_visual_box(root_group, "BurrowRuneTop", Vector3(0.0, 2.55, 0.0), Vector3(2.08, 0.12, 0.18), rune_mat)
+	var rune_top := _add_visual_box(root_group, "BurrowRuneTop", Vector3(0.0, 2.55, 0.14), Vector3(2.28, 0.12, 0.16), rune_mat)
 	rune_top.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var portal_mat := StandardMaterial3D.new()
@@ -891,7 +967,7 @@ func _build_burrow_arch(parent: Node3D, burrow_pos: Vector3) -> void:
 	portal_mat.emission_enabled = true
 	portal_mat.emission = Color(0.15, 0.98, 0.5)
 	portal_mat.emission_energy_multiplier = 0.7
-	var portal_disc := _add_visual_cylinder(root_group, "BurrowPortalDisc", Vector3(0.0, 1.15, 0.0), 0.98, 0.98, 0.08, portal_mat)
+	var portal_disc := _add_visual_cylinder(root_group, "BurrowPortalDisc", Vector3(0.0, 1.32, -0.02), 1.04, 1.04, 0.06, portal_mat)
 	portal_disc.rotation_order = EULER_ORDER_XYZ
 	portal_disc.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	portal_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1355,6 +1431,82 @@ func _build_stylized_architecture_and_dressing() -> void:
 	for rock_idx in cliff_boulders.size():
 		var rfile := "Rock_Medium_%d.gltf" % ((rock_idx % 3) + 1)
 		_spawn_prop_scene(group, Q_NATURE + rfile, "OuterCliffRock_%d" % rock_idx, cliff_boulders[rock_idx], Vector3(0.0, float(rock_idx) * 47.0, 0.0), 1.45 + float(rock_idx % 3) * 0.35, -0.25)
+
+func _build_festoon_garlands() -> void:
+	var group := _make_group("FestoonGarlands")
+	var rigging := Workshop.new()
+	var beads := PackedVector3Array()
+	var orders := PackedFloat32Array()
+	var tower := BazaarLayout.PEN_WELL_TOP
+	var spans: Array[Array] = [
+		[Vector3(tower.x - 3.3, 6.8, tower.z - 3.3), Vector3(-16.5, 4.35, -5.6), 14, 1.25],
+		[Vector3(tower.x - 3.3, 6.8, tower.z - 3.3), Vector3(-5.0, 4.45, -5.6), 10, 0.95],
+		[Vector3(tower.x + 3.3, 6.8, tower.z - 3.3), Vector3(5.0, 4.45, -5.6), 10, 0.95],
+		[Vector3(tower.x + 3.3, 6.8, tower.z - 3.3), Vector3(15.0, 4.45, -5.6), 13, 1.2],
+		[Vector3(tower.x - 3.3, 6.8, tower.z + 3.3), Vector3(-18.5, 4.4, 15.5), 14, 1.15],
+		[Vector3(tower.x - 3.3, 6.8, tower.z + 3.3), Vector3(-11.0, 4.4, 21.5), 11, 1.0],
+		[Vector3(tower.x + 3.3, 6.8, tower.z + 3.3), Vector3(11.0, 4.4, 21.5), 11, 1.0],
+		[Vector3(tower.x + 3.3, 6.8, tower.z + 3.3), Vector3(18.0, 5.4, 14.0), 12, 1.05],
+		[Vector3(-16.5, 4.35, -5.6), Vector3(-18.5, 4.4, 15.5), 15, 1.3],
+		[Vector3(-11.0, 4.4, 21.5), Vector3(11.0, 4.4, 21.5), 14, 1.1],
+	]
+	for span_idx in spans.size():
+		var span: Array = spans[span_idx]
+		var start_p: Vector3 = span[0]
+		var end_p: Vector3 = span[1]
+		var bulb_count: int = int(span[2])
+		var slack: float = float(span[3])
+		var base_order := float(span_idx) / float(spans.size())
+		var path := PackedVector3Array()
+		for step in 21:
+			var share := float(step) / 20.0
+			path.append(start_p.lerp(end_p, share) + Vector3.DOWN * slack * 4.0 * share * (1.0 - share))
+		rigging.cord(path, 0.015, Color("4a352b"), Workshop.LINEN, 5)
+		for bulb_idx in bulb_count:
+			var share := (float(bulb_idx) + 0.75) / (float(bulb_count) + 0.5)
+			var pos := start_p.lerp(end_p, share) + Vector3.DOWN * (slack * 4.0 * share * (1.0 - share) + 0.11)
+			beads.append(pos)
+			orders.append(base_order + float(bulb_idx) / float(bulb_count) / float(spans.size()))
+		if span_idx < 6:
+			var flag_count := maxi(6, roundi(start_p.distance_to(end_p) / 0.75))
+			var flag_path := PackedVector3Array()
+			for step in flag_count + 1:
+				var share := float(step) / float(flag_count)
+				flag_path.append(start_p.lerp(end_p, share) + Vector3.DOWN * ((slack + 0.25) * 4.0 * share * (1.0 - share) + 0.22))
+			rigging.cord(flag_path, 0.011, Color("c9a26a"), Workshop.LINEN, 4)
+			for flag_idx in flag_count:
+				var left := flag_path[flag_idx].lerp(flag_path[flag_idx + 1], 0.12)
+				var right := flag_path[flag_idx].lerp(flag_path[flag_idx + 1], 0.88)
+				var tip := (left + right) * 0.5 + Vector3.DOWN * 0.36
+				rigging.panel(left, right, tip, tip + Vector3(0.001, 0.0, 0.0), PENNANTS[flag_idx % PENNANTS.size()])
+		if span_idx % 2 == 0:
+			var mid := start_p.lerp(end_p, 0.5) + Vector3.DOWN * (slack + 0.5)
+			var pool := _add_omni_light(group, "GarlandLight_%d" % span_idx, mid, Color("ffb468"), 1.2, 8.5, false)
+			pool.omni_attenuation = 1.4
+			pool.light_specular = 0.35
+			_garland_lights.append(pool)
+	rigging.finish(group, "GarlandRigging")
+	var bead := SphereMesh.new()
+	bead.radius = 0.072
+	bead.height = 0.18
+	bead.radial_segments = 8
+	bead.rings = 5
+	_garland_bulbs = ShaderMaterial.new()
+	_garland_bulbs.shader = BULB_SHADER
+	var strand := MultiMesh.new()
+	strand.transform_format = MultiMesh.TRANSFORM_3D
+	strand.use_custom_data = true
+	strand.mesh = bead
+	strand.instance_count = beads.size()
+	for index in beads.size():
+		strand.set_instance_transform(index, Transform3D(Basis.IDENTITY, beads[index]))
+		strand.set_instance_custom_data(index, Color(orders[index], fmod(float(index) * 0.618, 1.0), 0.0, 0.0))
+	var chain := MultiMeshInstance3D.new()
+	chain.name = "GarlandBulbs"
+	chain.multimesh = strand
+	chain.material_override = _garland_bulbs
+	chain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	group.add_child(chain)
 
 func _grade_roof_tiles(root_node: Node3D) -> void:
 	if root_node == null:

@@ -1,7 +1,0 @@
-Review 3. Fresh count from clay. Folded cheeks under two projecting brow shelves. Button nose with turned wings, folded ears, ear hoop, lip and tusks, chin plait. Hump, neck, elbows, cupped fingers, rump, two bulging knees, boots with double soles. No clothing beyond fitted underlayers yet.
-A–C Brow, front and throat show forehead seated, eyelids framing amber slits and warm nose unchanged, ivory against recess, chin hair into plait. E Both wrists enter palms and all fingers at grip contact in palm. F Shell closes back and bottom covers hip. Fail in flex. The polygon opening above the shoe disappears with ONLY the trouser mesh removed in separate/calf. It is the uncapped wide bottom of the thigh visible on deep flexion. Replace open edge with gathered rounded end. H No leather below sole, but missing tongue exposes folded quarter, profile in bend. Fit foot tongue behind the knee. D, G, I, J for dress. Light unshadowed for flex, bend and calf.
-detail.png from front 1290x670+720+1700
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-Separate subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-
-GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

@@ -1,8 +1,0 @@
-Work list — FW/FM/FE and M1–M4 open (rebuilding in 12-dressing before independent review).
-
-Lead visual read (11-dressing):
-- d1.webp, d2.webp, d3.webp, d4.webp: Bracket fungi had inverted face winding (normals pointed inward, culling the visible top/bottom surfaces under default culling) and anchors sat too deep inside R, exposing only thin 1cm slivers.
-- d5.webp, d6.webp, opt1–opt3: Moss cushions hugged bark cleanly with zero floating fragments, but color was overly bright neon-lime, M1/M2 had straight vertical knife-cut borders beside the grip zone, and M4 read as flat bright patches on lower root flanks.
-
-Decision:
-- Fix bracket outward winding (reverse=True), project 72% shelf cleanly from bark with rear heel embedded, shift moss to deep moody woodland olive with ragged organic grip borders and nestled M4 tuft in 12-dressing.

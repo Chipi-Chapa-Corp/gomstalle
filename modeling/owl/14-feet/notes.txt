@@ -1,8 +1,0 @@
-Work list — R, R1–R6, P, S, K, FW/FM/FE, M1–M4 ACCEPTED. AW/AE, W1–W4, E1–E4 open (polishing in 15-feet before independent review).
-
-Lead visual read (14-feet):
-- f1_front..f6_rear_low, fi1_top..fi5_rear: All 8 zygodactyl toes (2 forward + 2 back per foot) sit cleanly on bare central wood between M1 and M2 with zero wood poking through knuckles and curved dark talons biting the bark cleanly.
-- Defects found: (1) Shanks AW/AE were invisible because inspect.gd hid parent node Breast; (2) Toe tip ends slightly bluntly before the narrower talon base, leaving a small stepped shelf at the horn socket; (3) Plantar heel center shows a slightly circular step against toe roots in fi2_under; (4) Dorsal scute knuckle relief could be slightly crisper.
-
-Decision:
-- Fix inspect.gd visibility for Shanks, taper ungual sheath seamlessly into talon base, accentuate dorsal toe scutes/knuckles, and smooth plantar heel cushion in 15-feet.

@@ -1,3 +1,0 @@
-Retain the shared shader and 64-direction vertex occlusion. Forehead and orbital folds use the Elder's rough .78 fissured skin. Darken recesses locally, leave ridge highlights responsive to moving light. Brow strands stay coarse and matte with worn pale tips. The wet eye surface uses .22 roughness and the existing emission. Concentrate amber around a smaller near-black pupil with burnt orange at the perimeter and a dark upper rim. No metallic response. Retain the rigid .52 roughness banded ivory. Check warmth against the lamp, night and dawn and verify that stone suppresses the gaze.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

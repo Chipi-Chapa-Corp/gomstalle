@@ -1,6 +1,0 @@
-Starting revision c262b5b8ada177b4d43ac941cc197bf175af9297, including generator scripts/art/dawn/troll/build.py, GLB, preview and rig. The 21-final set supplies the reference. Scope is a slightly more threatening expression.
-Forehead. Three horizontal folds above the bridge. Carve paired short converging furrows at x ±.08, y .36 with raised inner ridges, keeping the craggy green skin.
-Brow. Roots at ±.297,.26,.545 carry six-point arches, twelve coarse strands and four pale wisps each. Lower the inner third about .04 and keep the high outer ends.
-Eyes. Eight nested rings each at ±.307,.127,.616 comprise socket backing, dark rim, shaded sclera, iris edge, glowing iris, bright ring, pupil and cap. Narrow the opening and pupil, keep a glint inside the dark rim. Rolled lower lid above each cheek. Unequal rising tusks frame the eyes. Retain the hooked nose, jaw, beard, crown and the rest of the 21-final inventory unchanged.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

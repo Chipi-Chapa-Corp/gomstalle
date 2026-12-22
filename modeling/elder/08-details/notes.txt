@@ -1,3 +1,0 @@
-Fitted a continuous leather strap from the front belt over the left side of the image to a keeper and forged link at the sack pivot. Edge binding follows the sampled strap. Attached laced cuffs, woven plait and crimped ferrule, revised the lantern link and shaped the bag repair. Placed bark shoots on the crown and layered guard blades, ribs and folded fronds over a moss lining. Core visibility override removed. All twelve masks checked. Front shows the intended amber focal points, but the mantle is too regular from above and the cuff mouths need attention.
-
-Source and GLB in this step’s Git commit. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

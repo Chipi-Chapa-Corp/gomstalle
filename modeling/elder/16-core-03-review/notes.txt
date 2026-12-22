@@ -1,5 +1,0 @@
-Back. Palm web connects wrist to four roots, all four return under the crossbar, but too much brass shows over the shorter tips. Ring and middle nails end in a deep fork caused by bark protruding through the plates. Side. Thumb crosses at the bar, crowds the middle finger. At +.084 the 225 degree ray finds skin at .060, inside the .067 handle. Grip needs adjustment. Bail shoulders, side arms, lower link, hood, glass and foot remain aligned in left and right.
-Boots. Bottom sole and arch pass, right heel and instep meet the shaft. Front tongue and both quarters are distinct. Mesh review finds the cap edges run in the same direction as their neighbours. Reverse them. Welt, counters and lacing still to come.
-Front, low. Belt and harness overlap at the right, clear of the center. Tail and fixed end still need separation during fastening. No new parts beyond the opening from pass two. Mesh intersection groups are connected within each joint, including the preserved head, brow, mantle, plait, bag and cuffs.
-
-GodotSteam 4.5.1 Forward+ software Vulkan, elder_pose.gd, seed 31, locked frame.cfg, 3840 square before cropping. Sources and GLB at this commit.

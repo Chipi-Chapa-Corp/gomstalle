@@ -1,7 +1,0 @@
-E Ease the last three palm rows into the measured width and depth of the finger roots in Hook. The same hand crop now shows a continuous curve without a point. Contact test still passes. Front-left profile shows a smooth descent behind the ear where the top of the neck was visible. Left confirms nose and ear unchanged. Ankle, calf, bend and flex intact. All 284 patches distinct.
-detail.png from front-left 520x440+933+1448
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-neck.png from left 980x1010+1590+553
-profile.png from front-left 1340x1130+520+760
-
-GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

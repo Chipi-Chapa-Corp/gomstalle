@@ -1,6 +1,0 @@
-Fresh inspection of corrected core. Curved humped back and thick waist, folded seat over gathered thighs, blunt shoes, rolled quarters, padded tongues. Powerful paired arms with opposing thumbs and separated nails. Small angular head and fleshy nose, cheek cuts, luminous yellow slits below olive shelves, thin ears, lower tusks, inner teeth, tongue, layered chin hair with tied ends.
-A Front, left and brow show the folds seated, nose dominant. B Lids clear both slits, shell meets head at root and stud pierces lobe. C Teeth meet lip at roar, beard remains with hinge in throat. E Profile shows ear without ledge, web and fingernails bend with the bar in curl and palm. F Bottom and shell show continuous seat, coverage at bent knee in flex. H Ankle, calf, bend and knees show clean soles and no open tube. All twelve results match correction 4. No new entries in these views. D, G, I, J and the remaining outer hide and guards move on to dress.
-detail.png from front-left 1340x1130+520+760
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-
-GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

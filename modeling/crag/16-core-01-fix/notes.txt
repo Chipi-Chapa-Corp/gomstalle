@@ -1,5 +1,0 @@
-H Swept the front leather back around the ankle and tapered the foot end. Grab .55 right sole is clear in knees, worst cuff y −.15912. Contact test returns zero failures at 61 samples each, both legs, five movements. Front and ankle show that the shin now needs a front tongue over the folded leather. The original metal guard can ride on that tongue. Top unchanged. Facial issues pending.
-detail.png from front 1240x640+721+1740
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-
-GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

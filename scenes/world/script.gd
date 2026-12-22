@@ -22,6 +22,12 @@ const PEN_AUTO_STASH_RADIUS := 1.85
 const PEN_UNLOCK_DURATION := 3.2
 const PEN_UNLOCK_RADIUS := 3.25
 const PEN_REMOTE_PING_DISTANCE := 14.0
+const PEN_SELF_LOCKPICK_DURATION := 24.0
+const PEN_LOCKPICK_GUARD_RADIUS := 6.0
+const FREEZE_NERVE_DURATION := 9.0
+const FREEZE_NERVE_RADIUS := 6.5
+const STATUE_SHATTER_STUN := 1.5
+const STATUE_HIT_RADIUS := 2.45
 
 const WRIGGLE_STEP := 0.15
 const WRIGGLE_BREAK_STUN := 1.6
@@ -56,6 +62,7 @@ var _relic_nodes: Array[Node3D] = []
 var _relic_available: Array[bool] = []
 var _sunstone_spark_timers: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var _pen_unlock_progress: float = 0.0
+var _pen_self_lockpick_progress: float = 0.0
 var _pen_remote_ping_cd: float = 0.0
 var _bag_rescue_progress: Dictionary = {}
 var _wriggle_progress: Dictionary = {}
@@ -444,13 +451,19 @@ func _on_match_phase_changed(phase: GameState.MatchPhase) -> void:
 			match_hud.set_prompt("")
 		if bazaar_map != null:
 			bazaar_map.set_burrow_open(true)
+			bazaar_map.update_garland_fill(1.0)
 	elif phase == GameState.MatchPhase.RITUAL:
 		if bazaar_map != null:
 			bazaar_map.set_burrow_open(false)
+			bazaar_map.set_dawn_progress(0.0, true)
 
 func _on_match_finished(gnomes_won: bool, summary: Dictionary) -> void:
 	GameState.set_local_paused(false)
 	_active_skill_checks.clear()
+	if bazaar_map != null:
+		bazaar_map.set_dawn_progress(1.0 if gnomes_won else 0.0)
+	if clue_effects != null:
+		clue_effects.sounds.play_match_end(gnomes_won)
 	if _is_online_authority():
 		_rpc_apply_final_snapshot.rpc(_build_match_snapshot())
 	if side_npcs_controller != null:
@@ -477,6 +490,7 @@ func _reset_match_runtime_state() -> void:
 	_last_attempted_check = 0
 	_sunstone_spark_timers = PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	_pen_unlock_progress = 0.0
+	_pen_self_lockpick_progress = 0.0
 	_pen_remote_ping_cd = 0.0
 	_bag_rescue_progress.clear()
 	_wriggle_progress.clear()
@@ -503,6 +517,10 @@ func _reset_match_runtime_state() -> void:
 		clue_effects.clear_all()
 	if bazaar_map != null:
 		bazaar_map.set_burrow_open(false)
+		bazaar_map.update_garland_fill(0.0)
+		bazaar_map.set_dawn_progress(0.0, true)
+		if bazaar_map.clay_statues != null:
+			bazaar_map.clay_statues.reset()
 		for stone_index in range(BazaarLayout.SUNSTONES.size()):
 			bazaar_map.update_sunstone_visual(stone_index, 0.0, false)
 	if match_hud != null:
@@ -524,6 +542,7 @@ func _step_authoritative_match(delta: float) -> void:
 	_tick_ephemeral_lists(delta)
 	_step_delayed_pings(delta)
 	_step_carried_gnomes(players)
+	_step_frozen_gnomes(delta, players)
 	_step_sunstones_and_skill_checks(delta, players)
 	_step_bag_and_pen_rescues(delta, players)
 	_step_proximity_mechanics(delta, players)
@@ -653,6 +672,7 @@ func _advance_sunstone(stone_index: int, amount: float) -> void:
 		_sunstone_spark_timers[stone_index] = 0.0
 		if bazaar_map != null:
 			bazaar_map.update_sunstone_visual(stone_index, 1.0, false)
+			bazaar_map.update_garland_fill(float(GameState.lit_sunstone_count()) / float(GameState.SUNSTONES_REQUIRED))
 		var stone: Dictionary = BazaarLayout.SUNSTONES[stone_index]
 		_emit_noise_ping(stone.pos, COLOR_GOLD, "КАМЕНЬ ЗАЖЖЁН!", 5.0)
 		_broadcast_toast("%s пробуждён! (%d/%d)" % [stone.name, GameState.lit_sunstone_count(), GameState.SUNSTONES_REQUIRED], COLOR_GOLD)
@@ -839,6 +859,7 @@ func _step_bag_and_pen_rescues(delta: float, players: Array) -> void:
 
 	if caged_gnomes.is_empty():
 		_pen_unlock_progress = 0.0
+		_pen_self_lockpick_progress = 0.0
 		return
 
 	var unlocking := false
@@ -863,11 +884,57 @@ func _step_bag_and_pen_rescues(delta: float, players: Array) -> void:
 
 			if _pen_unlock_progress >= 1.0:
 				_pen_unlock_progress = 0.0
+				_pen_self_lockpick_progress = 0.0
 				_free_all_caged_gnomes(caged_gnomes, primary_rescuer)
 			break
 
 	if not unlocking:
 		_pen_unlock_progress = maxf(0.0, _pen_unlock_progress - delta * 0.25)
+		var knight_guarding := _is_knight_guarding_pen(knights)
+		var self_picking := false
+		if not knight_guarding:
+			for prisoner in caged_gnomes:
+				if prisoner.is_lockpicking:
+					self_picking = true
+					_pen_self_lockpick_progress = minf(1.0, _pen_self_lockpick_progress + delta / PEN_SELF_LOCKPICK_DURATION)
+					if _pen_self_lockpick_progress >= 1.0:
+						_pen_self_lockpick_progress = 0.0
+						_pen_unlock_progress = 0.0
+						_free_all_caged_gnomes(caged_gnomes, null)
+						_emit_noise_ping(BazaarLayout.PEN_POS, COLOR_GNOME, "ОТМЫЧКА!", 4.0)
+						_broadcast_toast("Пленник взломал замок Загона изнутри!", COLOR_GNOME)
+					break
+		if not self_picking and not knight_guarding:
+			_pen_self_lockpick_progress = maxf(0.0, _pen_self_lockpick_progress - delta * 0.05)
+
+func _is_knight_guarding_pen(knights: Array) -> bool:
+	for knight in knights:
+		if knight.global_position.distance_to(BazaarLayout.PEN_POS) <= PEN_LOCKPICK_GUARD_RADIUS:
+			return true
+	return false
+
+func _step_frozen_gnomes(delta: float, players: Array) -> void:
+	var knights: Array = []
+	for actor in players:
+		if actor.is_hunter:
+			knights.append(actor)
+	for actor in players:
+		if actor.is_hunter or actor.actor_state != &"free" or not actor.is_frozen:
+			continue
+		var knight_near := false
+		for knight in knights:
+			if knight.global_position.distance_to(actor.global_position) <= FREEZE_NERVE_RADIUS:
+				knight_near = true
+				break
+		if knight_near:
+			actor.freeze_nerves = maxf(0.0, actor.freeze_nerves - delta / FREEZE_NERVE_DURATION)
+		else:
+			actor.freeze_nerves = minf(1.0, actor.freeze_nerves + delta / (FREEZE_NERVE_DURATION * 0.6))
+		if actor.freeze_nerves <= 0.0:
+			actor.set_frozen_statue(false)
+			actor.freeze_cooldown = actor.FREEZE_COOLDOWN
+			_emit_noise_ping(actor.global_position, COLOR_GOLD, "АПЧХИ!", 4.5, true)
+			_broadcast_toast("Замерший гном чихнул от нервов!", COLOR_GOLD)
 
 func _step_proximity_mechanics(delta: float, players: Array) -> void:
 	for actor in players:
@@ -1052,6 +1119,9 @@ func _execute_authoritative_action(actor_peer_id: int, action_name: StringName, 
 			_handle_gnome_gadget(actor, payload)
 		&"wriggle":
 			_handle_gnome_wriggle(actor, payload)
+		&"freeze":
+			if clue_effects != null:
+				clue_effects.sounds.play_glaze(actor.global_position)
 
 func _can_reach_gnome(knight: Node3D, gnome: Node3D, from_position: Vector3 = Vector3.INF) -> bool:
 	var feet := knight.global_position if from_position == Vector3.INF else from_position
@@ -1088,8 +1158,19 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 			best_prey.set_actor_state(&"carried")
 			knight.set_carrying_victim(int(best_prey.peer_id), 0.0)
 			_wriggle_progress[int(best_prey.peer_id)] = 0.0
+			if clue_effects != null:
+				clue_effects.sounds.play_catch(best_prey.global_position)
 			_broadcast_toast("Рыцарь схватил гнома в мешок! Несите в Загон!", COLOR_KNIGHT)
 			return
+		if bazaar_map != null and bazaar_map.clay_statues != null:
+			var flat_forward := Vector3(-sin(knight.body_yaw), 0.0, -cos(knight.body_yaw))
+			var statue_idx: int = bazaar_map.clay_statues.find_intact_near(origin, flat_forward, STATUE_HIT_RADIUS)
+			if statue_idx != -1:
+				var shattered_pos: Vector3 = bazaar_map.clay_statues.shatter(statue_idx)
+				knight.apply_stun(STATUE_SHATTER_STUN)
+				_emit_noise_ping(shattered_pos, COLOR_GOLD, "СТАТУЯ РАЗБИТА!", 3.2)
+				_broadcast_toast("Глиняная статуя разбилась! Рыцарь оглушён!", COLOR_GOLD)
+				return
 
 	for stone_index in range(BazaarLayout.SUNSTONES.size()):
 		var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
@@ -1547,6 +1628,9 @@ func _refresh_local_hud() -> void:
 		"snare_visible": not local_player.is_hunter,
 		"snare_label": "Лиана",
 		"snare_cd": local_player.snare_cooldown,
+		"freeze_visible": not local_player.is_hunter and local_player.actor_state == &"free",
+		"freeze_active": local_player.is_frozen,
+		"freeze_cd": local_player.freeze_cooldown,
 		"gadget_name": _gadget_label(local_player.held_gadget),
 		"gadget_icon": _gadget_icon(local_player.held_gadget),
 		"cam_visible": local_player.is_hunter,
@@ -1666,11 +1750,20 @@ func _compute_local_prompt(local_player: Node3D, players: Array) -> String:
 		var pct := roundi(float(_wriggle_progress.get(int(local_player.peer_id), 0.0)) * 100.0)
 		return "[F] Брыкаться в мешке (%d%%)" % pct
 	if local_player.actor_state == &"caged":
-		return "Вы в Загоне — ждите спасения союзников!"
+		var knights: Array = []
+		for candidate in players:
+			if candidate.is_hunter:
+				knights.append(candidate)
+		var pick_pct := roundi(_pen_self_lockpick_progress * 100.0)
+		if _is_knight_guarding_pen(knights):
+			return "Рыцарь у Загона — отмычка на паузе (%d%%)" % pick_pct
+		return "Удерживайте [E] — Взломать замок изнутри (%d%%)" % pick_pct
 	if local_player.actor_state == &"spirit":
 		return "Вы дух-светлячок — освещайте путь команде!"
 	if local_player.actor_state == &"escaped":
 		return "Вы спаслись в Лесной Норе!"
+	if not local_player.is_hunter and local_player.is_frozen:
+		return "Статуя · Выдержка %d%% · [C] или шаг — отмена" % roundi(local_player.freeze_nerves * 100.0)
 
 	if local_player.is_hunter:
 		if int(local_player.carried_victim_id) != -1:
@@ -1755,6 +1848,8 @@ func _build_match_snapshot() -> PackedByteArray:
 		"sparks": Array(_sunstone_spark_timers),
 		"relics": _relic_available,
 		"pen_progress": _pen_unlock_progress,
+		"pen_self_progress": _pen_self_lockpick_progress,
+		"clay_statues": bazaar_map.clay_statues.get_state() if (bazaar_map != null and bazaar_map.clay_statues != null) else [],
 		"npcs": side_npcs_controller.get_public_state() if side_npcs_controller != null else {},
 		"escaped": GameState.escaped_peer_ids,
 		"players": player_states,
@@ -1804,6 +1899,11 @@ func _apply_match_snapshot(packet: PackedByteArray, check: Dictionary) -> void:
 		_relic_available[relic_index] = bool(raw_relics[relic_index])
 
 	_pen_unlock_progress = float(snapshot.get("pen_progress", _pen_unlock_progress))
+	_pen_self_lockpick_progress = float(snapshot.get("pen_self_progress", _pen_self_lockpick_progress))
+	if bazaar_map != null:
+		bazaar_map.update_garland_fill(float(GameState.lit_sunstone_count()) / float(GameState.SUNSTONES_REQUIRED))
+		if bazaar_map.clay_statues != null and snapshot.has("clay_statues"):
+			bazaar_map.clay_statues.apply_state(snapshot["clay_statues"])
 	if side_npcs_controller != null:
 		side_npcs_controller.apply_public_state(snapshot["npcs"])
 	var previous_wriggle := _wriggle_progress

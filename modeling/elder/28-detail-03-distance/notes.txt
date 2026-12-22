@@ -1,3 +1,0 @@
-Detailed pass 3. Left to right, original and revised front, original and revised three-quarter. At 246 pixels the narrowed opening and warmer iris still read. The dark pupils and pale brow tips separate at close range. Ridges, forehead grooves and lower lids shade the eyes without changing the head outline. Ears, tusks, nose and beard preserve his age. Crown and leaves still clear the lifted brow ends. The grip, belt, coat, bag and boots match the prior silhouette. Repeat gameplay checks passed. No missing items or further changes warranted for a modest increase in menace.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

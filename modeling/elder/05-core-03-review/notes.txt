@@ -1,3 +1,0 @@
-Front shows daylight under the outer strap. Measured the final sampled band row crossing .53 units in one segment because it stopped before the two sides met. High shows a small dark split where pleats converge at the top of the shoulders. Right shows the skull meeting the cloth with no exposed nape to support its forward weight. Move the strap to the ball, sink the ends into the welt, taper pleating at the collar and carry the neck from inside the shoulder yoke into the skull. Keep the existing head pivot.
-
-Unchanged model from the preceding capture. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

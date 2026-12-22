@@ -1,6 +1,0 @@
-11 Overlapping swept locks now close center of top view and roughen the fringe. 13 Slabs follow the radius and flare of cuff, pegs travel with them. 14 Raised and shortened crook, added paired hide saddles and stitch returns to crossed ties. Front shows daylight under amber cage, in night it is visible but still nearly tangent. 16 Normalize the lantern to the existing shared carry hardware in both setup paths. Both AABBs (.510323, 1.031274, .510323). Contact failures 0. No disconnected image regions above threshold, all generated surface groups connected. Forest check now uses actual dress order and drawcord. Inspect brow edge and partial harness occlusion next.
-detail.png from top 1540x1190+550+680
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-Game subfolder via in_game.gd at 720x640, fixed 60 fps, actual forest, meadow and light rig.
-
-GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

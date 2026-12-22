@@ -1,3 +1,0 @@
-Core pass 3. Front and low show pupils under lowered arches, lower rolls framing amber, ridges converging at the bridge. The attachment and visibility checks cover blink compression, brow rotation during a bellow and the raised shock pose. All pupil centers clear the brow. No detached eyebrow strands in the component check. Head keeps its crown and mantle silhouette from rear and top. Bottom, low and side retain beard, tusk, grip, boots and belt placement. Five Godot tests pass. No missing core parts or further corrective sculpt needed. Proceed with pupil and iris color.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

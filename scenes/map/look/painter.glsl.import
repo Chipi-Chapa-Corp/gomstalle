@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b5hqywe07clxv"
+path="res://.godot/imported/painter.glsl-6bc8d72676278825e691c7d0d39afcc7.res"
+
+[deps]
+
+source_file="res://scenes/map/look/painter.glsl"
+dest_files=["res://.godot/imported/painter.glsl-6bc8d72676278825e691c7d0d39afcc7.res"]
+
+[params]
+

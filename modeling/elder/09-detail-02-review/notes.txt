@@ -1,3 +1,0 @@
-Back-left and low show wide, identical rolled bands, bright independent lines against bark, and a narrow figure-eight on the right that never reads as lacing. High exposes a gap between the cuff mouth and the wrist. The decorative lines were scaled away from the rings and the crossing paths were estimated in space. Reduce each edge to a fitted welt, turn the hide in at the wrist and elbow, and take every eyelet and tie from the sampled hide. Vary the cut and spacing between arms.
-
-Unchanged model from the preceding capture. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

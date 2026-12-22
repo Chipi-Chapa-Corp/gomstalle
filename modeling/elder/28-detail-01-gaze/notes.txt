@@ -1,3 +1,0 @@
-Detailed pass 1. Front iris inventory from center out. Two elongated dark cores, bright inner rims, orange gradients and dark margins remain legible as separate surfaces. Low shows the wet catchlight. High shows the near pupil, far side obscured by the bridge and brow. Left and right keep the eye backs within the sockets. The lower rolls and nose frame the gaze. Brow roots stay buried while the ends rise past the new forehead grooves. Three-quarter tusks frame the eyes without covering the centers. No added parts. Independent GLB build matches and sibling outputs unchanged. No correction required.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

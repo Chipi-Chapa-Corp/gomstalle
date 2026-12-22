@@ -1,5 +1,0 @@
-09 Turn the split seam outward around each shin, let the upper tie sweep further back and relieve pressure along the medial front. Same isolated quarter view now shows knot, loops, crossing strands and tails beside the knee. Ankle view shows how vamp meets shaft. Joint test minimum −.15823 in East grab, above −.21 arch threshold. Front and bottom show no protrusion. 01–08 untouched. Added forest fixture in_game.gd for assembled checks.
-detail.png from front 1170x660+706+1750
-Study subfolder via study.gd at 960 square, clay material, isolated shell, bare curl and fitted bar, roar .56 and grab .55.
-
-GodotSteam 4.5.1 Forward+ llvmpipe, core_pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

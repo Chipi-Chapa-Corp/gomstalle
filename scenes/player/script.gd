@@ -69,6 +69,7 @@ const GNOME_DASH_SPEED := 11.6
 const GNOME_DASH_DURATION := 0.24
 const GNOME_SNARE_COOLDOWN := 14.0
 const GNOME_WRIGGLE_COOLDOWN := 0.45
+const FREEZE_COOLDOWN := 2.5
 const INPUT_BUFFER := 0.15
 const BREW_DURATION := 6.0
 const BREW_SPEED_MULT := 1.32
@@ -127,6 +128,10 @@ var afk_still_timer: float = 0.0
 
 var soft_landing_cooldown: float = 0.0
 var is_crouched: bool = false
+var is_frozen: bool = false
+var is_lockpicking: bool = false
+var freeze_nerves: float = 1.0
+var freeze_cooldown: float = 0.0
 var deposited_this_hold := false
 var _press_frame := -1
 var _press_position := Vector3.ZERO
@@ -369,7 +374,10 @@ func set_actor_state(new_state: StringName) -> void:
 	if is_multiplayer_authority():
 		_buffered_power = Callable()
 	if actor_state != &"free":
+		set_frozen_statue(false)
 		visual_root.position = Vector3.ZERO
+	if actor_state != &"caged":
+		is_lockpicking = false
 		_dash_timer = 0.0
 		if actor_state == &"carried" and _pending_actions.has(&"power"):
 			ability_cooldown = 0.0
@@ -442,9 +450,27 @@ func set_first_person_mode(enabled: bool) -> void:
 	if _is_local_human():
 		_snap_camera()
 
+func set_frozen_statue(frozen: bool) -> void:
+	if is_hunter:
+		frozen = false
+	if is_frozen == frozen:
+		return
+	is_frozen = frozen
+	if is_frozen:
+		is_crouched = false
+		is_interacting = false
+		velocity = Vector3.ZERO
+		freeze_nerves = 1.0
+	if gnome_rig != null:
+		gnome_rig.set_crouched(is_crouched)
+		gnome_rig.set_frozen_statue(is_frozen)
+	if name_label != null:
+		name_label.visible = not _is_local_human() and not is_frozen
+
 func apply_stun(duration: float, landing: bool = false) -> void:
 	if actor_state == &"spirit":
 		return
+	set_frozen_statue(false)
 	if multiplayer.is_server() and not is_multiplayer_authority():
 		if landing and _last_motion_frame >= 0:
 			landing_end_frame = _last_motion_frame + roundi(duration * Engine.physics_ticks_per_second)
@@ -492,6 +518,7 @@ func teleport_to(target_position: Vector3, revision: int = -1) -> void:
 		teleport_revision += 1
 	teleport_destination = target_position
 	_carry_steps.clear()
+	set_frozen_statue(false)
 	is_interacting = false
 	global_position = target_position
 	visual_root.position = Vector3.ZERO
@@ -527,10 +554,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-		camera_yaw -= event.relative.x * MOUSE_SENSITIVITY
+		var sensitivity := MOUSE_SENSITIVITY * Settings.look_speed
+		camera_yaw -= event.relative.x * sensitivity
 		var min_pitch := -1.35 if (is_hunter and first_person_mode) else -1.12
 		var max_pitch := 1.35 if (is_hunter and first_person_mode) else 0.92
-		camera_pitch = clampf(camera_pitch - event.relative.y * MOUSE_SENSITIVITY, min_pitch, max_pitch)
+		camera_pitch = clampf(camera_pitch - event.relative.y * sensitivity, min_pitch, max_pitch)
 
 func _process(delta: float) -> void:
 	if is_multiplayer_authority():
@@ -568,9 +596,11 @@ func _physics_process(delta: float) -> void:
 
 	var can_act := (is_bot or not GameState.is_paused) and GameState.match_phase != GameState.MatchPhase.FINISHED
 	var was_interacting := is_interacting
+	var was_lockpicking := is_lockpicking
 	if actor_state == &"carried":
 		velocity = Vector3.ZERO
 		is_interacting = false
+		is_lockpicking = false
 		if can_act:
 			_handle_carried_actions()
 	elif actor_state == &"caged" or actor_state == &"escaped":
@@ -580,12 +610,23 @@ func _physics_process(delta: float) -> void:
 			velocity.y -= _gravity * delta
 		move_and_slide()
 		is_interacting = false
+		if actor_state == &"caged" and not is_hunter and can_act:
+			var lockpick_held := _bot_interact if is_bot else Input.is_physical_key_pressed(KEY_E)
+			var lockpick_trigger := lockpick_held and not is_lockpicking
+			is_lockpicking = lockpick_held
+			if lockpick_trigger:
+				action_requested.emit(peer_id, &"lockpick", {"position": global_position})
+		else:
+			is_lockpicking = false
 	else:
+		is_lockpicking = false
 		_process_free_movement_and_actions(delta, can_act)
 
 	consumed_jump = consumed_jump and Input.is_action_pressed("jump")
 	if was_interacting and not is_interacting and not multiplayer.is_server():
 		_request_action.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, teleport_revision, &"release", camera_yaw)
+	if was_lockpicking and not is_lockpicking and not multiplayer.is_server():
+		_request_action.rpc_id(MultiplayerPeer.TARGET_PEER_SERVER, GameState.match_id, teleport_revision, &"lockpick_release", camera_yaw)
 	_apply_collider_shape(false, delta)
 
 	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
@@ -627,6 +668,21 @@ func _process_free_movement_and_actions(delta: float, can_act: bool) -> void:
 		want_sprint = false
 		want_jump = false
 
+	if not is_hunter and actor_state == &"free" and can_act and not is_bot and Input.is_action_just_pressed("freeze"):
+		if is_frozen:
+			set_frozen_statue(false)
+		elif stun_remaining <= 0.0 and freeze_cooldown <= 0.0 and is_on_floor():
+			set_frozen_statue(true)
+			action_requested.emit(peer_id, &"freeze", {"position": global_position})
+
+	if is_frozen:
+		if wish_dir.length_squared() > 0.01 or want_jump or want_crouch or not is_on_floor():
+			set_frozen_statue(false)
+		else:
+			wish_dir = Vector3.ZERO
+			want_sprint = false
+			want_jump = false
+
 	var next_crouch := false
 	if not is_hunter and actor_state == &"free":
 		next_crouch = want_crouch or (is_crouched and _is_ceiling_blocked_above_gnome())
@@ -656,8 +712,9 @@ func _process_free_movement_and_actions(delta: float, can_act: bool) -> void:
 	if is_hunter and carried_victim_id != -1 and wriggle_sway_strength > 0.0 and stun_remaining <= 0.0:
 		_wriggle_phase += delta * 9.5
 		var resist := float(knight_mods.get("carry_wriggle_resist", 1.0))
+		var calm_mult := 0.25 if Settings.calm_camera else 1.0
 		var right_axis := Vector3(cos(body_yaw), 0.0, -sin(body_yaw))
-		target_horizontal += right_axis * sin(_wriggle_phase) * wriggle_sway_strength * resist * 2.2
+		target_horizontal += right_axis * sin(_wriggle_phase) * wriggle_sway_strength * resist * 2.2 * calm_mult
 
 	var accel := GROUND_ACCEL if is_on_floor() else AIR_ACCEL
 	velocity.x = move_toward(velocity.x, target_horizontal.x, accel * delta)
@@ -760,6 +817,8 @@ func _handle_free_actions(delta: float, wish_dir: Vector3) -> void:
 	if stun_remaining > 0.0:
 		return
 
+	if is_frozen and (want_primary or want_secondary or want_power or want_snare or interact_trigger):
+		set_frozen_statue(false)
 	_apply_free_actions(wish_dir, want_primary, want_secondary, want_power, want_snare, interact_trigger)
 
 func submit_action(action_name: StringName) -> void:
@@ -790,9 +849,16 @@ func _request_action(round_id: int, revision: int, action_name: StringName, faci
 	if action_name == &"release" and revision == teleport_revision:
 		is_interacting = false
 		return
+	if action_name == &"lockpick_release" and revision == teleport_revision:
+		is_lockpicking = false
+		return
 	var valid := revision == teleport_revision and actor_state == &"free" and stun_remaining <= 0.0
 	var origin := global_position if input_position == Vector3.INF else input_position
 	var valid_origin := _valid_press_position(sequence, origin)
+	if action_name == &"lockpick":
+		if revision == teleport_revision and actor_state == &"caged" and not is_hunter:
+			is_lockpicking = true
+		return
 	if action_name == &"interact":
 		if valid and not is_interacting:
 			camera_yaw = facing_yaw
@@ -802,6 +868,11 @@ func _request_action(round_id: int, revision: int, action_name: StringName, faci
 					_press_frame = sequence
 					_press_position = origin
 				action_requested.emit(peer_id, &"interact", {"position": origin, "frame": sequence})
+		return
+	if action_name == &"freeze":
+		if valid and not is_hunter and freeze_cooldown <= 0.0:
+			set_frozen_statue(true)
+			action_requested.emit(peer_id, &"freeze", {"position": origin})
 		return
 	var remaining := ability_cooldown
 	match action_name:
@@ -1132,7 +1203,7 @@ func _silent_sprint_sample() -> bool:
 	return _boots_start_frame >= 0 and _last_motion_frame >= _boots_start_frame and _last_motion_frame - _boots_start_frame < roundi(duration * Engine.physics_ticks_per_second)
 
 func _update_footprints_and_afk(delta: float, previous_pos: Vector3, is_sprinting: bool, grounded: bool) -> void:
-	if is_hunter or actor_state != &"free":
+	if is_hunter or actor_state != &"free" or is_frozen:
 		afk_still_timer = 0.0
 		return
 	var step_delta := Vector2(global_position.x - previous_pos.x, global_position.z - previous_pos.z).length()
@@ -1184,6 +1255,8 @@ func _tick_timers(delta: float) -> void:
 			slow_multiplier = 1.0
 	if soft_landing_cooldown > 0.0:
 		soft_landing_cooldown = maxf(soft_landing_cooldown - delta, 0.0)
+	if freeze_cooldown > 0.0:
+		freeze_cooldown = maxf(freeze_cooldown - delta, 0.0)
 	if _action_anim_timer > 0.0:
 		_action_anim_timer = maxf(_action_anim_timer - delta, 0.0)
 	if _gadget_cooldown > 0.0:
@@ -1284,6 +1357,8 @@ func _resolve_anim_action(horizontal_speed: float) -> StringName:
 		return &"caged"
 	if actor_state == &"escaped":
 		return &"cheer"
+	if is_frozen:
+		return &"freeze"
 	if stun_remaining > 0.0:
 		return &"stun"
 	if _action_anim_timer > 0.0:
@@ -1340,7 +1415,7 @@ func _update_camera(delta: float, snap: bool = false) -> void:
 	camera.global_position = camera.global_position.lerp(desired_position, follow_weight)
 	visual_root.visible = camera.global_position.distance_to(pivot) >= (0.75 if is_hunter else 0.45)
 	camera.global_basis = cam_basis
-	var target_fov := 82.0 if (_dash_timer > 0.0 or speed_boost_timer > 0.0) else 74.0
+	var target_fov := 74.0 if Settings.calm_camera else (82.0 if (_dash_timer > 0.0 or speed_boost_timer > 0.0) else 74.0)
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-10.0 * delta))
 
 func _snap_camera() -> void:
@@ -1431,6 +1506,8 @@ func _receive_kinematics(round_id: int, revision: int, frame: int, target_positi
 	if not is_hunter and is_crouched != target_crouch:
 		is_crouched = target_crouch
 		gnome_rig.set_crouched(is_crouched)
+	if not is_hunter:
+		set_frozen_statue(target_action == &"freeze")
 	_remote_target_action = target_action
 
 @rpc("authority", "call_remote", "reliable")
@@ -1453,6 +1530,10 @@ func _on_game_state_changed(state: GameState.State) -> void:
 	is_interacting = false
 	consumed_jump = false
 	is_crouched = false
+	is_lockpicking = false
+	set_frozen_statue(false)
+	freeze_nerves = 1.0
+	freeze_cooldown = 0.0
 	set_actor_state(&"free")
 	capture_count = 0
 	set_carrying_victim(-1)

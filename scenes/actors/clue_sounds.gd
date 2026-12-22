@@ -14,6 +14,23 @@ const DRUM := preload("res://assets/sounds/bazaar/drum.wav")
 const TRINKET := preload("res://assets/sounds/bazaar/trinket.wav")
 const BREW := preload("res://assets/sounds/bazaar/brew.wav")
 const MOUSE := preload("res://assets/sounds/bazaar/mouse.wav")
+const GLAZE := preload("res://assets/sounds/bazaar/glaze.wav")
+const SNEEZE_SOUNDS := [
+	preload("res://assets/sounds/bazaar/sneeze_0.wav"),
+	preload("res://assets/sounds/bazaar/sneeze_1.wav"),
+]
+const SHATTER_SOUNDS := [
+	preload("res://assets/sounds/bazaar/shatter_0.wav"),
+	preload("res://assets/sounds/bazaar/shatter_1.wav"),
+	preload("res://assets/sounds/bazaar/shatter_2.wav"),
+]
+const GATE := preload("res://assets/sounds/bazaar/gate.wav")
+const HOME := preload("res://assets/sounds/bazaar/home.wav")
+const IGNITE := preload("res://assets/sounds/bazaar/ignite.wav")
+const DAWN := preload("res://assets/sounds/bazaar/dawn.wav")
+const DEFEAT := preload("res://assets/sounds/bazaar/defeat.wav")
+const CATCH := preload("res://assets/sounds/bazaar/catch.wav")
+const KNOT := preload("res://assets/sounds/bazaar/knot.wav")
 const VOICE_LIMIT := 12
 const KNIGHT_STRIDE := 2.05
 const OBJECTIVE_RANGE := 105.0
@@ -22,6 +39,7 @@ const PERCUSSION := [LEATHER, SABATONS, DRUM]
 const ESCAPE_DUCK_DB := 9.0
 
 var _voices: Array[AudioStreamPlayer3D] = []
+var _stinger: AudioStreamPlayer
 var _positions: Dictionary[int, Vector3] = {}
 var _strides: Dictionary[int, float] = {}
 var _variation := RandomNumberGenerator.new()
@@ -36,6 +54,8 @@ func _ready() -> void:
 		voice.panning_strength = 1.15
 		add_child(voice)
 		_voices.append(voice)
+	_stinger = AudioStreamPlayer.new()
+	add_child(_stinger)
 	GameState.match_phase_changed.connect(_on_phase_changed)
 
 
@@ -43,6 +63,8 @@ func reset(keep_escape: bool = false) -> void:
 	for voice in _voices:
 		if not keep_escape or voice.stream != ESCAPE:
 			voice.stop()
+	if _stinger != null and not keep_escape:
+		_stinger.stop()
 	_positions.clear()
 	_strides.clear()
 	_burrow_delay = 0.0
@@ -68,10 +90,46 @@ func play_escape() -> void:
 	_play(ESCAPE, BazaarLayout.BURROW_POS, OBJECTIVE_RANGE, -6.0)
 
 
+func play_glaze(origin: Vector3) -> void:
+	_play(GLAZE, origin, 22.0, -7.0, _variation.randf_range(0.95, 1.06))
+
+
+func play_sneeze(origin: Vector3) -> void:
+	var clip: AudioStream = SNEEZE_SOUNDS[_variation.randi() % SNEEZE_SOUNDS.size()]
+	_play(clip, origin, 34.0, -5.0, _variation.randf_range(0.96, 1.05))
+
+
+func play_shatter(origin: Vector3) -> void:
+	var clip: AudioStream = SHATTER_SOUNDS[_variation.randi() % SHATTER_SOUNDS.size()]
+	_play(clip, origin, 38.0, -4.5, _variation.randf_range(0.94, 1.06))
+
+
+func play_catch(origin: Vector3) -> void:
+	_play(CATCH, origin, 32.0, -5.0, _variation.randf_range(0.95, 1.05))
+
+
+func play_knot(origin: Vector3) -> void:
+	_play(KNOT, origin, 34.0, -5.5)
+
+
+func play_match_end(gnomes_won: bool) -> void:
+	if _stinger == null:
+		return
+	_stinger.stream = DAWN if gnomes_won else DEFEAT
+	_stinger.volume_db = -7.0
+	_stinger.play()
+
+
 func play_ping(origin: Vector3, label: String) -> void:
 	match label:
 		"ХИ-ХИ!":
 			_play(MOTHS, origin, 29.0, -6.0)
+		"АПЧХИ!":
+			play_sneeze(origin)
+		"СТАТУЯ РАЗБИТА!":
+			play_shatter(origin)
+		"ПОЙМАН!":
+			play_catch(origin)
 		"СВИСТОК-ОБМАНКА!":
 			_play(WHISTLE, origin, 40.0, -6.0)
 		"ШАГИ!":
@@ -89,6 +147,8 @@ func play_ping(origin: Vector3, label: String) -> void:
 		"ЗАГОН ОТКРЫТ!", "ВЗЛОМ ЗАГОНА!":
 			_play(STAVES, origin, 51.0, -6.0, 0.87)
 			_play(TRINKET, origin, 51.0, -7.0, 0.69 if label == "ЗАГОН ОТКРЫТ!" else 0.49)
+		"ОТМЫЧКА!":
+			play_knot(origin)
 		"РЁВ СКАЛЫ!":
 			_play(DRUM, origin, 32.0, -4.0, 0.63)
 		_:
@@ -116,7 +176,7 @@ func _physics_process(delta: float) -> void:
 	if _burrow_delay > 0.0:
 		_burrow_delay -= delta
 		if _burrow_delay <= 0.0:
-			_play(BURROW, BazaarLayout.BURROW_POS, OBJECTIVE_RANGE, -7.0)
+			_play(GATE, BazaarLayout.BURROW_POS, OBJECTIVE_RANGE, -6.5)
 	if GameState.match_phase == GameState.MatchPhase.ENDGAME:
 		var second := ceili(GameState.phase_timer)
 		if second < _last_second:

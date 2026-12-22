@@ -1,11 +1,12 @@
-[gd_scene load_steps=5 format=3 uid="uid://ckqporu5qgnv4"]
+[gd_scene load_steps=6 format=3 uid="uid://ckqporu5qgnv4"]
 
 [ext_resource type="Theme" uid="uid://bufvxkr1xw0yq" path="res://theme/theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://scenes/main/menu_backdrop.gd" id="2_backdrop"]
 [ext_resource type="Script" uid="uid://b8em5wwdvvyev" path="res://scenes/main/script.gd" id="3_main_script"]
 [ext_resource type="Script" path="res://scenes/ui/cozy_menu_button.gd" id="4_menu_button"]
+[ext_resource type="Script" path="res://scenes/ui/settings_panel.gd" id="5_settings_panel"]
 
-[node name="Main" type="Control" node_paths=PackedStringArray("main_section", "solo_section", "join_section", "join_lobby_list", "join_label", "lobby_fetch_timer", "content_root")]
+[node name="Main" type="Control" node_paths=PackedStringArray("main_section", "solo_section", "join_section", "settings_section", "join_lobby_list", "join_label", "lobby_fetch_timer", "content_root", "title_banner", "settings_panel")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -17,10 +18,13 @@ script = ExtResource("3_main_script")
 main_section = NodePath("Layout/Column/CenterArea/MainSection")
 solo_section = NodePath("Layout/Column/CenterArea/SoloSection")
 join_section = NodePath("Layout/Column/CenterArea/JoinSection")
+settings_section = NodePath("Layout/Column/CenterArea/SettingsSection")
 join_lobby_list = NodePath("Layout/Column/CenterArea/JoinSection/JoinVBox/List/Scrollable/Container")
 join_label = NodePath("Layout/Column/CenterArea/JoinSection/JoinVBox/JoinHint")
 lobby_fetch_timer = NodePath("LobbyFetchTimer")
 content_root = NodePath("Layout")
+title_banner = NodePath("Layout/Column/TitleBanner")
+settings_panel = NodePath("Layout/Column/CenterArea/SettingsSection/SettingsVBox/SettingsForm")
 
 [node name="MenuBackdrop" type="Control" parent="."]
 layout_mode = 1
@@ -38,20 +42,21 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 86
-theme_override_constants/margin_top = 78
-theme_override_constants/margin_right = 86
-theme_override_constants/margin_bottom = 68
+theme_override_constants/margin_left = 72
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 72
+theme_override_constants/margin_bottom = 52
 
 [node name="Column" type="VBoxContainer" parent="Layout"]
 layout_mode = 2
-theme_override_constants/separation = 0
+theme_override_constants/separation = 14
 
-[node name="Title" type="Label" parent="Layout/Column"]
+[node name="TitleBanner" type="TextureRect" parent="Layout/Column"]
+custom_minimum_size = Vector2(360, 168)
 layout_mode = 2
 size_flags_horizontal = 0
-theme_type_variation = &"TitleLabel"
-text = "Gömställe"
+expand_mode = 1
+stretch_mode = 5
 
 [node name="CenterArea" type="VBoxContainer" parent="Layout/Column"]
 layout_mode = 2
@@ -60,74 +65,74 @@ size_flags_vertical = 3
 alignment = 1
 
 [node name="MainSection" type="VBoxContainer" parent="Layout/Column/CenterArea"]
-custom_minimum_size = Vector2(260, 0)
+custom_minimum_size = Vector2(270, 0)
 layout_mode = 2
 size_flags_horizontal = 0
-theme_override_constants/separation = 6
+theme_override_constants/separation = 10
 
 [node name="Host" type="Button" parent="Layout/Column/CenterArea/MainSection"]
-custom_minimum_size = Vector2(240, 50)
+custom_minimum_size = Vector2(260, 56)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
-text = "Host Match"
+text = "Создать матч"
 script = ExtResource("4_menu_button")
 
 [node name="Join" type="Button" parent="Layout/Column/CenterArea/MainSection"]
-custom_minimum_size = Vector2(240, 46)
+custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
-text = "Join Lobby"
+text = "Найти лобби"
 script = ExtResource("4_menu_button")
 
 [node name="Solo" type="Button" parent="Layout/Column/CenterArea/MainSection"]
-custom_minimum_size = Vector2(240, 46)
+custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
-text = "Solo Practice"
+text = "Тренировка соло"
 script = ExtResource("4_menu_button")
 
-[node name="Moonmarket" type="Button" parent="Layout/Column/CenterArea/MainSection"]
-custom_minimum_size = Vector2(240, 44)
+[node name="Settings" type="Button" parent="Layout/Column/CenterArea/MainSection"]
+custom_minimum_size = Vector2(260, 46)
 layout_mode = 2
-text = "Moonmarket"
+text = "Настройки"
 script = ExtResource("4_menu_button")
 
 [node name="Spacer" type="Control" parent="Layout/Column/CenterArea/MainSection"]
-custom_minimum_size = Vector2(0, 14)
+custom_minimum_size = Vector2(0, 10)
 layout_mode = 2
 
 [node name="Quit" type="Button" parent="Layout/Column/CenterArea/MainSection"]
-custom_minimum_size = Vector2(240, 42)
+custom_minimum_size = Vector2(260, 44)
 layout_mode = 2
 theme_type_variation = &"DangerButton"
-text = "Quit"
+text = "Выход"
 script = ExtResource("4_menu_button")
 
 [node name="SoloSection" type="PanelContainer" parent="Layout/Column/CenterArea"]
 visible = false
-custom_minimum_size = Vector2(320, 0)
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 theme_type_variation = &"ChroniclePanel"
 
 [node name="SoloVBox" type="VBoxContainer" parent="Layout/Column/CenterArea/SoloSection"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="SoloHeading" type="Label" parent="Layout/Column/CenterArea/SoloSection/SoloVBox"]
 layout_mode = 2
 theme_type_variation = &"SectionLabel"
-text = "Solo Practice"
+text = "Тренировка соло"
 
 [node name="PlayGnome" type="Button" parent="Layout/Column/CenterArea/SoloSection/SoloVBox"]
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 theme_type_variation = &"PrimaryButton"
-text = "Play as Gnome"
+text = "Играть за Гнома"
 script = ExtResource("4_menu_button")
 
 [node name="PlayKnight" type="Button" parent="Layout/Column/CenterArea/SoloSection/SoloVBox"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-text = "Play as Knight"
+text = "Играть за Рыцаря"
 script = ExtResource("4_menu_button")
 
 [node name="SoloSpacer" type="Control" parent="Layout/Column/CenterArea/SoloSection/SoloVBox"]
@@ -135,15 +140,15 @@ custom_minimum_size = Vector2(0, 6)
 layout_mode = 2
 
 [node name="SoloBack" type="Button" parent="Layout/Column/CenterArea/SoloSection/SoloVBox"]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
-text = "Back"
+text = "Назад"
 script = ExtResource("4_menu_button")
 
 [node name="JoinSection" type="PanelContainer" parent="Layout/Column/CenterArea"]
 visible = false
-custom_minimum_size = Vector2(400, 360)
+custom_minimum_size = Vector2(420, 360)
 layout_mode = 2
 size_flags_horizontal = 0
 theme_type_variation = &"ChroniclePanel"
@@ -160,12 +165,12 @@ theme_override_constants/separation = 12
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"SectionLabel"
-text = "Public Lobbies"
+text = "Открытые лобби"
 
 [node name="Refresh" type="Button" parent="Layout/Column/CenterArea/JoinSection/JoinVBox/JoinHeader"]
 layout_mode = 2
 theme_type_variation = &"GhostButton"
-text = "Refresh"
+text = "Обновить"
 
 [node name="Rule" type="HSeparator" parent="Layout/Column/CenterArea/JoinSection/JoinVBox"]
 layout_mode = 2
@@ -190,15 +195,42 @@ theme_override_constants/separation = 6
 [node name="JoinHint" type="Label" parent="Layout/Column/CenterArea/JoinSection/JoinVBox"]
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
-text = "Searching for open rooms..."
+text = "Поиск открытых комнат..."
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Back" type="Button" parent="Layout/Column/CenterArea/JoinSection/JoinVBox"]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
-text = "Back"
+text = "Назад"
+script = ExtResource("4_menu_button")
+
+[node name="SettingsSection" type="PanelContainer" parent="Layout/Column/CenterArea"]
+visible = false
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"ChroniclePanel"
+
+[node name="SettingsVBox" type="VBoxContainer" parent="Layout/Column/CenterArea/SettingsSection"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="SettingsHeading" type="Label" parent="Layout/Column/CenterArea/SettingsSection/SettingsVBox"]
+layout_mode = 2
+theme_type_variation = &"SectionLabel"
+text = "Настройки"
+
+[node name="SettingsForm" type="VBoxContainer" parent="Layout/Column/CenterArea/SettingsSection/SettingsVBox"]
+layout_mode = 2
+script = ExtResource("5_settings_panel")
+
+[node name="SettingsBack" type="Button" parent="Layout/Column/CenterArea/SettingsSection/SettingsVBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+text = "Назад"
 script = ExtResource("4_menu_button")
 
 [node name="LobbyFetchTimer" type="Timer" parent="."]
@@ -207,10 +239,11 @@ wait_time = 3.0
 [connection signal="pressed" from="Layout/Column/CenterArea/MainSection/Host" to="." method="_on_host_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/MainSection/Join" to="." method="_on_join_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/MainSection/Solo" to="." method="_on_solo_pressed"]
-[connection signal="pressed" from="Layout/Column/CenterArea/MainSection/Moonmarket" to="." method="_on_moonmarket_pressed"]
+[connection signal="pressed" from="Layout/Column/CenterArea/MainSection/Settings" to="." method="_on_settings_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/MainSection/Quit" to="." method="_on_quit_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/SoloSection/SoloVBox/PlayGnome" to="." method="_on_solo_gnome_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/SoloSection/SoloVBox/PlayKnight" to="." method="_on_solo_knight_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/SoloSection/SoloVBox/SoloBack" to="." method="_on_back_to_main_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/JoinSection/JoinVBox/JoinHeader/Refresh" to="." method="_on_refresh_pressed"]
 [connection signal="pressed" from="Layout/Column/CenterArea/JoinSection/JoinVBox/Back" to="." method="_on_back_to_main_pressed"]
+[connection signal="pressed" from="Layout/Column/CenterArea/SettingsSection/SettingsVBox/SettingsBack" to="." method="_on_back_to_main_pressed"]

@@ -36,8 +36,10 @@ var current_held_item: StringName = &"none"
 var current_anim_name: StringName = &"Idle"
 var crouched_state: bool = false
 var spirit_mode: bool = false
+var frozen_statue: bool = false
 var is_built: bool = false
 var rig_clock: float = 0.0
+var _saved_materials: Dictionary = {}
 
 var _feet: Array[GnomeFoot] = []
 var _last_position: Vector3
@@ -106,6 +108,10 @@ func setup(hat_index: int = 0) -> void:
 	set_held_visual(current_held_item)
 	set_crouched(crouched_state)
 	set_spirit_mode(spirit_mode)
+	set_frozen_statue(frozen_statue)
+
+func configure(hat_index: int = 0) -> void:
+	setup(hat_index)
 
 func set_hat_color(hat_index: int) -> void:
 	current_hat_index = posmod(hat_index, HAT_STYLES.size())
@@ -126,10 +132,34 @@ func set_spirit_mode(is_spirit: bool) -> void:
 		crouched_state = false
 		_airborne = false
 		_level_time = 0.0
+		set_frozen_statue(false)
 	if not is_built:
 		return
 	physical_root.visible = not is_spirit
 	spirit_root.visible = is_spirit
+
+func set_frozen_statue(frozen: bool) -> void:
+	frozen_statue = frozen
+	if not is_built:
+		return
+	var clay := ClayStatues.glaze_material()
+	if frozen:
+		if _saved_materials.is_empty():
+			for node in model_root.find_children("*", "MeshInstance3D", true, false):
+				var visual := node as MeshInstance3D
+				_saved_materials[visual] = visual.material_override
+				visual.material_override = clay
+		hat_badge_ring.visible = false
+		for visual_key in held_visuals.keys():
+			(held_visuals[visual_key] as Node3D).visible = false
+	else:
+		if not _saved_materials.is_empty():
+			for visual: MeshInstance3D in _saved_materials:
+				if is_instance_valid(visual):
+					visual.material_override = _saved_materials[visual]
+			_saved_materials.clear()
+		hat_badge_ring.visible = not spirit_mode
+		set_held_visual(current_held_item)
 
 func set_held_visual(item_kind: StringName) -> void:
 	current_held_item = item_kind
@@ -161,6 +191,9 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 	_last_position = global_position
 	if spirit_mode:
 		_animate_spirit(delta, blend_weight, clampf(move_speed / 4.2, 0.0, 1.5))
+		return
+	if frozen_statue:
+		hat_badge_ring.visible = false
 		return
 	if _action != action:
 		_action = action

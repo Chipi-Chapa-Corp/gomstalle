@@ -1,18 +1,29 @@
 extends Control
 
+const TITLE_ART := preload("res://theme/storybook/gomstalle.svg")
+const FIRELIGHT_SHADER := preload("res://theme/storybook/firelight.gdshader")
+const LOBBY_FETCH_INTERVAL := 3.0
+
 @export var main_section: Control
 @export var solo_section: Control
 @export var join_section: Control
+@export var settings_section: Control
 @export var join_lobby_list: VBoxContainer
 @export var join_label: Label
 @export var lobby_fetch_timer: Timer
 @export var content_root: Control
-
-const LOBBY_FETCH_INTERVAL := 3.0
+@export var title_banner: TextureRect
+@export var settings_panel: SettingsPanel
 
 var _section_tween: Tween
 
 func _ready() -> void:
+	theme = StorybookTheme.shared
+	if title_banner != null:
+		title_banner.texture = TITLE_ART
+		var fire := ShaderMaterial.new()
+		fire.shader = FIRELIGHT_SHADER
+		title_banner.material = fire
 	NetworkManager.lobby_match_list_updated.connect(_set_rooms)
 	lobby_fetch_timer.wait_time = LOBBY_FETCH_INTERVAL
 	lobby_fetch_timer.stop()
@@ -44,6 +55,7 @@ func _switch_section(target: Control) -> void:
 	main_section.visible = target == main_section
 	solo_section.visible = target == solo_section
 	join_section.visible = target == join_section
+	settings_section.visible = target == settings_section
 	if _section_tween != null:
 		_section_tween.kill()
 	target.modulate.a = 0.0
@@ -55,13 +67,19 @@ func _refresh_rooms() -> void:
 
 func _on_join_pressed() -> void:
 	_switch_section(join_section)
-	join_label.text = "Searching for open rooms..."
+	join_label.text = "Поиск открытых комнат..."
 	_refresh_rooms()
 	lobby_fetch_timer.start()
 
 func _on_solo_pressed() -> void:
 	lobby_fetch_timer.stop()
 	_switch_section(solo_section)
+
+func _on_settings_pressed() -> void:
+	lobby_fetch_timer.stop()
+	if settings_panel != null:
+		settings_panel.refresh()
+	_switch_section(settings_section)
 
 func _on_back_to_main_pressed() -> void:
 	lobby_fetch_timer.stop()
@@ -82,10 +100,6 @@ func _on_solo_gnome_pressed() -> void:
 func _on_solo_knight_pressed() -> void:
 	GameState.start_solo_practice(true)
 
-func _on_moonmarket_pressed() -> void:
-	lobby_fetch_timer.stop()
-	get_tree().change_scene_to_file("res://scenes/dawn/scene.tscn")
-
 func _on_quit_pressed() -> void:
 	get_tree().quit()
 
@@ -99,7 +113,7 @@ func _set_rooms(rooms: Array) -> void:
 	var no_rooms := len(rooms) == 0
 	join_label.visible = no_rooms
 	if no_rooms:
-		join_label.text = "No open lobbies found."
+		join_label.text = "Открытых комнат не найдено."
 
 	for child in join_lobby_list.get_children():
 		join_lobby_list.remove_child(child)

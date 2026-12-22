@@ -1,4 +1,0 @@
-01 and 12 Shape the jerkin inwards where the doubled layer bears on it. The glancing angle now shows both edges reach the rolled belt. The deepest fold sample moved from .074 behind the leather to .0103 in front of it. Both rails lie outside the coat under the band at all measured stations. Check added to attachments.py. Other assemblies intact, 486 distinct patches, clean rebuild of Crag and Elder identical to stored assets, Bog output identical to pre-change generator.
-detail.png from front-right 810x580+1055+1370
-
-GodotSteam 4.5.1 Forward+ llvmpipe, pose.gd idle, seed 31. Twelve 3840-square renders, frame.cfg. Source and GLB at this commit. Extra crops use pixels from the named full views.

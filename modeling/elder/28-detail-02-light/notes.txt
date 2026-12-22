@@ -1,4 +1,0 @@
-Detailed pass 2. Night and dawn close-ups. The arch casts a shadow over the dark rim. Individual coarse strands catch the edge light. Inner creases and forehead folds stay readable without bright seams. Pupils remain dark inside the hot center and the ember edges stand out against the cheeks. Nose, lid, tusks, beard and ear edges separate in silhouette. In the grab pose the near eye aims down under the arch. Stone removes the glow. Arm, lantern and boot contacts retain their positions. No new entries or model defects identified.
-in_game.gd, fixed 60 fps, 960 x 850. The same 66 dawn_focus warnings and distant speckles as the previous forest check are still present.
-
-GodotSteam 4.5.1 Forward+, seed 31, elder_pose.gd and locked frame.cfg. Twelve 3840-square renders. Sources and model at this commit.

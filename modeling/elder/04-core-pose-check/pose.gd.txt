@@ -1,7 +1,0 @@
-extends "res://scripts/art/dawn/elder_pose.gd"
-
-func _ready() -> void:
-	super()
-	var elder: Node3D = get_child(0)
-	elder.get_node("Elder/Body/Sack").hide()
-	elder.get_child(1).hide()

@@ -100,6 +100,7 @@ var _skill_bar: SkillCheckBar
 var _stamina_bar: ProgressBar
 var _power_chip: Dictionary = {}
 var _snare_chip: Dictionary = {}
+var _freeze_chip: Dictionary = {}
 var _gadget_chip: Dictionary = {}
 var _cam_chip: Dictionary = {}
 var _mushrooms_label: Label
@@ -140,7 +141,11 @@ var _pause_overlay: MatchMenu
 var _pause_title: Label
 var _gnome_guide: VBoxContainer
 var _knight_guide: VBoxContainer
+var _pause_settings_box: VBoxContainer
+var _pause_settings_panel: SettingsPanel
+var _pause_settings_open := false
 var _pause_resume_button: Button
+var _pause_settings_button: Button
 var _pause_lobby_button: Button
 var _pause_menu_button: Button
 var _pause_resume_cb: Callable
@@ -283,6 +288,15 @@ func update_abilities(state: Dictionary) -> void:
 	var snare_label: String = String(state.get("snare_label", "Лиана"))
 	var snare_cd: float = float(state.get("snare_cd", 0.0))
 	_set_ability_chip(_snare_chip, snare_label, snare_cd, snare_visible)
+
+	var freeze_visible: bool = bool(state.get("freeze_visible", false))
+	var freeze_active: bool = bool(state.get("freeze_active", false))
+	var freeze_cd: float = float(state.get("freeze_cd", 0.0))
+	if freeze_active:
+		_set_gadget_chip(_freeze_chip, "Статуя · ЗАМЕР", true)
+		(_freeze_chip["panel"] as Control).visible = freeze_visible
+	else:
+		_set_ability_chip(_freeze_chip, "Статуя", freeze_cd, freeze_visible)
 
 	var gadget_name: String = String(state.get("gadget_name", "Пусто"))
 	var gadget_icon: String = String(state.get("gadget_icon", "🎒"))
@@ -520,14 +534,23 @@ func show_pause_menu(resume_cb: Callable, lobby_cb: Callable, menu_cb: Callable)
 	_pause_menu_cb = menu_cb
 	_pause_lobby_button.visible = lobby_cb.is_valid()
 	_pause_title.text = "ПАУЗА" if GameState.solo_practice_mode else "МАТЧ ИДЁТ"
-	_knight_guide.visible = _is_knight
-	_gnome_guide.visible = not _is_knight
+	_pause_settings_open = false
+	_sync_pause_side_panel()
 	_pause_overlay.visible = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func hide_pause_menu() -> void:
+	_pause_settings_open = false
 	_pause_overlay.visible = false
+
+func _sync_pause_side_panel() -> void:
+	_pause_settings_box.visible = _pause_settings_open
+	_knight_guide.visible = not _pause_settings_open and _is_knight
+	_gnome_guide.visible = not _pause_settings_open and not _is_knight
+	_pause_settings_button.text = "ПОДСКАЗКА" if _pause_settings_open else "НАСТРОЙКИ"
+	if _pause_settings_open and _pause_settings_panel != null:
+		_pause_settings_panel.refresh()
 
 func show_results(gnomes_won: bool, summary: Dictionary, replay_cb: Callable, lobby_cb: Callable, menu_cb: Callable) -> void:
 	_results_replay_cb = replay_cb
@@ -607,6 +630,7 @@ func _sync_initial_from_game_state() -> void:
 
 func _build_root() -> void:
 	_root = Control.new()
+	_root.theme = StorybookTheme.shared
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
@@ -840,6 +864,10 @@ func _build_bottom_bar() -> void:
 
 	_snare_chip = _create_ability_chip("[Q]", "Лиана")
 	chips_row.add_child(_snare_chip["panel"])
+
+	_freeze_chip = _create_ability_chip("[C]", "Статуя")
+	chips_row.add_child(_freeze_chip["panel"])
+	(_freeze_chip["panel"] as Control).visible = false
 
 	_gadget_chip = _create_ability_chip("[RMB]", "🎒 Пусто")
 	chips_row.add_child(_gadget_chip["panel"])
@@ -1137,7 +1165,7 @@ func _make_role_guide(hunter: bool) -> VBoxContainer:
 	var bindings := {
 		"WASD · Shift": "Двигаться и бежать",
 		"Пробел": "Прыгнуть",
-		"ЛКМ": "Схватить гнома или ударить Камень",
+		"ЛКМ": "Схватить гнома, статую или Камень",
 		"E": "Запереть пленника в Загоне",
 		"F": "Применить способность рыцаря",
 		"V": "Сменить вид камеры",
@@ -1145,8 +1173,8 @@ func _make_role_guide(hunter: bool) -> VBoxContainer:
 	if not hunter:
 		bindings = {
 			"WASD · Shift": "Двигаться и бежать",
-			"Ctrl": "Красться без следов",
-			"E": "Удерживай у Камня или пленника",
+			"Ctrl · C": "Красться · Замереть статуей",
+			"E": "Камень, спасение или отмычка в Загоне",
 			"Пробел": "Прыжок или удар в цветной зоне",
 			"F": "Рывок, в мешке — брыкаться",
 			"Q · ПКМ": "Поставить лиану · Предмет",
@@ -1203,6 +1231,18 @@ func _build_pause_overlay() -> void:
 	_knight_guide = _make_role_guide(true)
 	layout.add_child(_gnome_guide)
 	layout.add_child(_knight_guide)
+	_pause_settings_box = VBoxContainer.new()
+	_pause_settings_box.custom_minimum_size.x = 370.0
+	_pause_settings_box.visible = false
+	_pause_settings_box.add_theme_constant_override("separation", 10)
+	var settings_title := Label.new()
+	settings_title.text = "НАСТРОЙКИ"
+	settings_title.add_theme_font_size_override("font_size", 19)
+	settings_title.add_theme_color_override("font_color", COLOR_GOLD)
+	_pause_settings_box.add_child(settings_title)
+	_pause_settings_panel = SettingsPanel.new()
+	_pause_settings_box.add_child(_pause_settings_panel)
+	layout.add_child(_pause_settings_box)
 
 	_pause_title = Label.new()
 	_pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1221,6 +1261,13 @@ func _build_pause_overlay() -> void:
 			_pause_resume_cb.call()
 	)
 	column.add_child(_pause_resume_button)
+
+	_pause_settings_button = _make_action_button("НАСТРОЙКИ", COLOR_BORDER, COLOR_SURFACE)
+	_pause_settings_button.pressed.connect(func() -> void:
+		_pause_settings_open = not _pause_settings_open
+		_sync_pause_side_panel()
+	)
+	column.add_child(_pause_settings_button)
 
 	_pause_lobby_button = _make_action_button("В ЛОББИ", COLOR_BORDER, COLOR_SURFACE)
 	_pause_lobby_button.pressed.connect(func() -> void:

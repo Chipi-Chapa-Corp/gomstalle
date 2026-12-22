@@ -1,3 +1,0 @@
-Closed selected ends of the sculpt grid using the opposite winding to each boundary. No new vertices. The high-view dark point is gone. Top shows uninterrupted shoulders and scalp. Both conchae and pupils now have faces through their centers. Verified all twelve frames for silhouette islands and crop.
-
-Source and GLB in this step’s Git commit. GodotSteam 4.5.1 Forward+ llvmpipe, seed 31, elder_pose.gd (core_pose.gd for 04–07) and frame.cfg as in 00-baseline. See overview.png and the twelve full-size WebP views.

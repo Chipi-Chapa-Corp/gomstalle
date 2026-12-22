@@ -45,6 +45,7 @@ var _state_tick := 0
 func _ready() -> void:
 	var args := OS.get_cmdline_args()
 	if args.has("--e2e") or args.has("--host") or args.has("--bazaar") or args.has("+connect_lobby"):
+		set_physics_process(false)
 		get_tree().change_scene_to_file.call_deferred("res://scenes/main/scene.tscn")
 		return
 	CastleAudio.set_physics_process(false)

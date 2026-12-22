@@ -82,7 +82,7 @@ vec3 grade(vec3 light) {
 	vec3 ember = look.warm.rgb / dot(look.warm.rgb, LUMA);
 	vec3 cream = mix(ember, vec3(1.3, 0.98, 0.5), smoothstep(0.08, 2.2, glow));
 	vec3 cool = mix(light, pale * dot(light, LUMA), look.unify);
-	vec3 hot = mix(light, cream * dot(light, LUMA), look.unify * 0.72);
+	vec3 hot = mix(light, cream * dot(light, LUMA), min(1.0, look.unify * 2.4));
 	return mix(cool, hot, lit);
 }
 
@@ -97,6 +97,10 @@ void main() {
 	}
 	vec2 at = (vec2(pixel) + 0.5) / look.size;
 	float distance_seen = look.near / max(texelFetch(depths, pixel, 0).r, 0.00001);
-	float reach = look.brush * mix(0.55, 1.0, smoothstep(look.focus, look.focus * 5.0, distance_seen));
+	float reach = look.brush * smoothstep(look.focus, look.focus * 5.0, distance_seen);
+	if (reach < 0.5) {
+		imageStore(canvas, pixel, texelFetch(photo, pixel, 0));
+		return;
+	}
 	imageStore(canvas, pixel, vec4(paint(at, reach), 1.0));
 }

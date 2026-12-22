@@ -6,6 +6,7 @@ const Clearing := preload("res://scenes/dawn/clearing.gd")
 const Paths := preload("res://scenes/dawn/paths.gd")
 const Bole := preload("res://scenes/dawn/forest/bole.gd")
 const Flora := preload("res://scenes/dawn/flora/flora.gd")
+const Stains := preload("res://scenes/dawn/materials/stains.gd")
 const MILL_YARD := Rect2(-2.05, -2.52, 6.25, 4.1)
 const MILL_STREAM := Rect2(1.05, 1.58, 3.15, 4.74)
 const CAVE := Rect2(-29, 0.6, 10.0, 10.8)
@@ -176,9 +177,11 @@ func setup() -> void:
 	_material.shader = WOODLAND
 	_material.set_shader_parameter("grain", texture)
 	Flora.soak(_material, ["noise"])
+	Stains.soak(_material)
 	soil.shader = GROUND
 	soil.set_shader_parameter("grain", texture)
-	Flora.soak(soil, ["noise", "clay", "litter", "moss"])
+	Flora.soak(soil, ["noise", "litter"])
+	Stains.soak(soil)
 	var earth := MeshInstance3D.new()
 	earth.mesh = _terrain()
 	earth.material_override = soil

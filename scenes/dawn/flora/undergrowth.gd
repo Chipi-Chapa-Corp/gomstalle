@@ -2,6 +2,7 @@ extends Node3D
 
 const Clearing := preload("../clearing.gd")
 const Flora := preload("flora.gd")
+const Stains := preload("../materials/stains.gd")
 const Forest := preload("../forest/forest.gd")
 const CELL := 7.0
 const DENSITY := 8.0
@@ -52,8 +53,12 @@ func setup(forest: Forest) -> void:
 		_herbs.append(material)
 		_lay(kind, Flora.strain(kind, HERBS[kind].count), material, kind in ["fern", "hazel"])
 	var stone := preload("stone.gdshader")
-	_lay("pebble", Flora.strain("pebble", 4), Flora.dyed(stone, ["noise"], {&"mossy": -0.7, &"range": 18.0}), false)
-	_lay("rock", Flora.strain("rock", 5), Flora.dyed(stone, ["noise"], {&"mossy": 0.13}), true)
+	var gravel := Flora.dyed(stone, ["noise"], {&"mossy": -0.7, &"range": 18.0})
+	var boulder := Flora.dyed(stone, ["noise"], {&"mossy": 0.13})
+	Stains.soak(gravel)
+	Stains.soak(boulder)
+	_lay("pebble", Flora.strain("pebble", 4), gravel, false)
+	_lay("rock", Flora.strain("rock", 5), boulder, true)
 
 
 func set_trail(texture: Texture2D) -> void:

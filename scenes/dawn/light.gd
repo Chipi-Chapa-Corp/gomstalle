@@ -183,18 +183,17 @@ func night(daylight: float, keen: bool) -> void:
 	sun.light_angular_distance = 1.6
 	sky_material.set_shader_parameter(&"daylight", daylight)
 	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.18
-	environment.adjustment_saturation = 1.28
-	environment.tonemap_exposure = lerpf(1.45 if keen else 1.2, 0.72, daylight)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("4a86d8").lerp(Color("c79fc0"), daylight)
-	environment.ambient_light_energy = lerpf(0.7, 1.1, daylight)
+	environment.adjustment_contrast = 1.2
+	environment.adjustment_saturation = 1.12
+	environment.tonemap_exposure = lerpf(1.45 if keen else 1.2, 0.86, daylight)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = lerpf(1.35, 1.6, daylight)
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.0
-	environment.fog_aerial_perspective = 0.3
+	environment.fog_aerial_perspective = 0.85
 	environment.fog_light_energy = 0.62
 	environment.fog_light_color = Color("2f5f8e").lerp(Color("dd9c78"), daylight)
-	environment.fog_density = lerpf(0.94, 0.8, daylight)
+	environment.fog_density = lerpf(0.88, 0.7, daylight)
 	environment.fog_height = 0.4
 	environment.fog_height_density = 0.0
 	environment.volumetric_fog_enabled = true
@@ -202,7 +201,7 @@ func night(daylight: float, keen: bool) -> void:
 	var axis := sun.basis.z
 	canopy.position = axis * (10.0 / axis.y)
 	haze.set_shader_parameter(&"slope", Vector2(axis.x, axis.z) / axis.y)
-	var dawn := Color("a3c8ff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
+	var dawn := Color("cdd6ff").lerp(Color("ffb788"), smoothstep(0.02, 0.56, daylight))
 	sun.light_color = dawn.lerp(Color("ffbe83"), smoothstep(0.55, 1.0, daylight))
 	sun.light_energy = lerpf(1.5, 7.0, daylight)
 	sun.light_volumetric_fog_energy = lerpf(1.7, 2.0, daylight)
@@ -211,7 +210,7 @@ func night(daylight: float, keen: bool) -> void:
 	edge.light_energy = 0.4
 	if painter:
 		painter.cold = NIGHT_TONE.lerp(DAWN_TONE, daylight)
-		painter.unify = lerpf(0.62, 0.42, daylight)
+		painter.unify = lerpf(0.16, 0.05, daylight)
 
 func _aim(lamp: SpotLight3D, origin: Vector3, focus: Vector3, tint: Color, energy: float, reach: float, angle: float) -> void:
 	lamp.show()

@@ -4,7 +4,7 @@ const SHADER := preload("painter.glsl")
 
 var cold := Color(0.1, 0.34, 0.74)
 var warm := Color(1.0, 0.4, 0.09)
-var unify := 0.62
+var unify := 0.16
 var brush := 5.0
 var focus := 7.0
 var exposure := 1.0

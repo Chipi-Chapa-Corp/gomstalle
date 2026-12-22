@@ -108,7 +108,7 @@ func _roof(carve: Workshop) -> void:
 				var depth := (column - (ACROSS - 1 + row % 2) * 0.5) * 0.34
 				var tint := carve._tone(TILE.lerp(MOSS, carve._random.randf_range(0.0, 0.3)), 0.14)
 				var center := Vector3(here.x * side, here.y + 0.05, depth)
-				carve.oval(center, Vector3(0.27, 0.05, 0.185), tint, pose.rotated(Vector3.UP, carve._random.randf_range(-0.08, 0.08)), Workshop.WOOD, 10)
+				carve.oval(center, Vector3(0.27, 0.05, 0.185), tint, pose.rotated(Vector3.UP, carve._random.randf_range(-0.08, 0.08)), Workshop.MATTE, 10)
 		var barge := PackedVector3Array()
 		for step in 19:
 			var edge := _eave(step / 18.0)
@@ -117,14 +117,14 @@ func _roof(carve: Workshop) -> void:
 		for step in range(1, 8):
 			var curl := step / 7.0 * 4.2
 			barge.append(tip + Vector3(side * sin(curl) * 0.16, (1.0 - cos(curl)) * 0.16, 0))
-		carve.cord(barge, 0.095, Stall.GOLD, Workshop.WOOD, 9)
+		carve.cord(barge, 0.095, Stall.GOLD, Workshop.BRASS, 9)
 	carve.cord(PackedVector3Array([Vector3(0, PEAK + 0.02, -0.95), Vector3(0, PEAK + 0.05, 0.0), Vector3(0, PEAK + 0.12, 1.12)]), 0.13, Stall.OAK, Workshop.WOOD, 10)
 
 func _rail(carve: Workshop) -> void:
 	carve.board(Vector3(1.2, 0.02, TRACK - 0.21), Vector3(5.0, 0.24, 0.13), carve._tone(Stall.OAK), 0.04)
 	carve.board(Vector3(1.2, 0.02, TRACK + 0.21), Vector3(5.0, 0.24, 0.13), carve._tone(Stall.CEDAR), 0.04)
 	carve._bow(Vector3(3.72, 0, TRACK), Vector3(3.84, 1.0, TRACK), Vector3(0.05, 0, 0), 0.14, Stall.OAK)
-	carve.oval(Vector3(3.84, 1.05, TRACK), Vector3(0.2, 0.17, 0.2), Stall.GOLD, Basis.IDENTITY, Workshop.WOOD, 12)
+	carve.oval(Vector3(3.84, 1.05, TRACK), Vector3(0.2, 0.17, 0.2), Stall.GOLD, Basis.IDENTITY, Workshop.BRASS, 12)
 
 func _door(carve: Workshop) -> void:
 	const PLANKS := 7
@@ -140,8 +140,8 @@ func _door(carve: Workshop) -> void:
 		var outward := Vector3.UP.rotated(Vector3.BACK, TAU * spoke / 12.0)
 		carve.oval(outward * (WHEEL - 0.07) + Vector3.BACK * 0.1, Vector3(0.045, 0.045, 0.035), Stall.GOLD, Basis.IDENTITY, Workshop.BRASS, 8)
 		var long := 0.66 if spoke % 2 == 0 else 0.5
-		carve.oval(outward * (0.28 + long * 0.32) + Vector3.BACK * 0.085, Vector3(0.075, long * 0.42, 0.035), Stall.OCHRE, Basis(Vector3.BACK, TAU * spoke / 12.0), Workshop.WOOD, 10)
-	carve.oval(Vector3(0, 0, 0.09), Vector3(0.32, 0.32, 0.09), Stall.GOLD, Basis.IDENTITY, Workshop.WOOD, 24)
+		carve.oval(outward * (0.28 + long * 0.32) + Vector3.BACK * 0.085, Vector3(0.075, long * 0.42, 0.035), Stall.OCHRE, Basis(Vector3.BACK, TAU * spoke / 12.0), Workshop.BRASS, 10)
+	carve.oval(Vector3(0, 0, 0.09), Vector3(0.32, 0.32, 0.09), Stall.GOLD, Basis.IDENTITY, Workshop.BRASS, 24)
 
 func _window() -> void:
 	var pane := QuadMesh.new()

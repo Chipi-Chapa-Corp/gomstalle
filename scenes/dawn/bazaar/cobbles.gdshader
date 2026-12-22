@@ -7,6 +7,8 @@ uniform float warmth : hint_range(0.0, 1.0) = 0.0;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 varying vec2 field;
 
+#include "res://scenes/dawn/materials/ink.gdshaderinc"
+
 vec2 scatter(vec2 cell) {
 	vec3 seed = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
 	seed += dot(seed, seed.yzx + 33.33);
@@ -81,8 +83,14 @@ void fragment() {
 	vec3 fired = mix(vec3(0.235, 0.1, 0.062), vec3(0.3, 0.165, 0.085), stone.z);
 	fired = mix(fired, vec3(0.34, 0.27, 0.19), step(0.5, mod(course, 4.0) / 3.0 - 0.45));
 	vec3 color = mix(slate, fired, inlay * 0.82);
-	color *= 0.68 + 0.5 * close.r + 0.24 * broad.g;
-	float seam = 1.0 - smoothstep(0.03, 0.13, stone.x);
+	float crumb = ink_grain(field * 9.0 + stone.zw * 31.0);
+	float strata = ink_wash(field * mat2(vec2(1.4, 0.5), vec2(-3.6, 5.2)) * 0.8 + stone.zw * 17.0);
+	color *= (0.8 + 0.26 * broad.g) * (1.0 + 0.95 * crumb) * mix(0.82, 1.12, ink_edge(strata + 0.35 * crumb - 0.52));
+	float chipped = stone.x + 0.11 * crumb;
+	float seam = 1.0 - ink_edge(chipped - 0.075);
+	color *= 1.0 + 0.6 * (ink_edge(chipped - 0.075) - ink_edge(chipped - 0.115)) * (1.0 - smoothstep(0.02, 0.07, fwidth(chipped)));
+	float fissure = abs(ink_wash(field * 2.3 + stone.zw * 9.0) - 0.5) - 0.012;
+	color *= mix(1.0, 0.5, ink_edge(-fissure) * step(0.72, stone.z) * (1.0 - smoothstep(0.03, 0.1, fwidth(fissure))));
 	float moss = seam * smoothstep(0.38, 0.62, broad.b + 0.25 * close.g) * smoothstep(3.0, 7.0, reach);
 	vec3 joint = mix(vec3(0.03, 0.022, 0.018), vec3(0.05, 0.075, 0.018), moss);
 	color = mix(color, joint, seam);

@@ -7,21 +7,7 @@ void vertex() {
 	local_point = VERTEX;
 }
 
-float hash(vec2 cell) {
-	vec3 seed = fract(vec3(cell.xyx) * vec3(0.1331, 0.11369, 0.23787));
-	seed += dot(seed, seed.yzx + 19.19);
-	return fract((seed.x + seed.y) * seed.z);
-}
-
-float noise(vec2 coord) {
-	vec2 cell = floor(coord);
-	vec2 blend = smoothstep(vec2(0.0), vec2(1.0), fract(coord));
-	return mix(
-		mix(hash(cell), hash(cell + vec2(1, 0)), blend.x),
-		mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1, 1)), blend.x),
-		blend.y
-	);
-}
+#include "res://scenes/dawn/materials/ink.gdshaderinc"
 
 float line(float distance_to_line, float width, float feather) {
 	return 1.0 - smoothstep(width, width + feather, abs(distance_to_line));
@@ -54,49 +40,54 @@ void fragment() {
 	vec3 pigment = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	float finish = COLOR.a;
 	vec2 surface = local_point.xy + local_point.z * vec2(0.37, 0.99);
-	float mottling = noise(surface * 24.0);
-	float pore = noise(surface * 157.0);
+	float mottling = ink_wash(surface * 24.0);
+	float pore = 0.5 + 1.2 * ink_grain(surface * 61.0);
 	float relief = 0.0;
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.3;
 	if (finish < 0.1) {
 		vec2 grain = UV * vec2(2.47, 21.3);
 		vec2 knot = UV * vec2(1.45, 5.4);
+		vec2 home = floor(knot);
 		vec2 delta = fract(knot) - 0.5;
-		float radius = length(delta) + mottling * 0.026;
-		float swirl = (1.0 - smoothstep(0.022, 0.369, radius)) * step(0.67, hash(floor(knot)));
-		grain.y += noise(grain * vec2(0.813, 0.305)) * 1.58 + delta.y * swirl * 6.8;
-		grain.y += 0.114 * noise(grain * 1.39) + 0.056 * mottling;
-		float fiber = noise(grain * vec2(1.64, 5.2));
-		float vein = smoothstep(0.61, 0.88, noise(grain * vec2(1.8, 2.9)));
-		float crack = line(fract(grain.y * 1.14) - 0.48, 0.014, 0.057) * smoothstep(0.41, 0.73, noise(grain * 0.92));
-		float curl = mix(1.0, 0.61 - 0.36 * cos(radius * 64.0), swirl);
-		float stain = 0.39 + 0.55 * noise(grain) + 0.22 * fiber + 0.13 * mottling + 0.09 * pore;
+		float gnarl = step(0.67, ink_seed(home).x);
+		float radius = length(delta * vec2(1.0, 0.8)) + 0.02 * mottling;
+		float swirl = (1.0 - smoothstep(0.05, 0.4, radius)) * gnarl;
+		float flow = grain.y * 0.62 + 1.9 * ink_wash(grain * vec2(0.8, 0.21)) + sign(delta.y) * swirl * 1.5;
+		float year = abs(fract(flow) - 0.5) - 0.5 + (0.09 + 0.17 * ink_wash(vec2(grain.x * 1.7, floor(flow) * 3.1)));
+		float late = ink_edge(year) * (1.0 - smoothstep(0.3, 0.8, fwidth(flow)));
+		float split = ink_edge(year - 0.12) * step(0.62, ink_wash(vec2(grain.x * 0.9, floor(flow) * 5.3)));
+		float eye = ink_edge(0.13 - radius) * gnarl;
+		float halo = ink_edge(0.17 - radius) * gnarl - eye;
+		float fiber = ink_grain(vec2(grain.x * 3.0, flow * 13.0));
+		float tone = 0.66 + 0.36 * ink_wash(vec2(grain.x * 0.35, floor(flow) * 1.7)) + 0.16 * mottling;
+		float wood = tone * (1.0 + 0.95 * fiber) * (1.0 - 0.36 * late) * (1.0 - 0.6 * split) * (1.0 - 0.62 * eye) * (1.0 - 0.3 * halo);
 		float rim = max(smoothstep(0.92, 0.997, abs(UV2.x)), smoothstep(0.79, 0.985, abs(UV2.y)));
-		float wear = rim * smoothstep(0.45, 0.83, mottling + 0.24 * pore);
-		float wood = stain * curl - 0.26 * vein - 0.285 * crack;
-		pigment *= max(0.14, wood) * (0.914 - 0.4 * rim);
-		pigment += vec3(0.126, 0.054, 0.018) * wear;
-		relief = (wood - 0.19 * rim) * 0.0026;
-		ROUGHNESS = 0.49 + vein * 0.147 + fiber * 0.126;
+		float wear = ink_edge(rim + 0.5 * fiber + 0.3 * mottling - 0.72);
+		pigment *= max(0.14, wood) * (0.95 - 0.3 * rim);
+		pigment = mix(pigment, pigment * 1.5 + vec3(0.11, 0.055, 0.02), 0.7 * wear);
+		relief = (wood - 0.19 * rim) * 0.0022;
+		ROUGHNESS = 0.6 - 0.25 * fiber;
 		SPECULAR = 0.36;
 	} else if (finish < 0.3 || finish > 0.9) {
 		if (finish > 0.9) {
 			pigment = brocade(local_point.xz - vec2(2.31, 2.02));
 		}
 		vec2 yarn = surface * 489.0;
-		float weave = cos(yarn.x + yarn.y * 0.14) * sin(yarn.y);
+		float weave = cos(yarn.x + yarn.y * 0.14) * sin(yarn.y) * (1.0 - smoothstep(0.5, 1.6, length(fwidth(yarn))));
 		float thread = 0.49 + 0.28 * pore + 0.19 * mottling + 0.142 * weave;
 		pigment *= thread;
 		relief = thread * 0.00143;
 		RIM = 0.18;
 		RIM_TINT = 0.53;
 	} else if (finish < 0.5) {
-		float patina = smoothstep(0.41, 0.955, mottling + pore * 0.24);
-		pigment *= 0.94 - patina * 0.37;
-		METALLIC = 0.47;
-		ROUGHNESS = 0.37 + 0.19 * patina;
-		relief = 0.00071 * pore;
+		float crumb = ink_grain(surface * 27.0);
+		float patina = ink_edge(ink_wash(surface * 9.0) + 0.9 * crumb - 0.66);
+		pigment *= (1.05 + 0.6 * crumb) * mix(vec3(1.0), vec3(0.6, 0.56, 0.5), patina);
+		METALLIC = 0.2;
+		ROUGHNESS = 0.36 + 0.3 * patina;
+		SPECULAR = 0.6;
+		relief = 0.0012 * crumb;
 	} else if (finish > 0.65 && finish < 0.75) {
 		float depth = pow(max(dot(VIEW, NORMAL), 0.0), 1.5);
 		EMISSION = pigment * mix(0.25, 1.35, depth) * (0.8 + 0.4 * mottling);
@@ -112,7 +103,12 @@ void fragment() {
 		SPECULAR = 0.0;
 		pigment = vec3(0.0);
 	} else {
-		pigment *= 0.734 + 0.24 * mottling + 0.128 * pore;
+		float crumb = ink_grain(surface * 19.0);
+		float stroke = ink_wash(surface * mat2(vec2(5.2, 2.4), vec2(-7.0, 15.0)));
+		vec3 fleck = ink_spots(surface * 21.0, 0.16);
+		pigment *= (0.92 + 0.75 * crumb) * mix(0.84, 1.1, ink_edge(stroke + 0.4 * crumb - 0.5));
+		pigment *= 1.0 - 0.42 * ink_edge(fleck.x - 0.03) * (1.0 - smoothstep(0.2, 0.6, fwidth(surface.y) * 21.0));
+		relief = 0.0016 * crumb;
 	}
 	ALBEDO = pigment;
 	vec3 normal = NORMAL;

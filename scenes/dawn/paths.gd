@@ -130,8 +130,6 @@ func _init() -> void:
 		_sight.append(Solid.new(root, Vector2.ZERO, 0.0, 1.18))
 		_troll.solids.append(Solid.new(root, Vector2.ZERO, 0.0, ROOT_ARCH))
 	var fixed: Array[Solid] = []
-	for stone: Vector2 in Map.STONES:
-		fixed.append(Solid.new(stone, Vector2.ZERO, 0.0, 0.72))
 	fixed.append(Solid.new(Map.PLAZA, Vector2.ZERO, 0.0, Map.DAIS))
 	for post: Vector2 in Map.LANTERNS + Map.MASTS:
 		fixed.append(Solid.new(post, Vector2.ZERO, 0.0, POST))
@@ -148,6 +146,10 @@ func _init() -> void:
 	var pen := Solid.new(Map.DEN, Vector2.ZERO, 0.0, Map.PEN_RADIUS)
 	common.append(pen)
 	_troll.solids.append(pen)
+	for statue in Map.STATUES:
+		var figure := Solid.new(statue, Vector2.ZERO, 0.0, Map.STATUE)
+		common.append(figure)
+		_troll.solids.append(figure)
 	for root: Vector4 in SPRUCE_ROOTS:
 		var spur := Solid.new(Map.SPRUCE + Vector2(root.x, root.y), Vector2(root.z, root.w))
 		common.append(spur)

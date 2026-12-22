@@ -6,7 +6,7 @@ const CRAG := 1
 const BOG := 2
 const COOLDOWN: Array[float] = [Night.SNIFF_COOLDOWN, 18.0, 18.0]
 const STATURE: Array[float] = [1.0, 1.08, 0.92]
-const PACE: Array[float] = [1.0, 0.95, 1.0]
+const PACE: Array[float] = [1.02, 1.0, 1.07]
 const POWERS: Array[StringName] = [&"roar", &"leap"]
 const ROAR_TIME := 1.7
 const ROAR_BLAST := 0.36
@@ -55,7 +55,7 @@ static func shout_radius(phase: float) -> float:
 static func _roar(night: Night, troll: Night.Actor) -> void:
 	for index in Night.TROLL:
 		var gnome := night.actors[index]
-		if gnome.captive or gnome.caged or night.paths.tunnel(gnome.pos) or gnome.pos.distance_to(troll.pos) > ROAR_RANGE:
+		if gnome.away() or night.paths.tunnel(gnome.pos) or gnome.pos.distance_to(troll.pos) > ROAR_RANGE:
 			continue
 		gnome.exposed = maxf(gnome.exposed, ROAR_EXPOSURE)
 		gnome.hidden = false
@@ -64,7 +64,7 @@ static func _quake(night: Night, troll: Night.Actor) -> void:
 	for index in Night.TROLL:
 		var gnome := night.actors[index]
 		var offset := gnome.pos - troll.pos
-		if gnome.captive or gnome.caged or gnome.immune > 0 or gnome.action in [&"dash", &"jump"] or night.paths.tunnel(gnome.pos) or offset.length() > QUAKE_RANGE:
+		if gnome.away() or gnome.immune > 0 or gnome.action in [&"dash", &"jump"] or night.paths.tunnel(gnome.pos) or offset.length() > QUAKE_RANGE:
 			continue
 		gnome.pose(&"stun", Night.DAZE)
 		gnome.face = offset.normalized() if offset else troll.face

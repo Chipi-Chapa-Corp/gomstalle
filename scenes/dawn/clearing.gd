@@ -15,7 +15,11 @@ const LANTERNS := [Vector2(-7.6, -2.95), Vector2(8.9, 2.2), Vector2(13.9, -6.3),
 const DECK := Vector3(5, 7.8, -34)
 const ROOTS := [Vector2(-16, 5), Vector2(-6.3, -3.1), Vector2(8.9, -4.6), Vector2(14.5, -7.5), Vector2(-9.9, 14.8), Vector2(16.8, 11),
 	Vector2(20.6, -15.2), Vector2(-21.8, 15.4), Vector2(9.6, 18.2)]
-const STONES: Array[Vector2] = []
+const HATCH := Vector2(-10.0, -13.2)
+const EXITS: Array[Vector2] = [Vector2(20.2, -4.0), Vector2(-10.0, -12.6)]
+const SPROUTS: Array[Vector2] = [Vector2(-19.5, -10.4), Vector2(-7.0, -13.0), Vector2(3.2, -13.2), Vector2(12.6, -10.2), Vector2(17.4, -12.8), Vector2(22.6, -10.6),
+	Vector2(19.3, -6.2), Vector2(23.0, 4.8), Vector2(19.2, 2.0), Vector2(22.6, 15.0), Vector2(16.4, 14.6), Vector2(12.8, 18.4), Vector2(-5.0, 19.8),
+	Vector2(-15.4, 15.4), Vector2(-20.8, 12.0), Vector2(-18.6, -4.2), Vector2(13.4, 5.2), Vector2(-6.3, 4.6), Vector2(7.2, 4.4), Vector2(0.6, 10.6), Vector2(1.4, -2.8)]
 const PLAZA := Vector2(0.5, 4.0)
 const PLAZA_RADIUS := 10.4
 const DAIS := 1.55
@@ -39,6 +43,21 @@ const THICKETS: Array[Vector2] = [
 	Vector2(-21.0, -13.9), Vector2(9.6, -15.6), Vector2(24.4, -13.2),
 	Vector2(15.4, 18.4), Vector2(-18.6, 1.4), Vector2(-1.4, 19.8)
 ]
+
+const CORNER := Vector2(2.36, 1.0)
+const STATUE := 0.22
+const FAIR: Array[Vector2] = [Vector2(-0.5, 16.0), Vector2(0.2, 16.7), Vector2(1.0, 15.9), Vector2(-11.2, 5.9), Vector2(-10.9, 4.9), Vector2(3.1, -8.4), Vector2(-1.7, -8.3), Vector2(10.9, 8.0)]
+
+static var STATUES := _line_up()
+
+static func _line_up() -> PackedVector2Array:
+	var row := PackedVector2Array()
+	for index in range(STALL, LOGS.size()):
+		var side := 1.0 if index % 2 == 0 else -1.0
+		for corner: Vector2 in [CORNER * Vector2(side, 1), CORNER * Vector2(-side, -1)]:
+			row.append(LOGS[index] + corner.rotated(-ANGLES[index]))
+	row.append_array(PackedVector2Array(FAIR))
+	return row
 
 static func rim(at: Vector2) -> float:
 	var corner := at.abs() - (HOLLOW - Vector2.ONE * BEND)

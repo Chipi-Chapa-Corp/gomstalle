@@ -1,17 +1,18 @@
 extends Node3D
 class_name ClayStatues
 
-const GnomeRigScript := preload("res://scenes/actors/gnome_rig.gd")
+const FolkGnome := preload("res://scenes/actors/folk/gnome.gd")
+const FolkFigure := preload("res://scenes/actors/folk/figure.gd")
 
 const SPOTS: Array[Dictionary] = [
 	{"pos": Vector3(-16.6, 0.0, 10.4), "yaw": 0.45, "hat": 0},
-	{"pos": Vector3(-11.2, 0.0, 17.6), "yaw": -0.35, "hat": 2},
-	{"pos": Vector3(-20.4, 0.0, 1.2), "yaw": 1.15, "hat": 1},
+	{"pos": Vector3(-11.2, 0.0, 17.6), "yaw": -0.35, "hat": 1},
+	{"pos": Vector3(-20.4, 0.0, 1.2), "yaw": 1.15, "hat": 2},
 	{"pos": Vector3(-21.1, 0.0, 8.8), "yaw": 1.45, "hat": 4},
 	{"pos": Vector3(-7.6, 0.0, 15.2), "yaw": -0.65, "hat": 3},
 	{"pos": Vector3(-4.2, 0.0, 18.4), "yaw": 0.25, "hat": 0},
-	{"pos": Vector3(6.8, 0.0, 15.2), "yaw": -1.1, "hat": 2},
-	{"pos": Vector3(11.6, 0.0, 12.2), "yaw": -1.8, "hat": 1},
+	{"pos": Vector3(6.8, 0.0, 15.2), "yaw": -1.1, "hat": 1},
+	{"pos": Vector3(11.6, 0.0, 12.2), "yaw": -1.8, "hat": 2},
 	{"pos": Vector3(13.2, 0.0, -7.8), "yaw": 2.3, "hat": 3},
 	{"pos": Vector3(-12.5, 0.0, -8.4), "yaw": 0.85, "hat": 4},
 ]
@@ -80,20 +81,24 @@ func _build_statues() -> void:
 
 		var plinth := MeshInstance3D.new()
 		var disc := CylinderMesh.new()
-		disc.top_radius = 0.26
-		disc.bottom_radius = 0.29
+		disc.top_radius = 0.24
+		disc.bottom_radius = 0.28
 		disc.height = 0.06
-		disc.radial_segments = 12
+		disc.radial_segments = 14
 		plinth.mesh = disc
 		plinth.material_override = clay
 		plinth.position.y = 0.03
 		holder.add_child(plinth)
 
-		var rig := GnomeRigScript.new()
-		rig.position.y = 0.05
-		holder.add_child(rig)
-		rig.setup(int(spot["hat"]))
-		rig.set_frozen_statue(true)
+		var folk := FolkGnome.new()
+		folk.position.y = 0.05
+		holder.add_child(folk)
+		folk.setup(int(spot["hat"]) % FolkGnome.FOLK.size())
+		for _step in 18:
+			folk.animate(0.05, 0.0, &"pose", 1.0)
+		folk.clay = 1.0
+		folk._flesh()
+		folk.set_process(false)
 
 		_statues.append(holder)
 		_intact.append(true)

@@ -18,12 +18,16 @@ const Q_CUSTOM := "res://assets/quaternius/custom/"
 const Painter := preload("res://scenes/map/look/painter.gd")
 const Workshop := preload("res://scenes/map/sun_door/workshop.gd")
 const Gatehouse := preload("res://scenes/map/sun_door/gatehouse.gd")
+const Sunbreak := preload("res://scenes/map/vfx/sunbreak/sunbreak.gd")
 const BULB_SHADER := preload("res://scenes/map/sun_door/bulb.gdshader")
+const DUSK_SHADER := preload("res://scenes/map/vfx/sky/dusk.gdshader")
 const PENNANTS := [Color("c2483a"), Color("e6cda0"), Color("dc9a35"), Color("e6cda0")]
 
 static var _materials: Dictionary = {}
 static var _metal_variants: Dictionary[Array, StandardMaterial3D] = {}
 var clay_statues: ClayStatues
+var storybook_dressing: StorybookDressing
+var _sunbreak: Node3D
 var _surface_maps: Dictionary[String, Texture2D] = {}
 var _sunstone_entries: Array[Dictionary] = []
 var _burrow_visual: Dictionary = {}
@@ -65,6 +69,12 @@ func _ready() -> void:
 	clay_statues = ClayStatues.new()
 	clay_statues.name = "ClayStatues"
 	add_child(clay_statues)
+	storybook_dressing = StorybookDressing.new()
+	storybook_dressing.name = "StorybookDressing"
+	add_child(storybook_dressing)
+	_sunbreak = Sunbreak.new()
+	_sunbreak.name = "Sunbreak"
+	add_child(_sunbreak)
 	set_burrow_open(false)
 	update_garland_fill(0.0)
 	set_dawn_progress(0.0, true)
@@ -173,6 +183,12 @@ func update_garland_fill(ratio: float) -> void:
 		var fraction := float(index) / float(maxi(1, _garland_lights.size()))
 		var glow := smoothstep(fraction - 0.12, fraction + 0.25, _garland_fill)
 		light_node.light_energy = lerpf(1.2, 3.8, glow)
+	if storybook_dressing != null:
+		storybook_dressing.kindle(_garland_fill)
+
+func trigger_sunbreak(origin: Vector3) -> void:
+	if _sunbreak != null:
+		_sunbreak.dawn(origin)
 
 func set_dawn_progress(amount: float, instant: bool = false) -> void:
 	_dawn_target = clampf(amount, 0.0, 1.0)
@@ -183,6 +199,11 @@ func set_dawn_progress(amount: float, instant: bool = false) -> void:
 func _apply_dawn_visuals(amount: float) -> void:
 	if _painter != null:
 		_painter.set_dawn(amount)
+	var sky_mat := _materials.get("sky") as ShaderMaterial
+	if sky_mat != null:
+		sky_mat.set_shader_parameter(&"daylight", amount)
+	if storybook_dressing != null:
+		storybook_dressing.fade(amount)
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
 		env.ambient_light_color = Color("90acd0").lerp(Color("ffcf9b"), amount)
@@ -247,9 +268,8 @@ func _init_materials() -> void:
 	_materials["pine_foliage"] = _make_mat(Color(0.08, 0.22, 0.18), 0.88, 0.0)
 	_materials["pine_trunk"] = _make_mat(Color(0.22, 0.16, 0.11), 0.92, 0.0)
 	var sky_material := ShaderMaterial.new()
-	sky_material.shader = preload("res://scenes/map/bazaar_sky.gdshader")
-	sky_material.set_shader_parameter("panorama", preload("res://assets/textures/moonlit_castle_sky.exr"))
-	sky_material.set_shader_parameter("mist", _surface_texture(Q_VILLAGE + "T_Plaster_BaseColor.png"))
+	sky_material.shader = DUSK_SHADER
+	sky_material.set_shader_parameter(&"daylight", 0.0)
 	_materials["sky"] = sky_material
 	if RenderingServer.get_current_rendering_driver_name() == "metal":
 		RenderingServer.frame_post_draw.connect(_retain_metal_variants.bind(get_parent()), CONNECT_ONE_SHOT)
@@ -392,6 +412,7 @@ func _build_environment() -> void:
 	moon_sphere.mesh = moon_mesh
 	moon_sphere.position = Vector3(-56.0, 62.0, -86.0)
 	moon_sphere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	moon_sphere.visible = false
 	add_child(moon_sphere)
 	moon_light.basis = Basis.looking_at(-moon_sphere.position)
 
@@ -1128,7 +1149,8 @@ func _build_sunstones() -> void:
 		var rune_mat := _make_emissive_mat(Color(0.28, 0.36, 0.62), Color(0.28, 0.36, 0.62), 0.5)
 		var rune_band := _add_visual_cylinder(holder, "RuneBandLow", Vector3(0.0, 0.52, 0.0), 1.05, 1.05, 0.07, rune_mat)
 		rune_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var crystal := _add_visual_cylinder(holder, "FloatingCrystal", Vector3(0.0, 3.75, 0.0), 0.02, 0.24, 0.62, rune_mat)
+		var crystal_y := 2.65 if stone_pos.y < -1.0 else 3.75
+		var crystal := _add_visual_cylinder(holder, "FloatingCrystal", Vector3(0.0, crystal_y, 0.0), 0.02, 0.24, 0.62, rune_mat)
 		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 		var beam_mat := ShaderMaterial.new()
@@ -1152,7 +1174,7 @@ func _build_sunstones() -> void:
 			"beam": beam,
 			"halo": halo,
 			"crystal": crystal,
-			"crystal_base_y": 3.85,
+			"crystal_base_y": crystal_y + 0.1,
 			"light": stone_light,
 		})
 		update_sunstone_visual(stone_idx, 0.0, false)
@@ -1356,7 +1378,6 @@ func _build_stylized_architecture_and_dressing() -> void:
 		_spawn_prop_scene(group, Q_PROPS + "Barrel_Apples.gltf", "AwningBarrels_%d" % stall_idx, Vector3(stall_pos.x + 1.9, 0.0, stall_pos.z - 1.1), Vector3(0.0, float(stall_idx) * -28.0, 0.0), 1.12, 0.0)
 		_spawn_prop_scene(group, Q_PROPS + "Bag.gltf", "AwningSack_%d" % stall_idx, Vector3(stall_pos.x + 1.1, 0.0, stall_pos.z - 1.2), Vector3(0.0, float(stall_idx) * 51.0, 0.0), 1.15, 0.0)
 
-	_spawn_prop_scene(group, Q_PROPS + "Stall_Empty.gltf", "WestMarketStallA", Vector3(-26.2, 0.0, 17.5), Vector3(0.0, 90.0, 0.0), 1.15, 0.0)
 	_spawn_prop_scene(group, Q_PROPS + "Stall_Cart_Empty.gltf", "SouthMarketCart", Vector3(-6.2, 0.0, 23.6), Vector3(0.0, 165.0, 0.0), 1.12, 0.0)
 	_spawn_prop_scene(group, Q_PROPS + "Bench.gltf", "PlazaBenchW", Vector3(-8.5, 0.0, 25.5), Vector3(0.0, 180.0, 0.0), 1.12, 0.0)
 	_spawn_prop_scene(group, Q_PROPS + "Bench.gltf", "PlazaBenchE", Vector3(8.5, 0.0, 25.5), Vector3(0.0, 180.0, 0.0), 1.12, 0.0)
@@ -1397,32 +1418,6 @@ func _build_stylized_architecture_and_dressing() -> void:
 	var valley_node := _spawn_prop_scene(group, Q_CUSTOM + "valley_terrain.glb", "MoonlitValleyHills", Vector3.ZERO, Vector3.ZERO, 1.0, 0.0)
 	_tint_nature_foliage(valley_node, Color(0.05, 0.11, 0.10))
 
-	var pine_files: Array[String] = ["Pine_1.gltf", "Pine_2.gltf", "Pine_3.gltf", "Pine_4.gltf"]
-	var tree_ring_coords: Array[Vector3] = [
-		Vector3(-42.0, 0.2, -34.0), Vector3(-30.0, 0.4, -36.0), Vector3(-16.0, 0.3, -35.0),
-		Vector3(-2.0, 0.5, -37.0), Vector3(12.0, 0.3, -35.5), Vector3(26.0, 0.4, -36.0),
-		Vector3(40.0, 0.3, -33.0), Vector3(44.0, 0.4, -20.0), Vector3(42.0, 0.2, -6.0),
-		Vector3(44.5, 0.4, 8.0), Vector3(42.0, 0.2, 22.0), Vector3(41.0, 0.5, 35.0),
-		Vector3(28.0, 0.4, 37.0), Vector3(14.0, 0.3, 35.5), Vector3(0.0, 0.5, 38.0),
-		Vector3(-14.0, 0.4, 36.0), Vector3(-28.0, 0.4, 37.0), Vector3(-41.0, 0.3, 34.0),
-		Vector3(-43.0, 0.4, 20.0), Vector3(-42.0, 0.2, 6.0), Vector3(-44.0, 0.5, -8.0),
-		Vector3(-42.5, 0.3, -22.0), Vector3(-54.0, 1.8, -28.0), Vector3(-52.0, 1.4, 14.0),
-		Vector3(54.0, 1.6, -14.0), Vector3(52.0, 1.8, 28.0), Vector3(-22.0, 1.6, -48.0),
-		Vector3(8.0, 1.5, -47.0), Vector3(34.0, 1.8, -46.0), Vector3(-36.0, 1.6, 47.0),
-		Vector3(20.0, 1.7, 48.0), Vector3(-60.0, 2.5, -4.0), Vector3(-58.0, 2.8, -44.0),
-		Vector3(-12.0, 2.4, -56.0), Vector3(20.0, 2.6, -58.0), Vector3(56.0, 2.5, -40.0),
-		Vector3(62.0, 2.6, 4.0), Vector3(60.0, 2.8, 42.0), Vector3(-56.0, 2.4, 40.0),
-		Vector3(-4.0, 2.2, 54.0), Vector3(-48.0, 1.1, -16.0), Vector3(48.0, 1.1, 14.0),
-		Vector3(-68.0, 4.2, -32.0), Vector3(-34.0, 4.4, -64.0), Vector3(2.0, 4.5, -68.0),
-		Vector3(44.0, 4.2, -58.0), Vector3(72.0, 4.6, -18.0), Vector3(70.0, 4.4, 26.0),
-		Vector3(36.0, 4.2, 62.0), Vector3(-26.0, 4.4, 62.0), Vector3(-68.0, 4.2, 22.0),
-	]
-	for tree_idx in tree_ring_coords.size():
-		var t_scale := 1.45 + float(tree_idx % 4) * 0.32
-		var tree_file: String = pine_files[tree_idx % pine_files.size()]
-		var tree_node := _spawn_prop_scene(group, Q_NATURE + tree_file, "ForestPine_%d" % tree_idx, tree_ring_coords[tree_idx], Vector3(0.0, float(tree_idx) * 53.0, 0.0), t_scale, -0.24)
-		_tint_nature_foliage(tree_node, Color(0.07, 0.21, 0.17) if tree_idx % 2 == 0 else Color(0.09, 0.24, 0.20))
-
 	var cliff_boulders: Array[Vector3] = [
 		Vector3(-37.0, -0.1, -26.0), Vector3(-38.0, -0.1, 0.0), Vector3(-37.0, -0.1, 24.0),
 		Vector3(37.5, -0.1, -22.0), Vector3(38.0, -0.1, 6.0), Vector3(37.0, -0.1, 26.0),
@@ -1443,12 +1438,12 @@ func _build_festoon_garlands() -> void:
 		[Vector3(tower.x - 3.3, 6.8, tower.z - 3.3), Vector3(-5.0, 4.45, -5.6), 10, 0.95],
 		[Vector3(tower.x + 3.3, 6.8, tower.z - 3.3), Vector3(5.0, 4.45, -5.6), 10, 0.95],
 		[Vector3(tower.x + 3.3, 6.8, tower.z - 3.3), Vector3(15.0, 4.45, -5.6), 13, 1.2],
-		[Vector3(tower.x - 3.3, 6.8, tower.z + 3.3), Vector3(-18.5, 4.4, 15.5), 14, 1.15],
-		[Vector3(tower.x - 3.3, 6.8, tower.z + 3.3), Vector3(-11.0, 4.4, 21.5), 11, 1.0],
-		[Vector3(tower.x + 3.3, 6.8, tower.z + 3.3), Vector3(11.0, 4.4, 21.5), 11, 1.0],
-		[Vector3(tower.x + 3.3, 6.8, tower.z + 3.3), Vector3(18.0, 5.4, 14.0), 12, 1.05],
-		[Vector3(-16.5, 4.35, -5.6), Vector3(-18.5, 4.4, 15.5), 15, 1.3],
-		[Vector3(-11.0, 4.4, 21.5), Vector3(11.0, 4.4, 21.5), 14, 1.1],
+		[Vector3(tower.x - 3.3, 6.8, tower.z + 3.3), Vector3(-18.5, 5.4, 15.5), 14, 1.05],
+		[Vector3(tower.x - 3.3, 6.8, tower.z + 3.3), Vector3(-11.0, 5.7, 21.5), 11, 0.85],
+		[Vector3(tower.x + 3.3, 6.8, tower.z + 3.3), Vector3(11.0, 5.7, 21.5), 11, 0.85],
+		[Vector3(tower.x + 3.3, 6.8, tower.z + 3.3), Vector3(18.0, 5.6, 14.0), 12, 1.0],
+		[Vector3(-16.5, 4.35, -5.6), Vector3(-18.5, 5.4, 15.5), 15, 1.2],
+		[Vector3(-11.0, 5.7, 21.5), Vector3(11.0, 5.7, 21.5), 14, 0.85],
 	]
 	for span_idx in spans.size():
 		var span: Array = spans[span_idx]

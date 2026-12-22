@@ -4,6 +4,8 @@ const KnightRigScript := preload("res://scenes/actors/knight_rig.gd")
 const GnomeRigScript := preload("res://scenes/actors/gnome_rig.gd")
 const PerkCatalogScript := preload("res://scripts/game/perk_catalog.gd")
 const BazaarLayoutScript := preload("res://scripts/game/map_layout.gd")
+const PetrifyScript := preload("res://scenes/map/vfx/glints/petrify.gd")
+const FlareScript := preload("res://scenes/map/vfx/glints/flare.gd")
 
 signal action_requested(actor_peer_id: int, action_name: StringName, payload: Dictionary)
 signal footprint_stepped(actor_peer_id: int, step_position: Vector3, step_yaw: float, lifetime: float, bright: bool)
@@ -154,6 +156,8 @@ var wriggle_sway_strength: float = 0.0
 var visual_root: Node3D
 var knight_rig: Node3D
 var gnome_rig: Node3D
+var _petrify: MeshInstance3D
+var _flare: MultiMeshInstance3D
 var body_yaw: float = 0.0
 var camera_yaw: float = 0.0
 var camera_pitch: float = -0.12
@@ -284,6 +288,12 @@ func _ready() -> void:
 	if _is_local_human():
 		camera.set_as_top_level(true)
 		camera.make_current()
+		_petrify = PetrifyScript.new()
+		_petrify.name = "PetrifyVignette"
+		camera.add_child(_petrify)
+		_flare = FlareScript.new()
+		_flare.name = "SunriseFlare"
+		camera.add_child(_flare)
 		name_label.visible = false
 		set_process(false)
 		set_physics_process(true)
@@ -593,6 +603,14 @@ func _physics_process(delta: float) -> void:
 	if _is_local_human():
 		if not _should_capture_mouse() and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		if _petrify != null:
+			if is_frozen and not is_hunter:
+				_petrify.creep(freeze_nerves * 9.0, delta)
+			else:
+				_petrify.creep(9.0, 0.0)
+		if _flare != null:
+			var map_node := get_node_or_null("../../BazaarMap") as BazaarMap
+			_flare.aim(map_node._dawn_progress if map_node != null else 0.0)
 
 	var can_act := (is_bot or not GameState.is_paused) and GameState.match_phase != GameState.MatchPhase.FINISHED
 	var was_interacting := is_interacting

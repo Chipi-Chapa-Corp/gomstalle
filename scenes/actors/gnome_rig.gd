@@ -4,8 +4,10 @@ class_name GnomeRig
 const SunRelic := preload("res://scenes/actors/sun_relic.gd")
 const GnomeFoot := preload("res://scenes/actors/gnome_foot.gd")
 const GnomeHeadwear := preload("res://scenes/actors/gnome_headwear.gd")
+const FolkGnome := preload("res://scenes/actors/folk/gnome.gd")
 const GNOME_SCENE := preload("res://assets/characters/gnome_stylized.glb")
 const HAT_STYLES := GnomeHeadwear.STYLES
+const FOLK_ORDER := [0, 2, 1, 3, 4]
 const MODEL_SCALE := Vector3(0.46, 0.41, 0.46)
 
 static var _fitted_sleeves: ArrayMesh
@@ -13,6 +15,8 @@ static var _fitted_sleeves: ArrayMesh
 var headwear: GnomeHeadwear
 var physical_root: Node3D
 var model_root: Node3D
+var folk_gnome: Node3D
+var _folk_variant: int = -1
 var skeleton: Skeleton3D
 var anim_player: AnimationPlayer
 var right_hand: Node3D
@@ -122,6 +126,7 @@ func set_hat_color(hat_index: int) -> void:
 	hat_badge_material.albedo_color = color
 	hat_badge_material.emission = color
 	headwear.fit(current_hat_index)
+	_mount_folk_gnome(FOLK_ORDER[current_hat_index])
 
 func set_crouched(crouched: bool) -> void:
 	crouched_state = crouched
@@ -149,6 +154,10 @@ func set_frozen_statue(frozen: bool) -> void:
 				var visual := node as MeshInstance3D
 				_saved_materials[visual] = visual.material_override
 				visual.material_override = clay
+		if folk_gnome != null:
+			folk_gnome.animate(0.05, 0.0, &"pose", 1.0)
+			folk_gnome.clay = 1.0
+			folk_gnome._flesh()
 		hat_badge_ring.visible = false
 		for visual_key in held_visuals.keys():
 			(held_visuals[visual_key] as Node3D).visible = false
@@ -158,6 +167,9 @@ func set_frozen_statue(frozen: bool) -> void:
 				if is_instance_valid(visual):
 					visual.material_override = _saved_materials[visual]
 			_saved_materials.clear()
+		if folk_gnome != null:
+			folk_gnome.clay = 0.0
+			folk_gnome._flesh()
 		hat_badge_ring.visible = not spirit_mode
 		set_held_visual(current_held_item)
 
@@ -194,6 +206,8 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 		return
 	if frozen_statue:
 		hat_badge_ring.visible = false
+		if folk_gnome != null:
+			folk_gnome.animate(delta, 0.0, &"pose", 1.0)
 		return
 	if _action != action:
 		_action = action
@@ -296,6 +310,50 @@ func animate(delta: float, move_speed: float, action: StringName, _phase: float)
 		var axis := (neck.basis.inverse() * Vector3.RIGHT).normalized()
 		skeleton.set_bone_pose_rotation(_head, Quaternion(axis, -_head_lift) * skeleton.get_bone_pose_rotation(_head))
 	_animate_arms(action, blend_weight)
+	if folk_gnome != null:
+		var folk_action := _map_folk_action(action, crouching, _airborne, move_speed)
+		folk_gnome.animate(delta, move_speed, folk_action, _phase)
+		folk_gnome.position.y = -0.14 if carried else 0.0
+
+func _map_folk_action(action: StringName, crouching: bool, airborne: bool, move_speed: float) -> StringName:
+	match action:
+		&"carried", &"wriggle":
+			return &"carried"
+		&"caged":
+			return &"caged"
+		&"cheer":
+			return &"cheer"
+		&"stun":
+			return &"stun"
+		&"dash":
+			return &"dash"
+		&"channel", &"use_gadget", &"plant":
+			return &"rescue"
+		&"freeze":
+			return &"pose"
+	if airborne:
+		return &"jump"
+	if crouching:
+		return &"crouch"
+	if move_speed > 0.15:
+		return &"run"
+	return &"idle"
+
+func _mount_folk_gnome(variant_index: int) -> void:
+	if _folk_variant == variant_index and is_instance_valid(folk_gnome):
+		return
+	if is_instance_valid(folk_gnome):
+		folk_gnome.queue_free()
+	_folk_variant = variant_index
+	folk_gnome = FolkGnome.new()
+	folk_gnome.name = "FolkGnome"
+	folk_gnome.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	physical_root.add_child(folk_gnome)
+	folk_gnome.setup(variant_index)
+	if frozen_statue:
+		folk_gnome.animate(0.05, 0.0, &"pose", 1.0)
+		folk_gnome.clay = 1.0
+		folk_gnome._flesh()
 
 func _update_airborne(delta: float, travel: Vector3, reset: bool) -> void:
 	if reset:
@@ -426,6 +484,9 @@ func _build_physical_body() -> void:
 	skeleton = model_root.get_node("Armature/Skeleton3D")
 	headwear = GnomeHeadwear.new(skeleton)
 	_fit_sleeves()
+	for node in skeleton.get_children():
+		if node is MeshInstance3D:
+			(node as MeshInstance3D).visible = false
 	anim_player = model_root.get_node("AnimationPlayer")
 	anim_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	anim_player.play(current_anim_name)

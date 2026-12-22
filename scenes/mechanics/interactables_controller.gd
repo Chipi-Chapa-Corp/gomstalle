@@ -6,6 +6,8 @@ signal snare_triggered(snare_owner_id: int, victim_peer_id: int, world_pos: Vect
 signal prop_state_changed()
 
 const BazaarLayoutScript := preload("res://scripts/game/map_layout.gd")
+const VineSculpt := preload("res://scenes/mechanics/snare/vine.gd")
+const VINE_SHADER := preload("res://scenes/mechanics/snare/vine.gdshader")
 
 const AWNING_RESPAWN_DURATION := 35.0
 const AWNING_ROLL_TIME := 0.86
@@ -51,6 +53,9 @@ const CURTAIN_COLORS: Array[Color] = [
 	Color(0.22, 0.46, 0.54),
 	Color(0.54, 0.26, 0.52),
 ]
+
+static var _vine_mesh: ArrayMesh
+static var _vine_material: ShaderMaterial
 
 var _initialized := false
 var _materials: Dictionary = {}
@@ -1469,45 +1474,27 @@ func _build_snare_visual(snare_id: String, world_pos: Vector3, facing: Vector3) 
 	var snare_root := Node3D.new()
 	snare_root.name = snare_id
 	snare_root.position = world_pos
+	snare_root.rotation.y = atan2(facing.x, facing.z)
 
-	var span_dir := facing.cross(Vector3.UP).normalized()
-	var left_anchor := -span_dir * SNARE_HALF_SPAN
-	var right_anchor := span_dir * SNARE_HALF_SPAN
+	if _vine_mesh == null:
+		var span := Vector2(SNARE_HALF_SPAN, 0.42)
+		var sculpt := VineSculpt.new()
+		_vine_mesh = sculpt.build(span)
+		_vine_material = ShaderMaterial.new()
+		_vine_material.shader = VINE_SHADER
+		_vine_material.set_shader_parameter(&"span", span)
+		_vine_material.set_shader_parameter(&"settle", 1.0)
+		_vine_material.set_shader_parameter(&"unfold", Vector2.ONE)
+		_vine_material.set_shader_parameter(&"life", 1.0)
+		_vine_material.set_shader_parameter(&"spring", 0.0)
+		_vine_material.set_shader_parameter(&"brush", 0.0)
 
-	for peg_anchor in [left_anchor, right_anchor]:
-		var peg := _make_cylinder_mesh(0.048, 0.06, 0.42, _materials["wood_dark"])
-		peg.position = peg_anchor + Vector3(0.0, 0.21, 0.0)
-		snare_root.add_child(peg)
-		var peg_ring := _make_cylinder_mesh(0.065, 0.065, 0.06, _materials["vine"])
-		peg_ring.position = peg_anchor + Vector3(0.0, 0.28, 0.0)
-		snare_root.add_child(peg_ring)
-
-	var strand_upper := _create_segment_cylinder(
-		left_anchor + Vector3(0.0, 0.28, 0.0) + facing * 0.03,
-		right_anchor + Vector3(0.0, 0.22, 0.0) - facing * 0.03,
-		0.032,
-		_materials["vine"]
-	)
-	snare_root.add_child(strand_upper)
-
-	var strand_lower := _create_segment_cylinder(
-		left_anchor + Vector3(0.0, 0.22, 0.0) - facing * 0.03,
-		right_anchor + Vector3(0.0, 0.28, 0.0) + facing * 0.03,
-		0.032,
-		_materials["vine"]
-	)
-	snare_root.add_child(strand_lower)
-
-	for bud_step in [-0.45, 0.0, 0.45]:
-		var bud := MeshInstance3D.new()
-		var sphere := SphereMesh.new()
-		sphere.radius = 0.055
-		sphere.height = 0.11
-		bud.mesh = sphere
-		bud.material_override = _materials["vine"]
-		bud.position = span_dir * bud_step + Vector3(0.0, 0.25, 0.0)
-		snare_root.add_child(bud)
-
+	var vine_mesh := MeshInstance3D.new()
+	vine_mesh.name = "BraidedVine"
+	vine_mesh.mesh = _vine_mesh
+	vine_mesh.material_override = _vine_material
+	vine_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	snare_root.add_child(vine_mesh)
 	return snare_root
 
 func _clear_all_snares() -> void:

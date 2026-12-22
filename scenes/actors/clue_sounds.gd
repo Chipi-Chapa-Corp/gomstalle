@@ -31,6 +31,12 @@ const DAWN := preload("res://assets/sounds/bazaar/dawn.wav")
 const DEFEAT := preload("res://assets/sounds/bazaar/defeat.wav")
 const CATCH := preload("res://assets/sounds/bazaar/catch.wav")
 const KNOT := preload("res://assets/sounds/bazaar/knot.wav")
+const MUSIC_LAYERS := {
+	&"village": preload("res://assets/sounds/bazaar/village.ogg"),
+	&"understory": preload("res://assets/sounds/bazaar/understory.ogg"),
+	&"canopy": preload("res://assets/sounds/bazaar/canopy.ogg"),
+	&"pursuit": preload("res://assets/sounds/bazaar/pursuit.ogg"),
+}
 const VOICE_LIMIT := 12
 const KNIGHT_STRIDE := 2.05
 const OBJECTIVE_RANGE := 105.0
@@ -40,6 +46,8 @@ const ESCAPE_DUCK_DB := 9.0
 
 var _voices: Array[AudioStreamPlayer3D] = []
 var _stinger: AudioStreamPlayer
+var _music: Dictionary[StringName, AudioStreamPlayer] = {}
+var _music_weights: Dictionary[StringName, float] = {}
 var _positions: Dictionary[int, Vector3] = {}
 var _strides: Dictionary[int, float] = {}
 var _variation := RandomNumberGenerator.new()
@@ -56,6 +64,19 @@ func _ready() -> void:
 		_voices.append(voice)
 	_stinger = AudioStreamPlayer.new()
 	add_child(_stinger)
+	if DisplayServer.get_name() != "headless":
+		for layer: StringName in MUSIC_LAYERS:
+			var player := AudioStreamPlayer.new()
+			player.name = "Music_%s" % layer
+			var stream := MUSIC_LAYERS[layer] as AudioStreamOggVorbis
+			if stream != null:
+				stream.loop = true
+			player.stream = MUSIC_LAYERS[layer]
+			player.volume_db = -80.0
+			add_child(player)
+			player.play()
+			_music[layer] = player
+			_music_weights[layer] = 0.0
 	GameState.match_phase_changed.connect(_on_phase_changed)
 
 
@@ -171,6 +192,7 @@ func _on_phase_changed(phase: GameState.MatchPhase) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_step_music(delta)
 	if GameState.match_phase != GameState.MatchPhase.RITUAL and GameState.match_phase != GameState.MatchPhase.ENDGAME:
 		return
 	if _burrow_delay > 0.0:
@@ -201,6 +223,34 @@ func _physics_process(delta: float) -> void:
 			if actor.is_multiplayer_authority() or _grounded(current):
 				play_knight_step(current, actor.camera.current)
 		_strides[actor_id] = stride
+
+
+func _step_music(delta: float) -> void:
+	if _music.is_empty():
+		return
+	var playing := not GameState.is_paused and GameState.match_phase != GameState.MatchPhase.FINISHED
+	var in_match := GameState.game_state == GameState.State.STARTED and GameState.match_phase in [GameState.MatchPhase.RITUAL, GameState.MatchPhase.ENDGAME]
+	var progress := clampf(float(GameState.lit_sunstone_count()) / float(maxi(1, GameState.SUNSTONES_REQUIRED)), 0.0, 1.0)
+	var danger := 0.0
+	if in_match:
+		var camera := get_viewport().get_camera_3d()
+		if camera != null:
+			var nearest := 999.0
+			for actor in get_tree().get_nodes_in_group(&"players"):
+				if actor.is_hunter and not actor.camera.current:
+					nearest = minf(nearest, camera.global_position.distance_to(actor.global_position))
+			danger = clampf(1.0 - (nearest - 4.0) / 14.0, 0.0, 1.0)
+	var targets: Dictionary[StringName, float] = {
+		&"village": 0.0 if not playing else (0.72 if not in_match else lerpf(0.62, 0.22, danger)),
+		&"understory": 0.0 if not playing or not in_match else lerpf(0.45, 0.25, progress),
+		&"canopy": 0.0 if not playing or not in_match else (0.75 if GameState.match_phase == GameState.MatchPhase.ENDGAME else progress * 0.6),
+		&"pursuit": 0.0 if not playing or not in_match else danger * 0.85,
+	}
+	var rate := 1.0 - exp(-2.4 * delta)
+	for layer: StringName in _music:
+		var weight := lerpf(_music_weights[layer], targets[layer], rate)
+		_music_weights[layer] = weight
+		_music[layer].volume_db = -80.0 if weight < 0.005 else linear_to_db(weight) - 13.0
 
 
 func _grounded(origin: Vector3) -> bool:

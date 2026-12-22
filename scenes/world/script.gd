@@ -452,6 +452,7 @@ func _on_match_phase_changed(phase: GameState.MatchPhase) -> void:
 		if bazaar_map != null:
 			bazaar_map.set_burrow_open(true)
 			bazaar_map.update_garland_fill(1.0)
+			bazaar_map.trigger_sunbreak(BazaarLayout.BURROW_POS)
 	elif phase == GameState.MatchPhase.RITUAL:
 		if bazaar_map != null:
 			bazaar_map.set_burrow_open(false)
@@ -462,6 +463,8 @@ func _on_match_finished(gnomes_won: bool, summary: Dictionary) -> void:
 	_active_skill_checks.clear()
 	if bazaar_map != null:
 		bazaar_map.set_dawn_progress(1.0 if gnomes_won else 0.0)
+		if gnomes_won:
+			bazaar_map.trigger_sunbreak(BazaarLayout.PEN_WELL_TOP)
 	if clue_effects != null:
 		clue_effects.sounds.play_match_end(gnomes_won)
 	if _is_online_authority():

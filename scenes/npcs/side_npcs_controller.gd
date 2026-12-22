@@ -2,6 +2,7 @@ extends Node3D
 class_name SideNpcsController
 
 const MAP_LAYOUT := preload("res://scripts/game/map_layout.gd")
+const SentinelOwl := preload("res://scenes/npcs/sentinel_owl/owl.gd")
 
 signal npc_announcement(title: String, color: Color, world_pos: Vector3)
 signal reveal_requested(target_role: String, target_peer_id: int, duration: float, color: Color, reason: String)
@@ -91,6 +92,7 @@ var _witch_label: Label3D
 var _owl_root: Node3D
 var _owl_body_pivot: Node3D
 var _owl_head_pivot: Node3D
+var _owl_sentinel: Node3D
 var _owl_eye_material: StandardMaterial3D
 var _owl_hoot_ring: MeshInstance3D
 var _owl_hoot_ring_material: StandardMaterial3D
@@ -983,18 +985,13 @@ func _build_owl() -> void:
 	_owl_head_pivot = Node3D.new()
 	_owl_head_pivot.position = Vector3(0.0, 1.18, 0.02)
 	_owl_body_pivot.add_child(_owl_head_pivot)
-	if not _mount_npc_glb(_owl_body_pivot, "res://assets/npcs/npc_sentinel_owl.glb", [["Tuft_L"], ["Tuft_R"], ["Wing_L"], ["Wing_R"], ["Tail_1"]], 180.0):
-		var torso := _make_sphere(0.46, feather_mat)
-		torso.scale = Vector3(0.95, 1.32, 0.9)
-		torso.position = Vector3(0.0, 0.56, 0.0)
-		_owl_body_pivot.add_child(torso)
-		var head := _make_sphere(0.36, feather_mat)
-		head.scale = Vector3(1.08, 0.94, 0.96)
-		_owl_head_pivot.add_child(head)
-		for horn_side in [-1.0, 1.0]:
-			var eye := _make_sphere(0.095, _owl_eye_material)
-			eye.position = Vector3(horn_side * 0.145, 0.04, 0.3)
-			_owl_head_pivot.add_child(eye)
+	_owl_sentinel = SentinelOwl.new()
+	_owl_sentinel.name = "SentinelOwlModel"
+	_owl_sentinel.position = Vector3(0.0, -0.18, -0.22)
+	_owl_sentinel.rotation.y = PI
+	_owl_sentinel.scale = Vector3.ONE * 1.45
+	_owl_body_pivot.add_child(_owl_sentinel)
+	_owl_sentinel.setup(false)
 
 	_owl_hoot_ring_material = _make_material(Color(1.0, 0.55, 0.42, 0.75), 0.2, 0.0, Color("ff7a70"), 2.4, true, 0.75)
 	_owl_hoot_ring = _make_torus(0.65, 0.78, _owl_hoot_ring_material)
@@ -1174,6 +1171,9 @@ func _animate_owl(delta: float) -> void:
 		desired_pitch = clampf(-atan2(direction.y, flat_dist), -0.75, 0.65)
 	_owl_head_pivot.rotation.y = lerp_angle(_owl_head_pivot.rotation.y, desired_yaw, clampf(delta * 5.5, 0.0, 1.0))
 	_owl_head_pivot.rotation.x = lerpf(_owl_head_pivot.rotation.x, desired_pitch, clampf(delta * 5.5, 0.0, 1.0))
+	if _owl_sentinel != null:
+		var look_point := _owl_look_target if _owl_has_look_target else (_owl_root.global_position + Vector3(sin(_anim_time * 0.65) * 6.0, -1.0, 6.0))
+		_owl_sentinel.watch(look_point)
 
 	if _owl_hoot_pulse_timer > 0.0:
 		var ratio := 1.0 - (_owl_hoot_pulse_timer / OWL_HOOT_PULSE_DURATION)

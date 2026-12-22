@@ -36,29 +36,52 @@ func test_gnome_rig_freezes_into_glazed_statue_and_restores() -> void:
 	var original_override := first_mesh.material_override
 	rig.set_frozen_statue(true)
 	assert_eq(first_mesh.material_override, ClayStatues.glaze_material())
+	assert_not_null(rig.folk_gnome)
+	assert_almost_eq(float(rig.folk_gnome.clay), 1.0, 0.001)
 	assert_false(rig.hat_badge_ring.visible)
 	var anim_pos := rig.anim_player.current_animation_position
 	rig.animate(0.25, 4.0, &"freeze", 1.0)
 	assert_eq(rig.anim_player.current_animation_position, anim_pos)
 	rig.set_frozen_statue(false)
 	assert_eq(first_mesh.material_override, original_override)
+	assert_almost_eq(float(rig.folk_gnome.clay), 0.0, 0.001)
 	assert_true(rig.hat_badge_ring.visible)
 
 func test_bazaar_map_mounts_garlands_sun_door_and_clay_statues() -> void:
 	var town := BazaarMap.new()
 	add_child_autofree(town)
 	assert_not_null(town.clay_statues)
+	assert_not_null(town.storybook_dressing)
+	assert_not_null(town.storybook_dressing.sunlamp)
+	assert_eq(town.storybook_dressing.stalls_root.get_child_count(), StorybookDressing.STALL_SPOTS.size())
+	assert_gt(town.storybook_dressing.wildwood_root.get_child_count(), 0)
+	assert_gt(town.storybook_dressing.flora_root.get_child_count(), 0)
 	assert_not_null(town.get_node_or_null("FestoonGarlands/GarlandBulbs"))
 	var gatehouse := town.get_node_or_null("EastBattlementsAndBurrow/EscapeBurrow/SunDoorGatehouse") as Node3D
 	assert_not_null(gatehouse)
 	town.update_garland_fill(0.67)
 	assert_almost_eq(float(town._garland_bulbs.get_shader_parameter(&"fill")), 0.67, 0.001)
+	assert_almost_eq(float(town.storybook_dressing.sunlamp._fill), 0.67, 0.001)
 	town.set_burrow_open(true)
 	town._process(2.0)
 	assert_almost_eq(town._burrow_open_progress, 1.0, 0.01)
 	assert_gt(gatehouse._wheel.position.x, 2.0)
+	town.trigger_sunbreak(BazaarLayout.BURROW_POS)
+	assert_gt(town._sunbreak.get_child_count(), 0)
 	town.set_dawn_progress(1.0, true)
 	assert_almost_eq(town._dawn_progress, 1.0, 0.001)
+	assert_almost_eq(float((BazaarMap._materials["sky"] as ShaderMaterial).get_shader_parameter(&"daylight")), 1.0, 0.001)
+
+func test_sentinel_owl_and_braided_vine_snare_mount_cleanly() -> void:
+	var npcs := SideNpcsController.new()
+	add_child_autofree(npcs)
+	assert_not_null(npcs._owl_sentinel)
+	assert_eq(npcs._owl_sentinel.name, "SentinelOwlModel")
+	var interactables := InteractablesController.new()
+	add_child_autofree(interactables)
+	interactables.plant_vine_snare(1, Vector3(0.0, 0.0, 20.0), Vector3.FORWARD)
+	var snare_node := interactables._snares[0]["node"] as Node3D
+	assert_not_null(snare_node.get_node_or_null("BraidedVine"))
 
 func test_frozen_gnome_nerves_drain_and_knight_shatters_clay_statue() -> void:
 	var original_solo := GameState.solo_practice_mode

@@ -253,7 +253,7 @@ void fragment() {
 		tint *= vec3(1.1, 1.0, 0.82);
 		value = (1.0 + 0.7 * crumb) * (1.0 - 0.42 * fiber) * (1.0 + 0.2 * thread);
 		tint = mix(tint, tint * vec3(0.78, 0.46, 0.34), 0.75 * fiber);
-		relief = 0.004 * crumb - 0.003 * fiber;
+		relief = 0.004 * crumb;
 		ROUGHNESS = 0.68;
 		if (style == 8) {
 			vec3 fleck = ink_spots(vec2(UV.x * 26.0, UV.y * 9.0), 0.3);
@@ -280,7 +280,7 @@ void fragment() {
 		tint = mix(tint, vec3(0.86, 0.6, 0.34) * (0.78 + 1.6 * clamp(freckle.x, 0.0, 0.2)), 0.85 * bead);
 		tint *= 1.0 - 0.4 * (1.0 - bead) * smoothstep(-0.09, 0.0, freckle.x);
 		value = 1.0 + 0.75 * crumb;
-		relief = 0.005 * crumb - 0.004 * ribs * margin + 0.05 * bead * sqrt(clamp(freckle.x, 0.0, 0.2));
+		relief = 0.005 * crumb + 0.05 * bead * sqrt(clamp(freckle.x, 0.0, 0.2));
 		ROUGHNESS = 0.42 - 0.3 * crumb;
 		SPECULAR = 0.5;
 		light = 0.03 + 0.2 * margin * margin;

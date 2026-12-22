@@ -34,9 +34,15 @@ func _ready() -> void:
 	_effects[&"grab"] = _player(preload("res://scenes/dawn/sound/grab.wav"), -6.0)
 	_effects[&"catch"] = _player(preload("res://scenes/dawn/sound/catch.wav"), -6.0)
 	_effects[&"rescue"] = _player(preload("res://scenes/dawn/sound/rescue.wav"), -6.0)
-	_effects[&"rune"] = _player(preload("res://scenes/dawn/sound/rune.wav"), -8.0)
 	_effects[&"roar"] = _player(preload("res://scenes/dawn/troll/roar.wav"), -3.0)
 	_effects[&"quake"] = _player(preload("res://scenes/dawn/troll/quake.wav"), -2.0)
+	_effects[&"glaze"] = _player(preload("res://scenes/dawn/sound/glaze.wav"), -4.0)
+	_effects[&"ignite"] = _player(preload("res://scenes/dawn/sound/ignite.wav"), -1.0)
+	_effects[&"home"] = _player(preload("res://scenes/dawn/sound/home.wav"), -4.0)
+	_variations(&"pluck", 3, -5.0)
+	_variations(&"pour", 4, -5.0)
+	_variations(&"shatter", 3, -3.0)
+	_variations(&"sneeze", 2, -3.0)
 	_variations(&"step", 4, -5.0)
 	_variations(&"stomp", 4, -8.0)
 	_variations(&"rustle", 3, -5.0)
@@ -76,7 +82,8 @@ func _player(stream: AudioStream, volume_db := -INF) -> AudioStreamPlayer:
 
 func _variations(cue: StringName, count: int, gain: float, castle := false) -> void:
 	var bank := AudioStreamRandomizer.new()
-	bank.random_pitch = 1.047
+	bank.playback_mode = AudioStreamRandomizer.PLAYBACK_SEQUENTIAL if cue == &"pour" else AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	bank.random_pitch = 1.0 if cue == &"pour" else 1.047
 	bank.random_volume_offset_db = 0.8
 	var directory := "assets/sounds/castle" if castle else "scenes/dawn/sound"
 	for index in count:

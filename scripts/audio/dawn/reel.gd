@@ -26,7 +26,7 @@ func _record() -> void:
 	for step in 4:
 		await _cue(&"step", 0.29)
 	await _cue(&"jump", 0.45)
-	await _cue(&"rune", 1.65)
+	await _cue(&"pour", 1.65)
 	await _cue(&"rustle", 1.05)
 	mixer.tension(0.23)
 	await _cue(&"stomp", 1.2)

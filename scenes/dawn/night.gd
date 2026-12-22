@@ -2,11 +2,27 @@ extends RefCounted
 
 const Map := preload("clearing.gd")
 const Abilities := preload("troll/abilities.gd")
+const Harvest := preload("bazaar/harvest.gd")
 const TROLL := 5
-const DURATION := 150.0
-const STONE_WORK := 24.0
-const STONE_DAWN := 20.0
-const PEN_TIME := 4.0
+const DURATION := 180.0
+const FINALE := 50.0
+const FURY := 1.12
+const HOME_NEED := 3
+const EXIT_REACH := 1.25
+const POUR_TIME := 1.3
+const POUR_REACH := 0.85
+const BURDEN := 0.09
+const SETTLE := 0.3
+const NERVE := 9.0
+const NERVE_RANGE := 6.5
+const LOOMING := 2.7
+const SNEEZE := 0.9
+const JOSTLE := 1.12
+const BLUNDER := 1.0
+const PEN_TIME := 5.0
+const LOCK_TIME := 24.0
+const LOCK_WATCH := 3.6
+const LOCK_ALARM := 0.4
 const PEN_REACH := 1.55
 const STASH_TIME := 0.9
 const STASH_RANGE := 2.7
@@ -29,7 +45,8 @@ const BOW_TIME := 3.25
 const GRAB_TIME := 0.82
 const GRAB_RECOVERY := 1.21
 const REACH := 2.0
-const SNIFF_COOLDOWN := 12.0
+const GRASP := 1.25
+const SNIFF_COOLDOWN := 22.0
 const SNIFF_DURATION := 2.5
 const SCENT_DURATION := 1.65
 const SCENT_RANGE := 4.0
@@ -43,10 +60,14 @@ const REENTRY_DUST := BREATH - 3.0
 const WALK_SPEED := 3.45
 const RUN_SPEED := 5.8
 const AIR_TIME := 0.61
+const LAMP := 3
 const RESCUE := 4
 const PEN := 5
+const GATE := 6
+const GATE_TIME := 11.0
+const GATE_REACH := 1.9
 const SPAWNS := [Vector2(3.4, -18.4), Vector2(5, -17.8), Vector2(6.6, -18.4), Vector2(4.2, -19.4), Vector2(5.8, -19.4), Vector2(-12, -3)]
-const ACTIONS := [&"idle", &"run", &"crouch", &"dash", &"jump", &"rescue", &"carried", &"grab", &"stun", &"cheer", &"stone", &"plant", &"stoop", &"caged", &"stash", &"roar", &"leap"]
+const ACTIONS := [&"idle", &"run", &"crouch", &"dash", &"jump", &"rescue", &"carried", &"grab", &"stun", &"cheer", &"stone", &"plant", &"stoop", &"caged", &"stash", &"roar", &"leap", &"pose", &"sneeze", &"pour"]
 
 class Actor:
 	var bot := true
@@ -72,6 +93,13 @@ class Actor:
 	var recovery := 0.0
 	var rest_at: Vector2
 	var still_for := 0.0
+	var home := false
+	var load := 0
+	var nerve := 1.0
+	var calm := 0.0
+
+	func away() -> bool:
+		return captive or caged or home
 
 	func reset_scent() -> void:
 		rest_at = pos
@@ -86,7 +114,11 @@ var paths := preload("paths.gd").new()
 var actors: Array[Actor] = []
 var sack: Array[int] = []
 var den: Array[int] = []
-var wake: Array[float] = []
+var harvest: Harvest
+var smashed := -1
+var lock := 0.0
+var gates := PackedFloat32Array([0.0, 0.0])
+var _cranked := PackedByteArray([0, 0])
 var slapped := -1
 var jolt := 0.0
 var elapsed := 0.0
@@ -108,9 +140,9 @@ var vine_at := Vector2.ZERO
 var vine_face := Vector2.UP
 var flattened := PackedVector2Array()
 
-func _init() -> void:
+func _init(seed_value := 0) -> void:
+	harvest = Harvest.new(seed_value)
 	flattened.resize(Map.THICKETS.size())
-	wake.resize(Map.STONES.size())
 	for start: Vector2 in SPAWNS:
 		var actor := Actor.new()
 		actor.pos = start
@@ -126,11 +158,20 @@ func control(slot: int, move: Vector2, aim: Vector2, flags: int) -> void:
 static func bow_amount(phase: float) -> float:
 	return smoothstep(0.0, 0.15, phase) * (1.0 - smoothstep(0.85, 1.0, phase))
 
-func woken() -> int:
-	return wake.count(1.0)
+func home_count() -> int:
+	var count := 0
+	for index in TROLL:
+		count += int(actors[index].home)
+	return count
 
 func free_gnomes() -> int:
-	return TROLL - sack.size() - den.size()
+	return TROLL - sack.size() - den.size() - home_count()
+
+func carried() -> int:
+	var count := 0
+	for index in TROLL:
+		count += actors[index].load
+	return count
 
 static func scent_reach(actor: Actor) -> float:
 	var settled := actor.still_for >= SCENT_AGE or is_equal_approx(actor.still_for, SCENT_AGE)
@@ -140,7 +181,7 @@ func scented() -> bool:
 	var troll := actors[TROLL]
 	for index in TROLL:
 		var actor := actors[index]
-		if not actor.captive and not actor.caged and actor.pos.distance_to(troll.pos) <= scent_reach(actor):
+		if not actor.away() and actor.pos.distance_to(troll.pos) <= scent_reach(actor):
 			return true
 	return false
 
@@ -212,8 +253,17 @@ func step(delta: float) -> void:
 		actor.exposed = maxf(0, actor.exposed - delta)
 		actor.cooldown = maxf(0, actor.cooldown - delta)
 		actor.recovery = maxf(0, actor.recovery - delta)
+	_cranked.fill(0)
+	if den.is_empty():
+		lock = 0.0
+	elif actors[TROLL].pos.distance_to(Map.DEN) < LOCK_WATCH:
+		lock = maxf(0.0, lock - delta * 0.5)
+	var folk: Array[Vector2] = []
 	for index in TROLL:
 		_gnome(index, delta)
+		if not actors[index].away():
+			folk.append(actors[index].pos)
+	harvest.grow(delta, carried(), folk)
 	if not sack.is_empty() or not den.is_empty():
 		_resolve_rescues()
 	if seconds > 0:
@@ -226,7 +276,7 @@ func step(delta: float) -> void:
 		vine_left = 0.0
 		sniff = 0.0
 		bearing = Vector2.ZERO
-		outcome = 1 if seconds <= 0 else 2
+		outcome = 1 if home_count() >= HOME_NEED else 2
 		if outcome == 1:
 			while not sack.is_empty():
 				_free()
@@ -238,6 +288,33 @@ func step(delta: float) -> void:
 		actors[TROLL].pose(&"stone" if outcome == 1 else &"cheer")
 		for actor in actors:
 			actor.velocity = Vector2.ZERO
+
+func _ignite() -> void:
+	seconds = FINALE
+	sniff = 0.0
+	bearing = Vector2.ZERO
+	actors[TROLL].pose(&"stun", 1.0)
+
+func _drop(actor: Actor) -> void:
+	harvest.spill(actor.pos, actor.load)
+	actor.load = 0
+
+func _startle(actor: Actor) -> void:
+	actor.pose(&"sneeze", SNEEZE)
+	actor.exposed = SNEEZE + 0.7
+	actor.nerve = 0.4
+	actor.calm = 0.0
+
+func _hold_still(actor: Actor, delta: float) -> void:
+	if actor.action != &"pose":
+		_drop(actor)
+	actor.pose(&"pose")
+	var gap := actor.pos.distance_to(actors[TROLL].pos)
+	if gap > NERVE_RANGE:
+		return
+	actor.nerve -= delta / NERVE * (2.0 if gap < LOOMING else 1.0)
+	if actor.nerve <= 0.0:
+		_startle(actor)
 
 func _move(actor: Actor, motion: Vector2, delta: float, giant := false) -> void:
 	var outdoors := actor.dust > REENTRY_DUST and not paths.tunnel(actor.pos)
@@ -285,7 +362,12 @@ func _trample(start: Vector2, end: Vector2) -> void:
 
 func _gnome(slot: int, delta: float) -> void:
 	var actor := actors[slot]
+	if actor.home:
+		return
 	if actor.caged:
+		if actor.flags & USE:
+			lock = minf(1.0, lock + delta / LOCK_TIME)
+		actor.progress = lock
 		return
 	if actor.captive:
 		if actor.flags & POWER and actor.cooldown <= 0:
@@ -314,7 +396,9 @@ func _gnome(slot: int, delta: float) -> void:
 			actor.stamina -= 0.12
 	var active := actor.remaining > 0
 	var sprint := actor.flags & RUN and actor.move and not duck and actor.stamina > 0 and actor.recovery <= 0
-	var motion := actor.move * (1.72 if duck else RUN_SPEED if sprint else WALK_SPEED)
+	var motion := actor.move * (1.72 if duck else RUN_SPEED if sprint else WALK_SPEED) * (1.0 - BURDEN * actor.load)
+	var still := duck and not tunnel and not active and not actor.move and actor.exposed <= 0.0
+	actor.calm = actor.calm + delta if still else 0.0
 	if active:
 		actor.remaining = maxf(0, actor.remaining - delta)
 		var duration := AIR_TIME
@@ -331,9 +415,19 @@ func _gnome(slot: int, delta: float) -> void:
 			duration = DAZE
 			sprint = false
 			motion = actor.face * (6.0 if DAZE - actor.remaining < TUMBLE else 0.0)
+		elif actor.action == &"sneeze":
+			duration = SNEEZE
+			sprint = false
+			motion = Vector2.ZERO
 		actor.phase = 1 - actor.remaining / duration
+	elif actor.calm >= SETTLE and not _sheltered(actor.pos):
+		_hold_still(actor, delta)
 	else:
 		actor.pose(&"crouch" if duck else &"run" if actor.move else &"idle")
+	if actor.action != &"pose":
+		actor.nerve = minf(1.0, actor.nerve + delta * 0.14)
+		if actor.load < Harvest.CARRY and not harvest.full() and harvest.pick(actor.pos):
+			actor.load += 1
 	if sprint:
 		actor.stamina = maxf(0, actor.stamina - delta * 0.255)
 		if actor.stamina == 0:
@@ -353,7 +447,15 @@ func _gnome(slot: int, delta: float) -> void:
 	else:
 		actor.still_for += delta
 	actor.hidden = tunnel or (not active and duck and actor.exposed <= 0 and _sheltered(actor.pos))
-	var target := -1 if active or tunnel else _nearby(actor.pos)
+	for index in gates.size():
+		if gates[index] >= 1.0 and actor.pos.distance_to(Map.EXITS[index]) < EXIT_REACH:
+			actor.home = true
+			actor.hidden = false
+			actor.target = -1
+			actor.progress = 0.0
+			actor.velocity = Vector2.ZERO
+			return
+	var target := -1 if active or tunnel or actor.action == &"pose" else _nearby(actor)
 	if actor.target != target or not actor.flags & USE:
 		actor.progress = 0
 	actor.target = target
@@ -367,19 +469,33 @@ func _gnome(slot: int, delta: float) -> void:
 	elif target == PEN:
 		actor.face = actor.pos.direction_to(Map.DEN)
 		actor.progress = minf(1.0, actor.progress + delta / PEN_TIME)
-	else:
-		actor.face = actor.pos.direction_to(Map.STONES[target])
-		wake[target] = minf(1.0, wake[target] + delta / STONE_WORK)
-		actor.progress = wake[target]
+	elif target >= GATE:
+		var gate := target - GATE
+		if not _cranked[gate]:
+			_cranked[gate] = 1
+			gates[gate] = minf(1.0, gates[gate] + delta / GATE_TIME)
+		actor.face = actor.pos.direction_to(Map.EXITS[gate])
+		actor.progress = gates[gate]
 		actor.exposed = maxf(actor.exposed, 0.5)
-		if wake[target] == 1.0:
-			actor.exposed = 3.0
-			seconds = 0.0 if woken() == wake.size() else maxf(0, seconds - STONE_DAWN)
+	else:
+		actor.pose(&"pour")
+		actor.face = actor.pos.direction_to(Map.PLAZA)
+		actor.progress = minf(1.0, actor.progress + delta / POUR_TIME)
+		actor.exposed = maxf(actor.exposed, 0.5)
+		if actor.progress == 1.0:
+			actor.load -= 1
 			actor.progress = 0
-			actor.target = -1
+			harvest.delivered += 1
+			if harvest.full():
+				_drop(actor)
+				_ignite()
 	actor.phase = actor.progress
 
 func _resolve_rescues() -> void:
+	if lock == 1.0:
+		lock = 0.0
+		while not den.is_empty():
+			_unpen(Map.PLAZA)
 	for actor in actors:
 		if actor.target == PEN and actor.progress == 1 and not den.is_empty():
 			_unpen(actor.pos)
@@ -402,22 +518,27 @@ func _resolve_rescues() -> void:
 			actor.progress = 0
 			actor.target = -1
 
-func _nearby(at: Vector2) -> int:
+func _nearby(actor: Actor) -> int:
+	var at := actor.pos
 	if not sack.is_empty() and at.distance_to(bag_position()) < 1.28:
 		var troll := actors[TROLL]
 		if (at - troll.pos).dot(troll.face) < -0.22 and paths.clear(at, troll.pos):
 			return RESCUE
 	if not den.is_empty() and at.distance_to(Map.DEN) < PEN_REACH:
 		return PEN
-	for index in wake.size():
-		if wake[index] < 1.0 and at.distance_to(Map.STONES[index]) < 1.65:
-			return index
+	if actor.load > 0 and not harvest.full() and at.distance_to(Map.PLAZA) < Map.DAIS + POUR_REACH:
+		return LAMP
+	if harvest.full():
+		for index in gates.size():
+			if gates[index] < 1.0 and at.distance_to(Map.EXITS[index]) < GATE_REACH:
+				return GATE + index
 	return -1
 
 func _unpen(toward: Vector2) -> void:
 	var slot: int = den.pop_back()
 	var actor := actors[slot]
 	actor.caged = false
+	actor.progress = 0.0
 	actor.immune = 2.4
 	actor.face = Map.DEN.direction_to(toward)
 	actor.pos = paths.slide(Map.DEN + actor.face * (Map.PEN_RADIUS + 0.4), Vector2.ZERO, false)
@@ -456,7 +577,7 @@ func _sample(troll: Actor) -> Vector2:
 	var direction := Vector2.ZERO
 	for index in TROLL:
 		var actor := actors[index]
-		if actor.captive or actor.caged:
+		if actor.away():
 			continue
 		var offset := actor.pos - troll.pos
 		var distance := offset.length()
@@ -482,10 +603,14 @@ func _hunt(troll: Actor, delta: float) -> void:
 			troll.recovery = GRAB_RECOVERY
 		else:
 			troll.pose(&"run" if troll.move else &"idle")
-			var speed := (5.65 - sack.size() * 0.12) * (0.54 if struggle > 0 else 1.0) * Abilities.PACE[kind]
+			var speed := (5.65 - sack.size() * 0.12) * (0.54 if struggle > 0 else 1.0) * Abilities.PACE[kind] * (FURY if harvest.full() else 1.0)
 			var previous := troll.pos
 			_move(troll, troll.move * speed, delta, true)
 			_trample(previous, troll.pos)
+			for index in TROLL:
+				var actor := actors[index]
+				if actor.action == &"pose" and actor.pos.distance_to(troll.pos) < JOSTLE * Abilities.STATURE[kind]:
+					_startle(actor)
 			if _crossed_vine(previous, troll.pos):
 				vine_left = 0.0
 				troll.pose(&"stoop", BOW_TIME)
@@ -510,6 +635,8 @@ func _hunt(troll: Actor, delta: float) -> void:
 		penned.caged = true
 		penned.pos = den_seat(den.size())
 		penned.pose(&"caged")
+		penned.progress = 0.0
+		lock = 0.0
 		den.append(slot)
 		_cancel_planting()
 		vine_left = 0.0
@@ -517,12 +644,19 @@ func _hunt(troll: Actor, delta: float) -> void:
 	if troll.action != &"grab":
 		return
 	var victim := in_reach()
-	if victim < 0:
-		_slap(troll.pos + troll.face * reach())
+	var hand := troll.pos + troll.face * reach()
+	var statue := harvest.statue_near(hand, GRASP if victim < 0 else hand.distance_to(actors[victim].pos))
+	if statue >= 0:
+		harvest.statues[statue] = 0
+		smashed = statue
+		troll.pose(&"stun", BLUNDER)
+	elif victim < 0:
+		_slap(hand)
 	else:
 		if victim == vine_owner:
 			_cancel_planting()
 		var actor := actors[victim]
+		_drop(actor)
 		sack.append(victim)
 		actor.captive = true
 		actor.hidden = false
@@ -559,16 +693,20 @@ func _slap(hand: Vector2) -> void:
 func reach() -> float:
 	return REACH * Abilities.STATURE[kind]
 
+func tempting() -> bool:
+	var troll := actors[TROLL]
+	return sack.is_empty() and (in_reach(true) >= 0 or harvest.statue_near(troll.pos + troll.face * reach(), GRASP) >= 0)
+
 func in_reach(visible_only := false) -> int:
 	var troll := actors[TROLL]
 	var hand := troll.pos + troll.face * reach()
-	var distance := 1.25
+	var distance := GRASP
 	var victim := -1
 	if not sack.is_empty():
 		return victim
 	for index in TROLL:
 		var actor := actors[index]
-		if actor.caged or actor.immune > 0 or actor.action == &"dash" or (visible_only and actor.hidden):
+		if actor.away() or actor.immune > 0 or actor.action == &"dash" or (visible_only and actor.hidden):
 			continue
 		if hand.distance_to(actor.pos) < distance and paths.clear(troll.pos, actor.pos):
 			distance = hand.distance_to(actor.pos)
@@ -576,15 +714,15 @@ func in_reach(visible_only := false) -> int:
 	return victim
 
 func snapshot() -> PackedFloat32Array:
-	var packet := PackedFloat32Array([elapsed, seconds, outcome, ending, rescued, struggle, sniff, bearing.x, bearing.y, slapped, jolt])
-	packet.append_array(PackedFloat32Array(wake))
+	var packet := PackedFloat32Array([elapsed, seconds, outcome, ending, rescued, struggle, sniff, bearing.x, bearing.y, slapped, jolt, smashed, gates[0], gates[1]])
+	packet.append_array(harvest.snapshot())
 	for index in actors.size():
 		var actor := actors[index]
 		packet.append_array(PackedFloat32Array([
 			actor.pos.x, actor.pos.y, actor.face.x, actor.face.y, actor.velocity.x, actor.velocity.y,
 			actor.stamina, actor.cooldown, actor.immune, actor.progress, actor.target, actor.phase,
 			ACTIONS.find(actor.action), float(actor.hidden), sack.find(index), actor.exposed, actor.recovery, actor.dust,
-			den.find(index), actor.still_for
+			den.find(index), actor.still_for, float(actor.home), actor.load, actor.nerve
 		]))
 	for pressure in flattened:
 		packet.append(pressure.x)
@@ -608,12 +746,11 @@ func restore(packet: PackedFloat32Array) -> void:
 	vine_left = packet[-5]
 	vine_at = Vector2(packet[-4], packet[-3])
 	vine_face = Vector2(packet[-2], packet[-1])
-	var offset := 11
-	for index in wake.size():
-		wake[index] = packet[offset + index]
+	smashed = int(packet[11])
+	gates = packet.slice(12, 14)
+	var offset := harvest.restore(packet, 14)
 	sack.clear()
 	den.clear()
-	offset += wake.size()
 	for index in actors.size():
 		var actor := actors[index]
 		actor.pos = Vector2(packet[offset], packet[offset + 1])
@@ -633,6 +770,9 @@ func restore(packet: PackedFloat32Array) -> void:
 		actor.dust = packet[offset + 17]
 		var pen := int(packet[offset + 18])
 		actor.still_for = packet[offset + 19]
+		actor.home = bool(packet[offset + 20])
+		actor.load = int(packet[offset + 21])
+		actor.nerve = packet[offset + 22]
 		actor.captive = seat >= 0
 		actor.caged = pen >= 0
 		if actor.captive:
@@ -643,7 +783,8 @@ func restore(packet: PackedFloat32Array) -> void:
 			if den.size() <= pen:
 				den.resize(pen + 1)
 			den[pen] = index
-		offset += 20
+			lock = actor.progress
+		offset += 23
 	for index in flattened.size():
 		flattened[index] = Vector2(packet[offset], packet[offset + 1])
 		offset += 2

@@ -1,96 +1,197 @@
 extends Node
 class_name WorldPlayerListUtils
 
+const BOT_PEER_START := 9001
+const MIN_BOT_MATCH_ACTORS := 6
+
+const GNOME_BOT_NAMES: Array[String] = [
+	"Грибник",
+	"Фонарщик",
+	"Сквозняк",
+	"Хитрюга",
+	"Топотун",
+	"Моховичок",
+]
+
+const KNIGHT_BOT_NAMES: Array[String] = [
+	"Сэр Бастион",
+	"Сэр Латник",
+]
+
 var world: Node3D
-var player_list_item_sample_persistent: Control
-var _slots: Array[int] = []
+var _spawned_peer_ids: Array[int] = []
+var _bot_peer_ids: Array[int] = []
+var _bot_roles: Dictionary = {}
+var _bot_names: Dictionary = {}
+var _next_bot_peer_id: int = BOT_PEER_START
 
-func _init(node: Node3D) -> void:
-	world = node
+func _init(target_world: Node3D) -> void:
+	world = target_world
 
-func initialize() -> void:
-	_slots.resize(GameState.target_player_count)
-	world.player_container.child_entered_tree.connect(_on_player_entered)
-	player_list_item_sample_persistent = world.player_list_item_sample.duplicate()
-	player_list_item_sample_persistent.visible = false
-	add_child(player_list_item_sample_persistent)
+func is_world_authority() -> bool:
+	if GameState.solo_practice_mode:
+		return true
+	if NetworkManager.is_host():
+		return true
+	return world.multiplayer.multiplayer_peer != null and world.multiplayer.is_server()
 
 func spawn_existing_players() -> void:
-	if not world.multiplayer.is_server():
+	if not is_world_authority():
 		return
-	_spawn_player(world.multiplayer.get_unique_id())
-	for peer_id in world.multiplayer.get_peers():
-		_spawn_player(peer_id)
+	if GameState.solo_practice_mode:
+		_spawn_player(1, _lobby_position_for(0), false, GameState.is_peer_hunter(1))
+		return
+	var host_id := world.multiplayer.get_unique_id()
+	_spawn_player(host_id, _lobby_position_for(0), false, GameState.is_peer_hunter(host_id))
+	for ready_peer_id in NetworkManager.get_ready_world_peers():
+		handle_client_world_ready(ready_peer_id)
 
-func handle_player_joined(peer_id: int) -> void:
-	if not world.multiplayer.is_server():
+func handle_client_world_ready(peer_id: int) -> void:
+	if not is_world_authority():
 		return
-	ensure_bot_count(GameState.target_player_count)
-	_spawn_player(peer_id)
+	_set_world_synchronizer_visibility(peer_id, true)
+	if world.has_method("sync_world_state_to_peer"):
+		world.call("sync_world_state_to_peer", peer_id)
+	var spawn_pos: Vector3 = GameState.start_positions.get(peer_id, _lobby_position_for(_spawned_peer_ids.size()))
+	_spawn_player(peer_id, spawn_pos, false, GameState.is_peer_hunter(peer_id))
 
 func handle_player_left(peer_id: int) -> void:
-	if not world.multiplayer.is_server():
+	if not is_world_authority():
 		return
-	GameState.player_departed(peer_id)
-	_remove_player(peer_id)
-	if GameState.game_state == GameState.State.LOBBY:
-		ensure_bot_count(GameState.target_player_count)
-
-func ensure_bot_count(total_players: int) -> void:
-	if not world.multiplayer.is_server() or GameState.game_state != GameState.State.LOBBY:
-		return
-	var humans := NetworkManager.get_connected_peer_ids().size()
-	var needed := maxi(0, total_players - humans)
-	var bots: Array[int] = []
-	for peer_id in _slots:
-		if peer_id < 0:
-			bots.append(peer_id)
-	while bots.size() > needed:
-		_remove_player(bots.pop_back())
-	var next_bot_id := -2
-	while bots.size() < needed:
-		if not _slots.has(next_bot_id):
-			_spawn_player(next_bot_id)
-			bots.append(next_bot_id)
-		next_bot_id -= 1
-
-func _remove_player(peer_id: int) -> void:
-	_slots[_slots.find(peer_id)] = 0
-	var player: Node = world.player_container.get_node_or_null(str(peer_id))
-	if player != null:
-		world.player_container.remove_child(player)
-		player.queue_free()
+	_spawned_peer_ids.erase(peer_id)
+	if world.has_method("handle_player_disconnected"):
+		world.call("handle_player_disconnected", peer_id)
+	var player_node: Node = world.player_container.get_node_or_null(str(peer_id))
+	if player_node != null:
+		player_node.queue_free()
 
 func handle_peer_list_changed(peers: Array[Dictionary]) -> void:
-	for child in world.player_list.get_children():
-		world.player_list.remove_child(child)
-		child.queue_free()
-	for peer in peers:
-		var item = player_list_item_sample_persistent.duplicate()
-		item.visible = true
-		item.get_node("Container/Label").text = peer["name"]
-		world.player_list.add_child(item)
+	if world.has_method("refresh_lobby_peers"):
+		world.call("refresh_lobby_peers", peers)
 
-func _spawn_player(peer_id: int) -> void:
-	if _slots.has(peer_id):
+func spawn_bots_for_match(human_peer_ids: Array[int]) -> Array[int]:
+	clear_bots()
+	if not is_world_authority() or not GameState.fill_with_bots:
+		return []
+	var target_total := maxi(human_peer_ids.size(), MIN_BOT_MATCH_ACTORS)
+	var needed_bots := target_total - human_peer_ids.size()
+	if needed_bots <= 0:
+		return []
+
+	var hunter_quota := GameState.resolved_hunter_count(target_total)
+	var human_hunters := 0
+	for human_id in human_peer_ids:
+		if GameState.is_peer_hunter(human_id):
+			human_hunters += 1
+	var needed_bot_hunters := maxi(0, hunter_quota - human_hunters)
+	var knight_spawn_index := human_hunters
+	var gnome_spawn_index := human_peer_ids.size() - human_hunters
+
+	var knight_bot_cursor := 0
+	var gnome_bot_cursor := 0
+
+	for bot_slot in range(needed_bots):
+		while _spawned_peer_ids.has(_next_bot_peer_id) or human_peer_ids.has(_next_bot_peer_id) or world.player_container.get_node_or_null(str(_next_bot_peer_id)) != null:
+			_next_bot_peer_id += 1
+		var bot_peer_id := _next_bot_peer_id
+		_next_bot_peer_id += 1
+
+		var bot_is_hunter := bot_slot < needed_bot_hunters
+		var spawn_pos: Vector3
+		var bot_display_name: String
+		var archetype := GameState.KnightArchetype.ROYAL_KNIGHT
+		var hat_index := gnome_bot_cursor % GnomeRig.HAT_STYLES.size()
+
+		if bot_is_hunter:
+			if not GameState.hunter_peer_ids.has(bot_peer_id):
+				GameState.hunter_peer_ids.append(bot_peer_id)
+			if GameState.hunter_peer_id == 0:
+				GameState.hunter_peer_id = bot_peer_id
+			spawn_pos = BazaarLayout.KNIGHT_SPAWNS[knight_spawn_index % BazaarLayout.KNIGHT_SPAWNS.size()]
+			archetype = knight_bot_cursor % 4
+			knight_spawn_index += 1
+			bot_display_name = KNIGHT_BOT_NAMES[knight_bot_cursor % KNIGHT_BOT_NAMES.size()]
+			knight_bot_cursor += 1
+		else:
+			spawn_pos = BazaarLayout.GNOME_SPAWNS[gnome_spawn_index % BazaarLayout.GNOME_SPAWNS.size()]
+			gnome_spawn_index += 1
+			bot_display_name = GNOME_BOT_NAMES[gnome_bot_cursor % GNOME_BOT_NAMES.size()]
+			gnome_bot_cursor += 1
+
+		GameState.start_positions[bot_peer_id] = spawn_pos
+		GameState.peer_archetypes[bot_peer_id] = archetype
+		GameState.peer_hats[bot_peer_id] = hat_index
+		_bot_peer_ids.append(bot_peer_id)
+		_bot_roles[bot_peer_id] = bot_is_hunter
+		_bot_names[bot_peer_id] = bot_display_name
+		_spawn_player(bot_peer_id, spawn_pos, true, bot_is_hunter, archetype, hat_index)
+
+	return _bot_peer_ids.duplicate()
+
+func clear_bots() -> void:
+	for bot_peer_id in _bot_peer_ids:
+		_spawned_peer_ids.erase(bot_peer_id)
+		GameState.remove_peer(bot_peer_id)
+		var bot_node: Node = world.player_container.get_node_or_null(str(bot_peer_id))
+		if bot_node != null:
+			bot_node.queue_free()
+	_bot_peer_ids.clear()
+	_bot_roles.clear()
+	_bot_names.clear()
+
+func reset_human_players_for_lobby() -> void:
+	var humans: Array[Node3D] = []
+	for child in world.player_container.get_children():
+		if not child.is_bot and not child.is_queued_for_deletion():
+			humans.append(child)
+	humans.sort_custom(func(first: Node3D, second: Node3D) -> bool: return first.peer_id < second.peer_id)
+	for slot_index in humans.size():
+		humans[slot_index].teleport_to(_lobby_position_for(slot_index), 0)
+
+func is_bot_peer(peer_id: int) -> bool:
+	return _bot_peer_ids.has(peer_id)
+
+func get_bot_name(peer_id: int) -> String:
+	return String(_bot_names.get(peer_id, "Бот %d" % peer_id))
+
+func get_spawned_peer_ids() -> Array[int]:
+	return _spawned_peer_ids.duplicate()
+
+func cleanup() -> void:
+	clear_bots()
+	_spawned_peer_ids.clear()
+
+func _lobby_position_for(slot_index: int) -> Vector3:
+	return BazaarLayout.GNOME_SPAWNS[slot_index % BazaarLayout.GNOME_SPAWNS.size()]
+
+func _set_world_synchronizer_visibility(peer_id: int, is_visible: bool) -> void:
+	for interactable in world.get_tree().get_nodes_in_group("interactible"):
+		var parent_node := interactable.get_parent()
+		if parent_node == null:
+			continue
+		var synchronizer := parent_node.get_node_or_null("MultiplayerSynchronizer")
+		if synchronizer is MultiplayerSynchronizer and synchronizer.is_multiplayer_authority():
+			synchronizer.set_visibility_for(peer_id, is_visible)
+
+func _spawn_player(
+	peer_id: int,
+	spawn_pos: Vector3,
+	is_bot: bool,
+	is_hunter: bool,
+	archetype: int = GameState.KnightArchetype.ROYAL_KNIGHT,
+	hat_index: int = 0
+) -> void:
+	if _spawned_peer_ids.has(peer_id):
 		return
-	var slot := _slots.find(0)
-	_slots[slot] = peer_id
-	Spawner.spawn_entity("player", {"peer_id": peer_id, "position": _lobby_position(slot), "is_bot": peer_id < 0})
-
-func _lobby_position(slot: int) -> Vector3:
-	var front_count := _slots.size() >> 1
-	var front := slot < front_count
-	var columns := front_count if front else _slots.size() - front_count
-	var column := slot if front else slot - front_count
-	var offset := Vector3((column - (columns - 1) * 0.5) * 2.4, 0.1, 1.65 if front else -1.65)
-	return GameState.player_spawn_center + offset.rotated(Vector3.UP, PI / 4.0)
-
-func _on_player_entered(player: CharacterBody3D) -> void:
-	player.ready.connect(_prepare_player.bind(player), CONNECT_ONE_SHOT)
-
-func _prepare_player(player: CharacterBody3D) -> void:
-	player.model.rotation.y = player.camera_utils.camera_yaw_offset
-	if player.is_local_player() and not GameState.solo_session and GameState.game_state == GameState.State.LOBBY:
-		player.set_physics_process(false)
-		GameState.state_changed.connect(player.set_physics_process.bind(true).unbind(1), CONNECT_ONE_SHOT)
+	_spawned_peer_ids.append(peer_id)
+	var spawn_data: Dictionary = {
+		"peer_id": peer_id,
+		"position": spawn_pos,
+		"is_bot": is_bot,
+		"is_hunter": is_hunter,
+		"name": get_bot_name(peer_id) if is_bot else NetworkManager.get_peer_name(peer_id),
+	}
+	if is_bot:
+		spawn_data["archetype"] = archetype
+		spawn_data["hat_index"] = hat_index
+	Spawner.spawn_entity("player", spawn_data)

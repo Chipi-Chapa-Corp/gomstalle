@@ -18,6 +18,8 @@ const SPRUCE_ROOTS := [Vector4(-0.25, -1.75, 1.75, 0.25), Vector4(-1.75, -1.25, 
 	Vector4(0.0, -0.25, 5.0, 0.25), Vector4(0.25, 0.25, 4.25, 0.25), Vector4(0.0, 0.75, 5.0, 0.25), Vector4(0.0, 1.25, 6.0, 0.25), Vector4(-3.5, 1.75, 2.5, 0.25),
 	Vector4(3.25, 1.75, 2.25, 0.25), Vector4(-4.5, 2.25, 0.5, 0.25), Vector4(-2.0, 2.25, 1.0, 0.25), Vector4(3.25, 2.25, 1.75, 0.25)]
 const SPRING := Vector4(-12.0, 3.8, 1.2, 2.0)
+const GATEHOUSE := Vector2(2.0, 0.75)
+const GUTTER := Vector2(2.6, 0.9)
 const HEARTH := Vector4(-1.05, -0.1, 2.95, 1.9)
 
 class Solid:
@@ -130,9 +132,8 @@ func _init() -> void:
 		_sight.append(Solid.new(root, Vector2.ZERO, 0.0, 1.18))
 		_troll.solids.append(Solid.new(root, Vector2.ZERO, 0.0, ROOT_ARCH))
 	var fixed: Array[Solid] = []
-	for stone: Vector2 in Map.STONES:
-		fixed.append(Solid.new(stone, Vector2.ZERO, 0.0, 0.72))
-	for post: Vector2 in Map.LANTERNS:
+	fixed.append(Solid.new(Map.PLAZA, Vector2.ZERO, 0.0, Map.DAIS))
+	for post: Vector2 in Map.LANTERNS + Map.MASTS:
 		fixed.append(Solid.new(post, Vector2.ZERO, 0.0, POST))
 	fixed.append(Solid.new(Map.LAIR + Vector2(-0.5, -3.6), Vector2(3.1, 1.45)))
 	fixed.append(Solid.new(Map.LAIR + Vector2(-0.5, 3.35), Vector2(3.1, 1.45)))
@@ -141,12 +142,20 @@ func _init() -> void:
 	fixed.append(Solid.new(Map.MILL, Vector2(2.04, 1.56)))
 	fixed.append(Solid.new(Map.MILL + Vector2(2.89, 0), Vector2(0.79, 1.55)))
 	fixed.append(Solid.new(Map.MILL + Vector2(2.9, -2.975), Vector2(1.4, 1.425)))
+	for index in Map.EXITS.size():
+		var across := Map.HOMEWARD[index].orthogonal()
+		fixed.append(Solid.new(Map.gate(index), GATEHOUSE, across.angle()))
+		fixed.append(Solid.new(Map.gate(index) + across * GUTTER.x - Map.HOMEWARD[index] * 0.6, Vector2(GUTTER.y, 0.2), across.angle()))
 	common.append_array(fixed)
 	_troll.solids.append_array(fixed)
 	_sight.append_array(fixed)
 	var pen := Solid.new(Map.DEN, Vector2.ZERO, 0.0, Map.PEN_RADIUS)
 	common.append(pen)
 	_troll.solids.append(pen)
+	for statue in Map.STATUES:
+		var figure := Solid.new(statue, Vector2.ZERO, 0.0, Map.STATUE)
+		common.append(figure)
+		_troll.solids.append(figure)
 	for root: Vector4 in SPRUCE_ROOTS:
 		var spur := Solid.new(Map.SPRUCE + Vector2(root.x, root.y), Vector2(root.z, root.w))
 		common.append(spur)
@@ -228,7 +237,7 @@ func path(at: Vector2, destination: Vector2, troll: bool) -> Vector2:
 	var finish := _nearest(grid, goal)
 	if start == finish:
 		return at.direction_to(goal)
-	var route := grid.get_point_path(start, finish)
+	var route := grid.get_point_path(start, finish, true)
 	for index in range(route.size() - 1, 0, -1):
 		if _visible(at, route[index], field.solids, field.body - CONTACT):
 			return at.direction_to(route[index])

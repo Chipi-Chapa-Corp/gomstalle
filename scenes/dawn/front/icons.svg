@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="96" viewBox="0 0 384 48">
+<svg xmlns="http://www.w3.org/2000/svg" width="864" height="96" viewBox="0 0 432 48">
 	<g fill="white" stroke-linecap="round" stroke-linejoin="round">
 		<path d="M9 29Q20 21 41 25Q39 15 28 10L32 5Q20 2 9 29M4 35Q2 26 37 26Q47 27 43 34Q25 30 4 35M11 36Q18 35 23 37Q29 33 37 36Q35 41 24 45Q14 42 11 36"/>
 		<g transform="translate(48)">
@@ -20,6 +20,10 @@
 		</g>
 		<g transform="translate(336)" stroke="white" stroke-width="6" fill="none">
 			<path d="M22 9L6 24L22 39M6 24H42"/>
+		</g>
+		<g transform="translate(408 24)" fill="none" stroke="white">
+			<circle r="11" stroke-width="7"/>
+			<path d="M0 -13V-20M0 13V20M-13 0H-20M13 0H20M9.2 -9.2L14.1 -14.1M-9.2 9.2L-14.1 14.1M9.2 9.2L14.1 14.1M-9.2 -9.2L-14.1 -14.1" stroke-width="8"/>
 		</g>
 	</g>
 </svg>

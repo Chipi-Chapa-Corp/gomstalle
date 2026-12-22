@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode diffuse_burley, cull_disabled;
 
-#include "res://scenes/dawn/materials/stains.gdshaderinc"
 #include "res://scenes/dawn/flora/flora.gdshaderinc"
+#include "res://scenes/dawn/materials/bark.gdshaderinc"
 
 instance uniform float wake = 0.0;
 instance uniform vec4 flex = vec4(0.0);
@@ -168,7 +168,7 @@ void fragment() {
 		vec3 skin = facing;
 		if (rind) {
 			float shade = clamp(dot(tint, vec3(0.3, 0.6, 0.1)) * (barrel > 0.5 ? 25.0 : 6.4), 0.5, 1.5);
-			tint = barked((barrel > 0.5 ? vec3(0.2, 0.086, 0.036) : vec3(0.19, 0.118, 0.066)) * shade, barrel > 0.5 ? vec2(turn * 9.0, UV.y * 0.5) : vec2(turn * 3.0, UV.y * 1.1), habitat, 0.1 * COLOR.a * (1.0 - smoothstep(0.0, 0.26, light)), -girdle(habitat, skin, turn), skin);
+			tint = barked((barrel > 0.5 ? vec3(0.2, 0.086, 0.036) : vec3(0.19, 0.118, 0.066)) * shade, barrel > 0.5 ? vec2(turn * 9.0, UV.y * 0.5) : vec2(turn * 3.0, UV.y * 1.1), habitat, 0.1 * COLOR.a * (1.0 - smoothstep(0.0, 0.26, light)), skin);
 			tint = mix(tint, vec3(0.72, 0.24, 0.048), min(0.4, light * 0.4));
 			value = 1.0;
 			ROUGHNESS = 0.8;
@@ -246,31 +246,44 @@ void fragment() {
 			light = inlay * mix(0.11, 3.82, filled) + 0.86 * exp(-11.0 * stroke) * step(1.0, wake);
 		}
 	} else if (style == 8 || style == 9) {
-		float streak = texture(noise, vec2(UV.x * 5.6, UV.y * 0.16)).r;
-		float fine = texture(noise, vec2(UV.x * 19.5, UV.y * 0.6)).g;
-		value = 0.62 + 0.5 * streak + 0.25 * fine;
-		relief = 0.004 * streak + 0.002 * fine;
-		ROUGHNESS = 0.6;
+		float turn = UV.x * (style == 8 ? 34.0 : 58.0) + 1.3 * brush(vec2(UV.x * 21.0, UV.y * 3.4));
+		float fiber = ink_strokes(turn, 1.0 - fract(UV.y * 0.9 + 0.5 * ink_seed(vec2(floor(turn), 3.0)).x), 0.17, 1.0);
+		float thread = ink_strokes(turn * 3.0, fract(UV.y * 2.3 + ink_seed(vec2(floor(turn * 3.0), 5.0)).y), 0.2, 1.0);
+		float crumb = ink_grain(vec2(UV.x * 90.0, UV.y * 19.0));
+		tint *= vec3(1.1, 1.0, 0.82);
+		value = (1.0 + 0.7 * crumb) * (1.0 - 0.42 * fiber) * (1.0 + 0.2 * thread);
+		tint = mix(tint, tint * vec3(0.78, 0.46, 0.34), 0.75 * fiber);
+		relief = 0.004 * crumb;
+		ROUGHNESS = 0.68;
 		if (style == 8) {
-			tint = mix(tint, vec3(0.16, 0.085, 0.045), 0.6 * (1.0 - smoothstep(0.02, 0.4, UV.y + 0.3 * (streak - 0.5))));
-			tint *= 1.0 - 0.6 * smoothstep(0.75, 1.45, UV.y);
+			vec3 fleck = ink_spots(vec2(UV.x * 26.0, UV.y * 9.0), 0.3);
+			tint = mix(tint, vec3(0.16, 0.085, 0.045), 0.55 * ink_edge(fleck.x * step(UV.y, 0.2 + 0.7 * fleck.y)));
+			tint *= 1.0 - 0.45 * smoothstep(0.75, 1.45, UV.y);
 		}
 	} else if (style == 10) {
-		value = 0.7 + 0.5 * texture(noise, local.xz * 1.7 + local.y).g;
-		relief = 0.0;
-		ROUGHNESS = 0.65;
+		float crumb = ink_grain((local.xz + local.y * vec2(0.7, 0.4)) * 23.0);
+		tint *= vec3(1.12, 1.0, 0.8);
+		value = 0.96 + 0.8 * crumb;
+		relief = 0.004 * crumb;
+		ROUGHNESS = 0.7;
 	} else if (style == 11) {
-		float mottle = texture(noise, local.xz * 0.9 + local.y * 0.3).r;
-		float fine = texture(noise, local.xz * 4.0 + local.y * 1.7).g;
-		float margin = 1.0 - smoothstep(0.0, 0.45, UV.y);
-		float comb = texture(noise, vec2(UV.x * 9.0, UV.y * 0.12)).g;
-		tint *= mix(vec3(0.72, 0.6, 0.7), vec3(1.22, 1.24, 1.1), smoothstep(0.25, 0.75, mottle)) * mix(vec3(0.94, 0.8, 0.9), vec3(1.05, 1.15, 1.0), individual);
-		tint *= 0.7 * mix(1.0, 0.55 + 0.9 * comb, margin);
-		value = 0.82 + 0.36 * fine;
-		relief = 0.002 * fine + 0.004 * comb * margin;
-		ROUGHNESS = 0.52 - 0.16 * fine;
+		float crumb = ink_grain((local.xz + local.y * vec2(0.6, 0.35)) * 17.0);
+		float height = UV.y + 0.05 * (broad - 0.5);
+		float margin = 1.0 - smoothstep(0.0, 0.62, height);
+		float ribs = ink_strokes(UV.x * 74.0, height, 0.3, 0.62);
+		float veins = ink_strokes(UV.x * 197.0 + 0.37, height, 0.27, 1.25);
+		vec3 freckle = ink_spots(vec2(UV.x * 62.0, UV.y * 7.4), 0.2);
+		tint *= mix(vec3(0.62, 0.5, 0.72), vec3(1.15, 1.35, 1.1), 1.0 - smoothstep(0.1, 1.35, height)) * mix(vec3(0.9, 0.8, 0.95), vec3(1.08, 1.3, 0.95), individual);
+		tint = mix(tint, tint * vec3(0.5, 0.32, 0.42), 0.8 * ribs * margin);
+		tint = mix(tint, tint * vec3(1.35, 1.9, 1.3), 0.5 * veins * (1.0 - ribs));
+		float bead = ink_edge(freckle.x);
+		tint = mix(tint, vec3(0.86, 0.6, 0.34) * (0.78 + 1.6 * clamp(freckle.x, 0.0, 0.2)), 0.85 * bead);
+		tint *= 1.0 - 0.4 * (1.0 - bead) * smoothstep(-0.09, 0.0, freckle.x);
+		value = 1.0 + 0.75 * crumb;
+		relief = 0.005 * crumb + 0.05 * bead * sqrt(clamp(freckle.x, 0.0, 0.2));
+		ROUGHNESS = 0.42 - 0.3 * crumb;
 		SPECULAR = 0.5;
-		light = 0.04 + 0.24 * margin * margin;
+		light = 0.03 + 0.2 * margin * margin;
 	} else if (style == 12) {
 		light = 2.63 + 1.81 * sin(TIME * 1.93 + 13.0 * local.x);
 	} else if (style == 13) {

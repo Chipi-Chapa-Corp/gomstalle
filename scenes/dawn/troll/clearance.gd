@@ -20,7 +20,7 @@ class Obstacle:
 		elif solid.center in Map.ROOTS:
 			radius = 2.20
 			tall = true
-		elif solid.half == Paths.LOG_HALF or solid.center in Map.STONES:
+		elif solid.half == Paths.LOG_HALF or solid.center in Map.STATUES:
 			lift = 0.82
 		else:
 			tall = true

@@ -24,6 +24,9 @@ const EMOTES := [
 const CHEERS := [&"pump", &"leap", &"clap", &"stomp", &"salute"]
 const RESTS := [&"hang", &"hang", &"hang", &"thumbs", &"hang"]
 const SPELLS := [7.3, 6.1, 6.7, 8.4, 7.7]
+const STATUES := [&"hips", &"wave", &"salute", &"thumbs", &"clap"]
+const STATUE_AGE := 5.2
+const BLINK_EVERY := 5.3
 const PIVOT := Vector3(0, 0.0, 0.13)
 const BREEZE := Vector3(0.9, 0, 0.5)
 
@@ -66,8 +69,10 @@ var footing: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var slips: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var prints: Array[Vector3] = [Vector3.INF, Vector3.INF]
 var catches := Vector2.ZERO
+var clay := 0.0
 var _drawn := false
 var _elapsed := 0.0
+var _waiting := -1.0
 
 
 static func make_hat(index: int) -> MeshInstance3D:
@@ -149,14 +154,44 @@ func _flesh() -> void:
 		figured.set_bone_pose(Bone.THIGH + index, thighs[index].transform)
 		figured.set_bone_pose(Bone.SHIN + index, shins[index].transform)
 		figured.set_bone_pose(Bone.BOOT + index, boots[index].transform)
-	tresses.sway(figured, _elapsed, BREEZE * (0.6 + 0.5 * sin(0.8 * age) * sin(0.47 * age + global_position.x)))
+	figured.body.set_instance_shader_parameter(&"glaze", clay)
+	visage.set_instance_shader_parameter(&"glaze", clay)
+	if clay < 1.0:
+		tresses.sway(figured, _elapsed, BREEZE * (0.6 + 0.5 * sin(0.8 * age) * sin(0.47 * age + global_position.x)))
 	_elapsed = 0.0
+
+func cast() -> ArrayMesh:
+	for settle in 40:
+		animate(0.05, 0.0, &"pose", 1.0)
+	clay = 0.0
+	_flesh()
+	clay = 1.0
+	_flesh()
+	figured.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)
+	return figured.body.bake_mesh_from_current_skeleton_pose()
+
+func sneeze(phase: float) -> void:
+	var gather := smoothstep(0.0, 0.42, phase) * (1.0 - smoothstep(0.42, 0.5, phase))
+	var burst := smoothstep(0.42, 0.52, phase) * (1.0 - smoothstep(0.55, 1.0, phase))
+	torso.rotation.x += 0.62 * burst - 0.24 * gather
+	head.rotation.x += 0.58 * burst - 0.42 * gather
+	hat.position.y = figured.span(Bone.HEAD, Bone.HAT).y + 9.0 * sin(PI * smoothstep(0.44, 0.95, phase))
+	hat.rotation.x += 0.7 * sin(PI * smoothstep(0.44, 0.95, phase))
+	gaze.z = 1.0 - maxf(gather, burst)
+	mood = Vector3(burst, 0.0, gather)
 
 
 func animate(delta: float, speed: float, action: StringName, phase: float) -> void:
 	_drawn = false
 	_elapsed += delta
 	age += delta
+	var posing := action == &"pose"
+	clay = move_toward(clay, float(posing), delta * (4.5 if posing else 7.0))
+	if posing:
+		_waiting = maxf(_waiting, 0.0) + delta
+		age = STATUE_AGE
+	elif _waiting >= 0.0:
+		_waiting = -1.0
 	var blend := 1.0 - exp(-delta * 12.0 * manner.x)
 	pace = lerpf(pace, speed, 1.0 - exp(-delta * 23.0))
 	sneaking = lerpf(sneaking, float(action == &"crouch"), blend)
@@ -230,6 +265,10 @@ func animate(delta: float, speed: float, action: StringName, phase: float) -> vo
 	_perform(&"brace", clock, sneaking * still)
 	_tumble(phase if action == &"stun" else 1.0)
 	_perform(&"daze", phase if action == &"stun" else 1.0, dazing)
+	if posing:
+		_perform(STATUES[variant], 1.3, clay)
+		gaze = Vector4(0.0, 0.1, smoothstep(0.0, 0.07, absf(fposmod(_waiting, BLINK_EVERY) - BLINK_EVERY + 0.5)), 0.0)
+		frame.position.x += 0.012 * sin(_waiting * 58.0) * (1.0 - smoothstep(0.0, 0.45, phase))
 
 
 func _perform(cue: StringName, time: float, weight: float) -> void:

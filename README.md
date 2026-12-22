@@ -1,15 +1,26 @@
-# Gömställe · Nocturne
+# Gömställe
 
-One hunter stalks a party of four to six in a moonlit castle. Hiders win if anyone escapes. The hunter wins by catching everyone or keeping them inside until time runs out.
+A hide-and-seek game of small gnomes and one very large troll.
 
-## Play
+## Moonmarket
 
-Keep the executable, `Gomstalle.pck` and Steam library together. Choose a costume and role, then **Play solo** for a round with bots. In **Multiplayer**, the host chooses the party size and can start with bots filling empty seats. For LAN, join using the host’s IP address. Steam lobbies require the Steam client.
+The game opens in a night market. Five gnomes feed the Sunlamp, one troll hunts them.
 
-- Move with **WASD**, sprint with **Shift**, jump with **Space** and hold **Tab** for the map.
-- Hold **C** or **Ctrl** to hide behind cover, or crouch while sprinting to slide. Jump toward low furniture to vault. **F** rolls on the ground and dashes in the air.
-- Hold **E** at a glowing lamp to gather embers. Offer three with **E** at each ritual. Use the arrow keys to stir and reverse, repeat the book’s spells or catch the orrery’s alignments. You can also drag to stir. Complete all three rituals and reach the gate.
-- As the hunter, hold the right mouse button to aim, left-click to strike and press **F** for your hunter’s power. Captured players can switch views with the arrow keys.
+- Gnomes collect glowing seeds, carry up to three and pour them into the lamp in the plaza. Ten seeds light it.
+- **Freeze** in the open to pass for one of the clay garden gnomes. Nerves run out while the troll is close. A troll that grabs a real statue is stunned.
+- When the lamp is lit, roll a sun door open and get home. Three gnomes home before dawn win.
+- A caught gnome rides in the sack until the troll reaches his cage. Friends can untie the sack or open the cage, and captives can pick the lock themselves while the troll is away.
+
+Keyboard and gamepad prompts follow the device in use. **Controls** in the menu lists every key, **Settings** has graphics quality, larger text, a calm camera, mouse speed and sound.
+
+Start **Solo with bots**, or **Host LAN** and have friends join by address. Run a test with `third_party/godotsteam/godotsteam --headless --path . --script res://scenes/dawn/night_test.gd`. To film a bot match, run `res://scripts/capture/round.gd` with a display and `--write-movie match.avi`.
+
+## Bazaar
+
+Open **Bazaar** from the main menu (or pass `--bazaar`). Gnomes charge three of four Sunstones in the moonlit bazaar and get 45 seconds to reach the forest burrow, while one or two Knights hunt them and deliver captives to the cellar pen.
+
+- **WASD** move, **Shift** sprint, **Ctrl** crouch, **Space** jump / timed skill checks, **E** interact / charge Sunstones / deposit Sun Relics, **F** dash or Knight power, **Q** snare vine, **V** toggle Knight camera.
+- Supports **Solo Practice** with bots and **Host / Join** multiplayer (Steam or local `--dev`).
 
 ## Run from source on Linux
 

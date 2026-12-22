@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_back, world_vertex_coords, diffuse_lambert_wrap;
 
 #include "res://scenes/dawn/flora/flora.gdshaderinc"
+#include "res://scenes/dawn/materials/bark.gdshaderinc"
 
 uniform float mossy = 0.13;
 uniform float range = 400.0;

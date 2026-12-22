@@ -5,6 +5,7 @@ const Map := preload("../clearing.gd")
 const Night := preload("../night.gd")
 const STEP := 1.0 / 60.0
 const PALM := Vector3(0, -0.45, -0.2)
+const OPEN_GROUND := Vector2(-24, -14)
 
 var elder := Elder.new()
 var clearance := preload("clearance.gd").new()
@@ -17,10 +18,10 @@ func _exercise() -> void:
 	root.add_child(elder)
 	elder.setup()
 	clearance.setup(elder)
-	var tree: Vector2 = Map.ROOTS[1]
-	var cap: Vector2 = Map.CAPS[0]
-	var log_angle: float = Map.ANGLES[1]
-	var trunk: Vector2 = Map.LOGS[1]
+	var tree: Vector2 = Map.ROOTS[6]
+	var cap: Vector2 = Map.CAPS[13]
+	var log_angle: float = Map.ANGLES[5]
+	var trunk: Vector2 = Map.LOGS[5]
 	for speed: float in [0.0, 2.0, 5.65]:
 		_pass(tree + Vector2(3, 0), 0.0, speed, 0, true)
 		_pass(cap + Vector2(3, 0), 0.0, speed, 0, false)
@@ -32,7 +33,7 @@ func _exercise() -> void:
 		clearance.apply(STEP)
 	for side in elder._sides:
 		_expect(side.hand.global_basis.get_scale().is_equal_approx(Vector3.ONE), "Repeated posing changed the rig scale")
-	elder.position = Map.point(Night.SPAWNS[Night.TROLL])
+	elder.position = Map.point(OPEN_GROUND)
 	for frame in 90:
 		elder.animate(STEP, 0.0, &"idle", 0.0)
 		var before := elder.grip_position()

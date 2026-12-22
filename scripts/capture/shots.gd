@@ -26,6 +26,9 @@ func _initialize() -> void:
 				_troll = pair[1].split_floats(",")
 			"fill":
 				_fill = float(pair[1])
+			"quality":
+				root.get_node("Settings").quality = int(pair[1])
+				root.get_node("Settings").apply()
 			"gate":
 				_gate = float(pair[1])
 			"menu":
@@ -49,6 +52,8 @@ func _run() -> void:
 				"troll":
 					game.front.show_home()
 					game.front.select(true, 0)
+				"settings":
+					game.front._settings(game.front.show_home)
 				"controls":
 					game.front._controls(false)
 				"results":

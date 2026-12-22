@@ -322,7 +322,7 @@ func _sniff(night: Night, facing: Vector2) -> void:
 	night.control(TROLL, Vector2.ZERO, facing, Night.POWER)
 	night.step(STEP)
 	night.control(TROLL, Vector2.ZERO, facing, 0)
-	_expect(night.sniff == Night.SNIFF_DURATION and night.actors[TROLL].cooldown == 12, "Sniff did not start")
+	_expect(night.sniff == Night.SNIFF_DURATION and night.actors[TROLL].cooldown == Night.SNIFF_COOLDOWN, "Sniff did not start")
 	_advance(night, 50)
 	_expect(night.sniff > Night.SCENT_DURATION and not night.bearing, "Early scent reading")
 
@@ -395,9 +395,9 @@ func _inhale() -> void:
 	_advance(night, 247)
 	_sniff(night, Vector2.DOWN)
 	_advance(night, 2)
-	_expect(not night.bearing and troll.cooldown > 11, "An empty sniff sampled again or refunded its cost")
+	_expect(not night.bearing and troll.cooldown > Night.SNIFF_COOLDOWN - 1.0, "An empty sniff sampled again or refunded its cost")
 	night.actors[1].pos = FIELD + Vector2(1.0, 1.4)
-	_advance(night, 667)
+	_advance(night, ceili((Night.SNIFF_COOLDOWN - 0.86) / STEP))
 	_sniff(night, Vector2.UP)
 	night.control(TROLL, Vector2.ZERO, Vector2.DOWN, 0)
 	night.step(STEP)
@@ -593,6 +593,7 @@ func _full_sack() -> void:
 		_expect(guest.den == night.den and guest.actors[slot].caged and not guest.actors[slot].captive and guest.sack.is_empty(), "Snapshot lost den order at slot %d" % slot)
 		_expect(night.actors[slot].pos == night.den_seat(night.den.size() - 1) and night.actors[slot].action == &"caged", "Captive not seated in the pen at slot %d" % slot)
 		if night.den.size() == 1:
+			_pick_lock(night, slot)
 			var friend := night.actors[0]
 			friend.pos = Map.DEN + Vector2.UP * (Map.PEN_RADIUS + 0.3)
 			troll.pos = FIELD
@@ -617,6 +618,23 @@ func _full_sack() -> void:
 	_expect(night.outcome == 2 and night.den == [1, 3, 0, 4] and night.sack == [2], "Catching the last free gnome did not end the round")
 	_advance(night, 210)
 	_ending(night, guest)
+
+func _pick_lock(night: Night, slot: int) -> void:
+	var fork := Night.new()
+	fork.restore(night.snapshot())
+	var troll := fork.actors[TROLL]
+	troll.pos = Map.DEN + Vector2.RIGHT * (Night.LOCK_WATCH - 0.3)
+	fork.control(slot, Vector2.ZERO, Vector2.ZERO, Night.USE)
+	_advance(fork, 120)
+	_expect(fork.lock < 0.01, "The lock gave way under the troll's nose")
+	troll.pos = FIELD
+	_advance(fork, ceili(Night.LOCK_TIME / STEP) - 2)
+	_expect(fork.den == [slot] and fork.lock > 0.99, "The lock opened too early")
+	var guest := Night.new()
+	guest.restore(fork.snapshot())
+	_expect(is_equal_approx(guest.lock, fork.lock), "The guest lost the lock progress")
+	_advance(fork, 3)
+	_expect(fork.den.is_empty() and not fork.actors[slot].caged and fork.lock == 0.0 and fork.rescued == 0, "A picked lock did not free the captive")
 
 func _slap() -> void:
 	for index in Map.LOGS.size():

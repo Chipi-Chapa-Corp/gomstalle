@@ -1,7 +1,7 @@
 extends Button
 
-enum Kind { PRIMARY, SECONDARY, LINK, FACE, SEGMENT, CHIP }
-enum Icon { GNOME, TROLL, PLAY, HOST, JOIN, KEYS, QUIT, BACK, NONE }
+enum Kind { PRIMARY, SECONDARY, LINK, FACE, SEGMENT, CHIP, OPTION }
+enum Icon { GNOME, TROLL, PLAY, HOST, JOIN, KEYS, QUIT, BACK, GEAR, NONE }
 
 const DawnTheme := preload("res://theme/dawn/dawn_theme.gd")
 const ICONS := preload("icons.svg")
@@ -45,6 +45,8 @@ func _dress() -> void:
 			theme_type_variation = StringName(("SegmentHunter" if glyph == Icon.TROLL else "Segment") + ("On" if selected else ""))
 		Kind.CHIP:
 			theme_type_variation = &"ChipChosen" if selected else &"Chip"
+		Kind.OPTION:
+			theme_type_variation = &"OptionChosen" if selected else &"Chip"
 	queue_redraw()
 
 func _animate(amount: float) -> void:

@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Map := preload("../clearing.gd")
-const NEED := 12
+const NEED := 10
 const CARRY := 3
 const SOWN := 6
 const SPARE := 3

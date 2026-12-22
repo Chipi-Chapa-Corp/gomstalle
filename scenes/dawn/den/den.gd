@@ -17,6 +17,7 @@ func setup() -> void:
 	_lock(carve)
 	_mast(carve)
 	carve.finish(self, "Pen")
+	get_node("Pen").add_to_group(&"thin")
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0, CROWN - 0.42, 0)
 	lamp.light_color = Stall.FLAME

@@ -22,6 +22,7 @@ var beacons := preload("beacons.gd").new()
 var _fates: Array[Fate]
 var _delivered: int
 var _load: int
+var _caged := false
 var _gain := 0.0
 var _finale: bool
 var _open: bool
@@ -75,6 +76,7 @@ func tally(night: Night, slot: int, order: Array[int]) -> void:
 	_open = night.gates.has(1.0)
 	_seconds = ceili(night.seconds)
 	_load = night.actors[slot].load
+	_caged = night.actors[slot].caged
 	for index in order.size():
 		var actor := night.actors[order[index]]
 		_fates[index] = Fate.HOME if actor.home else Fate.CAUGHT if actor.captive or actor.caged else Fate.FREE
@@ -115,7 +117,7 @@ func _draw() -> void:
 		_draw_load(action - Vector2(292, 0))
 		_draw_action(action - Vector2(210, 0), Icon.FREEZE, tr("Ctrl"), 1.0, _concealed)
 		_draw_action(action - Vector2(105, 0), Icon.SPRINT, tr("Shift"), _stamina)
-	if _fates[0] != Fate.HOME or _hunter:
+	if _hunter or _fates[0] != Fate.HOME and not _caged:
 		_draw_action(action, ability, "F", 1.0 - _cooldown)
 	if not _message.is_empty():
 		var width := _strong.get_string_size(_message, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 64

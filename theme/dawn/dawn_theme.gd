@@ -29,6 +29,7 @@ static func _create() -> Theme:
 	_panels(theme)
 	_buttons(theme, display)
 	_fields(theme, strong)
+	_sliders(theme)
 	return theme
 
 static func _face(file: FontFile, axes: Dictionary, features: Dictionary) -> FontVariation:
@@ -105,12 +106,13 @@ static func _buttons(theme: Theme, display: Font) -> void:
 		_states(theme, variant[0], [bare, bare, bare, bare, _ring(24)])
 		_lettering(theme, variant[0], display, 25, variant[1], variant[2])
 
-	var ember := theme.get_stylebox("panel", "ThumbTroll")
 	theme.set_type_variation("Chip", "Button")
 	_lettering(theme, "Chip", display, 18, MUTED, CREAM)
-	theme.set_type_variation("ChipChosen", "Button")
-	_states(theme, "ChipChosen", [ember, ember, ember, ember, _ring(24)])
-	_lettering(theme, "ChipChosen", display, 18, CREAM, CREAM)
+	for variant: Array in [["ChipChosen", "ThumbTroll", CREAM], ["OptionChosen", "ThumbGnome", BARK]]:
+		var fill := theme.get_stylebox("panel", variant[1])
+		theme.set_type_variation(variant[0], "Button")
+		_states(theme, variant[0], [fill, fill, fill, fill, _ring(24)])
+		_lettering(theme, variant[0], display, 18, variant[2], variant[2])
 
 static func _panels(theme: Theme) -> void:
 	var shade := Color(INK, 0.4)
@@ -138,6 +140,25 @@ static func _fields(theme: Theme, strong: Font) -> void:
 	theme.set_color("font_placeholder_color", "LineEdit", Color(MUTED, 0.75))
 	theme.set_color("caret_color", "LineEdit", GOLD)
 	theme.set_color("selection_color", "LineEdit", Color(GOLD, 0.35))
+
+static func _sliders(theme: Theme) -> void:
+	var groove := _slab(Color(INK, 0.9), 8, Color(EDGE, 0.4), 1)
+	groove.content_margin_top = 8
+	groove.content_margin_bottom = 8
+	theme.set_stylebox("slider", "HSlider", groove)
+	theme.set_stylebox("grabber_area", "HSlider", _slab(EMBER, 8))
+	theme.set_stylebox("grabber_area_highlight", "HSlider", _slab(GOLD, 8))
+	for state: Array in [["grabber", CREAM], ["grabber_highlight", GOLD], ["grabber_disabled", MUTED]]:
+		var bead := GradientTexture2D.new()
+		bead.width = 30
+		bead.height = 30
+		bead.fill = GradientTexture2D.FILL_RADIAL
+		bead.fill_from = Vector2(0.5, 0.5)
+		bead.fill_to = Vector2(1.0, 0.5)
+		bead.gradient = Gradient.new()
+		bead.gradient.offsets = PackedFloat32Array([0.0, 0.86, 0.97])
+		bead.gradient.colors = PackedColorArray([state[1], state[1], Color(state[1], 0.0)])
+		theme.set_icon(state[0], "HSlider", bead)
 
 static func _states(theme: Theme, type: StringName, boxes: Array) -> void:
 	for index in 5:

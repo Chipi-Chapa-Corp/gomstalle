@@ -56,7 +56,9 @@ func think(night: Night, delta: float) -> void:
 				_hunt(night, plan)
 			elif actor.away():
 				plan.task = Task.SEEK
-				if actor.cooldown <= 0.0 and _random.randf() < 0.12:
+				if actor.caged:
+					plan.flags = Night.USE
+				elif actor.cooldown <= 0.0 and _random.randf() < 0.12:
 					plan.flags = Night.POWER
 			else:
 				_evade(night, slot, plan)
@@ -178,6 +180,8 @@ func _hunt(night: Night, plan: Plan) -> void:
 				plan.goal = Map.EXITS[_random.randi_range(0, Map.EXITS.size() - 1)]
 			if not night.den.is_empty() and _random.randf() < GUARD:
 				plan.goal = Map.DEN + Vector2.from_angle(_random.randf_range(-1.2, 1.2)) * _random.randf_range(4.0, 7.0)
+		if plan.task == Task.PATROL and night.lock > Night.LOCK_ALARM and not night.harvest.full():
+			plan.goal = Map.DEN + Map.DEN.direction_to(troll.pos) * (Night.LOCK_WATCH - 0.8)
 		if plan.task == Task.PATROL and not night.gates.has(1.0):
 			var creak := night.gates[0] - night.gates[1]
 			if absf(creak) > 0.12:

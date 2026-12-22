@@ -136,8 +136,9 @@ func show_home(message: String = "") -> void:
 	_button("Solo with bots", 528, solo.emit, Kind.PRIMARY, Icon.PLAY)
 	_button("Host LAN", 626, host.emit, Kind.SECONDARY, Icon.HOST, 0, 202)
 	_button("Join LAN", 626, _show_join, Kind.SECONDARY, Icon.JOIN, 214, 202)
-	_button("Controls", 700, _controls.bind(false), Kind.LINK, Icon.KEYS, 20, 188)
-	_button("Quit", 700, quit_game.emit, Kind.LINK, Icon.QUIT, 232, 164)
+	_button("Controls", 700, _controls.bind(false), Kind.LINK, Icon.KEYS, -8, 152)
+	_button("Settings", 700, _settings.bind(show_home), Kind.LINK, Icon.GEAR, 148, 148)
+	_button("Quit", 700, quit_game.emit, Kind.LINK, Icon.QUIT, 304, 112)
 
 func select(hunter: bool, hat: int) -> void:
 	if _hunter == hunter and hat == (_kind if hunter else _hat):
@@ -258,10 +259,19 @@ func _controls(paused: bool) -> void:
 	_title.hide()
 	guide.tree_exiting.connect(_title.show)
 	if paused:
-		_button("Resume", 666, resume.emit, Kind.PRIMARY, Icon.PLAY, 610, 285, guide)
-		_button("Back to menu", 680, leave.emit, Kind.LINK, Icon.BACK, 305, 285, guide)
+		_button("Resume", 666, resume.emit, Kind.PRIMARY, Icon.PLAY, 700, 285, guide)
+		_button("Settings", 680, _settings.bind(show_pause), Kind.LINK, Icon.GEAR, 460, 200, guide)
+		_button("Back to menu", 680, leave.emit, Kind.LINK, Icon.BACK, 200, 240, guide)
 	else:
 		_button("Back", 676, show_home, Kind.SECONDARY, Icon.BACK, 610, 240, guide)
+
+func _settings(back: Callable) -> void:
+	_page(back, 232, 766)
+	_label("Settings", 246, &"Heading", 52)
+	var options := preload("options.gd").new()
+	options.position = Vector2(0, 318)
+	_menu.add_child(options)
+	_button("Back", 690, back, Kind.SECONDARY, Icon.BACK, 88, 240)
 
 func _button(caption: String, top: int, action: Callable, kind: Choice.Kind, icon := Icon.NONE, left := 0, width := WIDTH, parent: Control = _menu) -> Choice:
 	var button := Choice.new()

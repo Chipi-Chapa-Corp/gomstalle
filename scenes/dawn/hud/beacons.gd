@@ -41,7 +41,7 @@ func point_out(night: Night, slot: int, lens: Camera3D) -> void:
 				nearest = seed_at
 		if nearest.is_finite():
 			_mark(nearest, 0.75, Sign.SEED, local.pos, lens)
-	if not night.den.is_empty() if not hunter else not night.sack.is_empty():
+	if not night.den.is_empty() if not hunter else not night.sack.is_empty() or night.lock > Night.LOCK_ALARM:
 		_mark(Map.DEN, 1.9, Sign.CAGE, local.pos, lens)
 	queue_redraw()
 

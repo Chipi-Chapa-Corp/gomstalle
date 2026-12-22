@@ -22,11 +22,11 @@ static func troll(night: Night) -> String:
 static func gnome(night: Night, slot: int, effects: Effects, warned: bool) -> String:
 	var local := night.actors[slot]
 	if local.home:
-		return TranslationServer.translate("You made it home")
+		return TranslationServer.translate("You made it home  ·  Click to watch a friend")
 	if local.captive:
 		return TranslationServer.translate("F  ·  Wriggle to slow the troll")
 	if local.caged:
-		return TranslationServer.translate("Locked in  ·  A friend can untie the gate")
+		return TranslationServer.translate("Hold E  ·  Pick the lock" if night.actors[Night.TROLL].pos.distance_to(Night.Map.DEN) > Night.LOCK_WATCH else "The troll is watching the lock")
 	if effects.dazed(slot):
 		return TranslationServer.translate("Knocked down by the landing!")
 	if local.action == &"stun":

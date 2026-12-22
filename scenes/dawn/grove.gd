@@ -15,6 +15,12 @@ const PLAYER_MASK := 1 << (PLAYER_LAYER - 1)
 const LEASH := 1.45
 const TURN := [2.45, 1.15, -1.48, 0.9, -0.57]
 
+const HOMECOMING := 0.55
+
+class Veil:
+	var parts: Array[MeshInstance3D] = []
+	var amount := 0.0
+
 var lights := preload("light.gd").new()
 var player_fill := DirectionalLight3D.new()
 var lens := Camera3D.new()
@@ -56,6 +62,11 @@ var clearance := preload("troll/clearance.gd").new()
 var effects := preload("troll/effects.gd").new()
 var pitch := DEFAULT_PITCH
 var _player_meshes: Array[MeshInstance3D] = []
+var _veils: Array[Veil] = []
+var _lock := 0.0
+var _homing := PackedFloat32Array()
+var watching := 0
+var calm := false
 var _fading := false
 var tilt := 0.0
 var _distance := 2.0
@@ -191,6 +202,10 @@ func _ready() -> void:
 	lantern.setup(elder, elder._sides[0].hand)
 	cutaway.setup(self)
 	boom.setup(self, scenery)
+	if RenderingServer.get_rendering_device():
+		var shade := preload("look/shade.gd").new()
+		for site: Node3D in scenery + ([statues, deck] as Array[Node3D]):
+			shade.cast(site)
 	stall(false, 0)
 
 func compose(eye: Vector3, focus: Vector3, angle: float) -> void:
@@ -262,6 +277,8 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	thicket.flatten(night.flattened, 0.0)
 	pressure.clear()
 	_player_meshes.clear()
+	_veils.clear()
+	watching = slot
 	pitch = DEFAULT_PITCH
 	tilt = 0.0
 	_carry = 0.0
@@ -273,7 +290,10 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	for part: MeshInstance3D in elder.find_children("*", "MeshInstance3D", true, false):
 		part.layers |= Shelter.CASTER_LAYER
 	for index in villagers.size():
+		var veil := Veil.new()
+		_veils.append(veil)
 		for part: MeshInstance3D in villagers[index].find_children("*", "MeshInstance3D", true, false):
+			veil.parts.append(part)
 			part.layers = (PLAYER_MASK if index == slot else 1) | Shelter.CASTER_LAYER
 			if index == slot:
 				_player_meshes.append(part)
@@ -289,6 +309,8 @@ func begin(night: Night, hats: Array[int], slot := 0) -> void:
 	_loads.fill(0)
 	_arrived = 0
 	_opened = 0
+	_homing.resize(Night.TROLL)
+	_homing.fill(0.0)
 	statues.reset()
 	seeds.reset()
 	_shine(night.harvest.fill())
@@ -340,7 +362,10 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		var body: Node3D = elder if massive else villagers[index]
 		var audible := slot == index or (massive and local.pos.distance_to(actor.pos) < 11)
 		var flight := 0.0
-		body.visible = not actor.home and (slot != Night.TROLL or not actor.hidden)
+		if actor.home:
+			_enter(index, actor, delta)
+			continue
+		body.visible = (slot != Night.TROLL or not actor.hidden)
 		if actor.captive:
 			var beneath := _lifting >= 0 and night.sack.size() > 1 and index == night.sack[-2]
 			var depth := smoothstep(0.62, 0.9, giant.phase) if beneath else uncover
@@ -446,7 +471,10 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		mushroom.bend(elder, delta)
 	meadow.bend(_feet, slot)
 	thicket.flatten(night.flattened, delta)
-	audio.knot(pull if local.pos.distance_squared_to(giant.pos) < 36 else 0.0)
+	var picking := night.lock > _lock
+	_lock = night.lock
+	pen.rotation.z = 0.012 * sin(night.elapsed * 41.0) * float(picking)
+	audio.knot(pull if local.pos.distance_squared_to(giant.pos) < 36 else night.lock if picking and local.pos.distance_squared_to(Map.DEN) < 64 else 0.0)
 	_tend(night, slot, delta, audio)
 	for index in hollows.size():
 		var shake := night.jolt / Night.SLAP_JOLT if index == night.slapped else 0.0
@@ -479,7 +507,8 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		var stashing := local.action == &"stash"
 		hands.pose(local.velocity.length(), &"grab" if stashing else local.action, 1.0 - local.phase if stashing else local.phase, delta, target)
 	else:
-		_follow(slot, local, yaw, zoom, delta, lead)
+		_follow(watching, night.actors[watching], yaw, zoom if watching == slot else maxf(zoom, 0.9), delta, lead)
+		_unveil()
 	player_fill.visible = slot != Night.TROLL and lens.get_cull_mask_value(PLAYER_LAYER)
 	player_fill.light_energy = 0.42 * (1.0 - daylight)
 	flare.aim(daylight)
@@ -511,6 +540,27 @@ func _tend(night: Night, slot: int, delta: float, audio: Audio) -> void:
 		_shine(move_toward(_glow, night.harvest.fill(), delta * 0.35))
 		if ignited and _glow == 1.0:
 			audio.play(&"ignite")
+
+func _enter(index: int, actor: Night.Actor, delta: float) -> void:
+	_homing[index] = minf(1.0, _homing[index] + delta / HOMECOMING)
+	var body := villagers[index]
+	var exit := 0 if actor.pos.distance_to(Map.EXITS[0]) < actor.pos.distance_to(Map.EXITS[1]) else 1
+	var doorway := Map.gate(exit) + Map.HOMEWARD[exit] * 0.6
+	body.visible = _homing[index] < 1.0
+	body.position = Map.point(actor.pos.lerp(doorway, _homing[index]))
+	body.rotation.y = rotate_toward(body.rotation.y, atan2(Map.HOMEWARD[exit].x, Map.HOMEWARD[exit].y), GNOME_TURN_RATE * delta)
+	body.animate(delta, actor.pos.distance_to(doorway) / HOMECOMING, &"run", 0.0)
+	_feet[index] = body.position
+
+func _unveil() -> void:
+	for index in villagers.size():
+		var veil := _veils[index]
+		var amount := 0.0 if index == watching else 1.0 - smoothstep(0.7, 1.25, lens.position.distance_to(villagers[index].position + Vector3.UP * 0.55))
+		if index == watching or amount == veil.amount and amount in [0.0, 1.0]:
+			continue
+		veil.amount = amount
+		for part in veil.parts:
+			part.set_instance_shader_parameter(&"zoom_fade", Vector4(lens.position.x, lens.position.y, lens.position.z, amount))
 
 func _shine(fill: float) -> void:
 	_glow = fill
@@ -568,7 +618,7 @@ func _follow(slot: int, local: Night.Actor, yaw: float, zoom: float, delta: floa
 	var eyes := hero.position + Vector3.UP * (0.62 - hero.sneaking * 0.16 - hero.reaching * 0.06)
 	var cycle := TAU * hero.stride - 0.11
 	var run := smoothstep(0.25, 2.8, hero.pace) * (1.0 - 0.73 * hero.sneaking)
-	run *= (1.0 - hero.jumping) * (1.0 - hero.dashing) * (1.0 - _carry)
+	run *= (1.0 - hero.jumping) * (1.0 - hero.dashing) * (1.0 - _carry) * float(not calm)
 	var sway := cos(cycle - 0.08) * run
 	var rise := -cos(2.0 * cycle) * run
 	var sprint := smoothstep(3.0, 5.8, hero.pace)

@@ -188,7 +188,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.hide()
 		front.show_pause()
 	if event is InputEventMouseMotion and (slot == TROLL or zoom == 0.0 or _dragging):
-		_look += event.screen_relative * (TROLL_LOOK if slot == TROLL else GNOME_LOOK)
+		_look += event.screen_relative * (TROLL_LOOK if slot == TROLL else GNOME_LOOK) * Settings.look_speed
+	if night.actors[slot].home and event.is_action_pressed("attack"):
+		_watch_next()
 	if slot != TROLL and event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT and zoom > 0.0:
 			_dragging = event.pressed
@@ -196,6 +198,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var direction := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0
 			_zoom_to(zoom + direction * 0.2 * (event.factor if event.factor > 0 else 1.0))
+
+func _watch_next() -> void:
+	for step in range(1, TROLL):
+		var friend := (grove.watching + step) % TROLL
+		if not night.actors[friend].home:
+			grove.watching = friend
+			return
 
 func _walk() -> Vector2:
 	return Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
@@ -284,7 +293,12 @@ func _present(delta: float) -> void:
 	elif not _walk():
 		yaw += _orbit
 		_orbit = 0.0
+	if night.actors[slot].home and night.actors[grove.watching].home:
+		_watch_next()
+	elif not night.actors[slot].home:
+		grove.watching = slot
 	var lead := minf(MAX_LEAD, (tick - _state_tick + Engine.get_physics_interpolation_fraction()) / Engine.physics_ticks_per_second)
+	grove.calm = Settings.calm_camera
 	grove.play(night, slot, yaw + _orbit, zoom, delta, sound, lead)
 	if night.outcome:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

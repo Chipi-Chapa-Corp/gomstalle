@@ -20,6 +20,9 @@ const SNEEZE := 0.9
 const JOSTLE := 1.12
 const BLUNDER := 1.0
 const PEN_TIME := 5.0
+const LOCK_TIME := 24.0
+const LOCK_WATCH := 3.6
+const LOCK_ALARM := 0.4
 const PEN_REACH := 1.55
 const STASH_TIME := 0.9
 const STASH_RANGE := 2.7
@@ -43,7 +46,7 @@ const GRAB_TIME := 0.82
 const GRAB_RECOVERY := 1.21
 const REACH := 2.0
 const GRASP := 1.25
-const SNIFF_COOLDOWN := 12.0
+const SNIFF_COOLDOWN := 22.0
 const SNIFF_DURATION := 2.5
 const SCENT_DURATION := 1.65
 const SCENT_RANGE := 4.0
@@ -113,6 +116,7 @@ var sack: Array[int] = []
 var den: Array[int] = []
 var harvest: Harvest
 var smashed := -1
+var lock := 0.0
 var gates := PackedFloat32Array([0.0, 0.0])
 var _cranked := PackedByteArray([0, 0])
 var slapped := -1
@@ -250,6 +254,10 @@ func step(delta: float) -> void:
 		actor.cooldown = maxf(0, actor.cooldown - delta)
 		actor.recovery = maxf(0, actor.recovery - delta)
 	_cranked.fill(0)
+	if den.is_empty():
+		lock = 0.0
+	elif actors[TROLL].pos.distance_to(Map.DEN) < LOCK_WATCH:
+		lock = maxf(0.0, lock - delta * 0.5)
 	var folk: Array[Vector2] = []
 	for index in TROLL:
 		_gnome(index, delta)
@@ -354,7 +362,12 @@ func _trample(start: Vector2, end: Vector2) -> void:
 
 func _gnome(slot: int, delta: float) -> void:
 	var actor := actors[slot]
-	if actor.caged or actor.home:
+	if actor.home:
+		return
+	if actor.caged:
+		if actor.flags & USE:
+			lock = minf(1.0, lock + delta / LOCK_TIME)
+		actor.progress = lock
 		return
 	if actor.captive:
 		if actor.flags & POWER and actor.cooldown <= 0:
@@ -479,6 +492,10 @@ func _gnome(slot: int, delta: float) -> void:
 	actor.phase = actor.progress
 
 func _resolve_rescues() -> void:
+	if lock == 1.0:
+		lock = 0.0
+		while not den.is_empty():
+			_unpen(Map.PLAZA)
 	for actor in actors:
 		if actor.target == PEN and actor.progress == 1 and not den.is_empty():
 			_unpen(actor.pos)
@@ -521,6 +538,7 @@ func _unpen(toward: Vector2) -> void:
 	var slot: int = den.pop_back()
 	var actor := actors[slot]
 	actor.caged = false
+	actor.progress = 0.0
 	actor.immune = 2.4
 	actor.face = Map.DEN.direction_to(toward)
 	actor.pos = paths.slide(Map.DEN + actor.face * (Map.PEN_RADIUS + 0.4), Vector2.ZERO, false)
@@ -617,6 +635,8 @@ func _hunt(troll: Actor, delta: float) -> void:
 		penned.caged = true
 		penned.pos = den_seat(den.size())
 		penned.pose(&"caged")
+		penned.progress = 0.0
+		lock = 0.0
 		den.append(slot)
 		_cancel_planting()
 		vine_left = 0.0
@@ -763,6 +783,7 @@ func restore(packet: PackedFloat32Array) -> void:
 			if den.size() <= pen:
 				den.resize(pen + 1)
 			den[pen] = index
+			lock = actor.progress
 		offset += 23
 	for index in flattened.size():
 		flattened[index] = Vector2(packet[offset], packet[offset + 1])

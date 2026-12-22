@@ -167,6 +167,7 @@ func larder(pantry: Vector3) -> void:
 	edge.light_energy = 0.2
 
 func night(daylight: float, keen: bool) -> void:
+	environment.ssao_enabled = Settings.quality == Settings.Quality.BEAUTIFUL
 	if daylight == _daylight and keen == _keen:
 		return
 	_daylight = daylight
@@ -177,7 +178,6 @@ func night(daylight: float, keen: bool) -> void:
 	environment.volumetric_fog_density = 0.0
 	canopy.show()
 	vapor.show()
-	environment.ssao_enabled = true
 	environment.ssao_radius = 0.9
 	environment.ssao_intensity = 1.6
 	sun.light_angular_distance = 1.6

@@ -74,19 +74,25 @@ vec3 paint(vec2 at, float reach) {
 }
 
 vec3 settle(ivec2 pixel) {
-	vec3 center = squeeze(texelFetch(photo, pixel, 0).rgb);
+	vec3 near[8];
+	vec3 low = vec3(1.0);
+	vec3 high = vec3(0.0);
+	ivec2 limit = ivec2(look.size) - 1;
+	for (int index = 0; index < 8; index++) {
+		int cell = index < 4 ? index : index + 1;
+		near[index] = squeeze(texelFetch(photo, clamp(pixel + ivec2(cell % 3, cell / 3) - 1, ivec2(0), limit), 0).rgb);
+		low = min(low, near[index]);
+		high = max(high, near[index]);
+	}
+	vec3 center = clamp(squeeze(texelFetch(photo, pixel, 0).rgb), low, high);
 	vec3 total = center;
 	float weight = 1.0;
 	float bright = dot(center, LUMA);
-	ivec2 limit = ivec2(look.size) - 1;
-	for (int row = -1; row <= 1; row++) {
-		for (int column = -1; column <= 1; column++) {
-			vec3 tone = squeeze(texelFetch(photo, clamp(pixel + ivec2(column, row), ivec2(0), limit), 0).rgb);
-			float contrast = (dot(tone, LUMA) - bright) / (bright + 0.02);
-			float share = exp(-14.0 * contrast * contrast) * (row == 0 && column == 0 ? 0.0 : 1.0);
-			total += tone * share;
-			weight += share;
-		}
+	for (int index = 0; index < 8; index++) {
+		float contrast = (dot(near[index], LUMA) - bright) / (bright + 0.02);
+		float share = exp(-9.0 * contrast * contrast);
+		total += near[index] * share;
+		weight += share;
 	}
 	return release(total / weight);
 }

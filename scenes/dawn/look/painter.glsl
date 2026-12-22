@@ -73,6 +73,24 @@ vec3 paint(vec2 at, float reach) {
 	return release(total / max(weight, 0.00001));
 }
 
+vec3 settle(ivec2 pixel) {
+	vec3 center = squeeze(texelFetch(photo, pixel, 0).rgb);
+	vec3 total = center;
+	float weight = 1.0;
+	float bright = dot(center, LUMA);
+	ivec2 limit = ivec2(look.size) - 1;
+	for (int row = -1; row <= 1; row++) {
+		for (int column = -1; column <= 1; column++) {
+			vec3 tone = squeeze(texelFetch(photo, clamp(pixel + ivec2(column, row), ivec2(0), limit), 0).rgb);
+			float contrast = (dot(tone, LUMA) - bright) / (bright + 0.02);
+			float share = exp(-14.0 * contrast * contrast) * (row == 0 && column == 0 ? 0.0 : 1.0);
+			total += tone * share;
+			weight += share;
+		}
+	}
+	return release(total / weight);
+}
+
 vec3 grade(vec3 light) {
 	float glow = dot(light, LUMA) * look.exposure;
 	float heat = (light.r - light.b) / max(max(light.r, max(light.g, light.b)), 0.0001);
@@ -99,7 +117,7 @@ void main() {
 	float distance_seen = look.near / max(texelFetch(depths, pixel, 0).r, 0.00001);
 	float reach = look.brush * smoothstep(look.focus, look.focus * 5.0, distance_seen);
 	if (reach < 0.5) {
-		imageStore(canvas, pixel, texelFetch(photo, pixel, 0));
+		imageStore(canvas, pixel, vec4(settle(pixel), 1.0));
 		return;
 	}
 	imageStore(canvas, pixel, vec4(paint(at, reach), 1.0));

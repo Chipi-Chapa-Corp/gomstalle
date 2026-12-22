@@ -18,7 +18,7 @@ func _initialize() -> void:
 
 func _exercise() -> void:
 	root.add_child(elder)
-	elder.position = Vector3(3.0, 0.0, 8.0)
+	elder.position = Vector3(-24.0, 0.0, -14.0)
 	elder.rotation.y = PI + 0.87
 	elder.setup()
 	root.add_child(lens)

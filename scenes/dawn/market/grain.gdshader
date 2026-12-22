@@ -83,7 +83,7 @@ void fragment() {
 	} else if (finish < 0.5) {
 		float crumb = ink_grain(surface * 27.0);
 		float patina = ink_edge(ink_wash(surface * 9.0) + 0.9 * crumb - 0.66);
-		pigment *= (1.05 + 0.6 * crumb) * mix(vec3(1.0), vec3(0.6, 0.56, 0.5), patina);
+		pigment *= (1.05 + 0.6 * crumb) * mix(vec3(1.12), vec3(0.86, 0.8, 0.72), patina);
 		METALLIC = 0.2;
 		ROUGHNESS = 0.36 + 0.3 * patina;
 		SPECULAR = 0.6;

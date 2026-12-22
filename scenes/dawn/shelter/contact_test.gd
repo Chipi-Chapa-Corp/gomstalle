@@ -29,17 +29,17 @@ func _exercise() -> void:
 func _run_past() -> void:
 	var night := Night.new()
 	var actor := night.actors[Night.TROLL]
-	var base: Vector2 = Map.CAPS[0]
+	var base: Vector2 = Map.CAPS[13]
 	actor.pos = base + Vector2(2.17, -3.2)
 	actor.face = Vector2.DOWN
 	actor.bot = false
 	grove.begin(night, HATS, Night.TROLL)
 	grove.play(night, Night.TROLL, -PI, 1.0, 0.0, audio)
-	var site := grove.mushrooms[0]
+	var site := grove.mushrooms[13]
 	_sample(site.model.mesh)
 	var first := -1
 	var moved := -1
-	for tick in 70:
+	for tick in ceili(70.0 / Night.Abilities.PACE[night.kind]):
 		night.control(Night.TROLL, Vector2.DOWN, Vector2.DOWN, 0)
 		night.step(STEP)
 		grove.play(night, Night.TROLL, -PI, 1.0, STEP, audio)
@@ -97,9 +97,9 @@ func _touches(model: MeshInstance3D) -> bool:
 
 func _reach() -> void:
 	var elder := grove.elder
-	elder.position = Map.point(Map.CAPS[0] + Vector2(0, -2.16))
+	elder.position = Map.point(Map.CAPS[13] + Vector2(0, -2.16))
 	elder.rotation.y = 0.0
-	var base := Map.point(Map.CAPS[0])
+	var base := Map.point(Map.CAPS[13])
 	var target := Vector3(1.0, 0.5, 1.7)
 	for empty in [true, false]:
 		elder.animate(0.0, 0.0, &"idle", 0.0)

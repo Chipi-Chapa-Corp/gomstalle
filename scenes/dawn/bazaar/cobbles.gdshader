@@ -89,7 +89,8 @@ void fragment() {
 	float chipped = stone.x + 0.11 * crumb;
 	float seam = 1.0 - ink_edge(chipped - 0.075);
 	color *= 1.0 + 0.6 * (ink_edge(chipped - 0.075) - ink_edge(chipped - 0.115)) * (1.0 - smoothstep(0.02, 0.07, fwidth(chipped)));
-	float fissure = abs(ink_wash(field * 2.3 + stone.zw * 9.0) - 0.5) - 0.012;
+	float bearing = stone.w * TAU;
+	float fissure = abs(fract(dot(field, vec2(cos(bearing), sin(bearing))) * 0.9 + 0.22 * ink_wash(field * 5.0) + 0.16 * crumb + stone.z * 7.0) - 0.5) - 0.007;
 	color *= mix(1.0, 0.5, ink_edge(-fissure) * step(0.72, stone.z) * (1.0 - smoothstep(0.03, 0.1, fwidth(fissure))));
 	float moss = seam * smoothstep(0.38, 0.62, broad.b + 0.25 * close.g) * smoothstep(3.0, 7.0, reach);
 	vec3 joint = mix(vec3(0.03, 0.022, 0.018), vec3(0.05, 0.075, 0.018), moss);

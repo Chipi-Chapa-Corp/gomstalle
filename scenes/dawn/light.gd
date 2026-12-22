@@ -188,7 +188,7 @@ func night(daylight: float, keen: bool) -> void:
 	environment.tonemap_exposure = lerpf(1.45 if keen else 1.2, 0.72, daylight)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("4a86d8").lerp(Color("c79fc0"), daylight)
-	environment.ambient_light_energy = lerpf(0.55, 1.1, daylight)
+	environment.ambient_light_energy = lerpf(0.7, 1.1, daylight)
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_sky_affect = 0.0
 	environment.fog_aerial_perspective = 0.3

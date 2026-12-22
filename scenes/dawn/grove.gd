@@ -527,7 +527,7 @@ func play(night: Night, slot: int, yaw: float, zoom: float, delta: float, audio:
 		_follow(watching, night.actors[watching], yaw, zoom if watching == slot else maxf(zoom, 0.9), delta, lead)
 		_unveil()
 	player_fill.visible = slot != Night.TROLL and lens.get_cull_mask_value(PLAYER_LAYER)
-	player_fill.light_energy = 0.42 * (1.0 - daylight)
+	player_fill.light_energy = 0.62 * (1.0 - daylight)
 	flare.aim(daylight)
 	petrify.creep(night.seconds if hands.visible and night.harvest.full() else Night.DURATION, delta)
 	moths.brush(night, slot, delta, audio)

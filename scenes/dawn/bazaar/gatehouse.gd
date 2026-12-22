@@ -30,6 +30,7 @@ func setup(order: int) -> void:
 	disc._random.seed = 97 + order
 	_door(disc)
 	disc.finish(_wheel, "Door")
+	_wheel.get_node("Door").add_to_group(&"thin")
 	add_child(_wheel)
 	_window()
 	_crest()

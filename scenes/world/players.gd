@@ -87,6 +87,21 @@ func spawn_bots_for_match(human_peer_ids: Array[int]) -> Array[int]:
 	var knight_spawn_index := human_hunters
 	var gnome_spawn_index := human_peer_ids.size() - human_hunters
 
+	const BOT_GNOME_LOADOUTS: Array[Array] = [
+		[PerkCatalog.GNOME_SOFT_LANDING, PerkCatalog.GNOME_CUTPURSE],
+		[PerkCatalog.GNOME_QUICK_SNARE, PerkCatalog.GNOME_IRON_WRIGGLE],
+		[PerkCatalog.GNOME_OWL_BLINDSPOT, PerkCatalog.GNOME_DRY_BOOTS],
+		[PerkCatalog.GNOME_STEADY_HANDS, PerkCatalog.GNOME_BLACK_MARKET_VIP],
+		[PerkCatalog.GNOME_GHOST_HEM, PerkCatalog.GNOME_FAKE_CRANK],
+	]
+	const BOT_KNIGHT_LOADOUTS: Array[Array] = [
+		[PerkCatalog.KNIGHT_SIEGE_BREAKER, PerkCatalog.KNIGHT_PIERCING_BEAM],
+		[PerkCatalog.KNIGHT_RUIN_KICK, PerkCatalog.KNIGHT_IRON_LOCK],
+		[PerkCatalog.KNIGHT_SNARE_SNAPPER, PerkCatalog.KNIGHT_NO_ESCAPE],
+		[PerkCatalog.KNIGHT_PLUNGE_CRUSH, PerkCatalog.KNIGHT_BLOODHOUND],
+	]
+	var knight_spawn_offset := GameState.match_id % BazaarLayout.KNIGHT_SPAWNS.size()
+	var gnome_spawn_offset := (GameState.match_id * 3) % BazaarLayout.GNOME_SPAWNS.size()
 	var knight_bot_cursor := 0
 	var gnome_bot_cursor := 0
 
@@ -107,13 +122,21 @@ func spawn_bots_for_match(human_peer_ids: Array[int]) -> Array[int]:
 				GameState.hunter_peer_ids.append(bot_peer_id)
 			if GameState.hunter_peer_id == 0:
 				GameState.hunter_peer_id = bot_peer_id
-			spawn_pos = BazaarLayout.KNIGHT_SPAWNS[knight_spawn_index % BazaarLayout.KNIGHT_SPAWNS.size()]
-			archetype = knight_bot_cursor % 4
+			spawn_pos = BazaarLayout.KNIGHT_SPAWNS[(knight_spawn_offset + knight_spawn_index) % BazaarLayout.KNIGHT_SPAWNS.size()]
+			archetype = (GameState.match_id + knight_bot_cursor) % 4
+			GameState.peer_perks[bot_peer_id] = {
+				"knight": BOT_KNIGHT_LOADOUTS[(GameState.match_id + knight_bot_cursor) % BOT_KNIGHT_LOADOUTS.size()].duplicate(),
+				"gnome": PerkCatalog.default_loadout(false),
+			}
 			knight_spawn_index += 1
 			bot_display_name = KNIGHT_BOT_NAMES[knight_bot_cursor % KNIGHT_BOT_NAMES.size()]
 			knight_bot_cursor += 1
 		else:
-			spawn_pos = BazaarLayout.GNOME_SPAWNS[gnome_spawn_index % BazaarLayout.GNOME_SPAWNS.size()]
+			spawn_pos = BazaarLayout.GNOME_SPAWNS[(gnome_spawn_offset + gnome_spawn_index) % BazaarLayout.GNOME_SPAWNS.size()]
+			GameState.peer_perks[bot_peer_id] = {
+				"gnome": BOT_GNOME_LOADOUTS[(GameState.match_id + gnome_bot_cursor) % BOT_GNOME_LOADOUTS.size()].duplicate(),
+				"knight": PerkCatalog.default_loadout(true),
+			}
 			gnome_spawn_index += 1
 			bot_display_name = GNOME_BOT_NAMES[gnome_bot_cursor % GNOME_BOT_NAMES.size()]
 			gnome_bot_cursor += 1

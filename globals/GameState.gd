@@ -5,7 +5,7 @@ extends Node
 
 const SUNSTONES_REQUIRED := 3
 const NIGHT_DURATION := 240.0
-const ENDGAME_DURATION := 45.0
+const ENDGAME_DURATION := 40.0
 const BURROW_ESCAPE_RADIUS := 2.6
 const MAX_CAPTURES_BEFORE_SPIRIT := 3
 
@@ -134,6 +134,9 @@ func resolved_hunter_count(total_players: int) -> int:
 	if desired_hunter_count == 2:
 		return 2 if total_players >= 3 else 1
 	return 2 if total_players >= 6 else 1
+
+static func required_escapes(total_gnomes: int) -> int:
+	return maxi(1, ceili(float(total_gnomes) * 0.5))
 
 func set_local_perks(is_knight: bool, perks: Array) -> void:
 	var clean := PerkCatalog.sanitize_loadout(is_knight, perks)

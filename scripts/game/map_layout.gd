@@ -46,19 +46,21 @@ const MUSHROOM_SPAWNS: Array[Vector3] = [
 const KNIGHT_SPAWNS: Array[Vector3] = [
 	Vector3(6.0, 0.0, -4.0),
 	Vector3(-5.25, 0.0, -5.25),
+	Vector3(12.0, 0.0, 14.0),
+	Vector3(-9.0, 0.0, 7.0),
 ]
 
 const GNOME_SPAWNS: Array[Vector3] = [
 	Vector3(-24.0, 0.0, 18.0),
 	Vector3(-18.0, 0.0, 21.0),
-	Vector3(-10.0, 0.0, 22.0),
-	Vector3(14.0, 0.0, 21.0),
+	Vector3(-24.0, 0.0, -14.0),
+	Vector3(16.0, 0.0, -10.5),
+	Vector3(24.0, 0.0, -8.0),
 	Vector3(22.0, 0.0, 12.0),
 	Vector3(-25.0, 0.0, 10.0),
-	Vector3(-22.0, 0.0, 22.0),
 	Vector3(2.0, 0.0, 22.0),
-	Vector3(10.0, 0.0, 22.0),
-	Vector3(18.0, 0.0, 22.0),
+	Vector3(14.0, 0.0, 21.0),
+	Vector3(-10.0, 0.0, 22.0),
 ]
 
 const SIDE_NPCS: Dictionary = {

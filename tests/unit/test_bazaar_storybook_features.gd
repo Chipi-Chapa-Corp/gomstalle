@@ -129,10 +129,16 @@ func test_frozen_gnome_nerves_drain_and_knight_shatters_clay_statue() -> void:
 	world._step_bag_and_pen_rescues(12.0, [knight, gnome])
 	assert_eq(world._pen_self_lockpick_progress, 0.0)
 	knight.teleport_to(Vector3(20.0, 0.0, 20.0))
-	world._step_bag_and_pen_rescues(12.0, [knight, gnome])
+	world._step_bag_and_pen_rescues(7.5, [knight, gnome])
 	assert_almost_eq(world._pen_self_lockpick_progress, 0.5, 0.05)
-	world._step_bag_and_pen_rescues(13.0, [knight, gnome])
+	world._step_bag_and_pen_rescues(8.0, [knight, gnome])
 	assert_eq(gnome.actor_state, &"free")
+
+	assert_eq(GameState.required_escapes(1), 1)
+	assert_eq(GameState.required_escapes(2), 1)
+	assert_eq(GameState.required_escapes(3), 2)
+	assert_eq(GameState.required_escapes(4), 2)
+	assert_eq(GameState.required_escapes(5), 3)
 
 	GameState.solo_practice_mode = original_solo
 	GameState.game_state = original_state

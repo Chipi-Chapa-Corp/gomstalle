@@ -173,7 +173,7 @@ const KNIGHT_PERKS: Array[Dictionary] = [
 		"role": ROLE_KNIGHT,
 		"category": "Контроль",
 		"name": "Проклятый Пинок",
-		"short": "Удар по Камню -12% + искры 15с с пингом",
+		"short": "Удар по Камню -18% + искры 15с с пингом",
 		"accent": Color("57dcf2"),
 	},
 	{
@@ -189,7 +189,7 @@ const KNIGHT_PERKS: Array[Dictionary] = [
 		"role": ROLE_KNIGHT,
 		"category": "Финал",
 		"name": "Железная Хватка",
-		"short": "Меньше замедления в мешке; в финале +10% скорости",
+		"short": "Меньше замедления в мешке; в финале +6% скорости",
 		"accent": Color("be86ff"),
 	},
 ]
@@ -270,10 +270,10 @@ static func build_knight_modifiers(loadout: Array) -> Dictionary:
 		"bloodhound": has_perk(loadout, KNIGHT_BLOODHOUND),
 		"pen_lock_mult": 1.25 if has_perk(loadout, KNIGHT_IRON_LOCK) else 1.0,
 		"pen_remote_ping": has_perk(loadout, KNIGHT_IRON_LOCK),
-		"kick_regress": 0.12 if has_perk(loadout, KNIGHT_RUIN_KICK) else 0.05,
+		"kick_regress": 0.18 if has_perk(loadout, KNIGHT_RUIN_KICK) else 0.10,
 		"kick_spark_sec": 15.0 if has_perk(loadout, KNIGHT_RUIN_KICK) else 0.0,
 		"free_goblin_bribe": has_perk(loadout, KNIGHT_ROYAL_BRIBE),
 		"owl_radius_mult": 1.3 if has_perk(loadout, KNIGHT_ROYAL_BRIBE) else 1.0,
-		"carry_wriggle_resist": 0.55 if has_perk(loadout, KNIGHT_NO_ESCAPE) else 1.0,
-		"endgame_speed_mult": 1.1 if has_perk(loadout, KNIGHT_NO_ESCAPE) else 1.0,
+		"carry_wriggle_resist": 0.85 if has_perk(loadout, KNIGHT_NO_ESCAPE) else 1.0,
+		"endgame_speed_mult": 1.06 if has_perk(loadout, KNIGHT_NO_ESCAPE) else 1.0,
 	}

@@ -249,7 +249,7 @@ func test_snare_only_trips_a_knight_on_the_same_side_of_the_gate() -> void:
 	assert_false(props.check_knight_snare_trip(3, Vector3(7.35, 0.0, 9.0))["tripped"])
 	var hit := props.check_knight_snare_trip(3, Vector3(6.6, -3.5, 9.0), 0.8)
 	assert_true(hit["tripped"])
-	assert_almost_eq(hit["duration"], 2.4, 0.001)
+	assert_almost_eq(hit["duration"], InteractablesController.SNARE_BASE_DURATION * 0.8, 0.001)
 	assert_true(props.get_active_snares().is_empty())
 
 func test_descending_cab_and_casks_wait_for_players_to_leave() -> void:

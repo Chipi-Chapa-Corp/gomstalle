@@ -57,18 +57,18 @@ const SPRINT_RECOVERY_THRESHOLD := 15.0
 const KNIGHT_ATTACK_COOLDOWN := 0.9
 const KNIGHT_LUNGE_SPEED := 7.6
 const KNIGHT_LUNGE_DURATION := 0.22
-const KNIGHT_SNIFF_COOLDOWN := 8.0
-const KNIGHT_ROAR_COOLDOWN := 12.0
-const KNIGHT_LEAP_COOLDOWN := 11.0
-const KNIGHT_LEAP_SPEED := 12.5
-const KNIGHT_LEAP_UP_SPEED := 6.2
-const KNIGHT_CHARGE_COOLDOWN := 10.0
+const KNIGHT_SNIFF_COOLDOWN := 10.5
+const KNIGHT_ROAR_COOLDOWN := 13.5
+const KNIGHT_LEAP_COOLDOWN := 7.5
+const KNIGHT_LEAP_SPEED := 11.2
+const KNIGHT_LEAP_UP_SPEED := 4.6
+const KNIGHT_CHARGE_COOLDOWN := 11.5
 const KNIGHT_CHARGE_SPEED := 10.5
-const KNIGHT_CHARGE_DURATION := 0.85
+const KNIGHT_CHARGE_DURATION := 0.72
 
 const GNOME_DASH_COOLDOWN := 3.5
-const GNOME_DASH_SPEED := 11.6
-const GNOME_DASH_DURATION := 0.24
+const GNOME_DASH_SPEED := 11.8
+const GNOME_DASH_DURATION := 0.30
 const GNOME_SNARE_COOLDOWN := 14.0
 const GNOME_WRIGGLE_COOLDOWN := 0.45
 const FREEZE_COOLDOWN := 2.5
@@ -186,6 +186,7 @@ var _brew_start_frame := -1
 var _dash_direction: Vector3 = Vector3.FORWARD
 var _charge_timer: float = 0.0
 var _charge_direction: Vector3 = Vector3.FORWARD
+var _leap_active: bool = false
 var _wriggle_phase: float = 0.0
 var _buffered_power := Callable()
 var _pending_actions: Dictionary = {}
@@ -492,6 +493,7 @@ func apply_stun(duration: float, landing: bool = false) -> void:
 	_lunge_timer = 0.0
 	_dash_timer = 0.0
 	_charge_timer = 0.0
+	_leap_active = false
 
 func apply_stoop(duration: float) -> void:
 	stoop_remaining = maxf(stoop_remaining, duration)
@@ -1048,6 +1050,7 @@ func _apply_knight_motion() -> void:
 	if knight_archetype == GameState.KnightArchetype.BOG_LEAPER:
 		velocity = _charge_direction * KNIGHT_LEAP_SPEED + Vector3.UP * KNIGHT_LEAP_UP_SPEED
 		_was_on_floor = false
+		_leap_active = true
 		_airborne_peak_y = global_position.y
 	elif knight_archetype == GameState.KnightArchetype.ROYAL_KNIGHT:
 		_charge_timer = KNIGHT_CHARGE_DURATION
@@ -1075,7 +1078,7 @@ func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_for
 		action_requested.emit(peer_id, &"knight_power", {
 			"archetype": knight_archetype,
 			"power": &"sniff",
-			"radius": 18.0,
+			"radius": 15.0,
 			"origin": aim_origin,
 			"direction": aim_direction,
 			"position": origin,
@@ -1148,8 +1151,15 @@ func _handle_fall_and_landing(on_floor: bool, feet: Vector3) -> void:
 		return
 
 	if not _was_on_floor and actor_state == &"free":
+		var was_leap := _leap_active
+		_leap_active = false
 		var fall_distance := _airborne_peak_y - feet.y
-		if fall_distance > FALL_STAGGER_MIN_HEIGHT:
+		if was_leap and is_hunter:
+			_set_action_anim(&"smash", 0.35)
+			if _is_local_human():
+				trigger_aura(Color("57dcf2"), 0.55)
+			plunge_shockwave.emit(peer_id, feet)
+		elif fall_distance > FALL_STAGGER_MIN_HEIGHT:
 			if BazaarLayoutScript.is_in_hay_cushion(feet):
 				_set_action_anim(&"crouch" if not is_hunter else &"stoop", 0.28)
 				action_requested.emit(peer_id, &"hay_land", {"position": feet})
@@ -1583,6 +1593,7 @@ func _on_game_state_changed(state: GameState.State) -> void:
 	_lunge_timer = 0.0
 	_dash_timer = 0.0
 	_charge_timer = 0.0
+	_leap_active = false
 	_action_anim_timer = 0.0
 	_remote_target_action = &"idle"
 	_remote_target_speed = 0.0

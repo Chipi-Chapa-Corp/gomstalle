@@ -1,10 +1,10 @@
 extends Node3D
 
 const SunRelic := preload("res://scenes/actors/sun_relic.gd")
-const SUNSTONE_CHARGE_DURATION := 20.0
+const SUNSTONE_CHARGE_DURATION := 23.0
 const SUNSTONE_INTERACT_RADIUS := 2.95
-const RELIC_DEPOSIT_BONUS := 0.40
-const CATALYST_BONUS := 0.35
+const RELIC_DEPOSIT_BONUS := 0.30
+const CATALYST_BONUS := 0.30
 const RELIC_PICKUP_RADIUS := 2.4
 const SKILL_CHECK_INTERVAL := 5.5
 const SKILL_CHECK_READY_TIMEOUT := 0.5
@@ -19,17 +19,18 @@ const BAG_UNTIE_DURATION := 0.85
 const BAG_UNTIE_RADIUS := 2.55
 const PEN_STASH_RADIUS := 3.1
 const PEN_AUTO_STASH_RADIUS := 1.85
-const PEN_UNLOCK_DURATION := 3.2
+const PEN_UNLOCK_DURATION := 2.5
 const PEN_UNLOCK_RADIUS := 3.25
 const PEN_REMOTE_PING_DISTANCE := 14.0
-const PEN_SELF_LOCKPICK_DURATION := 24.0
+const PEN_SELF_LOCKPICK_DURATION := 15.0
 const PEN_LOCKPICK_GUARD_RADIUS := 6.0
+const BURROW_WARMUP_DURATION := 3.5
 const FREEZE_NERVE_DURATION := 9.0
 const FREEZE_NERVE_RADIUS := 6.5
 const STATUE_SHATTER_STUN := 1.5
 const STATUE_HIT_RADIUS := 2.45
 
-const WRIGGLE_STEP := 0.15
+const WRIGGLE_STEP := 0.125
 const WRIGGLE_BREAK_STUN := 1.6
 const BLOODHOUND_PING_INTERVAL := 1.5
 const PLUNGE_SHOCKWAVE_RADIUS := 2.5
@@ -78,6 +79,7 @@ var _curtain_touch_cooldowns: Dictionary = {}
 
 var _gnome_buff_timer: float = 0.0
 var _knight_buff_timer: float = 0.0
+var _burrow_warmup_timer: float = 0.0
 var _match_elapsed: float = 0.0
 var _total_captures: int = 0
 var _snapshot_accumulator: float = 0.0
@@ -506,6 +508,7 @@ func _reset_match_runtime_state() -> void:
 	_curtain_touch_cooldowns.clear()
 	_gnome_buff_timer = 0.0
 	_knight_buff_timer = 0.0
+	_burrow_warmup_timer = 0.0
 	_match_elapsed = 0.0
 	_total_captures = 0
 	for relic_index in range(_relic_available.size()):
@@ -536,6 +539,7 @@ func _step_authoritative_match(delta: float) -> void:
 	GameState.phase_timer = maxf(0.0, GameState.phase_timer - delta)
 	_gnome_buff_timer = maxf(0.0, _gnome_buff_timer - delta)
 	_knight_buff_timer = maxf(0.0, _knight_buff_timer - delta)
+	_burrow_warmup_timer = maxf(0.0, _burrow_warmup_timer - delta)
 	_pen_remote_ping_cd = maxf(0.0, _pen_remote_ping_cd - delta)
 
 	for stone_index in range(_sunstone_spark_timers.size()):
@@ -683,13 +687,23 @@ func _advance_sunstone(stone_index: int, amount: float) -> void:
 func _deposit_relic(charger: Node3D, stone_index: int) -> void:
 	charger.deposited_this_hold = true
 	charger.set_held_relic(false)
-	_emit_noise_ping(BazaarLayout.SUNSTONES[stone_index].pos, COLOR_GOLD, "РЕЛИКВИЯ +40%!", 4.5)
-	_broadcast_toast("Реликвия внесена в Солнечный Камень! (+40%)", COLOR_GOLD)
+	_emit_noise_ping(BazaarLayout.SUNSTONES[stone_index].pos, COLOR_GOLD, "РЕЛИКВИЯ +30%!", 4.5)
+	_broadcast_toast("Реликвия внесена в Солнечный Камень! (+30%)", COLOR_GOLD)
 	_advance_sunstone(stone_index, RELIC_DEPOSIT_BONUS)
 
 func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 	if GameState.match_phase != GameState.MatchPhase.RITUAL:
 		return
+	var total_gnomes := 0
+	var total_knights := 0
+	for actor in players:
+		if actor.is_hunter:
+			total_knights += 1
+		else:
+			total_gnomes += 1
+	var ratio := 2.0 if total_knights == 0 else float(maxi(total_gnomes, 1)) / float(total_knights)
+	var ratio_scale := clampf(1.0 + maxf(0.0, ratio - 2.0) * 0.45, 1.0, 1.95)
+	var charge_duration := SUNSTONE_CHARGE_DURATION * ratio_scale
 	var active_chargers: Dictionary = {}
 	for stone_index in range(BazaarLayout.SUNSTONES.size()):
 		if GameState.lit_sunstone_count() >= GameState.SUNSTONES_REQUIRED:
@@ -720,17 +734,20 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 				elif charger.held_gadget == &"catalyst" and not charger.deposited_this_hold:
 					charger.set_held_gadget(&"")
 					_advance_sunstone(stone_index, CATALYST_BONUS)
-					_broadcast_toast("Катализатор Ведьмы ускорил Камень! (+35%)", COLOR_GNOME)
+					_broadcast_toast("Катализатор Ведьмы ускорил Камень! (+30%)", COLOR_GNOME)
 
-			var coop_mult := 1.0 + 0.65 * float(chargers.size() - 1)
+			var coop_mult := 1.0 + 0.55 * float(chargers.size() - 1)
 			var buff_mult := 1.4 if _gnome_buff_timer > 0.0 else 1.0
-			var step_amount := (delta / SUNSTONE_CHARGE_DURATION) * coop_mult * buff_mult
+			var step_amount := (delta / charge_duration) * coop_mult * buff_mult
 			_advance_sunstone(stone_index, step_amount)
 
 			for charger in chargers:
-				if not charger.is_bot and GameState.sunstone_progress[stone_index] < 1.0:
-					active_chargers[int(charger.peer_id)] = stone_index
-					_tick_skill_check_for_charger(charger, stone_index, delta)
+				if GameState.sunstone_progress[stone_index] < 1.0:
+					if charger.is_bot:
+						_tick_bot_skill_check(charger, stone_index, delta)
+					else:
+						active_chargers[int(charger.peer_id)] = stone_index
+						_tick_skill_check_for_charger(charger, stone_index, delta)
 
 		if bazaar_map != null:
 			bazaar_map.update_sunstone_visual(stone_index, GameState.sunstone_progress[stone_index], _sunstone_spark_timers[stone_index] > 0.0)
@@ -738,6 +755,23 @@ func _step_sunstones_and_skill_checks(delta: float, players: Array) -> void:
 	for tracked_peer_id in _active_skill_checks.keys():
 		if not active_chargers.has(tracked_peer_id):
 			_active_skill_checks.erase(tracked_peer_id)
+
+func _tick_bot_skill_check(charger: Node3D, stone_index: int, delta: float) -> void:
+	var actor_id := int(charger.peer_id)
+	var next_cd := float(_skill_check_cooldowns.get(actor_id, SKILL_CHECK_INTERVAL * 0.75)) - delta
+	if next_cd > 0.0:
+		_skill_check_cooldowns[actor_id] = next_cd
+		return
+	_skill_check_cooldowns[actor_id] = SKILL_CHECK_INTERVAL
+	var steady := float(charger.gnome_mods.get("skill_check_zone_mult", 1.0)) > 1.1
+	var miss_chance := 0.09 if steady else 0.16
+	var great_chance := 0.28 if steady else 0.16
+	var roll := randf()
+	if roll < miss_chance:
+		_apply_skill_check_miss(charger, stone_index)
+	elif roll < miss_chance + great_chance:
+		var bonus := float(charger.gnome_mods.get("skill_check_great_bonus", 0.03))
+		_advance_sunstone(stone_index, bonus)
 
 func _tick_skill_check_for_charger(charger: Node3D, stone_index: int, delta: float) -> void:
 	var actor_id := int(charger.peer_id)
@@ -958,7 +992,7 @@ func _step_proximity_mechanics(delta: float, players: Array) -> void:
 		else:
 			if actor.actor_state != &"free":
 				continue
-			if GameState.burrow_open and actor.global_position.distance_to(BazaarLayout.BURROW_POS) <= GameState.BURROW_ESCAPE_RADIUS:
+			if GameState.burrow_open and _burrow_warmup_timer <= 0.0 and actor.global_position.distance_to(BazaarLayout.BURROW_POS) <= GameState.BURROW_ESCAPE_RADIUS:
 				_mark_gnome_escaped(actor)
 				continue
 			if side_npcs_controller != null:
@@ -1039,14 +1073,16 @@ func _step_npcs_and_bloodhound(delta: float, players: Array) -> void:
 func _check_phase_and_win_conditions(players: Array) -> void:
 	if GameState.match_phase == GameState.MatchPhase.RITUAL and GameState.lit_sunstone_count() >= GameState.SUNSTONES_REQUIRED:
 		GameState.set_match_phase(GameState.MatchPhase.ENDGAME)
+		_burrow_warmup_timer = BURROW_WARMUP_DURATION
 		if bazaar_map != null:
 			bazaar_map.set_burrow_open(true)
-		_broadcast_toast("РАССВЕТ! Лесная Нора открыта — 45с на побег!", COLOR_GOLD)
+		_broadcast_toast("РАССВЕТ! Врата Солнца открываются (3.5с) — 40с на побег!", COLOR_GOLD)
 
 	var total_gnomes := 0
 	var free_gnomes := 0
 	var carried_gnomes := 0
 	var caged_gnomes := 0
+	var present_escaped := 0
 	var escaped_gnomes := GameState.escaped_peer_ids.size()
 
 	for actor in players:
@@ -1060,17 +1096,25 @@ func _check_phase_and_win_conditions(players: Array) -> void:
 				carried_gnomes += 1
 			&"caged":
 				caged_gnomes += 1
+			&"escaped":
+				present_escaped += 1
 
-	if total_gnomes == 0 and escaped_gnomes == 0:
+	var total_participating := total_gnomes + maxi(0, escaped_gnomes - present_escaped)
+	if total_participating == 0:
 		return
 
+	var required := GameState.required_escapes(total_participating)
 	var match_stats := {
 		"captured": _total_captures,
 		"duration": int(_match_elapsed),
+		"required_escapes": required,
 	}
 
-	if free_gnomes == 0 and carried_gnomes == 0 and caged_gnomes == 0 and escaped_gnomes > 0:
-		GameState.finish_match(true, "Все оставшиеся гномы сбежали в Лесную Нору!", match_stats)
+	if free_gnomes == 0 and carried_gnomes == 0 and caged_gnomes == 0:
+		if escaped_gnomes >= required:
+			GameState.finish_match(true, "Все оставшиеся гномы сбежали в Лесную Нору!", match_stats)
+		else:
+			GameState.finish_match(false, "Рыцари перехватили большинство гномов (%d/%d)!" % [escaped_gnomes, required], match_stats)
 		return
 
 	if free_gnomes == 0 and carried_gnomes == 0 and escaped_gnomes == 0:
@@ -1081,12 +1125,14 @@ func _check_phase_and_win_conditions(players: Array) -> void:
 		if GameState.match_phase == GameState.MatchPhase.RITUAL:
 			GameState.finish_match(false, "Ночь закончилась до пробуждения 3 Солнечных Камней!", match_stats)
 		elif GameState.match_phase == GameState.MatchPhase.ENDGAME:
-			if escaped_gnomes > 0:
+			if escaped_gnomes >= required:
 				var result := "Рассвет! До Норы добрался один гном."
 				if escaped_gnomes > 1:
 					var runners := "гнома" if escaped_gnomes <= 4 else "гномов"
 					result = "Рассвет! До Норы добрались %d %s." % [escaped_gnomes, runners]
 				GameState.finish_match(true, result, match_stats)
+			elif escaped_gnomes > 0:
+				GameState.finish_match(false, "Обвал Ночи! Сбежало недостаточно гномов (%d/%d)!" % [escaped_gnomes, required], match_stats)
 			else:
 				GameState.finish_match(false, "Обвал Ночи! Никто не успел добежать до Норы!", match_stats)
 
@@ -1222,8 +1268,8 @@ func _handle_knight_power(knight: Node3D, payload: Dictionary) -> void:
 			if candidate.is_hunter or candidate.actor_state != &"free":
 				continue
 			if origin.distance_to(candidate.global_position) <= radius:
-				candidate.apply_slow(2.5, 0.65)
-				_add_or_refresh_reveal("knight", int(candidate.peer_id), 2.5, COLOR_KNIGHT, "ОГЛУШЁН")
+				candidate.apply_slow(2.0, 0.74)
+				_add_or_refresh_reveal("knight", int(candidate.peer_id), 2.2, COLOR_KNIGHT, "ОГЛУШЁН")
 	elif power_id == &"shield_charge" and interactables_controller != null:
 		var nearby: Dictionary = interactables_controller.find_nearest_interaction(origin, true, 3.0)
 		if String(nearby.get("kind", "")) == "breakable":

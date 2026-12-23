@@ -73,10 +73,11 @@ func test_guest_hold_charges_and_release_stops_without_motion() -> void:
 	var guest := _player(22)
 	guest._request_action(GameState.match_id, 0, &"interact", 0.0)
 	_world._step_sunstones_and_skill_checks(1.0, [guest])
-	assert_almost_eq(GameState.sunstone_progress[0], 0.05, 0.0001)
+	var expected_step: float = 1.0 / _world.SUNSTONE_CHARGE_DURATION
+	assert_almost_eq(GameState.sunstone_progress[0], expected_step, 0.0001)
 	guest._request_action(GameState.match_id, 0, &"release", 0.0)
 	_world._step_sunstones_and_skill_checks(1.0, [guest])
-	assert_almost_eq(GameState.sunstone_progress[0], 0.05, 0.0001)
+	assert_almost_eq(GameState.sunstone_progress[0], expected_step, 0.0001)
 	guest._request_action(GameState.match_id - 1, 0, &"interact", 0.0)
 	assert_false(guest.is_interacting)
 	guest.apply_stun(1.0)
@@ -105,7 +106,7 @@ func test_a_one_frame_relic_tap_uses_the_input_pose_and_does_not_hold() -> void:
 	_world._step_sunstones_and_skill_checks(1.0, [guest])
 	assert_false(guest.is_interacting)
 	assert_false(guest.held_relic)
-	assert_almost_eq(GameState.sunstone_progress[1], 0.4, 0.0001)
+	assert_almost_eq(GameState.sunstone_progress[1], _world.RELIC_DEPOSIT_BONUS, 0.0001)
 	assert_true(_world._active_skill_checks.is_empty())
 
 func test_overtaken_taps_use_their_own_position_without_rewinding_motion() -> void:
@@ -137,7 +138,7 @@ func test_a_delayed_press_still_channels_without_repeating_the_tap() -> void:
 	assert_signal_not_emitted(guest, "action_requested")
 	for tick in 240:
 		_world._step_sunstones_and_skill_checks(1.0 / 60.0, [guest])
-	assert_almost_eq(GameState.sunstone_progress[0], 0.2, 0.0001)
+	assert_almost_eq(GameState.sunstone_progress[0], 4.0 / _world.SUNSTONE_CHARGE_DURATION, 0.0001)
 	assert_true(_world._active_skill_checks.has(22))
 
 func test_wine_cask_press_cannot_finish_the_ritual_from_the_previous_pose() -> void:
@@ -162,7 +163,7 @@ func test_wine_cask_press_cannot_finish_the_ritual_from_the_previous_pose() -> v
 func test_one_interaction_deposits_the_relic_and_keeps_the_catalyst() -> void:
 	var guest := _player(22)
 	for ticks in [0, 1, 30]:
-		GameState.sunstone_progress[0] = 0.3
+		GameState.sunstone_progress[0] = 0.55
 		guest.set_held_relic(true)
 		guest.set_held_gadget(&"catalyst")
 		guest._request_action(GameState.match_id, 0, &"interact", 0.0)
@@ -171,7 +172,7 @@ func test_one_interaction_deposits_the_relic_and_keeps_the_catalyst() -> void:
 		guest._request_action(GameState.match_id, 0, &"release", 0.0)
 		assert_false(guest.held_relic)
 		assert_eq(guest.held_gadget, &"catalyst")
-		assert_almost_eq(GameState.sunstone_progress[0], 0.7 + float(ticks) / 1200.0, 0.0001)
+		assert_almost_eq(GameState.sunstone_progress[0], 0.55 + _world.RELIC_DEPOSIT_BONUS + (float(ticks) / 60.0) / _world.SUNSTONE_CHARGE_DURATION, 0.0001)
 	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
 	assert_eq(guest.held_gadget, &"")
 	assert_eq(GameState.sunstone_progress[0], 1.0)
@@ -196,13 +197,13 @@ func test_guest_uses_only_equipped_gadget_in_an_active_round() -> void:
 	assert_eq(GameState.sunstone_progress[0], 0.0)
 	guest.set_held_gadget(&"catalyst")
 	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
-	assert_almost_eq(GameState.sunstone_progress[0], 0.35, 0.0001)
+	assert_almost_eq(GameState.sunstone_progress[0], _world.CATALYST_BONUS, 0.0001)
 	assert_eq(guest.held_gadget, &"")
 	guest._tick_timers(1.0)
 	guest.set_held_gadget(&"catalyst")
 	GameState.match_phase = GameState.MatchPhase.FINISHED
 	guest._request_action(GameState.match_id, 0, &"use_gadget", 0.0, 0, guest.gadget_revision)
-	assert_almost_eq(GameState.sunstone_progress[0], 0.35, 0.0001)
+	assert_almost_eq(GameState.sunstone_progress[0], _world.CATALYST_BONUS, 0.0001)
 	assert_eq(guest.held_gadget, &"catalyst")
 
 func test_trade_invalidates_even_a_matching_item_and_old_inventory_snapshots() -> void:
@@ -632,10 +633,11 @@ func test_wriggle_cooldown_and_drop_use_the_carrier_position() -> void:
 	knight.teleport_to(Vector3(4, 0, 8))
 	_world._step_carried_gnomes([knight, guest])
 	assert_lt(guest.position.distance_to(knight.position), 1.5)
-	for attempt in 7:
+	var presses := ceili(1.0 / _world.WRIGGLE_STEP)
+	for attempt in presses:
 		guest._request_action(GameState.match_id, 0, &"wriggle", 0.0)
 		guest._request_action(GameState.match_id, 0, &"wriggle", 0.0)
-		if attempt < 6:
+		if attempt < presses - 1:
 			assert_eq(guest.actor_state, &"carried")
 		guest._tick_timers(guest.GNOME_WRIGGLE_COOLDOWN)
 	assert_eq(guest.actor_state, &"free")
@@ -649,7 +651,8 @@ func test_wriggle_jitter_preserves_a_single_press_without_shortening_cooldown() 
 	var guest := _player(22)
 	guest.set_actor_state(&"carried")
 	knight.set_carrying_victim(22)
-	for attempt in 7:
+	var presses := ceili(1.0 / _world.WRIGGLE_STEP)
+	for attempt in presses:
 		if attempt > 0:
 			guest._tick_timers(0.42 if attempt % 2 == 1 else 0.58)
 		guest._request_action(GameState.match_id, 0, &"wriggle", 0.0)
@@ -657,7 +660,7 @@ func test_wriggle_jitter_preserves_a_single_press_without_shortening_cooldown() 
 		if attempt % 2 == 1:
 			assert_almost_eq(_world._wriggle_progress[22], _world.WRIGGLE_STEP * attempt, 0.001)
 			guest._tick_timers(0.04)
-		if attempt < 6:
+		if attempt < presses - 1:
 			assert_almost_eq(_world._wriggle_progress[22], _world.WRIGGLE_STEP * (attempt + 1), 0.001)
 	assert_eq(guest.actor_state, &"free")
 	assert_eq(knight.carried_victim_id, -1)
@@ -726,7 +729,7 @@ func test_completing_a_stone_cancels_the_rune_and_spares_other_relics() -> void:
 	for actor in [first, second]:
 		actor.is_interacting = true
 		actor.set_held_relic(true)
-	GameState.sunstone_progress[0] = 0.65
+	GameState.sunstone_progress[0] = 0.80
 	_world._tick_skill_check_for_charger(first, 0, 5.0)
 	assert_true(_world._active_skill_checks.has(first.peer_id))
 	_world._step_sunstones_and_skill_checks(1.2, [first, second])
@@ -996,7 +999,7 @@ func test_two_deposits_in_one_poll_stop_at_three_and_preserve_the_other_item() -
 	var alchemist := _player(33)
 	alchemist.teleport_to(BazaarLayout.SUNSTONES[1].pos + Vector3.RIGHT)
 	for catalyst_first in [false, true]:
-		GameState.sunstone_progress = PackedFloat32Array([0.70, 0.70, 1.0, 1.0])
+		GameState.sunstone_progress = PackedFloat32Array([0.80, 0.80, 1.0, 1.0])
 		bearer.set_held_relic(true, 1)
 		alchemist.set_held_gadget(&"catalyst")
 		if catalyst_first:
@@ -1011,7 +1014,7 @@ func test_two_deposits_in_one_poll_stop_at_three_and_preserve_the_other_item() -
 		assert_eq(alchemist.held_gadget, &"" if catalyst_first else &"catalyst")
 		var unfinished := 0 if catalyst_first else 1
 		var waiting := bearer if catalyst_first else alchemist
-		assert_almost_eq(GameState.sunstone_progress[unfinished], 0.70, 0.001)
+		assert_almost_eq(GameState.sunstone_progress[unfinished], 0.80, 0.001)
 		assert_false(_world._compute_local_prompt(waiting, [bearer, alchemist]).contains("Камень"))
 
 func test_third_stone_lights_on_the_host_without_another_ritual_step() -> void:
@@ -1021,7 +1024,7 @@ func test_third_stone_lights_on_the_host_without_another_ritual_step() -> void:
 	var runner := _player(22)
 	runner.teleport_to(BazaarLayout.SUNSTONES[0].pos + Vector3.RIGHT * 1.8)
 	for use_rune in [false, true]:
-		GameState.sunstone_progress = PackedFloat32Array([0.98 if use_rune else 0.7, 1.0, 1.0, 0.0])
+		GameState.sunstone_progress = PackedFloat32Array([0.98 if use_rune else 0.80, 1.0, 1.0, 0.0])
 		level.update_sunstone_visual(0, GameState.sunstone_progress[0], true)
 		if use_rune:
 			runner.is_interacting = true

@@ -71,13 +71,13 @@ func test_build_gnome_modifiers_reflects_active_perks() -> void:
 func test_build_knight_modifiers_reflects_active_perks() -> void:
 	var baseline := PerkCatalog.build_knight_modifiers([])
 	assert_eq(baseline["break_speed_mult"], 1.0, "Baseline break speed must be 1.0")
-	assert_eq(baseline["kick_regress"], 0.05, "Baseline kick regress must be 5%")
+	assert_eq(baseline["kick_regress"], 0.10, "Baseline kick regress must be 10%")
 	assert_eq(baseline["kick_spark_sec"], 0.0, "Baseline kick spark must be 0s")
 	assert_eq(baseline["pen_lock_mult"], 1.0, "Baseline pen lock mult must be 1.0")
 	assert_eq(baseline["endgame_speed_mult"], 1.0, "Baseline endgame speed mult must be 1.0")
 
 	var control := PerkCatalog.build_knight_modifiers([PerkCatalog.KNIGHT_RUIN_KICK, PerkCatalog.KNIGHT_IRON_LOCK])
-	assert_eq(control["kick_regress"], 0.12, "Ruin Kick raises kick regress to 12%")
+	assert_eq(control["kick_regress"], 0.18, "Ruin Kick raises kick regress to 18%")
 	assert_eq(control["kick_spark_sec"], 15.0, "Ruin Kick adds 15s sparks")
 	assert_eq(control["pen_lock_mult"], 1.25, "Iron Lock extends pen unlock by 25%")
 	assert_true(control["pen_remote_ping"], "Iron Lock enables remote pen ping")
@@ -85,5 +85,5 @@ func test_build_knight_modifiers_reflects_active_perks() -> void:
 	var chase := PerkCatalog.build_knight_modifiers([PerkCatalog.KNIGHT_SNARE_SNAPPER, PerkCatalog.KNIGHT_NO_ESCAPE])
 	assert_eq(chase["snare_duration_mult"], 0.65, "Snare Snapper cuts snare duration by 35%")
 	assert_eq(chase["snare_reveal_sec"], 3.0, "Snare Snapper reveals snare owner for 3s")
-	assert_eq(chase["carry_wriggle_resist"], 0.55, "No Escape resists wriggle")
-	assert_eq(chase["endgame_speed_mult"], 1.1, "No Escape grants +10% endgame speed")
+	assert_eq(chase["carry_wriggle_resist"], 0.85, "No Escape resists wriggle")
+	assert_eq(chase["endgame_speed_mult"], 1.06, "No Escape grants +6% endgame speed")

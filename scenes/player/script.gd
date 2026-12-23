@@ -978,8 +978,8 @@ func _apply_free_actions(wish_dir: Vector3, want_primary: bool, want_secondary: 
 
 	if is_hunter:
 		if want_primary and attack_cooldown <= 0.0:
-			attack_cooldown = KNIGHT_ATTACK_COOLDOWN
-			if multiplayer.is_server():
+			attack_cooldown = KNIGHT_ATTACK_COOLDOWN if carried_victim_id == -1 else 1.5
+			if multiplayer.is_server() and carried_victim_id == -1:
 				_lunge_timer = KNIGHT_LUNGE_DURATION
 			_lunge_direction = flat_forward
 			body_yaw = camera_yaw
@@ -1068,12 +1068,13 @@ func _show_power_aura() -> void:
 
 func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_forward: Vector3, origin: Vector3) -> void:
 	_charge_direction = flat_forward
+	var cd_mult := float(_knight_outnumbered_scaling()["power_cd_mult"])
 	if multiplayer.is_server() and is_multiplayer_authority():
 		_apply_knight_motion()
 		if not is_bot:
 			_show_power_aura()
 	if knight_archetype == GameState.KnightArchetype.OLD_MOSS:
-		ability_cooldown = KNIGHT_SNIFF_COOLDOWN
+		ability_cooldown = KNIGHT_SNIFF_COOLDOWN * cd_mult
 		_set_action_anim(&"roar", 0.55)
 		action_requested.emit(peer_id, &"knight_power", {
 			"archetype": knight_archetype,
@@ -1084,7 +1085,7 @@ func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_for
 			"position": origin,
 		})
 	elif knight_archetype == GameState.KnightArchetype.CRAG_HOWLER:
-		ability_cooldown = KNIGHT_ROAR_COOLDOWN
+		ability_cooldown = KNIGHT_ROAR_COOLDOWN * cd_mult
 		_set_action_anim(&"roar", 0.65)
 		action_requested.emit(peer_id, &"knight_power", {
 			"archetype": knight_archetype,
@@ -1095,7 +1096,7 @@ func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_for
 			"position": origin,
 		})
 	elif knight_archetype == GameState.KnightArchetype.BOG_LEAPER:
-		ability_cooldown = KNIGHT_LEAP_COOLDOWN
+		ability_cooldown = KNIGHT_LEAP_COOLDOWN * cd_mult
 		_set_action_anim(&"leap", 0.65)
 		action_requested.emit(peer_id, &"knight_power", {
 			"archetype": knight_archetype,
@@ -1106,7 +1107,7 @@ func _trigger_knight_power(aim_origin: Vector3, aim_direction: Vector3, flat_for
 			"position": origin,
 		})
 	else:
-		ability_cooldown = KNIGHT_CHARGE_COOLDOWN
+		ability_cooldown = KNIGHT_CHARGE_COOLDOWN * cd_mult
 		_set_action_anim(&"smash", KNIGHT_CHARGE_DURATION)
 		body_yaw = camera_yaw
 		action_requested.emit(peer_id, &"knight_power", {
@@ -1196,17 +1197,32 @@ func _update_stamina(delta: float, is_moving: bool, is_sprinting: bool) -> void:
 		if _sprint_exhausted and stamina >= SPRINT_RECOVERY_THRESHOLD:
 			_sprint_exhausted = false
 
+func _knight_outnumbered_scaling() -> Dictionary:
+	var container := get_parent()
+	if container == null:
+		return GameState.outnumbered_knight_scaling(0, 1)
+	var gnomes := 0
+	var hunters := 0
+	for sibling in container.get_children():
+		if sibling is CharacterBody3D and "is_hunter" in sibling:
+			if sibling.is_hunter:
+				hunters += 1
+			else:
+				gnomes += 1
+	return GameState.outnumbered_knight_scaling(gnomes, hunters)
+
 func _compute_move_speed(is_sprinting: bool) -> float:
 	if actor_state == &"spirit":
 		return SPIRIT_SPRINT_SPEED if is_sprinting else SPIRIT_WALK_SPEED
 	var speed := 0.0
 	if is_hunter:
-		speed = KNIGHT_SPRINT_SPEED if is_sprinting else KNIGHT_WALK_SPEED
+		var scaling := _knight_outnumbered_scaling()
+		speed = (KNIGHT_SPRINT_SPEED if is_sprinting else KNIGHT_WALK_SPEED) * float(scaling["speed_mult"])
 		if GameState.match_phase == GameState.MatchPhase.ENDGAME:
 			speed *= float(knight_mods.get("endgame_speed_mult", 1.0))
 		if carried_victim_id != -1:
 			var carry_resist := float(knight_mods.get("carry_wriggle_resist", 1.0))
-			speed *= 1.0 - 0.14 * carry_resist
+			speed *= 1.0 - 0.14 * carry_resist * float(scaling["carry_slow_mult"])
 		if stoop_remaining > 0.0:
 			speed *= 0.62
 	else:

@@ -292,7 +292,15 @@ func _drive_knight(bot: Player, memory: Memory, gnomes: Array[Player], progress:
 	var position := bot.global_position
 	if bot.carried_victim_id != -1:
 		memory.search_until = 0.0
-		_work(bot, memory, &"haul", BazaarLayout.PEN_POS, 3.05)
+		var near_pen := position.distance_to(BazaarLayout.PEN_POS) <= 3.05 and absf(position.y - BazaarLayout.PEN_POS.y) < 1.0
+		var flags := InputFlag.INTERACT if near_pen else InputFlag.SPRINT
+		var carry_forward := Vector3(-sin(bot.body_yaw), 0.0, -cos(bot.body_yaw))
+		for gnome in gnomes:
+			var offset := gnome.global_position - position
+			if offset.length() <= 2.35 and carry_forward.dot(offset.slide(Vector3.UP).normalized()) >= 0.2 and _clear_sight(bot, gnome):
+				flags |= InputFlag.ATTACK
+				break
+		_steer(bot, memory, &"haul", BazaarLayout.PEN_POS, flags, 3.05 if near_pen else 0.0)
 		return
 
 	var quarry: Player

@@ -15,8 +15,10 @@ const SKILL_CHECK_GREAT_WIDTH := 0.048
 const SKILL_CHECK_MISS_PENALTY := 0.05
 
 const BAG_CAPTURE_RADIUS := 2.45
-const BAG_UNTIE_DURATION := 0.85
+const BAG_UNTIE_DURATION := 1.00
 const BAG_UNTIE_RADIUS := 2.55
+const BAG_SHOVE_RADIUS := 2.35
+const BAG_SHOVE_STUN := 0.45
 const PEN_STASH_RADIUS := 3.1
 const PEN_AUTO_STASH_RADIUS := 1.85
 const PEN_UNLOCK_DURATION := 2.5
@@ -933,13 +935,12 @@ func _step_bag_and_pen_rescues(delta: float, players: Array) -> void:
 			for prisoner in caged_gnomes:
 				if prisoner.is_lockpicking:
 					self_picking = true
-					_pen_self_lockpick_progress = minf(1.0, _pen_self_lockpick_progress + delta / PEN_SELF_LOCKPICK_DURATION)
+					_pen_self_lockpick_progress = minf(1.0, _pen_self_lockpick_progress + delta / (PEN_SELF_LOCKPICK_DURATION * max_pen_lock_mult))
 					if _pen_self_lockpick_progress >= 1.0:
 						_pen_self_lockpick_progress = 0.0
-						_pen_unlock_progress = 0.0
-						_free_all_caged_gnomes(caged_gnomes, null)
-						_emit_noise_ping(BazaarLayout.PEN_POS, COLOR_GNOME, "ОТМЫЧКА!", 4.0)
-						_broadcast_toast("Пленник взломал замок Загона изнутри!", COLOR_GNOME)
+						if caged_gnomes.size() <= 1:
+							_pen_unlock_progress = 0.0
+						_free_single_caged_gnome(prisoner)
 					break
 		if not self_picking and not knight_guarding:
 			_pen_self_lockpick_progress = maxf(0.0, _pen_self_lockpick_progress - delta * 0.05)
@@ -1220,6 +1221,37 @@ func _handle_knight_attack(knight: Node3D, payload: Dictionary) -> void:
 				_emit_noise_ping(shattered_pos, COLOR_GOLD, "СТАТУЯ РАЗБИТА!", 3.2)
 				_broadcast_toast("Глиняная статуя разбилась! Рыцарь оглушён!", COLOR_GOLD)
 				return
+	else:
+		var flat_forward := Vector3(-sin(knight.body_yaw), 0.0, -cos(knight.body_yaw))
+		var best_meddler: Node3D = null
+		var best_meddler_dist := BAG_SHOVE_RADIUS
+		for candidate in players:
+			if candidate.is_hunter or candidate.actor_state != &"free":
+				continue
+			var candidate_dist := origin.distance_to(candidate.global_position)
+			if candidate_dist > best_meddler_dist:
+				continue
+			var to_candidate: Vector3 = (candidate.global_position - origin).slide(Vector3.UP)
+			if to_candidate.length_squared() > 0.01 and flat_forward.dot(to_candidate.normalized()) < 0.2:
+				continue
+			if _can_reach_gnome(knight, candidate, origin):
+				best_meddler_dist = candidate_dist
+				best_meddler = candidate
+		if best_meddler != null:
+			var victim_id := int(knight.carried_victim_id)
+			var next_rescue := float(_bag_rescue_progress.get(victim_id, 0.0)) - 0.5
+			if next_rescue <= 0.0:
+				_bag_rescue_progress.erase(victim_id)
+			else:
+				_bag_rescue_progress[victim_id] = next_rescue
+			var away: Vector3 = (best_meddler.global_position - origin).slide(Vector3.UP)
+			away = away.normalized() if away.length_squared() > 0.001 else flat_forward
+			best_meddler.velocity += away * 6.4 + Vector3.UP * 1.8
+			best_meddler.apply_stun(BAG_SHOVE_STUN)
+			if clue_effects != null:
+				clue_effects.sounds.play_catch(best_meddler.global_position)
+			_broadcast_toast("Рыцарь отмахнулся от спасателя!", COLOR_KNIGHT)
+			return
 
 	for stone_index in range(BazaarLayout.SUNSTONES.size()):
 		var stone_pos: Vector3 = BazaarLayout.SUNSTONES[stone_index]["pos"]
@@ -1484,6 +1516,13 @@ func _release_carried_gnome(carrier: Node3D, rescuer: Node3D) -> void:
 			rescuer.apply_speed_boost(haste_sec, 1.15)
 			victim.apply_speed_boost(haste_sec, 1.15)
 		_broadcast_toast("Мешок развязан со спины!", COLOR_GNOME)
+
+func _free_single_caged_gnome(prisoner: Node3D) -> void:
+	prisoner.set_actor_state(&"free")
+	prisoner.is_lockpicking = false
+	prisoner.teleport_to(BazaarLayout.PEN_POS + Vector3(0.0, 0.0, -2.6))
+	_emit_noise_ping(BazaarLayout.PEN_POS, COLOR_GNOME, "ОТМЫЧКА!", 4.0)
+	_broadcast_toast("Пленник взломал замок Загона изнутри!", COLOR_GNOME)
 
 func _free_all_caged_gnomes(caged_gnomes: Array, rescuer: Node3D) -> void:
 	var haste_sec := float(rescuer.gnome_mods.get("rescue_haste_sec", 0.0)) if rescuer != null else 0.0

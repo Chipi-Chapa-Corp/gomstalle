@@ -138,6 +138,15 @@ func resolved_hunter_count(total_players: int) -> int:
 static func required_escapes(total_gnomes: int) -> int:
 	return maxi(1, ceili(float(total_gnomes) * 0.5))
 
+static func outnumbered_knight_scaling(gnome_count: int, hunter_count: int) -> Dictionary:
+	var ratio := 2.0 if hunter_count <= 0 else float(maxi(gnome_count, 1)) / float(hunter_count)
+	var excess := clampf(ratio - 2.0, 0.0, 2.5)
+	return {
+		"speed_mult": 1.0 + excess * 0.038,
+		"carry_slow_mult": clampf(1.0 - excess * 0.32, 0.30, 1.0),
+		"power_cd_mult": clampf(1.0 - excess * 0.075, 0.80, 1.0),
+	}
+
 func set_local_perks(is_knight: bool, perks: Array) -> void:
 	var clean := PerkCatalog.sanitize_loadout(is_knight, perks)
 	if is_knight:

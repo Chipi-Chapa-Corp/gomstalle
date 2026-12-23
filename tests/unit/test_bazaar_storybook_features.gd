@@ -122,17 +122,50 @@ func test_frozen_gnome_nerves_drain_and_knight_shatters_clay_statue() -> void:
 	assert_false(gnome.is_frozen)
 	assert_gt(gnome.freeze_cooldown, 0.0)
 
+	var gnome2 := PlayerScene.instantiate() as CharacterBody3D
+	gnome2._on_before_spawn({"peer_id": 203, "is_bot": true, "is_hunter": false, "position": BazaarLayout.PEN_POS})
+	gnome2.name = "203"
+	world.player_container.add_child(gnome2)
+
 	gnome.set_actor_state(&"caged")
 	gnome.teleport_to(BazaarLayout.PEN_POS)
 	gnome.is_lockpicking = true
+	gnome2.set_actor_state(&"caged")
+	gnome2.teleport_to(BazaarLayout.PEN_POS + Vector3(0.6, 0.0, 0.0))
+	gnome2.is_lockpicking = false
 	knight.teleport_to(BazaarLayout.PEN_POS + Vector3(2.0, 0.0, 0.0))
-	world._step_bag_and_pen_rescues(12.0, [knight, gnome])
+	world._step_bag_and_pen_rescues(12.0, [knight, gnome, gnome2])
 	assert_eq(world._pen_self_lockpick_progress, 0.0)
 	knight.teleport_to(Vector3(20.0, 0.0, 20.0))
-	world._step_bag_and_pen_rescues(7.5, [knight, gnome])
+	world._step_bag_and_pen_rescues(7.5, [knight, gnome, gnome2])
 	assert_almost_eq(world._pen_self_lockpick_progress, 0.5, 0.05)
-	world._step_bag_and_pen_rescues(8.0, [knight, gnome])
+	world._step_bag_and_pen_rescues(8.0, [knight, gnome, gnome2])
 	assert_eq(gnome.actor_state, &"free")
+	assert_eq(gnome2.actor_state, &"caged")
+
+	gnome.set_actor_state(&"carried")
+	knight.teleport_to(BazaarLayout.KNIGHT_SPAWNS[0])
+	knight.set_carrying_victim(202, 0.2)
+	knight.body_yaw = 0.0
+	gnome2.set_actor_state(&"free")
+	gnome2.teleport_to(knight.global_position + Vector3(0.0, 0.0, -1.5))
+	gnome2.is_interacting = true
+	world._step_bag_and_pen_rescues(0.4, [knight, gnome, gnome2])
+	var before_rescue := float(world._bag_rescue_progress.get(202, 0.0))
+	assert_gt(before_rescue, 0.0)
+	world._handle_knight_attack(knight, {"position": knight.global_position})
+	assert_lt(float(world._bag_rescue_progress.get(202, 0.0)), before_rescue)
+	assert_gt(gnome2.stun_remaining, 0.0)
+	assert_eq(knight.carried_victim_id, 202)
+
+	var neutral_scaling := GameState.outnumbered_knight_scaling(4, 2)
+	assert_almost_eq(float(neutral_scaling["speed_mult"]), 1.0, 0.001)
+	assert_almost_eq(float(neutral_scaling["carry_slow_mult"]), 1.0, 0.001)
+	assert_almost_eq(float(neutral_scaling["power_cd_mult"]), 1.0, 0.001)
+	var solo_scaling := GameState.outnumbered_knight_scaling(4, 1)
+	assert_gt(float(solo_scaling["speed_mult"]), 1.05)
+	assert_lt(float(solo_scaling["carry_slow_mult"]), 0.4)
+	assert_lt(float(solo_scaling["power_cd_mult"]), 0.9)
 
 	assert_eq(GameState.required_escapes(1), 1)
 	assert_eq(GameState.required_escapes(2), 1)
